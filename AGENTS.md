@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是 megaui 仓库对自动化 Agent 与人类贡献者的工程约束速查。仓库只在 `docs/plan/` 收录日期计划及其索引（见下方「计划维护」），不收录其它内部计划文档；下面的 `ER-*` / `GC-*` / `G-*` 与 `CMD-*` / `DIR-*` 基线以本文件为准。
+本文件是 megaui 仓库对自动化 Agent 与人类贡献者的工程约束速查。仓库在 `docs/plan/` 收录日期计划、标准模板、执行状况总表及其目录索引（见下方「计划维护」），不收录其它内部计划文档；下面的 `ER-*` / `GC-*` / `G-*` 与 `CMD-*` / `DIR-*` 基线以本文件为准。
 
 ## 模板条款引用
 
@@ -70,4 +70,4 @@ VCS-01：版本控制系统为 Libra，默认分支 `main`；canonical 仓库 `g
 
 ## 计划维护
 
-日期计划 `docs/plan/plan-YYYYMMDD.md` 与索引 `docs/plan/README.md` 收录于本仓库：计划经评审 `PASS` 后以只含计划与索引的精确签名提交进入 `main`（引入本条款的那次提交同时包含本文件）；执行期间，各任务卡按该计划的状态收敛规则，在本卡的精确提交中更新计划的状态字段（状态记录不属于产品文档同步）。计划中不得包含凭据或未脱敏的真实租户数据。其它内部计划文档不收录。计划只描述任务、依赖与验收，产品行为仍以源码、测试和 `docs/implementation` 为准。
+`docs/plan/` 下收录四类治理与计划文档：计划模板 `docs/plan/plan-template.md`、全仓执行状况总表 `docs/plan/plan-status.md`、目录索引 `docs/plan/README.md`，以及日期计划 `docs/plan/plan-YYYYMMDD[-<words>].md`。新建日期计划经评审 `PASS` 后，以只含该计划、`docs/plan/plan-status.md` 与 `docs/plan/README.md` 的精确签名提交进入 `main`（模板、总表或本条款自身的治理修订可单独或先于计划入库）；执行期间，各任务卡按该计划的状态收敛规则，在本卡的精确提交中同步更新计划正文、`docs/plan/plan-status.md` 与 `docs/plan/README.md`（状态记录不属于产品文档同步）。计划与状态文件中不得包含凭据或未脱敏的真实租户数据，亦不新建证据文件或证据文件夹。其它内部计划文档不收录。计划只描述任务、依赖与验收，产品行为仍以源码、测试和 `docs/implementation` 为准。
