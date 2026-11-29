@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDatabaseClient, megaContentContainerTypes } from "@megaui/database";
@@ -187,6 +188,27 @@ describe.skipIf(!adminDatabaseUrl)("createBlocksRepo (EG-03, throwaway PG)", () 
       await deleteBlocksForDoc(repo, "doc_a");
       expect(await listBlocksForDoc(repo, "doc_a")).toEqual([]);
       expect(await listBlocksForDoc(repo, "doc_b")).toHaveLength(1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-33-14 indexes inline-format blocks as their plain text", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const repo = createBlocksRepo(client.db);
+      const body = readFileSync(new URL("../../../../content/src/nodes/__fixtures__/inline-format-doc.json", import.meta.url), "utf8");
+      await rebuildDocBlocks(repo, "doc_inline_fmt", body);
+      const listed = await listBlocksForDoc(repo, "doc_inline_fmt");
+      const summary = new Map(listed.map((row) => [row.blockId, row.textSummary]));
+      expect(["boldblock001", "italblock001", "highblock001", "strikblock01", "codeblock001", "bothblock001"].map((id) => summary.get(id))).toEqual([
+        "粗体",
+        "斜体",
+        "高亮",
+        "删除线",
+        "__init__",
+        "粗斜",
+      ]);
     } finally {
       await client.close();
     }

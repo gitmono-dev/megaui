@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
 import { MegaBadRequestError } from "../../errors";
@@ -256,6 +257,13 @@ describe("validateDocBodyJson (GC-11)", () => {
     expect(() => validateDocBodyJson(withRef({ kind: "doc", targetTitle: "x" }))).not.toThrow();
     expect(() => validateDocBodyJson(withRef({ kind: "doc", targetTitle: "x", targetId: "" }))).not.toThrow();
     expect(() => validateDocBodyJson(withRef({ kind: "doc", targetTitle: "x", targetId: "doc_x" }))).not.toThrow();
+  });
+
+  it("RN-33-07 accepts the saved inline-format fixtures", () => {
+    const doc = readFileSync(new URL("../../../../content/src/nodes/__fixtures__/inline-format-doc.json", import.meta.url), "utf8");
+    const paragraphs = readFileSync(new URL("../../../../content/src/nodes/__fixtures__/inline-format-root-paragraphs-doc.json", import.meta.url), "utf8");
+    expect(() => validateDocBodyJson(doc)).not.toThrow();
+    expect(() => validateDocBodyJson(paragraphs)).not.toThrow();
   });
 
   it("rejects trees deeper than the nesting ceiling", () => {

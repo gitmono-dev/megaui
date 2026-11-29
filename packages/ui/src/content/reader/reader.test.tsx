@@ -274,6 +274,32 @@ describe('MegaContentReader wiki links (AC2)', () => {
   })
 })
 
+describe('RN-33 reader inline formats', () => {
+  function formatted(text: string, format: number) {
+    return rootState([megaBlock({ blockId: 'formatblock1', children: [{ ...textChild(text), format }] })])
+  }
+
+  it('RN-33-08 renders bold text as strong', () => {
+    const { container } = render(<MegaContentReader stateJSON={formatted('粗体', 1)} />)
+    expect(container.querySelector('strong')).toHaveTextContent('粗体')
+  })
+
+  it('RN-33-09 renders italic text as em', () => {
+    const { container } = render(<MegaContentReader stateJSON={formatted('斜体', 2)} />)
+    expect(container.querySelector('em')).toHaveTextContent('斜体')
+  })
+
+  it('RN-33-10 renders highlighted text as mark', () => {
+    const { container } = render(<MegaContentReader stateJSON={formatted('高亮', 128)} />)
+    expect(container.querySelector('mark')).toHaveTextContent('高亮')
+  })
+
+  it('RN-33-11 renders inline code as code', () => {
+    const { container } = render(<MegaContentReader stateJSON={formatted('__init__', 16)} />)
+    expect(container.querySelector('code')).toHaveTextContent('__init__')
+  })
+})
+
 describe('ReaderRefNode polymorphism', () => {
   it('static importJSON/clone produce ReaderRefNode instances so decorate() actually renders', () => {
     // Regression guard: the base RefNode.importJSON hard-codes `new RefNode(...)`;

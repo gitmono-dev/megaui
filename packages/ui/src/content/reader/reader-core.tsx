@@ -121,6 +121,8 @@ const READER_BLOCK_STYLES = `
   border-radius: 4px;
   transition: background 0.25s ease, box-shadow 0.25s ease;
 }
+[data-mega-content="reader"] .mega-inline-italic { font-style: italic; }
+[data-mega-content="reader"] .mega-inline-strikethrough { text-decoration: line-through; }
 `
 
 /** Local light/dark resolution (no `code-view/theme.ts` dependency; see module header). */
@@ -391,7 +393,12 @@ export function MegaContentReaderCore({
     onError: (error: Error) => {
       throw error
     },
-    theme: {},
+    theme: {
+      text: {
+        italic: "mega-inline-italic",
+        strikethrough: "mega-inline-strikethrough",
+      },
+    },
   }), [instanceId, stateJSON])
 
   const refRouteValue = useMemo<RefRouteConfig>(

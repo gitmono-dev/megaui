@@ -781,7 +781,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空（尚未推进；每次推进时在此追加状态与 UTC 时钟时间）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 03:42:33 UTC 本地 Verification 五条整文件命令全部通过、0 跳过。前态 `pending` / 空）
 
 **Description:** 确认带格式位的正文可以保存并原样读回——包括带摘要保存与发布时写入的版本快照，以及其后自动保存的当前正文——被索引为纯文本，并在阅读视图与只读快照中正确显示。保存时保留原有各格式位；一期的叠加显示只保证粗体加斜体。唯一行为轴：行内格式的持久化与只读显示。
 
@@ -804,33 +804,33 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Acceptance criteria（门族判据规范，EX-03）:** 下列每条判据对应一个名称以其编号开头的具名用例；单独运行一条时，Vitest 加 `-t '<编号>'`，Playwright 经联调脚本透传 `bash scripts/e2e-live-stack.sh <spec> -g '<编号>'`。验收以「Verification」中的整文件运行为准，任何一条不通过即整卡不达标。
 
-- [ ] **RN-33-01** 以入库夹具 `inline-format-doc.json`（RN-02 中由编辑器导出；本卡跨包读取夹具均用 `readFileSync(new URL(..., import.meta.url), "utf8")`）为正文 A 带 `summary` 保存，再带 `summary` 保存正文 B（B 与 A 至少有一处文字不同、一处格式位不同），然后重新调用 `getDoc`：返回值的 `versions` 中，版本号等于保存 A 时所得版本号的那一项，其 `body` 解析后与提交的 A 深相等。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-02** 同一次 `getDoc` 的返回值中，版本号等于保存 B 时所得版本号的那一项，其 `body` 解析后与提交的 B 深相等。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-03** 同一次 `getDoc` 的返回值中，当前 `body` 解析后与提交的 B 深相等。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-04** 不带 `summary` 保存带格式的正文 B（自动保存的调用方式；B 中有一个文本节点同时带行内代码与高亮两个格式位），以 `updateDocMeta` 发布（不传正文），再不带 `summary` 保存与 B 文字和格式位都有不同的正文 C，然后重新调用 `getDoc`：返回值的 `versions` 中，版本号等于发布时所得版本号的那一项（摘要为 `Published document`），其 `body` 解析后与 B 深相等。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-05** 同一次 `getDoc` 的返回值中，当前 `body` 解析后与 C 深相等。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-06** 以入库夹具 `inline-format-root-paragraphs-doc.json`（RN-02 中光标在根级段落里与光标在既有大纲块里两个用例导出的都是它）为正文保存成功，`getDoc` 返回的当前 `body` 解析后与该夹具深相等（第二块的粗体文字与页面引用、第三块的斜体格式位都在，没有被折叠为纯文本）。〔`docs.test.ts`；1 项谓词〕
-- [ ] **RN-33-07** `validateDocBodyJson` 分别接受夹具 `inline-format-doc.json` 与 `inline-format-root-paragraphs-doc.json`。〔`validation.test.ts`；2 项谓词〕
-- [ ] **RN-33-08** 阅读视图把粗体文本渲染为 `strong` 元素。〔`reader.test.tsx`；1 项谓词〕
-- [ ] **RN-33-09** 阅读视图把斜体文本渲染为 `em` 元素。〔`reader.test.tsx`；1 项谓词〕
-- [ ] **RN-33-10** 阅读视图把高亮文本渲染为 `mark` 元素。〔`reader.test.tsx`；1 项谓词〕
-- [ ] **RN-33-11** 阅读视图把行内代码文本渲染为 `code` 元素。〔`reader.test.tsx`；1 项谓词〕
-- [ ] **RN-33-12** 以可写身份在真实文档页输入前即挂载响应监听，随后键入 `~~` 包裹的一段独有文字，等待匹配同一文档的成功保存请求返回且解析该请求的 `body` 确认目标文本节点已去除 `~~` 标记并带有删除线格式位后（防止命中键入闭合 `~` 之前的较早防抖纯文本保存，亦不依赖协作模式下显示连接状态的 `saveChipLabel` 文本，对照 `editor.tsx:48`、`doc-writer.tsx:85,206,214`），再以只读身份打开同一文档：阅读视图中这段文字的计算样式的 `text-decoration-line` 含 `line-through`（页面实际保存的正文带着格式位）。〔`workspace-docs-inline-format.spec.ts`；1 项谓词〕
-- [ ] **RN-33-13** 阅读视图中粗斜叠加的文本，其计算样式同时为粗体（`font-weight`）与斜体（`font-style: italic`）。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
-- [ ] **RN-33-14** 以夹具 `inline-format-doc.json` 为正文保存后，按块 ID 逐块读取块索引中的摘要：六个块的摘要依次恰为「粗体」「斜体」「高亮」「删除线」`__init__`「粗斜」（夹具的文字不含需要归一化的空白，也不超过 120 个 UTF-16 码元）。〔`blocks.test.ts`；1 项谓词〕
-- [ ] **RN-33-15** 最新版与版本 1 各含一段独有文本；另有块 ID 相同的一个块，其同一段文字在版本 1 只带斜体、在最新版只带删除线：以只读身份打开最新页并在当前 `window` 上设置一次性标记，再点击侧栏的版本 1 链接（页内导航，不重新加载）后，断言该 `window` 一次性标记仍然存在（证明未触发整页重新加载，1 项），且阅读正文显示版本 1 的独有文本（1 项）且不含最新版的独有文本（1 项）。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
-- [ ] **RN-33-16** 同一文档按上述方式进入版本 1 之后，用浏览器的后退回到最新页：断言上述 `window` 一次性标记仍然存在（未触发整页重新加载，1 项），且阅读正文显示最新版的独有文本（1 项）且不含版本 1 的独有文本（1 项）。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
-- [ ] **RN-33-17** 接 RN-33-15（页内导航到版本 1 后）：同块 ID 中该段文字的计算样式为 `italic` 且 `text-decoration-line` 不含 `line-through`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
-- [ ] **RN-33-18** 接 RN-33-16（浏览器后退回到最新页后）：同块 ID 中该段文字的计算样式 `text-decoration-line` 含 `line-through` 且 `font-style` 不是 `italic`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
-- [ ] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
+- [x] **RN-33-01** 以入库夹具 `inline-format-doc.json`（RN-02 中由编辑器导出；本卡跨包读取夹具均用 `readFileSync(new URL(..., import.meta.url), "utf8")`）为正文 A 带 `summary` 保存，再带 `summary` 保存正文 B（B 与 A 至少有一处文字不同、一处格式位不同），然后重新调用 `getDoc`：返回值的 `versions` 中，版本号等于保存 A 时所得版本号的那一项，其 `body` 解析后与提交的 A 深相等。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-02** 同一次 `getDoc` 的返回值中，版本号等于保存 B 时所得版本号的那一项，其 `body` 解析后与提交的 B 深相等。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-03** 同一次 `getDoc` 的返回值中，当前 `body` 解析后与提交的 B 深相等。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-04** 不带 `summary` 保存带格式的正文 B（自动保存的调用方式；B 中有一个文本节点同时带行内代码与高亮两个格式位），以 `updateDocMeta` 发布（不传正文），再不带 `summary` 保存与 B 文字和格式位都有不同的正文 C，然后重新调用 `getDoc`：返回值的 `versions` 中，版本号等于发布时所得版本号的那一项（摘要为 `Published document`），其 `body` 解析后与 B 深相等。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-05** 同一次 `getDoc` 的返回值中，当前 `body` 解析后与 C 深相等。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-06** 以入库夹具 `inline-format-root-paragraphs-doc.json`（RN-02 中光标在根级段落里与光标在既有大纲块里两个用例导出的都是它）为正文保存成功，`getDoc` 返回的当前 `body` 解析后与该夹具深相等（第二块的粗体文字与页面引用、第三块的斜体格式位都在，没有被折叠为纯文本）。〔`docs.test.ts`；1 项谓词〕
+- [x] **RN-33-07** `validateDocBodyJson` 分别接受夹具 `inline-format-doc.json` 与 `inline-format-root-paragraphs-doc.json`。〔`validation.test.ts`；2 项谓词〕
+- [x] **RN-33-08** 阅读视图把粗体文本渲染为 `strong` 元素。〔`reader.test.tsx`；1 项谓词〕
+- [x] **RN-33-09** 阅读视图把斜体文本渲染为 `em` 元素。〔`reader.test.tsx`；1 项谓词〕
+- [x] **RN-33-10** 阅读视图把高亮文本渲染为 `mark` 元素。〔`reader.test.tsx`；1 项谓词〕
+- [x] **RN-33-11** 阅读视图把行内代码文本渲染为 `code` 元素。〔`reader.test.tsx`；1 项谓词〕
+- [x] **RN-33-12** 以可写身份在真实文档页输入前即挂载响应监听，随后键入 `~~` 包裹的一段独有文字，等待匹配同一文档的成功保存请求返回且解析该请求的 `body` 确认目标文本节点已去除 `~~` 标记并带有删除线格式位后（防止命中键入闭合 `~` 之前的较早防抖纯文本保存，亦不依赖协作模式下显示连接状态的 `saveChipLabel` 文本，对照 `editor.tsx:48`、`doc-writer.tsx:85,206,214`），再以只读身份打开同一文档：阅读视图中这段文字的计算样式的 `text-decoration-line` 含 `line-through`（页面实际保存的正文带着格式位）。〔`workspace-docs-inline-format.spec.ts`；1 项谓词〕
+- [x] **RN-33-13** 阅读视图中粗斜叠加的文本，其计算样式同时为粗体（`font-weight`）与斜体（`font-style: italic`）。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
+- [x] **RN-33-14** 以夹具 `inline-format-doc.json` 为正文保存后，按块 ID 逐块读取块索引中的摘要：六个块的摘要依次恰为「粗体」「斜体」「高亮」「删除线」`__init__`「粗斜」（夹具的文字不含需要归一化的空白，也不超过 120 个 UTF-16 码元）。〔`blocks.test.ts`；1 项谓词〕
+- [x] **RN-33-15** 最新版与版本 1 各含一段独有文本；另有块 ID 相同的一个块，其同一段文字在版本 1 只带斜体、在最新版只带删除线：以只读身份打开最新页并在当前 `window` 上设置一次性标记，再点击侧栏的版本 1 链接（页内导航，不重新加载）后，断言该 `window` 一次性标记仍然存在（证明未触发整页重新加载，1 项），且阅读正文显示版本 1 的独有文本（1 项）且不含最新版的独有文本（1 项）。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
+- [x] **RN-33-16** 同一文档按上述方式进入版本 1 之后，用浏览器的后退回到最新页：断言上述 `window` 一次性标记仍然存在（未触发整页重新加载，1 项），且阅读正文显示最新版的独有文本（1 项）且不含版本 1 的独有文本（1 项）。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
+- [x] **RN-33-17** 接 RN-33-15（页内导航到版本 1 后）：同块 ID 中该段文字的计算样式为 `italic` 且 `text-decoration-line` 不含 `line-through`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
+- [x] **RN-33-18** 接 RN-33-16（浏览器后退回到最新页后）：同块 ID 中该段文字的计算样式 `text-decoration-line` 含 `line-through` 且 `font-style` 不是 `italic`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
+- [x] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="$RN_PG_URL" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`：用例 RN-33-01 等 6 个（01、02、03、04、05、06） 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/engine/src/services/docs/validation.test.ts --reporter=verbose`：用例 RN-33-07 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/reader/reader.test.tsx --reporter=verbose`：用例 RN-33-08 等 4 个（08、09、10、11） 全部出现、通过且未被跳过
-- [ ] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（E2E 门）：用例 RN-33-12 等 6 个（12、13、15、16、17、18） 全部出现、通过且未被跳过
-- [ ] `CI=true DATABASE_URL="$RN_PG_URL" pnpm vitest run packages/engine/src/services/docs/blocks.test.ts --reporter=verbose`：用例 RN-33-14 全部出现、通过且未被跳过
+- [x] `CI=true DATABASE_URL="$RN_PG_URL" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`：用例 RN-33-01 等 6 个（01、02、03、04、05、06） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/engine/src/services/docs/validation.test.ts --reporter=verbose`：用例 RN-33-07 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/reader/reader.test.tsx --reporter=verbose`：用例 RN-33-08 等 4 个（08、09、10、11） 全部出现、通过且未被跳过
+- [x] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（E2E 门）：用例 RN-33-12 等 6 个（12、13、15、16、17、18） 全部出现、通过且未被跳过
+- [x] `CI=true DATABASE_URL="$RN_PG_URL" pnpm vitest run packages/engine/src/services/docs/blocks.test.ts --reporter=verbose`：用例 RN-33-14 全部出现、通过且未被跳过
 
 **Dependencies:** RN-02（前一张卡；消费：编辑器导出的两个夹具 `inline-format-doc.json` 与 `inline-format-root-paragraphs-doc.json`、标记输入转换（本卡有一条 E2E 判据在真实页面键入）、格式位约定与 `workspace-docs-inline-format` spec）；RN-45（消费：E2E 联调栈的运行脚本（本卡的 E2E 门用它运行 spec））
 
@@ -2521,7 +2521,8 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 | RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 | `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb` | run 46212650230 / attempt 1 / success (2026-11-29 02:15:17 UTC) | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
 | RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `e5c511439d4a686651e9f43e54ec3aafa2776b82` | run 46215120007 / attempt 1 / failure | `quality` 在 Lint 失败：`block-focus.test.tsx` 的 `no-useless-assignment`。由 `RN-25（修复）` 承接 |
 | RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` | `c4e1d7b6534ef2cce0e3b8c11a1ad28adb8ce7c1` | run 46215695792 / attempt 1 / cancelled | 去掉未使用的赋值与未使用的测试参数。同 SHA 的 `quality` 被后继推送取消，不是 Lint 失败 |
-| RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E |
+| RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `fe3ba834b7d6537f53763989e3fc903a5205712e` |  | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E。推送门 `run 46220341357` 仍在运行 |
+| RN-33 | 2026-11-29 03:42:33 UTC |  | `docs.test.ts` 25 命中 / 25 通过 / 0 跳过；`validation.test.ts` 43 命中 / 43 通过 / 0 跳过；`reader.test.tsx` 17 命中 / 17 通过 / 0 跳过；`blocks.test.ts` 8 命中 / 8 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 9 命中 / 9 通过 / 0 跳过。RN-33-01 至 RN-33-18 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入阅读视图格式说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 已补阅读视图；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  |  |
 
 ## Review log
 

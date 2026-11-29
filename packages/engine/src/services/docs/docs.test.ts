@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDatabaseClient, megaDocCollaboratorRoles, megaDocCollaborators } from "@megaui/database";
@@ -567,6 +568,117 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       await expect(docs.getDoc(created.id, USERS.rafael.id)).resolves.toMatchObject({ id: created.id });
       await expect(docs.saveDoc(created.id, { excerpt: "workspace write" }, USERS.rafael.id)).resolves.toMatchObject({ excerpt: "workspace write" });
       await expect(docs.deleteDoc(created.id, USERS.rafael.id)).rejects.toBeInstanceOf(MegaForbiddenError);
+    } finally {
+      await client.close();
+    }
+  });
+
+  function fixture(name: string): string {
+    return readFileSync(new URL(`../../../../content/src/nodes/__fixtures__/${name}`, import.meta.url), "utf8");
+  }
+
+  function service(client: ReturnType<typeof createDatabaseClient>) {
+    return createDocsService(client.db, createAclService(client.db), createBlocksRepo(client.db), createLinksRepo(client.db));
+  }
+
+  async function savedFormatPair(title: string) {
+    const client = createDatabaseClient({ connectionString });
+    const docs = service(client);
+    const bodyA = fixture("inline-format-doc.json");
+    const bodyB = JSON.parse(bodyA) as { root: { children: Array<{ children: Array<{ text: string; format: number }> }> } };
+    const first = bodyB.root.children[0]?.children[0];
+    if (!first) throw new Error("fixture text");
+    first.text = "粗体改";
+    first.format = 3;
+    const serializedB = JSON.stringify(bodyB);
+    const created = await docs.createDoc({ title, body: bodyA }, USERS.tianjing.id);
+    const savedA = await docs.saveDoc(created.id, { body: bodyA, summary: "Format A" }, USERS.tianjing.id);
+    const savedB = await docs.saveDoc(created.id, { body: serializedB, summary: "Format B" }, USERS.tianjing.id);
+    const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
+    return { client, bodyA, serializedB, loaded, versionA: savedA.versions[0]?.version, versionB: savedB.versions[0]?.version };
+  }
+
+  it("RN-33-01 keeps the first formatted snapshot", async () => {
+    const saved = await savedFormatPair(`Inline format A ${randomUUID()}`);
+    try {
+      const snapA = saved.loaded.versions.find((version) => version.version === saved.versionA);
+      expect(JSON.parse(snapA?.body ?? "")).toEqual(JSON.parse(saved.bodyA));
+    } finally {
+      await saved.client.close();
+    }
+  });
+
+  it("RN-33-02 keeps the second formatted snapshot", async () => {
+    const saved = await savedFormatPair(`Inline format B ${randomUUID()}`);
+    try {
+      const snapB = saved.loaded.versions.find((version) => version.version === saved.versionB);
+      expect(JSON.parse(snapB?.body ?? "")).toEqual(JSON.parse(saved.serializedB));
+    } finally {
+      await saved.client.close();
+    }
+  });
+
+  it("RN-33-03 keeps the current body equal to the second snapshot", async () => {
+    const saved = await savedFormatPair(`Inline format current ${randomUUID()}`);
+    try {
+      expect(JSON.parse(saved.loaded.body)).toEqual(JSON.parse(saved.serializedB));
+    } finally {
+      await saved.client.close();
+    }
+  });
+
+  async function publishedFormats(title: string) {
+    const client = createDatabaseClient({ connectionString });
+    const docs = service(client);
+    const bodyB = JSON.parse(fixture("inline-format-doc.json")) as { root: { children: Array<{ children: Array<{ text: string; format: number }> }> } };
+    const marked = bodyB.root.children[0]?.children[0];
+    if (!marked) throw new Error("fixture text");
+    marked.text = "代码高亮";
+    marked.format = 144;
+    const serializedB = JSON.stringify(bodyB);
+    const bodyC = JSON.parse(serializedB) as typeof bodyB;
+    const changed = bodyC.root.children[1]?.children[0];
+    if (!changed) throw new Error("fixture text");
+    changed.text = "后来的";
+    changed.format = 2;
+    const serializedC = JSON.stringify(bodyC);
+    const created = await docs.createDoc({ title, body: serializedB }, USERS.tianjing.id);
+    await docs.saveDoc(created.id, { body: serializedB }, USERS.tianjing.id);
+    const published = await docs.updateDocMeta(created.id, { status: "published" }, USERS.tianjing.id);
+    const publishedVersion = published.versions.find((version) => version.summary === "Published document")?.version;
+    await docs.saveDoc(created.id, { body: serializedC }, USERS.tianjing.id);
+    const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
+    return { client, serializedB, serializedC, loaded, publishedVersion };
+  }
+
+  it("RN-33-04 keeps the published snapshot equal to the autosaved formatted body", async () => {
+    const saved = await publishedFormats(`Inline publish ${randomUUID()}`);
+    try {
+      const snapshot = saved.loaded.versions.find((version) => version.version === saved.publishedVersion);
+      expect(snapshot?.summary).toBe("Published document");
+      expect(JSON.parse(snapshot?.body ?? "")).toEqual(JSON.parse(saved.serializedB));
+    } finally {
+      await saved.client.close();
+    }
+  });
+
+  it("RN-33-05 keeps a later autosave as the current body", async () => {
+    const saved = await publishedFormats(`Inline current ${randomUUID()}`);
+    try {
+      expect(JSON.parse(saved.loaded.body)).toEqual(JSON.parse(saved.serializedC));
+    } finally {
+      await saved.client.close();
+    }
+  });
+
+  it("RN-33-06 saves the normalized paragraph fixture without collapsing formats", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const docs = service(client);
+      const body = fixture("inline-format-root-paragraphs-doc.json");
+      const created = await docs.createDoc({ title: "Inline format paragraphs", body }, USERS.tianjing.id);
+      const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
+      expect(JSON.parse(loaded.body)).toEqual(JSON.parse(body));
     } finally {
       await client.close();
     }
