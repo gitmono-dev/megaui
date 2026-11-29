@@ -188,6 +188,16 @@ export function mapMegaErrorToHttpResponse(
     return { status: 503, body };
   }
 
+  if (error instanceof Error && error.name === "Mega2CodeAdminRequiredError") {
+    return { status: 403, body: { error: { code: "MEGA2_CODE_ADMIN_REQUIRED", messageKey: "errors.mega.mega2CodeAdminRequired", message: readNestedMessage(getTranslation(locale), "errors.mega.mega2CodeAdminRequired") } };
+  }
+  if (error instanceof Error && error.name === "Mega2CodeAdminUnavailableError") {
+    return { status: 403, body: { error: { code: "MEGA2_CODE_ADMIN_UNAVAILABLE", messageKey: "errors.mega.mega2CodeAdminUnavailable", message: readNestedMessage(getTranslation(locale), "errors.mega.mega2CodeAdminUnavailable") } };
+  }
+  if (error instanceof Error && error.name === "CodeAdminApiUnavailableError") {
+    return { status: 503, body: { error: { code: "CODE_ADMIN_API_UNAVAILABLE", messageKey: "errors.mega.codeAdminApiUnavailable", message: readNestedMessage(getTranslation(locale), "errors.mega.codeAdminApiUnavailable") } };
+  }
+
   if (error instanceof MegaUpstreamUnknownError) {
     return {
       status: 504,

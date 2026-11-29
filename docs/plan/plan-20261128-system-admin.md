@@ -1221,7 +1221,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 双门只读 `GET /api/v1/admin/list`，并交付后续卡复用的代码门 helper。唯一行为轴：查看代码管理员名单。
 
@@ -1231,15 +1231,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 系统门失败时 mega2 请求数为 0。
-- [ ] 明确非代码管理员时探测 1 次，list 0 次，BFF 403 `MEGA2_CODE_ADMIN_REQUIRED`。
-- [ ] 探测超时、5xx、坏包或路由不存在时 503，list 0 次，不渲染空名单。
-- [ ] 成功时恰好 2 次 GET，页面只渲染 `admins` 字符串。legacy 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，不发起业务写入。飞书主体为 `fs_<user id>`。
+- [x] 系统门失败时 mega2 请求数为 0。
+- [x] 明确非代码管理员时探测 1 次，list 0 次，BFF 403 `MEGA2_CODE_ADMIN_REQUIRED`。
+- [x] 探测超时、5xx、坏包或路由不存在时 503，list 0 次，不渲染空名单。
+- [x] 成功时恰好 2 次 GET，页面只渲染 `admins` 字符串。legacy 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，不发起业务写入。飞书主体为 `fs_<user id>`。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-code-admins.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-code-admins.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-code-admins.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-code-admins.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2293,7 +2293,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-05 | 2026-11-29 10:15:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-users-list.spec.ts` 1 passed；Playwright `system-admin-users.spec.ts` 1 passed | `system-admin.md` 补了用户列表 | `c19ef88` | 推送 `415784e..c19ef88`；`quality` 由后续卡补记 | 未发布 |
 | ADM-06 | 2026-11-29 10:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-audit.spec.ts` 1 passed；Playwright `system-admin-audit.spec.ts` 1 passed | `system-admin.md` 补了审计读取 | `f2c2b01` | 推送 `c19ef88..f2c2b01`；`quality` 由后续卡补记 | 未发布 |
 | ADM-07 | 2026-11-29 10:26:00 UTC | 本地 Verification 通过；双仓发布未做 | `mega-site-settings.spec.ts` 9 passed | `code-readme-settings.md` 与 `system-admin.md` 补了授权 | `9b531ba` | 推送 `f2c2b01..9b531ba`；`quality` 由后续卡补记 | 未发布 |
-| ADM-32 | 2026-11-29 10:31:00 UTC | 本地 Verification 通过；双仓发布未做 | `settings-section.test.ts` 2 passed；Playwright `system-admin-code-readme.spec.ts` 1 passed | `code-readme-settings.md` 补了后台编辑页 | 本提交 | 推送后由 ADM-08 补记 | 未发布 |
+| ADM-32 | 2026-11-29 10:31:00 UTC | 本地 Verification 通过；双仓发布未做 | `settings-section.test.ts` 2 passed；Playwright `system-admin-code-readme.spec.ts` 1 passed | `code-readme-settings.md` 补了后台编辑页 | `e916938` | 推送 `9b531ba..e916938`；`quality` 由后续卡补记 | 未发布 |
+| ADM-08 | 2026-11-29 10:37:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-code-admins.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了代码门 | 本提交 | 推送后由 ADM-09 补记 | 未发布 |
 
 ## Review log
 

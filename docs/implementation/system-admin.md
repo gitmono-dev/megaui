@@ -111,3 +111,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 后台入口（ADM-20）
 
 工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。
+
+## 代码管理员名单（ADM-08）
+
+`GET /api/mega/system-admin/code-admins` 先过系统门，再探测一次 mega2 `admin/me`，最后调用 `GET /api/v1/admin/list`。成功恰好 2 次 GET。明确非代码管理员返回 403 `MEGA2_CODE_ADMIN_REQUIRED`，探测超时、5xx 或坏包返回 503，业务 list 都不调用。legacy 和 OAuth 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，飞书主体为 `fs_<user id>`。
