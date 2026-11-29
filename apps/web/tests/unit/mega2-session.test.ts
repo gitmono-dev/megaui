@@ -325,3 +325,14 @@ describe("FSL-181: the Feishu projection carries displayName by the FSL-153 rule
     expect(body.user).toEqual({ id: "u-1", name: "fs_u-1", email: "zhou@example.test", image: null, banned: false, displayName: "Member" });
   });
 });
+
+describe("ADM-21 mega2 ban projection", () => {
+  it("projects an actively banned old cookie as null", async () => {
+    getSession.mockImplementation(async () => ({ user: { ...RAW.user, banned: true }, session: RAW.session }));
+    const response = await getMega2SessionResponse(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+      headers: { cookie: "legacy-session=1" },
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toBeNull();
+  });
+});

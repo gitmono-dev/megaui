@@ -250,6 +250,30 @@ export function createAuth(config: CreateAuthConfig) {
       },
       session: {
         create: {
+          before: async (created) => {
+            const userId = typeof created.userId === "string" ? created.userId : "";
+            if (!userId) return;
+            const client = await (config.db as unknown as { $client: { connect: () => Promise<import("pg").PoolClient> } }).$client.connect();
+            try {
+              await client.query("begin");
+              await client.query("select pg_advisory_xact_lock($1)", [814021]);
+              const result = await client.query<{ ok: boolean }>(
+                `select not (banned = true and (ban_expires is null or ban_expires >= clock_timestamp())) as ok
+                   from "user" where id = $1`,
+                [userId],
+              );
+              if (result.rows[0]?.ok !== true) {
+                await client.query("rollback");
+                throw new APIError("FORBIDDEN", { message: "BANNED_USER" });
+              }
+              await client.query("commit");
+            } catch (error) {
+              try { await client.query("rollback"); } catch { /* already closed */ }
+              throw error;
+            } finally {
+              client.release();
+            }
+          },
           after: async (created) => {
             if (!config.onSessionCreated) return;
             const userId = "userId" in created && typeof created.userId === "string" ? created.userId : "";

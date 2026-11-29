@@ -129,15 +129,20 @@ function readRawSession(auth: Auth, headers: Headers): Promise<Mega2RawSession |
   return auth.api.getSession({
     headers,
     query: { disableCookieCache: true, disableRefresh: true },
-  }).then(result => result ? {
-    session: { id: result.session.id, expiresAt: result.session.expiresAt },
-    user: {
-      id: result.user.id,
-      name: result.user.name,
-      email: result.user.email ?? null,
-      image: result.user.image ?? null,
-    },
-  } : null);
+  }).then(result => {
+    if (!result) return null;
+    // ADM-21: an active ban makes the old cookie a null projection. Unban requires a new login.
+    if (result.user.banned === true) return null;
+    return {
+      session: { id: result.session.id, expiresAt: result.session.expiresAt },
+      user: {
+        id: result.user.id,
+        name: result.user.name,
+        email: result.user.email ?? null,
+        image: result.user.image ?? null,
+      },
+    };
+  });
 }
 
 /**

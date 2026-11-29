@@ -88,6 +88,12 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 `POST /api/mega/system-admin/users/{userId}/role` 的 body 只能是 `{ role, operationId }`。授予没有合格证明的用户返回 404，不会创建用户。撤销不看 proof，但最后一名有效管理员不能被撤销：角色不变，提交 `rejected` / `LAST_SYSTEM_ADMIN` 审计，返回 409。成功时同一事务提交角色和 success 审计。撤销删除目标全部系统管理员凭证。授予不给已有会话签发凭证。同一个 `operationId` 重放不第二次改角色。锁后操作者不再是有效系统管理员时返回 403。
 
+## 禁用和解禁（ADM-21）
+
+`POST /api/mega/system-admin/users/{userId}/ban` 不要求登录证明。禁用设置 `banned=true` 和空 `ban_expires`，删除该用户全部 `session` 和系统管理员凭证，并写 success 审计。禁用最后一名有效系统管理员时，用户和会话都不改，提交 rejected 审计，返回 409。解禁清空三个禁用字段，不恢复被删会话。
+
+新会话创建和禁用使用同一把 advisory lock，锁内拒绝仍有效的禁用。旧 cookie 的 mega2 会话投影为 `null`。解禁后必须重新登录。
+
 ## 后台入口（ADM-20）
 
 工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。

@@ -963,7 +963,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-04` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /api/mega/system-admin/users/{userId}/ban`，body `{ "banned": true|false, "operationId": "<uuid>" }`。唯一行为轴：禁用和解禁。
 
@@ -973,17 +973,17 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 禁用提交 `banned=true`、空 `ban_expires`、删除该用户 session 和全部 `system_admin_session` 凭证，并写 success 审计。
-- [ ] 禁用最后一名有效系统管理员时不改用户、不删会话，提交 rejected 审计，返回 409。
-- [ ] 解禁清空三个字段，不恢复 session。补偿就是解禁。
-- [ ] 禁用事务与新会话插入使用同一把 advisory lock。交错测试里，禁用提交后的新会话数为 0。
-- [ ] 禁用后的旧 cookie 调用 `projectMega2Session` 得到 null。解禁后必须重新登录。
-- [ ] 禁用不要求登录证明。任何已有 `user.id` 都可以被禁用，最后一名有效系统管理员除外。不存在的 id 返回 404，不创建用户。
+- [x] 禁用提交 `banned=true`、空 `ban_expires`、删除该用户 session 和全部 `system_admin_session` 凭证，并写 success 审计。
+- [x] 禁用最后一名有效系统管理员时不改用户、不删会话，提交 rejected 审计，返回 409。
+- [x] 解禁清空三个字段，不恢复 session。补偿就是解禁。
+- [x] 禁用事务与新会话插入使用同一把 advisory lock。交错测试里，禁用提交后的新会话数为 0。
+- [x] 禁用后的旧 cookie 调用 `projectMega2Session` 得到 null。解禁后必须重新登录。
+- [x] 禁用不要求登录证明。任何已有 `user.id` 都可以被禁用，最后一名有效系统管理员除外。不存在的 id 返回 404，不创建用户。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-ban.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm vitest run apps/web/tests/unit/mega2-session.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-ban.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm vitest run apps/web/tests/unit/mega2-session.test.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`
 
@@ -2288,7 +2288,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | `fba8ff1` | 推送 `a0df6b7..fba8ff1`；`quality` 由后续卡补记 | 未发布 |
 | ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | `2dda9b8` | 推送 `fba8ff1..2dda9b8`；`quality` 由后续卡补记 | 未发布 |
 | ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | `f2fd143` | 推送 `2dda9b8..f2fd143`；`quality` 由后续卡补记 | 未发布 |
-| ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | 本提交 | 推送后由 ADM-21 补记 | 未发布 |
+| ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | `41e18d0` | 推送 `f2fd143..41e18d0`；`quality` 由后续卡补记 | 未发布 |
+| ADM-21 | 2026-11-29 10:11:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-ban.spec.ts` 1 passed；`mega2-session.test.ts` 23 passed | `system-admin.md` 补了禁用 | 本提交 | 推送后由 ADM-05 补记 | 未发布 |
 
 ## Review log
 
