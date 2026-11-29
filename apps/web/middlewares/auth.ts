@@ -1,3 +1,4 @@
+import { isClosedIdentityWriteOperation } from "@megaui/auth";
 import { getTranslation, resolveApiLocale } from "@megaui/i18n";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -99,6 +100,18 @@ function allowedAuthOperations(): ReadonlySet<string> | undefined {
   return undefined;
 }
 
+function notFound(): NextResponse {
+  return NextResponse.json({ error: "NOT_FOUND" }, { status: 404, headers: { "cache-control": "no-store" } });
+}
+
+/** ADM-18: the twelve identity-write operations are closed in every auth mode. */
+function rejectClosedIdentityWrite(request: NextRequest): NextResponse | undefined {
+  const pathname = request.nextUrl.pathname;
+  if (!pathname.startsWith("/api/auth/")) return undefined;
+  const operation = pathname.slice("/api/auth".length);
+  return isClosedIdentityWriteOperation(operation) ? notFound() : undefined;
+}
+
 function rejectAuthPathVariant(request: NextRequest): NextResponse | undefined {
   const allowed = allowedAuthOperations();
   if (!allowed) return undefined;
@@ -141,6 +154,8 @@ export async function authMiddleware(
   const pathname = request.nextUrl.pathname;
   const retired = rejectRetiredRoute(request);
   if (retired) return retired;
+  const closedIdentityWrite = rejectClosedIdentityWrite(request);
+  if (closedIdentityWrite) return closedIdentityWrite;
   const pathVariant = rejectAuthPathVariant(request);
   if (pathVariant) return pathVariant;
   const legacyAuthPage = rejectLegacyAuthPage(request);

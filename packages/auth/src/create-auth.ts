@@ -47,6 +47,73 @@ import { createFeishuLoginOperationPolicy } from "./feishu-login/policy";
 /** The HTTP route prefix the Web mounts the auth handler under (`/api/auth/[...all]`). */
 export const AUTH_ROUTE_PREFIX = "/api/auth";
 
+/**
+ * ADM-18: Better Auth admin and delete-user writes are closed in every mode.
+ * HTTP and direct `auth.api` calls share this exact path list.
+ */
+export const CLOSED_IDENTITY_WRITE_OPERATIONS = Object.freeze([
+  "/admin/create-user",
+  "/admin/update-user",
+  "/admin/set-role",
+  "/admin/set-user-password",
+  "/admin/ban-user",
+  "/admin/unban-user",
+  "/admin/impersonate-user",
+  "/admin/stop-impersonating",
+  "/admin/remove-user",
+  "/admin/revoke-user-sessions",
+  "/admin/revoke-user-session",
+  "/delete-user",
+] as const);
+
+const CLOSED_IDENTITY_WRITE_OPERATION_SET: ReadonlySet<string> = new Set(CLOSED_IDENTITY_WRITE_OPERATIONS);
+
+export function isClosedIdentityWriteOperation(path: unknown): path is (typeof CLOSED_IDENTITY_WRITE_OPERATIONS)[number] {
+  return typeof path === "string" && CLOSED_IDENTITY_WRITE_OPERATION_SET.has(path);
+}
+
+function identityWriteDeniedResponse(): Response {
+  return new Response(JSON.stringify({ error: "NOT_FOUND" }), {
+    status: 404,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+
+function authOperation(request: Request, baseURL: string): string | null {
+  let basePath: string;
+  let pathname: string;
+  try {
+    const base = new URL(baseURL).pathname;
+    basePath = base === "/" ? "" : base.replace(/\/+$/, "");
+    pathname = new URL(request.url).pathname;
+  } catch {
+    return null;
+  }
+  if (!pathname.startsWith(`${basePath}/`)) return null;
+  return pathname.slice(basePath.length);
+}
+
+const guardClosedIdentityWrite = createAuthMiddleware(async (ctx) => {
+  if (isClosedIdentityWriteOperation(ctx.path)) {
+    throw new APIError("NOT_FOUND", { message: "AUTH_OPERATION_NOT_FOUND" });
+  }
+});
+
+function createIdentityWriteGuard() {
+  return {
+    id: "megaui-identity-write-guard",
+    version: "1",
+    onRequest: async (request: Request, ctx: { baseURL: string }) => {
+      if (isClosedIdentityWriteOperation(authOperation(request, ctx.baseURL))) {
+        return { response: identityWriteDeniedResponse() };
+      }
+    },
+    hooks: {
+      before: [{ matcher: () => true, handler: guardClosedIdentityWrite }],
+    },
+  };
+}
+
 export interface CreateAuthConfig {
   /** Display name in auth emails / better-auth `appName` (required — no brand default). */
   appName: string;
@@ -179,7 +246,7 @@ export function createAuth(config: CreateAuthConfig) {
     },
     user: {
       deleteUser: {
-        enabled: true,
+        enabled: false,
       },
     },
     hooks: {
@@ -279,6 +346,8 @@ export function createAuth(config: CreateAuthConfig) {
     plugins: [
       // FSL-127: first, so its `onRequest` and `before` hook run ahead of every other plugin's.
       ...(config.feishuLogin ? [createFeishuLoginOperationPolicy()] : []),
+      // ADM-18: closes the admin plugin's identity writes and `/delete-user` in every mode.
+      createIdentityWriteGuard(),
       admin({
         adminRoles: ["admin"],
       }),

@@ -319,7 +319,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 在授予任何系统角色之前，让 legacy 和飞书都不能通过 Better Auth 的 admin 或删用户入口改角色、禁用、删除或代登录。唯一行为轴：关闭遗留身份变更入口。
 
@@ -329,15 +329,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 契约断言表与 ADR-ADM-05 的 12 条路径完全一致。每一条在 legacy 和飞书都返回 HTTP 404，`cache-control: no-store`，并且对应的 `auth.api` 调用不改 `user` 或 `session`。漏一条路径则本卡失败。
-- [ ] `deleteUser.enabled` 为 false。飞书仍只放行原来的 request、verify、get-session、sign-out。
-- [ ] `impersonatedBy` 非空的会话不能成为 `resolveWebActor` 的系统后台 actor。
-- [ ] 现有普通登录、get-session 和 sign-out 测试仍通过。
+- [x] 契约断言表与 ADR-ADM-05 的 12 条路径完全一致。每一条在 legacy 和飞书都返回 HTTP 404，`cache-control: no-store`，并且对应的 `auth.api` 调用不改 `user` 或 `session`。漏一条路径则本卡失败。
+- [x] `deleteUser.enabled` 为 false。飞书仍只放行原来的 request、verify、get-session、sign-out。
+- [x] `impersonatedBy` 非空的会话不能成为 `resolveWebActor` 的系统后台 actor。
+- [x] 现有普通登录、get-session 和 sign-out 测试仍通过。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/legacy-auth-admin-closed.spec.ts apps/web/tests/contract/feishu-login-request.spec.ts --reporter=verbose`（前一个文件 `(new)`）
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/legacy-auth-admin-closed.spec.ts --reporter=verbose` 中的直接 `auth.api` 用例（`(new)`，与上一条同一文件，不另计一门）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/legacy-auth-admin-closed.spec.ts apps/web/tests/contract/feishu-login-request.spec.ts --reporter=verbose`（前一个文件 `(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/legacy-auth-admin-closed.spec.ts --reporter=verbose` 中的直接 `auth.api` 用例（`(new)`，与上一条同一文件，不另计一门）
 
 **Full-suite trigger:** `T-3: 把此前可达的 /api/auth/admin/* 与 /delete-user 改为 404`
 
@@ -2276,7 +2276,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要 | 文档门 | 提交 SHA | 推送门 | 发布 |
 |---|---|---|---|---|---|---|---|
-| — | 尚未执行 | — | — | — | — | — | — |
+| ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | 本提交 | 推送后由 ADM-01 补记 | 未发布 |
 
 ## Review log
 

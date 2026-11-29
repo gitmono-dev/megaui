@@ -17,7 +17,7 @@ import { getAuth } from "./auth";
 
 export interface WebSessionSnapshot {
   readonly user: Readonly<{ id: string; email?: string | null }>;
-  readonly session: Readonly<{ id: string }>;
+  readonly session: Readonly<{ id: string; impersonatedBy?: string | null }>;
 }
 
 export interface WebActor {
@@ -40,6 +40,11 @@ function validSnapshot(value: WebSessionSnapshot | null): value is WebSessionSna
   return Boolean(value && validText(value.user?.id) && validText(value.session?.id));
 }
 
+/** ADM-18: an impersonated session is not a system-admin actor. */
+function isImpersonated(snapshot: WebSessionSnapshot): boolean {
+  return validText(snapshot.session.impersonatedBy);
+}
+
 /** Pure legacy decision layer: any valid Better Auth session is the actor. */
 export function createLegacyWebActorResolver(ports: LegacyWebActorResolverPorts) {
   return async (headers: Headers): Promise<WebActor | null> => {
@@ -49,7 +54,7 @@ export function createLegacyWebActorResolver(ports: LegacyWebActorResolverPorts)
     } catch {
       return null;
     }
-    if (!validSnapshot(snapshot)) return null;
+    if (!validSnapshot(snapshot) || isImpersonated(snapshot)) return null;
     return Object.freeze({
       kind: "legacy" as const,
       userId: snapshot.user.id,
@@ -102,7 +107,7 @@ export function createFeishuWebActorResolver(ports: FeishuWebActorResolverPorts)
     } catch {
       return null;
     }
-    if (!validSnapshot(snapshot)) return null;
+    if (!validSnapshot(snapshot) || isImpersonated(snapshot)) return null;
     let ageMs: number | null;
     try {
       ageMs = await ports.readFeishuSessionAgeMs(snapshot);
@@ -146,10 +151,17 @@ function readSessionSnapshot(auth: Auth, headers: Headers): Promise<WebSessionSn
     headers,
     // The actor gate must never authorize from a stale signed cache.
     query: { disableCookieCache: true, disableRefresh: true },
-  }).then(result => result ? {
-    user: { id: result.user.id, email: result.user.email ?? null },
-    session: { id: result.session.id },
-  } : null);
+  }).then(result => {
+    if (!result) return null;
+    const impersonatedBy = "impersonatedBy" in result.session ? result.session.impersonatedBy : null;
+    return {
+      user: { id: result.user.id, email: result.user.email ?? null },
+      session: {
+        id: result.session.id,
+        impersonatedBy: typeof impersonatedBy === "string" ? impersonatedBy : null,
+      },
+    };
+  });
 }
 
 /** Resolve a request into an actor (legacy or Feishu), or null for every failure. */

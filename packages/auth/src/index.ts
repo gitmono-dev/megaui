@@ -1,6 +1,8 @@
 export {
   AUTH_ROUTE_PREFIX,
+  CLOSED_IDENTITY_WRITE_OPERATIONS,
   createAuth,
+  isClosedIdentityWriteOperation,
   toNextJsHandler,
   type Auth,
   type CreateAuthConfig,
