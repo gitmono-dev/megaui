@@ -48,32 +48,32 @@ OPS-01 Description core list (auth → code → CL → docs/collab → issues �
 
 ## Live-tier runbook
 
+From the megaui root:
+
 ```bash
-docker compose -p mega2-it -f ../mega2/docker-compose.test.yml \
-  --profile app --profile web up -d --build --wait
-curl -sf http://127.0.0.1:17001/api/health
-curl -sf http://127.0.0.1:17002/health
-docker compose -p mega2-it -f ../mega2/docker-compose.test.yml images website-next megaui-collab
-# record digests in docs/implementation/live-e2e-notes.md
-
-export E2E_BASE_URL=http://127.0.0.1:17001 E2E_SKIP_WEBSERVER=1
-export DATABASE_URL=postgresql://mega2:replace-with-db-password@127.0.0.1:15432/website
-export BETTER_AUTH_URL=http://127.0.0.1:17001 APP_BASE_URL=http://127.0.0.1:17001
-export BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:17001,http://127.0.0.1:17001
-export MEGA2_PUBLIC_BASE_URL=http://127.0.0.1:19180
-export NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:17002
-# plus S3_* matching compose when running upload.spec.ts
-#
-# Secret-bearing exports (BETTER_AUTH_SECRET, MEGA_COLLAB_INTERNAL_TOKEN) are
-# intentionally not written here: they must match the values in
-# ../mega2/docker-compose.test.yml, and recording them literally would
-# violate ER-11 residue discipline. Export them from the compose env (or a local
-# .env kept out of VCS) before running live-tier specs.
-
-pnpm exec playwright test apps/web/tests/e2e/<live-specs>
+bash scripts/e2e-live-stack.sh apps/web/tests/e2e/<spec>.spec.ts
 ```
 
-See `docs/implementation/live-e2e-notes.md` for digests and re-pin notes.
+That command starts a private Compose stack for this invocation, checks that the stack belongs to this run, runs the given Playwright specs, and deletes only the containers, volumes, networks, and images this invocation created. It does not start, stop, or delete the shared integration stack.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 - Mock 自身 API-only 集成：[feishu-mock](catalog/feishu-mock.md)（真实 CLI/HTTP 协议：token、单人读取、定向消息、在职状态控制与 reset；Mock 不再发送回调或记录事件（FSL-140），部门分页与游标已删除（FSL-167）；无网站/DB/browser；专用配置 `playwright.feishu-mock.config.ts`）
 
