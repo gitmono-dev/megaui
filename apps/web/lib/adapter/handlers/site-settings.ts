@@ -8,13 +8,16 @@
 // The README lives in megaui's own database: mega2 never lands product writes on
 // `/`, so a root README.md in the monorepo could not be edited (ADR-FU-06).
 
-import { MegaUnauthorizedError } from "@megaui/engine";
+import { MegaForbiddenError, MegaUnauthorizedError } from "@megaui/engine";
 import { z } from "zod";
 
 import { resolveWebActor } from "@/lib/enterprise-session";
 import { getSiteSettingsDomain } from "@/lib/engine";
 import { markdownToProseBlocks } from "../markdown-to-prose";
-import { getMega2AdminStatus, requireMega2Admin } from "../mega2/admin";
+import { getPool } from "@megaui/database";
+
+import { getMega2AdminStatus } from "../mega2/admin";
+import { requireSystemAdmin } from "@/lib/system-admin/gate";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
 import { only } from "./shared";
 
@@ -42,7 +45,19 @@ registerMegaRoute({
     if (!actor) throw new MegaUnauthorizedError("A signed-in session is required");
     // Validate the body before asking mega2, so malformed input never reaches it.
     const input = updateCodeReadmeSchema.parse(context.body ?? {});
-    await requireMega2Admin(context.headers);
+    try {
+      await requireSystemAdmin(context.headers);
+    } catch (error) {
+      if (error instanceof MegaForbiddenError) {
+        await getPool().query(
+          `insert into system_admin_audit
+             (id, actor_user_id, actor_kind, action, target_ref, result, reason_code)
+           values (md5(random()::text), $1, 'user', 'code_readme.write', 'code_readme', 'rejected', 'SYSTEM_ADMIN_REQUIRED')`,
+          [actor.userId],
+        );
+      }
+      throw error;
+    }
     await getSiteSettingsDomain().siteSettings.setCodeReadme({
       markdown: input.markdown,
       actorUserId: actor.userId,

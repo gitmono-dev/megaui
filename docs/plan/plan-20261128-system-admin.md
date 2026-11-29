@@ -1115,7 +1115,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** PUT 改为系统管理员，并与审计共用一个事务。唯一行为轴：Code README 的系统管理员写入。
 
@@ -1125,14 +1125,14 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 只有系统角色可以 PUT 成功。只有代码角色、两者都没有、未登录分别是 403、403、401。403 不调用 mega2，不写 `mega_site_settings`，只提交 rejected 审计。
-- [ ] 成功保存和清空在同一事务写内容和 success 审计。审计失败时内容回滚。
-- [ ] GET 对普通登录用户仍可用。本卡不改编辑页。`ADM-32` 发布前，旧页面仍可能按 mega2 `admin/me` 显示表单，代码管理员保存会得到 403。这个窗口已接受，不在本卡验收编辑页。
-- [ ] body 仍是严格 `{ markdown }`。审计不保存 markdown。
+- [x] 只有系统角色可以 PUT 成功。只有代码角色、两者都没有、未登录分别是 403、403、401。403 不调用 mega2，不写 `mega_site_settings`，只提交 rejected 审计。
+- [x] 成功保存和清空在同一事务写内容和 success 审计。审计失败时内容回滚。
+- [x] GET 对普通登录用户仍可用。本卡不改编辑页。`ADM-32` 发布前，旧页面仍可能按 mega2 `admin/me` 显示表单，代码管理员保存会得到 403。这个窗口已接受，不在本卡验收编辑页。
+- [x] body 仍是严格 `{ markdown }`。审计不保存 markdown。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/mega-site-settings.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/mega-site-settings.spec.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`。授权收紧不是 T-3 的删除或重命名。
 
@@ -2291,7 +2291,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | `41e18d0` | 推送 `f2fd143..41e18d0`；`quality` 由后续卡补记 | 未发布 |
 | ADM-21 | 2026-11-29 10:11:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-ban.spec.ts` 1 passed；`mega2-session.test.ts` 23 passed | `system-admin.md` 补了禁用 | `415784e` | 推送 `41e18d0..415784e`；`quality` 由后续卡补记 | 未发布 |
 | ADM-05 | 2026-11-29 10:15:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-users-list.spec.ts` 1 passed；Playwright `system-admin-users.spec.ts` 1 passed | `system-admin.md` 补了用户列表 | `c19ef88` | 推送 `415784e..c19ef88`；`quality` 由后续卡补记 | 未发布 |
-| ADM-06 | 2026-11-29 10:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-audit.spec.ts` 1 passed；Playwright `system-admin-audit.spec.ts` 1 passed | `system-admin.md` 补了审计读取 | 本提交 | 推送后由 ADM-07 补记 | 未发布 |
+| ADM-06 | 2026-11-29 10:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-audit.spec.ts` 1 passed；Playwright `system-admin-audit.spec.ts` 1 passed | `system-admin.md` 补了审计读取 | `f2c2b01` | 推送 `c19ef88..f2c2b01`；`quality` 由后续卡补记 | 未发布 |
+| ADM-07 | 2026-11-29 10:26:00 UTC | 本地 Verification 通过；双仓发布未做 | `mega-site-settings.spec.ts` 9 passed | `code-readme-settings.md` 与 `system-admin.md` 补了授权 | 本提交 | 推送后由 ADM-32 补记 | 未发布 |
 
 ## Review log
 

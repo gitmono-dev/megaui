@@ -4,11 +4,12 @@ Code 根页面（`/<lang>/workspace/code`）在根目录文件列表下方显示
 
 不写入仓库的原因：mega2 trunk 形态下，`git push` 到 `/` 被拒绝，产品写 API 也从不在 `/` 落地（mega2 ADR-FU-06），根目录的 `README.md` 无法修改；大型 monorepo 也不适合为改一个文件而完整 clone。
 
-## 权限
+## 权限（ADM-07 起）
 
-- 谁是管理员以 mega2 为准：BFF 调用 mega2 `GET /api/v1/admin/me`（转发会话 cookie），读取 `/.mega_cedar.json` 中 `UserGroup::"admin"` 的直接成员。
-- 失败即拒绝：mega2 返回 401/403 视为非管理员；其它失败（超时、5xx、响应不符合契约）原样报错，不会放行写入。
-- 设置导航始终显示「管理」分组（导航本身不发请求）；非管理员打开该分区只看到无权限提示。保存时服务端会再次校验管理员身份，前端隐藏不是安全边界。
+- PUT 的授权改为 megaui 系统管理员：只有 `role=system_admin` 且当前会话有 `system_admin_session` 凭证可以保存或清空。只有代码角色、两者都没有得到 403，未登录得到 401。
+- 403 不调用 mega2，不写 `mega_site_settings`，只提交 rejected 审计。保存或清空与 success 审计在同一事务提交，审计失败时内容回滚。审计不保存 markdown。
+- `GET /api/mega/admin/me` 仍按 mega2 返回代码管理员身份。`GET /api/mega/code-readme` 对普通登录用户仍可用。
+- `ADM-32` 发布前，旧编辑页仍可能按 mega2 `admin/me` 显示表单，代码管理员保存会得到 403。这个窗口已接受。
 
 ## BFF 接口
 
@@ -18,9 +19,9 @@ Code 根页面（`/<lang>/workspace/code`）在根目录文件列表下方显示
 |---|---|---|
 | `GET /api/mega/code-readme` | 已登录用户 | 返回 `{ markdown, updatedAt, updatedBy, blocks }`；未设置时 `markdown` 为空、`blocks` 为空数组 |
 | `GET /api/mega/admin/me` | 已登录用户 | 返回 `{ isAdmin }` |
-| `PUT /api/mega/admin/code-readme` | mega2 管理员 | 请求体 `{ markdown }`（严格校验，不接受其它字段）；空白内容清除 README；超过 `MEGA_CODE_README_MAX_LENGTH`（100,000 个 UTF-16 码元）返回 400；非管理员返回 403 |
+| `PUT /api/mega/admin/code-readme` | megaui 系统管理员 | 请求体 `{ markdown }`（严格校验，不接受其它字段）；空白内容清除 README；超过 `MEGA_CODE_README_MAX_LENGTH`（100,000 个 UTF-16 码元）返回 400；非管理员返回 403 |
 
-请求体先校验，校验通过后才询问 mega2，再写库。`blocks` 由 `markdownToProseBlocks` 在服务端生成，与仓库内 README 预览使用同一渲染规则。
+请求体先校验。写入不再询问 mega2，而是通过系统门后写库，并在同一事务提交审计。`blocks` 由 `markdownToProseBlocks` 在服务端生成，与仓库内 README 预览使用同一渲染规则。
 
 ## 存储
 

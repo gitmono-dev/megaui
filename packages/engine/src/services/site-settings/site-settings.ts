@@ -4,7 +4,7 @@
 // decided by the BFF (mega2 admin group) before `setCodeReadme` is called;
 // the service still requires a signed-in actor so every write is attributed.
 import { MEGA_CODE_README_MAX_LENGTH } from "@megaui/core";
-import { megaSiteSettingKeys, megaSiteSettings, type Database } from "@megaui/database";
+import { getPool, megaSiteSettingKeys, megaSiteSettings, type Database } from "@megaui/database";
 import { eq } from "drizzle-orm";
 
 import { MegaBadRequestError, MegaUnauthorizedError } from "../../errors";
@@ -65,25 +65,34 @@ export function createSiteSettingsService(database: Database): SiteSettingsServi
       );
     }
 
-    if (!input.markdown.trim()) {
-      await database.delete(megaSiteSettings).where(eq(megaSiteSettings.key, key));
-      return { ...EMPTY_CODE_README };
+    const client = await getPool().connect();
+    try {
+      await client.query("begin");
+      if (!input.markdown.trim()) {
+        await client.query(`delete from mega_site_settings where key = $1`, [key]);
+      } else {
+        await client.query(
+          `insert into mega_site_settings (key, value, updated_by, created_at, updated_at)
+           values ($1, $2, $3, now(), now())
+           on conflict (key) do update set value = excluded.value,
+             updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+          [key, input.markdown, actorUserId],
+        );
+      }
+      await client.query(
+        `insert into system_admin_audit
+           (id, actor_user_id, actor_kind, action, target_ref, result, reason_code)
+         values (md5(random()::text), $1, 'user', 'code_readme.write', 'code_readme', 'success', $2)`,
+        [actorUserId, input.markdown.trim() ? "WRITE" : "CLEAR"],
+      );
+      await client.query("commit");
+    } catch (error) {
+      try { await client.query("rollback"); } catch { /* already closed */ }
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const now = new Date();
-    const [row] = await database
-      .insert(megaSiteSettings)
-      .values({ key, value: input.markdown, updatedBy: actorUserId, updatedAt: now })
-      .onConflictDoUpdate({
-        target: megaSiteSettings.key,
-        set: { value: input.markdown, updatedBy: actorUserId, updatedAt: now },
-      })
-      .returning();
-    return {
-      markdown: row!.value,
-      updatedAt: row!.updatedAt.toISOString(),
-      updatedBy: row!.updatedBy,
-    };
+    return getCodeReadme();
   }
 
   return { getCodeReadme, setCodeReadme };

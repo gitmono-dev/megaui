@@ -102,6 +102,12 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 `GET /api/mega/system-admin/audit` 按 `created_at desc, id desc` 分页，使用 `beforeCreatedAt` 与 `beforeId` 游标。时间戳相同时不重复、不漏行。只返回 id、actor、action、target_ref、result、reason_code、request_id、created_at，不返回 recovery_json。页面区分 success、rejected、upstream_failed、unknown。非管理员 403。
 
+## Code README 的系统管理员写入（ADM-07）
+
+`PUT /api/mega/admin/code-readme` 不再调用 mega2 做写入授权。只有系统管理员可以保存或清空。只有代码角色或两者都没有得到 403，未登录得到 401。403 不写 `mega_site_settings`，只提交 rejected 审计。
+
+保存或清空与 success 审计在同一事务提交。审计失败时内容回滚。审计不保存 markdown。GET 仍对普通登录用户可用。旧编辑页在 `ADM-32` 前仍可能按 mega2 `admin/me` 显示表单，但保存会得到 403。
+
 ## 后台入口（ADM-20）
 
 工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。

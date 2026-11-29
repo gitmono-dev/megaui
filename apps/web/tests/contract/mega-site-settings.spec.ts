@@ -17,6 +17,7 @@ import { z } from "zod";
 
 const sessionState = vi.hoisted(() => ({
   actor: { userId: "usr_admin", email: "admin@example.test" } as { userId: string; email: string } | null,
+  systemAdmin: true,
 }));
 
 const store = vi.hoisted(() => ({
@@ -26,6 +27,30 @@ const store = vi.hoisted(() => ({
 
 vi.mock("@/lib/enterprise-session", () => ({
   resolveWebActor: async () => sessionState.actor,
+}));
+
+vi.mock("@/lib/system-admin/gate", () => ({
+  requireSystemAdmin: async () => {
+    if (!sessionState.actor) throw new MegaUnauthorizedError("A signed-in session is required");
+    if (!sessionState.systemAdmin) throw new MegaForbiddenError("SYSTEM_ADMIN_REQUIRED");
+    return sessionState.actor;
+  },
+}));
+
+const queryLog = vi.hoisted(() => ({ sql: [] as string[], failOn: null as string | null }));
+vi.mock("@megaui/database", async importOriginal => ({
+  ...(await importOriginal<typeof import("@megaui/database")>()),
+  getPool: () => ({
+    query: async (sql: string) => ({ rows: [] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        queryLog.sql.push(sql.trim());
+        if (queryLog.failOn && sql.includes(queryLog.failOn)) throw new Error("injected failure");
+        return { rows: [] };
+      },
+      release: () => undefined,
+    }),
+  }),
 }));
 
 vi.mock("@/lib/engine", () => ({
@@ -43,6 +68,7 @@ vi.mock("@/lib/engine", () => ({
   }),
 }));
 
+import { createSiteSettingsService } from "@megaui/engine";
 import { dispatchMegaRequest } from "../../lib/adapter/dispatch";
 import "../../lib/adapter/handlers/site-settings";
 import { getMega2AdminStatus, requireMega2Admin } from "../../lib/adapter/mega2/admin";
@@ -88,6 +114,7 @@ beforeEach(() => {
   stubState.reply = { status: 200, isAdmin: true };
   stubState.requests.length = 0;
   sessionState.actor = { userId: "usr_admin", email: "admin@example.test" };
+  sessionState.systemAdmin = true;
   store.setting = { markdown: "", updatedAt: null, updatedBy: null };
   store.writes.length = 0;
 });
@@ -100,6 +127,7 @@ function dispatch(method: "GET" | "PUT", segments: string[], body?: unknown) {
 
 describe("mega2 admin status", () => {
   it("reads is_admin from /api/v1/admin/me and forwards only the cookie", async () => {
+    sessionState.systemAdmin = true;
     stubState.reply = { status: 200, isAdmin: true };
     expect(await getMega2AdminStatus(cookieHeaders())).toEqual({ isAdmin: true });
     stubState.reply = { status: 200, isAdmin: false };
@@ -132,7 +160,7 @@ describe("site-settings BFF routes", () => {
     expect(await dispatch("GET", ["admin", "me"])).toEqual({ isAdmin: false });
   });
 
-  it("PUT admin/code-readme stores the README for a mega2 admin", async () => {
+  it("PUT admin/code-readme stores the README for a system admin", async () => {
     const result = z
       .object({ markdown: z.string(), updatedBy: z.string() })
       .parse(await dispatch("PUT", ["admin", "code-readme"], { markdown: "# New" }));
@@ -140,16 +168,13 @@ describe("site-settings BFF routes", () => {
     expect(store.writes).toEqual([{ markdown: "# New", actorUserId: "usr_admin" }]);
   });
 
-  it("PUT admin/code-readme is forbidden for a non-admin and writes nothing", async () => {
-    stubState.reply = { status: 200, isAdmin: false };
+  it("PUT admin/code-readme is forbidden for a non-system admin and writes nothing", async () => {
+    sessionState.systemAdmin = false;
     await expect(dispatch("PUT", ["admin", "code-readme"], { markdown: "# New" })).rejects.toBeInstanceOf(
       MegaForbiddenError,
     );
-    stubState.reply = { status: 500 };
-    await expect(dispatch("PUT", ["admin", "code-readme"], { markdown: "# New" })).rejects.toBeInstanceOf(
-      MegaInternalError,
-    );
     expect(store.writes).toEqual([]);
+    expect(stubState.requests).toEqual([]);
   });
 
   it("PUT admin/code-readme rejects a missing session or malformed body before asking mega2", async () => {
@@ -164,5 +189,37 @@ describe("site-settings BFF routes", () => {
     );
     expect(stubState.requests).toEqual([]);
     expect(store.writes).toEqual([]);
+  });
+});
+
+describe("ADM-07 README write transaction", () => {
+  const database = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => [{ value: "# Written", updatedAt: new Date("2026-11-29T00:00:00Z"), updatedBy: "usr_admin" }],
+        }),
+      }),
+    }),
+  };
+
+  it("commits the content and success audit together", async () => {
+    queryLog.sql.length = 0;
+    queryLog.failOn = null;
+    await createSiteSettingsService(database as never).setCodeReadme({ markdown: "# Written", actorUserId: "usr_admin" });
+    expect(queryLog.sql[0]).toBe("begin");
+    expect(queryLog.sql.some(sql => sql.includes("insert into mega_site_settings"))).toBe(true);
+    expect(queryLog.sql.some(sql => sql.includes("insert into system_admin_audit"))).toBe(true);
+    expect(queryLog.sql.at(-1)).toBe("commit");
+  });
+
+  it("rolls the content back when the audit insert fails", async () => {
+    queryLog.sql.length = 0;
+    queryLog.failOn = "insert into system_admin_audit";
+    await expect(createSiteSettingsService(database as never).setCodeReadme({
+      markdown: "# Failure",
+      actorUserId: "usr_admin",
+    })).rejects.toThrow("injected failure");
+    expect(queryLog.sql.at(-1)).toBe("rollback");
   });
 });
