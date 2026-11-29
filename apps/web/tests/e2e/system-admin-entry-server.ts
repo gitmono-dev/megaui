@@ -78,6 +78,18 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/users")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      const users = await database.pool.query(`select id, role, banned from "user" order by id limit 100`);
+      const rows = users.rows.map(user => `<tr data-user-id="${user.id}"><td>${user.id}</td><td>${user.role}</td></tr>`).join("");
+      send(response, 200, `<main><h1>Users</h1><table>${rows}</table></main>`);
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

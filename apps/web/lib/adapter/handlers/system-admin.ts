@@ -1,8 +1,9 @@
+import { getPool } from "@megaui/database";
 import { z } from "zod";
 
 import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
-import { readSystemAdminMe } from "@/lib/system-admin/gate";
+import { readSystemAdminMe, requireSystemAdmin } from "@/lib/system-admin/gate";
 import { setSystemAdminBanned } from "@/lib/system-admin/ban";
 import { changeSystemAdminRole } from "@/lib/system-admin/role";
 
@@ -14,10 +15,49 @@ const banSchema = z.object({
   banned: z.boolean(),
   operationId: z.string().uuid(),
 }).strict();
+const usersQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  after: z.string().optional(),
+});
 
 registerMegaRoute({
   match: (method, segments) => method === "GET" && only(segments, ["system-admin", "me"]),
   handle: async (context) => readSystemAdminMe(context.headers),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET" && only(segments, ["system-admin", "users"]),
+  handle: async (context) => {
+    await requireSystemAdmin(context.headers);
+    const query = usersQuerySchema.parse(Object.fromEntries(context.searchParams));
+    const limit = Math.min(query.limit, 100);
+    const result = await getPool().query<{
+      id: string;
+      name: string;
+      email: string;
+      role: string | null;
+      banned: boolean | null;
+      ban_expires: Date | null;
+    }>(
+      `select id, name, email, role, banned, ban_expires from "user"
+        where ($1::text is null or id > $1)
+        order by id limit $2`,
+      [query.after ?? null, limit + 1],
+    );
+    const users = result.rows.slice(0, limit);
+    const nextAfter = result.rows.length > limit ? users.at(-1)?.id ?? null : null;
+    return {
+      users: users.map(user => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        banned: user.banned,
+        banExpires: user.ban_expires,
+      })),
+      nextAfter,
+    };
+  },
 });
 
 registerMegaRoute({

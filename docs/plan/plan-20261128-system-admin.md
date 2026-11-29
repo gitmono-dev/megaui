@@ -1015,7 +1015,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `GET /api/mega/system-admin/users` 和 `/{lang}/workspace/admin/users`。唯一行为轴：列出已有用户并调用已发布的角色和禁用接口。
 
@@ -1025,15 +1025,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 列表只含已有用户，按 `id` 稳定分页，默认 50，最大 100。没有邮箱新建框。
-- [ ] 页面把 role 和 ban 提交到已发布路径，并展示 404、409、403。
-- [ ] 非管理员直接打开页面得到 403，列表请求数为 0。
-- [ ] 中英文键成对。正式 catch-all 分发 GET。
+- [x] 列表只含已有用户，按 `id` 稳定分页，默认 50，最大 100。没有邮箱新建框。
+- [x] 页面把 role 和 ban 提交到已发布路径，并展示 404、409、403。
+- [x] 非管理员直接打开页面得到 403，列表请求数为 0。
+- [x] 中英文键成对。正式 catch-all 分发 GET。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-users-list.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-users.spec.ts`（spec `(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-users-list.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-users.spec.ts`（spec `(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2289,7 +2289,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | `2dda9b8` | 推送 `fba8ff1..2dda9b8`；`quality` 由后续卡补记 | 未发布 |
 | ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | `f2fd143` | 推送 `2dda9b8..f2fd143`；`quality` 由后续卡补记 | 未发布 |
 | ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | `41e18d0` | 推送 `f2fd143..41e18d0`；`quality` 由后续卡补记 | 未发布 |
-| ADM-21 | 2026-11-29 10:11:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-ban.spec.ts` 1 passed；`mega2-session.test.ts` 23 passed | `system-admin.md` 补了禁用 | 本提交 | 推送后由 ADM-05 补记 | 未发布 |
+| ADM-21 | 2026-11-29 10:11:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-ban.spec.ts` 1 passed；`mega2-session.test.ts` 23 passed | `system-admin.md` 补了禁用 | `415784e` | 推送 `41e18d0..415784e`；`quality` 由后续卡补记 | 未发布 |
+| ADM-05 | 2026-11-29 10:15:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-users-list.spec.ts` 1 passed；Playwright `system-admin-users.spec.ts` 1 passed | `system-admin.md` 补了用户列表 | 本提交 | 推送后由 ADM-06 补记 | 未发布 |
 
 ## Review log
 

@@ -305,6 +305,16 @@ export const en = {
       entry: "System admin",
       overview: "System overview",
       forbidden: "You do not have access to system administration.",
+      users: {
+        title: "Users",
+        active: "Active",
+        banned: "Banned",
+        ban: "Ban",
+        unban: "Unban",
+        grant: "Grant system admin",
+        revoke: "Revoke system admin",
+        errorPrefix: "Request failed",
+      },
     },
     images: { title: "Images", description: "Browse container image repositories in Mega2.", search: "Search repositories", searchTags: "Search tags", empty: "No image repositories found.", unavailable: "The image registry is unavailable or access is not enabled.", retry: "Retry", loading: "Loading images…", more: "Load more", back: "All repositories", tags: "Tags", noTags: "No tags found." },
     nav: {
