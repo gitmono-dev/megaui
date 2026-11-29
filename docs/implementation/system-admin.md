@@ -135,3 +135,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 添加组成员（ADM-11）
 
 `POST /api/v1/admin/groups/{group_id}/members` 添加成员。名单去重、拒绝空字符串，单次最多 100 个。非法时不打 mega2。成功审计记录 group id 和用户名数量，不记录 cookie。非代码管理员业务请求数为 0。未知结果不自动重放。
+
+## 移除一名组成员（ADM-24）
+
+`DELETE /api/v1/admin/groups/{group_id}/members/{username}` 只移除路径中的一个用户名。`removed=false` 记 `upstream_failed` / `UPSTREAM_NO_CHANGE`，不记 success。404 写失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。

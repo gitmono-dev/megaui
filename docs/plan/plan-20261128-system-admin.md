@@ -1581,7 +1581,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-11` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `DELETE /api/v1/admin/groups/{group_id}/members/{username}`。唯一行为轴：移除一名组成员。
 
@@ -1591,15 +1591,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 只移除路径中的一个用户名。`removed=false` 不算 success 审计。
-- [ ] 404 写 failed 审计。
-- [ ] 非代码管理员业务 DELETE 数为 0。
-- [ ] 未知结果不自动再删。
+- [x] 只移除路径中的一个用户名。`removed=false` 不算 success 审计。
+- [x] 404 写 failed 审计。
+- [x] 非代码管理员业务 DELETE 数为 0。
+- [x] 未知结果不自动再删。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-member-remove.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-member-remove.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-member-remove.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-member-remove.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2299,7 +2299,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-22 | 2026-11-29 10:51:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-create.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了创建组 | `98d0963` | 推送 `fb8af65..98d0963`；`quality` 由后续卡补记 | 未发布 |
 | ADM-10 | 2026-11-29 11:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了更新组 | `04b07a9` | 推送 `98d0963..04b07a9`；`quality` 由后续卡补记 | 未发布 |
 | ADM-23 | 2026-11-29 11:24:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-delete.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了删除组 | `108073a` | 推送 `04b07a9..108073a`；`quality` 由后续卡补记 | 未发布 |
-| ADM-11 | 2026-11-29 11:50:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-members-add.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了添加成员 | 本提交 | 推送后由 ADM-24 补记 | 未发布 |
+| ADM-11 | 2026-11-29 11:50:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-members-add.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了添加成员 | `cc8d88c` | 推送 `108073a..cc8d88c`；`quality` 由后续卡补记 | 未发布 |
+| ADM-24 | 2026-11-29 12:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-member-remove.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了移除成员 | 本提交 | 推送后由 ADM-25 补记 | 未发布 |
 
 ## Review log
 

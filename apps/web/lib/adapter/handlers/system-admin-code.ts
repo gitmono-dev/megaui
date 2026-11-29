@@ -4,6 +4,7 @@ import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
+import { removeMega2GroupMember } from "../mega2/group-member-remove";
 import { addMega2GroupMembers } from "../mega2/group-members-add";
 import { deleteMega2Group } from "../mega2/groups-delete";
 import { restoreMega2Group, updateMega2Group } from "../mega2/groups-update";
@@ -67,6 +68,23 @@ registerMegaRoute({
       operationId: z.string().uuid(),
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "DELETE"
+    && segments.length === 5
+    && segments[0] === "system-admin"
+    && segments[1] === "groups"
+    && segments[3] === "members",
+  handle: async (context) => {
+    const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
+    return removeMega2GroupMember({
+      headers: context.headers,
+      groupId: context.segments[2] ?? "",
+      username: context.segments[4] ?? "",
+      ...body,
+    });
   },
 });
 
