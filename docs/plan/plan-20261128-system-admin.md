@@ -523,7 +523,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Split:** 自 `ADM-19` 拆出。
 
@@ -535,13 +535,13 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] GitHub 与 Google 都不在 `trustedProviders` 里。
-- [ ] 提供方未声明同一邮箱已验证时，不关联、不改 `email_verified`、不创建会话。
-- [ ] `social-providers.test.ts` 覆盖 GitHub 不再无条件已验证。
+- [x] GitHub 与 Google 都不在 `trustedProviders` 里。
+- [x] 提供方未声明同一邮箱已验证时，不关联、不改 `email_verified`、不创建会话。
+- [x] `social-providers.test.ts` 覆盖 GitHub 不再无条件已验证。
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/auth/src/social-providers.test.ts apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/auth/src/social-providers.test.ts apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`
 
@@ -2279,7 +2279,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | `77888a810d78a066806f29fb09007d7ab047c03d` | 推送 `d73ccaa..77888a8`；`quality` 由后续卡补记 | 未发布 |
 | ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | `f312105b43ea915a2c4927ef95e63e8dad15224c` | 推送 `77888a8..f312105`；`quality` 由后续卡补记 | 未发布 |
 | ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | `0234f93` | 推送 `f312105..0234f93`；`quality` 由后续卡补记 | 未发布 |
-| ADM-19 | 2026-11-29 08:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 1 passed；`signup.test.ts` 32 passed | `system-admin.md` 补了飞书证明 | 本提交 | 推送后由 ADM-33 补记 | 未发布 |
+| ADM-19 | 2026-11-29 08:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 1 passed；`signup.test.ts` 32 passed | `system-admin.md` 补了飞书证明 | `dcc063a` | 推送 `0234f93..dcc063a`；`quality` 由后续卡补记 | 未发布 |
+| ADM-33 | 2026-11-29 08:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `social-providers.test.ts` 3 passed；`system-admin-login-proof.spec.ts` 1 passed | `system-admin.md` 补了关联边界 | 本提交 | 推送后由 ADM-35 补记 | 未发布 |
 
 ## Review log
 

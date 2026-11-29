@@ -331,7 +331,7 @@ export function createAuth(config: CreateAuthConfig) {
     account: {
       accountLinking: {
         enabled: true,
-        trustedProviders: ["google", "github"],
+        trustedProviders: [],
       },
     },
     session: {

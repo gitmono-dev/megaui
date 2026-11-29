@@ -24,7 +24,7 @@ export type ResolvedSocialProviders = {
   github?: {
     clientId: string;
     clientSecret: string;
-    mapProfileToUser: (profile: unknown) => { emailVerified: true };
+    mapProfileToUser: (profile: unknown) => { emailVerified?: true };
   };
 };
 
@@ -52,8 +52,10 @@ export function resolveSocialProviders(input: SocialProvidersInput): ResolvedSoc
     providers.github = {
       clientId: input.github.clientId.trim(),
       clientSecret: input.github.clientSecret.trim(),
-      mapProfileToUser() {
-        return { emailVerified: true };
+      mapProfileToUser(profile: unknown) {
+        const record = profile !== null && typeof profile === "object" ? profile as Record<string, unknown> : {};
+        const verified = record.email_verified === true || record.emailVerified === true;
+        return verified ? { emailVerified: true as const } : {};
       },
     };
   }

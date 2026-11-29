@@ -47,3 +47,7 @@ HTTP 回答 `404`，响应体 `{ "error": "NOT_FOUND" }`，`Cache-Control: no-st
 - 同一身份的本次邮箱与本地邮箱不同时，不写新证明，并删除该用户已有的飞书证明。
 - 代登录会话不写证明。
 - 只有当时 `role = system_admin` 才写 `system_admin_session`。凭证写入失败则回滚这次证明、删除刚建会话并返回 503。
+
+## 拦住未证明的邮箱关联（ADM-33）
+
+`trustedProviders` 为空。GitHub 不再把每个资料都标成邮箱已验证；只有资料明确给出 `email_verified` 或 `emailVerified` 为 true 时才这样标记。Google 和 GitHub 都不会因为在可信列表里而关联到已有用户。

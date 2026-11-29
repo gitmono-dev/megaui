@@ -22,7 +22,9 @@ describe("resolveSocialProviders", () => {
     });
     expect(both.google).toEqual({ clientId: "g-id", clientSecret: "g-secret" });
     expect(both.github?.clientId).toBe("gh-id");
-    expect(both.github?.mapProfileToUser({})).toEqual({ emailVerified: true });
+    expect(both.github?.mapProfileToUser({})).toEqual({});
+    expect(both.github?.mapProfileToUser({ email_verified: true })).toEqual({ emailVerified: true });
+    expect(both.github?.mapProfileToUser({ emailVerified: false })).toEqual({});
 
     const googleOnly = resolveSocialProviders({
       google: { clientId: "g-id", clientSecret: "g-secret" },
