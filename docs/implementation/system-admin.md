@@ -123,3 +123,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 创建用户组（ADM-22）
 
 `POST /api/v1/admin/groups` 创建 mega2 用户组。名称按 UTF-8 字节校验，空或超过 255 字节为 400。重名 409。首次上游超时经正式 catch-all 返回 504，重放返回 409 `UNKNOWN_OUTCOME`。同一 operationId 不第二次创建，页面不自动重试。成功写 success 审计。非代码管理员的业务 POST 数为 0。
+
+## 更新用户组（ADM-10）
+
+`PUT /api/v1/admin/groups/{group_id}` 更新组。名称校验与创建相同，404 与 409 分别映射，不落到 500。成功前把旧 name 和 description 存到 operation 的 recovery_json。补偿用新 operationId 把这两个字段一起 PUT 回去，不只恢复名称。未知结果不自动重放。

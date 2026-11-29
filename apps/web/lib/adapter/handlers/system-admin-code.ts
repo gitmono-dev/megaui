@@ -4,6 +4,7 @@ import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
+import { restoreMega2Group, updateMega2Group } from "../mega2/groups-update";
 import { getGroup, getUserGroups, listGroupMembers, listGroups } from "../mega2/groups-read";
 
 const paginationSchema = z.object({
@@ -26,6 +27,30 @@ registerMegaRoute({
 registerMegaRoute({
   match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "list"]),
   handle: async (context) => listGroups(context.headers, pagination(context.body)),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "PUT"
+    && segments.length === 4
+    && segments[0] === "system-admin"
+    && segments[1] === "groups"
+    && segments[3] === "update",
+  handle: async (context) => {
+    const body = z.object({
+      name: z.string(),
+      description: z.string().optional(),
+      operationId: z.string().uuid(),
+    }).strict().parse(context.body);
+    return updateMega2Group({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "restore"]),
+  handle: async (context) => {
+    const body = z.object({ operationId: z.string().uuid(), newOperationId: z.string().uuid() }).strict().parse(context.body);
+    return restoreMega2Group({ headers: context.headers, ...body });
+  },
 });
 
 registerMegaRoute({
