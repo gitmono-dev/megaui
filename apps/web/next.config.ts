@@ -6,6 +6,9 @@ void env;
 const siteName = process.env.MEGA_SITE_NAME?.trim() || "Mega";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    authInterrupts: true,
+  },
   env: {
     NEXT_PUBLIC_MEGA_SITE_NAME: siteName,
   },
