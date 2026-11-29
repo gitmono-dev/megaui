@@ -242,7 +242,7 @@ jobs:
       - name: Unit tests (CMD-05)
         env:
           # Keep isolated database and source-copy setup within runner I/O capacity.
-          VITEST_MAX_WORKERS: '2'
+          VITEST_MAX_WORKERS: '1'
           TMPDIR: ${{ env.MEGAUI_TEST_TMPDIR }}
         run: pnpm vitest run
 

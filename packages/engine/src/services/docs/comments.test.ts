@@ -66,7 +66,7 @@ describe.skipIf(!adminDatabaseUrl)("docs comments list+create (DC-01, throwaway 
       await client.close();
       await migratePool.end();
     }
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await adminPool.query(

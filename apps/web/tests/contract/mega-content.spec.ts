@@ -46,7 +46,7 @@ describe(
       await fixture.start();
 
       sessionCookieHeader = await fixture.mint();
-    }, 60_000);
+    }, 180_000);
 
     describe("docs domain", () => {
       it("publishes and retracts a document through authenticated BFF routes", async () => {

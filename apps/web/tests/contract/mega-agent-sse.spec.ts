@@ -100,7 +100,7 @@ describe(
       });
       actorUserId = session?.user?.id ?? "";
       expect(actorUserId).not.toBe("");
-    }, 60_000);
+    }, 180_000);
 
     beforeEach(async () => {
       resetEngineDomainsForTests();

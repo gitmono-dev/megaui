@@ -59,7 +59,7 @@ beforeAll(async () => {
     await fixture.start();
 
   cookie = await fixture.mint();
-}, 60_000);
+}, 180_000);
 
 afterEach(async () => {
   await stub?.close();

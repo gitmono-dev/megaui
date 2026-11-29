@@ -57,7 +57,7 @@ describe.skipIf(!adminDatabaseUrl)("createReleasesService list/publish/assets (E
       await client.close();
       await migratePool.end();
     }
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await adminPool.query(

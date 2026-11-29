@@ -69,7 +69,7 @@ describe(
         process.env.MEGA2_PUBLIC_BASE_URL ?? "http://127.0.0.1:19180";
 
       sessionCookieHeader = await fixture.mint();
-    }, 60_000);
+    }, 180_000);
 
     afterEach(() => {
       vi.restoreAllMocks();
