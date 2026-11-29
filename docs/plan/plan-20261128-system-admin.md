@@ -748,7 +748,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Split:** 自 `ADM-02` 拆出。
 
@@ -760,15 +760,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] `createAuth` 增加可选的登录后回调。`apps/web/lib/auth.ts` 注入它。Google 登录返回成功前调用消费函数；GitHub 回调不调用它。
-- [ ] legacy 邮箱 token 消费成功后，在同一请求里调用消费函数，不等待重启。
-- [ ] 启动扫描只消费已有的 legacy 或 Google proof，不消费飞书历史 proof，也不消费 GitHub。消费规则仍以 `ADM-02` 为准。启动扫描没有本次新会话，不签发凭证。
-- [ ] legacy 与 Google 在返回成功前于同一事务中按「已有 proof → 消费 → 锁内重读角色 → 仅为本次新会话插入 `system_admin_session`」执行。首次引导升权后，这一行的 `session_id` 就是本次新会话，供后续系统门读取。已经是 `system_admin` 时不重复插入，消费前签发仍由 `ADM-35` 负责。不在本卡调用尚未交付的 `requireSystemAdmin`。
-- [ ] 消费未授予角色时不插入凭证。凭证插入失败则回滚本次消费和角色变更，删除本次新会话并返回 503。不留下「已是管理员但本次会话没有凭证」的结果。
+- [x] `createAuth` 增加可选的登录后回调。`apps/web/lib/auth.ts` 注入它。Google 登录返回成功前调用消费函数；GitHub 回调不调用它。
+- [x] legacy 邮箱 token 消费成功后，在同一请求里调用消费函数，不等待重启。
+- [x] 启动扫描只消费已有的 legacy 或 Google proof，不消费飞书历史 proof，也不消费 GitHub。消费规则仍以 `ADM-02` 为准。启动扫描没有本次新会话，不签发凭证。
+- [x] legacy 与 Google 在返回成功前于同一事务中按「已有 proof → 消费 → 锁内重读角色 → 仅为本次新会话插入 `system_admin_session`」执行。首次引导升权后，这一行的 `session_id` 就是本次新会话，供后续系统门读取。已经是 `system_admin` 时不重复插入，消费前签发仍由 `ADM-35` 负责。不在本卡调用尚未交付的 `requireSystemAdmin`。
+- [x] 消费未授予角色时不插入凭证。凭证插入失败则回滚本次消费和角色变更，删除本次新会话并返回 503。不留下「已是管理员但本次会话没有凭证」的结果。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bootstrap-wire.spec.ts --reporter=verbose`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bootstrap-wire.spec.ts --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2283,7 +2283,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-33 | 2026-11-29 08:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `social-providers.test.ts` 3 passed；`system-admin-login-proof.spec.ts` 1 passed | `system-admin.md` 补了关联边界 | `1dd4fa1` | 推送 `dcc063a..1dd4fa1`；`quality` 由后续卡补记 | 未发布 |
 | ADM-35 | 2026-11-29 08:58:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 2 passed；`social-providers.test.ts` 3 passed | `system-admin.md` 补了 legacy/Google 凭证 | `3a9e515` | 推送 `1dd4fa1..3a9e515`；`quality` 由后续卡补记 | 未发布 |
 | ADM-31 | 2026-11-29 09:01:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-seal.spec.ts` 1 passed | `system-admin.md` 与 `configuration.md` 补了引导名单 | `8666fb6` | 推送 `3a9e515..8666fb6`；`quality` 由后续卡补记 | 未发布 |
-| ADM-02 | 2026-11-29 09:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap.spec.ts` 1 passed | `system-admin.md` 补了消费与补偿脚本 | 本提交 | 推送后由 ADM-36 补记 | 未发布 |
+| ADM-02 | 2026-11-29 09:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap.spec.ts` 1 passed | `system-admin.md` 补了消费与补偿脚本 | `055f77f` | 推送 `8666fb6..055f77f`；`quality` 由后续卡补记 | 未发布 |
+| ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | 本提交 | 推送后由 ADM-03 补记 | 未发布 |
 
 ## Review log
 

@@ -67,3 +67,9 @@ Google 登录在会话创建后写入 `oauth_verified`，并且只在资料对�
 飞书登录在证明写入后、同一事务里消费匹配的 pending。邮箱必须与本地用户按 `lower(email COLLATE "C")` 相同，且这个邮箱只对应一个用户。多人命中写 `rejected` 审计，不改角色。消费成功把该用户设为 `system_admin`，写一条 `bootstrap.grant` 成功审计，并给本次飞书会话补上凭证。两个并发消费只会提交一次。
 
 `scripts/system-admin-replace-bootstrap.mjs` 用 `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` 做常量时间比较。token 不对时不改角色。`from` 必须仍持有未补偿的 `bootstrap.grant`，`to` 必须已有和当前邮箱一致的证明。不能把有效管理员人数降到 0。同一个 `operationId` 重放不第二次改角色。
+
+## legacy 与 Google 的引导接线（ADM-36）
+
+legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 重读角色 → 本次新会话凭证」执行。Google 登录回调做同样的事。GitHub 不调用消费。已经是 `system_admin` 的凭证仍由 `ADM-35` 在消费前签发，不重复插入。消费没有授予角色时不插入凭证。凭证写入失败会回滚这次消费和角色变更，并删除本次新会话，HTTP 503。
+
+启动扫描只消费已有的 `legacy_verified` 和 `oauth_verified` 证明，不消费飞书历史证明，也不签发凭证。

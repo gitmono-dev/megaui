@@ -94,7 +94,23 @@ async function userRow(userId: string): Promise<{ email: string; role: string | 
   return { email: row.email, role: row.role, emailVerified: row.email_verified };
 }
 
-/** ADM-35: Google writes oauth_verified only when that provider verified the same email. GitHub never does. */
+export class SystemAdminCredentialError extends Error {
+  readonly status = 503;
+  constructor() {
+    super("SYSTEM_ADMIN_CREDENTIAL_FAILED");
+    this.name = "SystemAdminCredentialError";
+  }
+}
+
+async function issueCredential(client: { query: (text: string, values?: unknown[]) => Promise<unknown> }, sessionId: string, userId: string): Promise<void> {
+  await client.query(
+    `insert into system_admin_session (session_id, user_id) values ($1, $2)
+     on conflict (session_id) do nothing`,
+    [sessionId, userId],
+  );
+}
+
+/** ADM-35/36: Google writes oauth_verified and consumes bootstrap. GitHub does neither. */
 export async function recordOAuthSessionProof(input: { readonly id: string; readonly userId: string }): Promise<void> {
   const pool = getPool();
   const session = await pool.query<{ impersonated_by: string | null }>(
@@ -111,15 +127,25 @@ export async function recordOAuthSessionProof(input: { readonly id: string; read
   if (!user?.emailVerified) return;
   const email = normalizeEmail(user.email);
   if (!ASCII_EMAIL.test(email) || email.length > ASCII_EMAIL_LIMIT) return;
-  await pool.query(
-    `insert into system_admin_login_proof (id, user_id, email_normalized, method) values ($1, $2, $3, 'oauth_verified')`,
-    [randomBytes(16).toString("hex"), input.userId, email],
-  );
-  if (user.role !== "system_admin") return;
-  await pool.query(
-    `insert into system_admin_session (session_id, user_id) values ($1, $2)`,
-    [input.id, input.userId],
-  );
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      `insert into system_admin_login_proof (id, user_id, email_normalized, method) values ($1, $2, $3, 'oauth_verified')`,
+      [randomBytes(16).toString("hex"), input.userId, email],
+    );
+    if (user.role === "system_admin") await issueCredential(client, input.id, input.userId);
+    const consumed = await consumeSystemAdminBootstrap(client, { userId: input.userId, email });
+    if (consumed === "granted") await issueCredential(client, input.id, input.userId);
+    await client.query("commit");
+  } catch (error) {
+    try { await client.query("rollback"); } catch { /* already closed */ }
+    await pool.query(`delete from "session" where id = $1`, [input.id]);
+    if (error instanceof SystemAdminCredentialError) throw error;
+    throw new SystemAdminCredentialError();
+  } finally {
+    client.release();
+  }
 }
 
 export async function requestLegacyEmailVerification(input: {
@@ -188,17 +214,15 @@ export async function consumeLegacyEmailVerification(token: string): Promise<{ r
        values ($1, $2, $3, 'legacy_verified')`,
       [randomBytes(16).toString("hex"), row.user_id, row.email_normalized],
     );
-    if (user.rows[0]?.role === "system_admin") {
-      await client.query(
-        `insert into system_admin_session (session_id, user_id) values ($1, $2)`,
-        [sessionId, row.user_id],
-      );
-    }
+    if (user.rows[0]?.role === "system_admin") await issueCredential(client, sessionId, row.user_id);
+    const grant = await consumeSystemAdminBootstrap(client, { userId: row.user_id, email: row.email_normalized });
+    if (grant === "granted") await issueCredential(client, sessionId, row.user_id);
     await client.query("commit");
     return { sessionId };
   } catch (error) {
     try { await client.query("rollback"); } catch { /* already closed */ }
-    throw error;
+    if (error instanceof MegaForbiddenError) throw error;
+    throw new SystemAdminCredentialError();
   } finally {
     client.release();
   }

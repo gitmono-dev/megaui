@@ -15,10 +15,14 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { assertWebAuthMode, isFeishuWebMode, startFeishuWebRuntime } = await import("./lib/auth");
     assertWebAuthMode();
-    if (process.env.MEGAUI_SYSTEM_ADMIN_EMAILS !== undefined && process.env.MEGAUI_SYSTEM_ADMIN_EMAILS.trim() !== "") {
+    if (process.env.DATABASE_URL) {
       const { getPool } = await import("@megaui/database");
       const { applySystemAdminBootstrapSeal } = await import("./lib/system-admin/bootstrap-seal");
-      await applySystemAdminBootstrapSeal(getPool(), process.env.MEGAUI_SYSTEM_ADMIN_EMAILS);
+      const { scanNonFeishuBootstrap } = await import("./lib/system-admin/bootstrap");
+      if (process.env.MEGAUI_SYSTEM_ADMIN_EMAILS !== undefined && process.env.MEGAUI_SYSTEM_ADMIN_EMAILS.trim() !== "") {
+        await applySystemAdminBootstrapSeal(getPool(), process.env.MEGAUI_SYSTEM_ADMIN_EMAILS);
+      }
+      await scanNonFeishuBootstrap(getPool());
     }
     if (isFeishuWebMode()) {
       const { checkRuntimeRoleScope, getPool } = await import("@megaui/database");

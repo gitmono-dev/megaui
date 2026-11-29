@@ -178,6 +178,15 @@ export function mapMegaErrorToHttpResponse(
     return { status: 503, body };
   }
 
+  if (error instanceof Error && error.name === "SystemAdminCredentialError") {
+    return {
+      status: 503,
+      body: {
+        error: localizeFailure(MEGA_ERROR_CODES.INTERNAL, "SYSTEM_ADMIN_CREDENTIAL_FAILED", locale),
+      },
+    };
+  }
+
   if (error instanceof MegaInternalError || !(error instanceof MegaError)) {
     return {
       status: 500,

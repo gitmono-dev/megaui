@@ -58,3 +58,32 @@ export async function consumeSystemAdminBootstrap(
   );
   return "granted";
 }
+
+/** ADM-36: startup scan consumes existing legacy or Google proofs only. It issues no session credential. */
+export async function scanNonFeishuBootstrap(pool: { connect: () => Promise<PoolClient> }): Promise<void> {
+  const listed = await pool.connect();
+  let rows: Array<{ user_id: string; email_normalized: string }> = [];
+  try {
+    const result = await listed.query<{ user_id: string; email_normalized: string }>(
+      `select distinct proof.user_id, proof.email_normalized
+         from system_admin_login_proof proof
+        where proof.method in ('legacy_verified', 'oauth_verified')`,
+    );
+    rows = result.rows;
+  } finally {
+    listed.release();
+  }
+  for (const row of rows) {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await consumeSystemAdminBootstrap(client, { userId: row.user_id, email: row.email_normalized });
+      await client.query("commit");
+    } catch (error) {
+      try { await client.query("rollback"); } catch { /* already closed */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}

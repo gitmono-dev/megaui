@@ -183,6 +183,7 @@ export function prepareWebAuth() {
       db,
       email: createEmailSender({ defaultFrom, provider }),
       socialProviders,
+      // ADM-36: Google consumes bootstrap inside this callback. GitHub returns before that.
       onSessionCreated: session => recordOAuthSessionProof(session),
       trustedOrigins: {
         appBaseUrl: secrets.appBaseUrl,

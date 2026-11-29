@@ -146,8 +146,8 @@ export interface CreateAuthConfig {
    */
   feishuLogin?: FeishuLoginPluginOptions;
   /**
-   * ADM-35: called after a Better Auth session row is created. The web app uses it for Google
-   * proofs and credentials. A throw fails session creation.
+   * ADM-36: optional post-login callback. The web app injects it from `apps/web/lib/auth.ts`.
+   * Google consumes a bootstrap proof before the login returns; GitHub does not call it.
    */
   onSessionCreated?: (session: { readonly id: string; readonly userId: string }) => Promise<void>;
 }

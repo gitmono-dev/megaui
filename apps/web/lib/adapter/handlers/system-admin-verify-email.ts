@@ -33,6 +33,7 @@ registerMegaRoute({
     await requireActor(context);
     const body = consumeSchema.parse(context.body ?? {});
     if (!body.token) throw new MegaBadRequestError("VERIFY_EMAIL_TOKEN");
+    // ADM-36: consumption runs in this request, before the response is returned.
     return consumeLegacyEmailVerification(body.token);
   },
 });
