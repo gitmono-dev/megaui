@@ -167,3 +167,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 按 id 读取 Orion 任务（ADM-15）
 
 `GET /v1/tasks/{task_id}` 的系统管理员 BFF。未配置时 503，JWT 签发数为 0。非系统管理员 403，`getTask` 调用数为 0，且不调用 `authorizeClRead`。系统管理员读取使用 `task.read`。响应不含 Authorization 或 secret。
+
+## 跟随 Orion 日志（ADM-28）
+
+BFF 转发 `GET /v1/attempts/{attempt_id}/logs`，使用 `log.read`。未配置或非系统管理员时签发数为 0。`after` 原样转发。客户端断开时中止上游。流建立后角色被撤销时，20 秒内中止上游，即使浏览器 cookie 还在。响应不含 service JWT。不把日志写入审计或磁盘。

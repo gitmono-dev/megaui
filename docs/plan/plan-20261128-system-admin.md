@@ -1987,7 +1987,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-15` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** BFF 转发 `GET /v1/attempts/{attempt_id}/logs`。唯一行为轴：跟随 Orion 日志。
 
@@ -1997,15 +1997,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 使用 `log.read`。未配置或非系统管理员时签发数为 0。
-- [ ] `after` 原样转发。客户端断开时中止上游。
-- [ ] 流建立后角色被撤销时，20 秒内中止上游，即使浏览器 cookie 还在。
-- [ ] 响应不含 service JWT。
+- [x] 使用 `log.read`。未配置或非系统管理员时签发数为 0。
+- [x] `after` 原样转发。客户端断开时中止上游。
+- [x] 流建立后角色被撤销时，20 秒内中止上游，即使浏览器 cookie 还在。
+- [x] 响应不含 service JWT。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-orion-logs.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-orion-logs.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-orion-logs.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-orion-logs.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2307,7 +2307,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-26 | 2026-11-29 14:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-run.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了暂停和恢复 | `05ca0e3` | 推送 `f0fb591..05ca0e3`；`quality` 由后续卡补记 | 未发布 |
 | ADM-27 | 2026-11-29 14:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-hard-stop.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了解除 hard stop | `92cb800` | 推送 `05ca0e3..92cb800`；`quality` 由后续卡补记 | 未发布 |
 | ADM-14 | 2026-11-29 14:16:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-cancel.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了取消队列项 | `510735f` | 推送 `92cb800..510735f`；`quality` 由后续卡补记 | 未发布 |
-| ADM-15 | 2026-11-29 14:25:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-get.spec.ts` 2 passed；`orion-authz.test.ts` 6 passed；Playwright 1 passed | `system-admin.md` 补了 Orion 读取 | 本提交 | 推送后由 ADM-28 补记 | 未发布 |
+| ADM-15 | 2026-11-29 14:25:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-get.spec.ts` 2 passed；`orion-authz.test.ts` 6 passed；Playwright 1 passed | `system-admin.md` 补了 Orion 读取 | `169f159` | 推送 `510735f..169f159`；`quality` 由后续卡补记 | 未发布 |
+| ADM-28 | 2026-11-29 14:30:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-logs.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了日志跟随 | 本提交 | 推送后由 ADM-16 补记 | 未发布 |
 
 ## Review log
 
