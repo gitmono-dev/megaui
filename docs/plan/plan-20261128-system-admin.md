@@ -2089,7 +2089,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-16` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /v1/tasks/{task_id}/retry`。唯一行为轴：重试 Orion 任务。
 
@@ -2099,15 +2099,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 非法 task id 返回 400，签发数为 0。
-- [ ] 明确 4xx 写 failed 审计。超时写 unknown 并返回 504，不自动再重试。
-- [ ] 成功审计只记录 task id 和动作。
-- [ ] 普通 CL retry 路由仍走 `authorizeTaskAccess` 的写授权。
+- [x] 非法 task id 返回 400，签发数为 0。
+- [x] 明确 4xx 写 failed 审计。超时写 unknown 并返回 504，不自动再重试。
+- [x] 成功审计只记录 task id 和动作。
+- [x] 普通 CL retry 路由仍走 `authorizeTaskAccess` 的写授权。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-orion-retry.spec.ts 'apps/web/app/api/mega/orion/tasks/[taskId]/retry/route.test.ts' --reporter=verbose`（前一个 `(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-orion-retry.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-orion-retry.spec.ts 'apps/web/app/api/mega/orion/tasks/[taskId]/retry/route.test.ts' --reporter=verbose`（前一个 `(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-orion-retry.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2309,7 +2309,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-14 | 2026-11-29 14:16:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-cancel.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了取消队列项 | `510735f` | 推送 `92cb800..510735f`；`quality` 由后续卡补记 | 未发布 |
 | ADM-15 | 2026-11-29 14:25:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-get.spec.ts` 2 passed；`orion-authz.test.ts` 6 passed；Playwright 1 passed | `system-admin.md` 补了 Orion 读取 | `169f159` | 推送 `510735f..169f159`；`quality` 由后续卡补记 | 未发布 |
 | ADM-28 | 2026-11-29 14:30:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-logs.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了日志跟随 | `407ab2b` | 推送 `169f159..407ab2b`；`quality` 由后续卡补记 | 未发布 |
-| ADM-16 | 2026-11-29 14:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-create.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了创建任务 | 本提交 | 推送后由 ADM-29 补记 | 未发布 |
+| ADM-16 | 2026-11-29 14:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-create.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了创建任务 | `ac96800` | 推送 `407ab2b..ac96800`；`quality` 由后续卡补记 | 未发布 |
+| ADM-29 | 2026-11-29 14:51:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-orion-retry.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了重试任务 | 本提交 | 推送后由 ADM-30 补记 | 未发布 |
 
 ## Review log
 

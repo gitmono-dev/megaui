@@ -6,6 +6,7 @@ import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
 import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
 import { readPushQueue } from "../mega2/push-queue-read";
+import { retryOrionTaskForSystemAdmin } from "../orion-admin-retry";
 import { createOrionTaskForSystemAdmin } from "../orion-admin-create";
 import { followOrionLogsForSystemAdmin } from "../orion-admin-logs";
 import { getOrionTaskForSystemAdmin } from "../orion-admin-get";
@@ -77,6 +78,19 @@ registerMegaRoute({
       operationId: z.string().uuid(),
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST"
+    && segments.length === 5
+    && segments[0] === "system-admin"
+    && segments[1] === "orion"
+    && segments[2] === "tasks"
+    && segments[4] === "retry",
+  handle: async (context) => {
+    const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
+    return retryOrionTaskForSystemAdmin({ headers: context.headers, taskId: context.segments[3] ?? "", ...body });
   },
 });
 
