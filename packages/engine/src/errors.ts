@@ -48,6 +48,16 @@ export class MegaConflictError extends MegaError {
   readonly code = MEGA_ERROR_CODES.CONFLICT;
 }
 
+/** A 409 whose public code is one of the stable system-admin codes. */
+export class MegaStableConflictError extends MegaConflictError {
+  readonly code: MegaErrorCode;
+
+  constructor(code: MegaErrorCode) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export class MegaTitleConflictError extends MegaError {
   readonly code = MEGA_ERROR_CODES.TITLE_CONFLICT;
 

@@ -909,7 +909,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /api/mega/system-admin/users/{userId}/role`，body 严格为 `{ "role": "system_admin" | "user", "operationId": "<uuid>" }`。唯一行为轴：授予和撤销系统角色。
 
@@ -919,17 +919,17 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 授予没有合格 proof 的用户返回 404，不创建用户。撤销不看 proof：另一名有效管理员可以撤销已经失去 proof 的系统管理员。最后一名有效管理员仍不能被撤销。
-- [ ] 授予和撤销成功时同一事务提交角色与 success 审计。撤销删除目标全部 `system_admin_session` 凭证。授予不给目标已有会话签发凭证。普通用户先验证邮箱、之后被授予，旧会话仍为 403；重新合格登录的新会话才放行。
-- [ ] 会降到 0 名有效管理员时不改角色，提交 rejected 审计，返回 409 `LAST_SYSTEM_ADMIN`。
-- [ ] 同一 operationId 重放不第二次改角色。
-- [ ] 锁后操作者已失去系统角色时返回 403，不改目标。
-- [ ] 两名管理员互撤时，先拿到锁的一方成功，后拿到锁的一方 403，最终仍剩一名。最后一名管理员自己降权时返回 409，并已提交 rejected 审计。
+- [x] 授予没有合格 proof 的用户返回 404，不创建用户。撤销不看 proof：另一名有效管理员可以撤销已经失去 proof 的系统管理员。最后一名有效管理员仍不能被撤销。
+- [x] 授予和撤销成功时同一事务提交角色与 success 审计。撤销删除目标全部 `system_admin_session` 凭证。授予不给目标已有会话签发凭证。普通用户先验证邮箱、之后被授予，旧会话仍为 403；重新合格登录的新会话才放行。
+- [x] 会降到 0 名有效管理员时不改角色，提交 rejected 审计，返回 409 `LAST_SYSTEM_ADMIN`。
+- [x] 同一 operationId 重放不第二次改角色。
+- [x] 锁后操作者已失去系统角色时返回 403，不改目标。
+- [x] 两名管理员互撤时，先拿到锁的一方成功，后拿到锁的一方 403，最终仍剩一名。最后一名管理员自己降权时返回 409，并已提交 rejected 审计。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-role.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm vitest run apps/web/tests/unit/system-admin-role.test.ts --reporter=verbose`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-role.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm vitest run apps/web/tests/unit/system-admin-role.test.ts --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2287,7 +2287,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | `a0df6b7` | 推送 `055f77f..a0df6b7`；`quality` 由后续卡补记 | 未发布 |
 | ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | `fba8ff1` | 推送 `a0df6b7..fba8ff1`；`quality` 由后续卡补记 | 未发布 |
 | ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | `2dda9b8` | 推送 `fba8ff1..2dda9b8`；`quality` 由后续卡补记 | 未发布 |
-| ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | 本提交 | 推送后由 ADM-04 补记 | 未发布 |
+| ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | `f2fd143` | 推送 `2dda9b8..f2fd143`；`quality` 由后续卡补记 | 未发布 |
+| ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | 本提交 | 推送后由 ADM-21 补记 | 未发布 |
 
 ## Review log
 

@@ -84,6 +84,10 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 `MEGA_ERROR_CODES` 增加本计划使用的稳定 code：`LAST_SYSTEM_ADMIN`、`OPERATION_MISMATCH`、`IN_PROGRESS`、`UNKNOWN_OUTCOME`、`UPSTREAM_NO_CHANGE`、`UPSTREAM_UNKNOWN`、`MEGA2_CODE_ADMIN_REQUIRED`、`CODE_ADMIN_API_UNAVAILABLE`、`MEGA2_CODE_ADMIN_UNAVAILABLE`。超时、网络失败和上游 5xx 抛 `MegaUpstreamUnknownError`，统一映射为 HTTP 504，而不是 500。中英文 `messageKey` 成对。
 
+## 授予和撤销系统角色（ADM-04）
+
+`POST /api/mega/system-admin/users/{userId}/role` 的 body 只能是 `{ role, operationId }`。授予没有合格证明的用户返回 404，不会创建用户。撤销不看 proof，但最后一名有效管理员不能被撤销：角色不变，提交 `rejected` / `LAST_SYSTEM_ADMIN` 审计，返回 409。成功时同一事务提交角色和 success 审计。撤销删除目标全部系统管理员凭证。授予不给已有会话签发凭证。同一个 `operationId` 重放不第二次改角色。锁后操作者不再是有效系统管理员时返回 403。
+
 ## 后台入口（ADM-20）
 
 工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。

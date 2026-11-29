@@ -2,6 +2,7 @@ export {
   MEGA_ERROR_CODES,
   MegaError,
   MegaConflictError,
+  MegaStableConflictError,
   MegaTitleConflictError,
   MegaNotFoundError,
   MegaBadRequestError,
