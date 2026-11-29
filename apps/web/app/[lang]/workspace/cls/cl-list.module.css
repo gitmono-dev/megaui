@@ -18,7 +18,8 @@
   pointer-events: none;
 }
 
-.search input[data-mega-cls="filter"] {
+.search input[data-mega-cls="filter"],
+.search input[data-mega-issues="filter"] {
   width: 100%;
   min-height: calc(var(--mega-density-row-height) + 8px);
   padding-inline-start: 36px;
@@ -147,6 +148,7 @@
   color: var(--mega-muted);
 }
 
+.stateIcon[data-state="open"],
 .stateIcon[data-state="ready"],
 .stateIcon[data-state="queued"] { color: var(--mega-success); }
 .stateIcon[data-state="wip"] { color: var(--mega-muted); }

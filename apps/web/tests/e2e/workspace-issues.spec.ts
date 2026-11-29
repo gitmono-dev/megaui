@@ -447,7 +447,10 @@ test.describe("workspace issues (WA-11)", () => {
     await page.goto("/en/workspace/issues?q=is:open");
     await expect(page.locator('[data-mega-issues="page"]')).toBeVisible();
     await expect(page.locator('[data-mega-issues="row"]')).toHaveCount(1);
-    await expect(page.locator('[data-slot="issue-card"]')).toContainText("Wire WA-11 issues");
+    await expect(page.locator('[data-mega-issues="row"]')).toContainText("Wire WA-11 issues");
+    await expect(page.locator('[data-mega-issues="row"] a')).toHaveAttribute("href", /\/issues\/7$/);
+    await expect(page.locator('[data-mega-issues="row"]')).toContainText("Ada");
+    await expect(page.locator('[data-mega-issues="tab-active"]')).toHaveAttribute("aria-pressed", "true");
   });
 
   test("list empty state", async ({ page }) => {

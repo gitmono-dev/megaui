@@ -1,8 +1,10 @@
+import Link from "next/link";
+import { CircleCheck, CircleDot, Folder, MessageSquare } from "lucide-react";
 import type { Issue } from "@megaui/core";
-import { IssueCard } from "@megaui/ui/composites";
-import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
+import styles from "../../cls/cl-list.module.css";
+import issueStyles from "../issue-list.module.css";
 
 interface IssueListResultsProps {
   readonly onNextPage: () => void;
@@ -15,85 +17,49 @@ interface IssueListResultsProps {
   readonly workspaceBase: string;
 }
 
-export function IssueListResults({
-  onNextPage,
-  onPreviousPage,
-  page,
-  pageSize,
-  rows,
-  total,
-  totalPages,
-  workspaceBase,
-}: IssueListResultsProps) {
-  const { t } = useTranslation();
+export function IssueListResults({ onNextPage, onPreviousPage, page, pageSize, rows, total, totalPages, workspaceBase }: IssueListResultsProps) {
+  const { locale, t } = useTranslation();
   const issuesText = t.workspace.issues;
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
   return (
     <>
       {rows.length === 0 ? (
-        <p
-          data-mega-issues="empty"
-          style={{ color: MEGA_TOKENS.muted, marginTop: `calc(${MEGA_SPACING_TOKENS[8]} * 2)` }}
-        >
-          {issuesText.empty}
-        </p>
+        <p className={styles.notice} data-mega-issues="empty">{issuesText.empty}</p>
       ) : (
-        <ul
-          data-mega-issues="list"
-          style={{
-            display: "grid",
-            gap: MEGA_SPACING_TOKENS[8],
-            listStyle: "none",
-            margin: `calc(${MEGA_SPACING_TOKENS[8]} * 2) 0 0`,
-            padding: 0,
-          }}
-        >
-          {rows.map((issue) => (
-            <li data-mega-issues="row" key={issue.id}>
-              <IssueCard
-                commentCountLabel={`${issue.commentCount}`}
-                href={`${workspaceBase}/issues/${issue.publicId ?? issue.number}`}
-                issue={issue}
-                priorityLabel={issue.priority}
-                stateLabel={issue.state === "open" ? issuesText.openTab : issuesText.closedTab}
-              />
-            </li>
-          ))}
+        <ul className={styles.list} data-mega-issues="list">
+          {rows.map((issue) => {
+            const StateIcon = issue.state === "open" ? CircleDot : CircleCheck;
+            const author = issue.author.displayName || issue.author.username;
+            return (
+              <li className={`${styles.row} ${issueStyles.row}`} data-mega-issues="row" key={issue.id}>
+                <StateIcon className={styles.stateIcon} data-state={issue.state} aria-hidden="true" />
+                <div className={styles.rowBody}>
+                  <Link className={styles.title} href={`${workspaceBase}/issues/${issue.publicId ?? issue.number}`}>{issue.title}</Link>
+                  <div className={styles.meta}>
+                    <span>{issue.publicId ?? `#${issue.number}`}</span>
+                    <span>{issue.state === "open" ? issuesText.openTab : issuesText.closedTab}</span>
+                    <span className={styles.author} title={author}>{author}</span>
+                    <time dateTime={issue.createdAt}>{t.workspace.clsList.row.openedOn.replace("{date}", dateFormat.format(new Date(issue.createdAt)))}</time>
+                    {issue.packageId && <span className={styles.repo}><Folder size={13} aria-hidden="true" />{issue.packageId}</span>}
+                    <span>{issue.priority}</span>
+                    {issue.labels.map(label => <span key={label.id}>{label.name}</span>)}
+                    {issue.assignees.length > 0 && <span>{issuesText.row.assigneesAriaLabel}: {issue.assignees.map(user => user.displayName || user.username).join(", ")}</span>}
+                  </div>
+                </div>
+                {issue.commentCount > 0 && <span className={styles.ci} aria-label={`${issue.commentCount} ${issuesText.comments}`}><MessageSquare size={14} aria-hidden="true" />{issue.commentCount}</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
-      {total > pageSize ? (
-        <div
-          data-mega-issues="pagination"
-          style={{
-            alignItems: "center",
-            display: "flex",
-            gap: MEGA_SPACING_TOKENS[8],
-            marginTop: `calc(${MEGA_SPACING_TOKENS[8]} * 2)`,
-          }}
-        >
-          <button
-            data-mega-issues="page-prev"
-            disabled={page <= 1}
-            onClick={onPreviousPage}
-            type="button"
-          >
-            {t.workspace.clsList.pagination.previous}
-          </button>
-          <span data-mega-issues="page-status">
-            {t.workspace.clsList.pagination.pageStatus
-              .replace("{page}", String(page))
-              .replace("{total}", String(totalPages))}
-          </span>
-          <button
-            data-mega-issues="page-next"
-            disabled={page >= totalPages}
-            onClick={onNextPage}
-            type="button"
-          >
-            {t.workspace.clsList.pagination.next}
-          </button>
+      {total > pageSize && (
+        <div className={`${styles.pagination} ${issueStyles.pagination}`} data-mega-issues="pagination">
+          <button data-mega-issues="page-prev" disabled={page <= 1} onClick={onPreviousPage} type="button">{t.workspace.clsList.pagination.previous}</button>
+          <span data-mega-issues="page-status">{t.workspace.clsList.pagination.pageStatus.replace("{page}", String(page)).replace("{total}", String(totalPages))}</span>
+          <button data-mega-issues="page-next" disabled={page >= totalPages} onClick={onNextPage} type="button">{t.workspace.clsList.pagination.next}</button>
         </div>
-      ) : null}
+      )}
     </>
   );
 }

@@ -93,17 +93,18 @@ function IssuesListContent() {
           sort={filter.sort}
           state={stateTab}
           total={pageData.total}
-        />
-        <IssueListResults
-          onNextPage={() => setPage((current) => Math.min(totalPages, current + 1))}
-          onPreviousPage={() => setPage((current) => Math.max(1, current - 1))}
-          page={safePage}
-          pageSize={PAGE_SIZE}
-          rows={pageData.items}
-          total={pageData.total}
-          totalPages={totalPages}
-          workspaceBase={workspaceBase}
-        />
+        >
+          <IssueListResults
+            onNextPage={() => setPage((current) => Math.min(totalPages, current + 1))}
+            onPreviousPage={() => setPage((current) => Math.max(1, current - 1))}
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            rows={pageData.items}
+            total={pageData.total}
+            totalPages={totalPages}
+            workspaceBase={workspaceBase}
+          />
+        </IssueListControls>
       </div>
     </main>
   );

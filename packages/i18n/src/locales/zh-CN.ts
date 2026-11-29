@@ -2105,6 +2105,7 @@ export const zhCN = {
     },
     issues: {
       title: "议题",
+      comments: "条评论",
       scopeAllPackages: "全部 package",
       labelsChip: "Labels · {count}",
       milestonesChip: "Milestones · {count}",

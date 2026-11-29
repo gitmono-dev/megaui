@@ -2105,6 +2105,7 @@ export const en = {
     },
     issues: {
       title: "Issues",
+      comments: "comments",
       scopeAllPackages: "All packages",
       labelsChip: "Labels · {count}",
       milestonesChip: "Milestones · {count}",

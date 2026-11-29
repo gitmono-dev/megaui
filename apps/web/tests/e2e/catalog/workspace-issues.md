@@ -14,7 +14,7 @@ End-to-end coverage of `/[lang]/workspace/issues` list (filter/tabs/empty/error)
 | Loading | Delayed issue list shows an accessible workspace skeleton until rows arrive | WA-11 |
 | Properties | Choose optional properties, create, reload details, and reuse a project | WA-11 |
 | Markdown editor | Lexical source editing, selected formatting, multiline code and preview | WA-11 |
-| S-01 | List rows | AC-1 |
+| S-01 | Unified list row, metadata, issue link and selected state | AC-1 |
 | S-02 | List empty | AC-1 |
 | S-03 | List error + retry | AC-1 |
 | S-04 | Closed tab filter | AC-1 |

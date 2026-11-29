@@ -1,0 +1,14 @@
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.row[data-mega-issues="row"] { padding: var(--mega-panel-padding); }
+.pagination { padding: 0 16px 16px; }
+
+@container (max-width: 34rem) {
+  .row[data-mega-issues="row"] { padding: 12px; }
+}
