@@ -17,6 +17,7 @@ Keep a writable empty document discoverable as a block outliner while preserving
 | S-04 | Block reference consumes the workspace search result | FIX-RO-03 AC 3 |
 | S-05 | Page tag preserves `#`; numeric issue reference remains distinct | FIX-RO-03 AC 4 |
 | S-06 | Quick-command popover has compact rows and visible shortcuts | FIX-RO-04 AC 1-3 |
+| S-17 | Slash menu sets heading and quote variants without changing the block id | RN-03-08, RN-03-09 |
 | S-07 | A closed `[[Title]]` turns into a colored reference and navigates after creation | FIX-RO-04 AC 4-6 |
 | S-08 | Enter always chooses the first visible page or quick-command candidate | FIX-RO-05 AC 1-4 |
 | S-09 | Resolved page references retain literal `[[Title]]`, with neutral brackets and a linked title | FIX-RO-05 AC 5-6 |
@@ -34,7 +35,8 @@ Keep a writable empty document discoverable as a block outliner while preserving
 - Typing hides the hint; Enter then Tab creates a visibly indented nested block.
 - A focused block remains a transparent, borderless writing surface; the bullet, caret, and indentation provide the writing context.
 - `?v=1` returns to the reader surface without a writable outliner marker or hint.
-- `/` shows TODO, page reference, block reference, and tag page; selecting a reference command leaves its trigger for continued typing.
+- `/` shows TODO, page reference, block reference, and tag page; selecting a reference command leaves its trigger for continued typing. The first six shortcuts stay in that order when later actions are appended.
+- In en and zh-CN, choosing Heading 1, Heading 2, Heading 3, and Quote by their exact accessible names (标题 1、标题 2、标题 3、引用) sets the same block to `h1`, `h2`, `h3`, and `quote` without changing its block id. The TODO Backspace case moves to the line start with `Meta+ArrowLeft` on macOS and `Home` on other platforms.
 - `[[` creates through resolve-or-create once before inserting a resolved page reference; `((` inserts the selected FTS document block.
 - `#Planning` is one link including its hash, colored `rgb(167, 182, 194)` like Roam, while `#42` remains an Issue reference. Legacy split hash/reference nodes normalize in both editor and snapshot reader. Backspace after a tag and Delete before it remove the tag without merging rows or damaging adjacent text; undo restores the deleted tag and no page exception occurs.
 - The portal-rendered quick-command menu is a white popup with a neutral selected row, a border, shadow, and a right-aligned shortcut for each action; the editor and blocks remain unframed.

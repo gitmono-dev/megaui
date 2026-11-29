@@ -211,7 +211,13 @@ function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverr
       <BlockContextMenuPlugin labels={t.workspace.docEdit.blockContextMenu} onFocusBlock={focusBlock} onOpenInSidebar={onOpenBlock} sourceDocId={currentDocId} />
       <BlockEmbedPastePlugin currentDocId={currentDocId} resolve={resolveEmbedSource} />
       <BlockReferenceSyntaxPlugin currentDocId={currentDocId} resolve={resolveBlockReference} />
-      <QuickCommandsPlugin labels={t.workspace.docEdit.quickCommands} />
+      <QuickCommandsPlugin labels={{
+        ...t.workspace.docEdit.quickCommands,
+        heading1: t.workspace.docEdit.slashMenu.heading1,
+        heading2: t.workspace.docEdit.slashMenu.heading2,
+        heading3: t.workspace.docEdit.slashMenu.heading3,
+        quote: t.workspace.docEdit.slashMenu.quote,
+      }} />
       <ImagePlugin labels={t.workspace.docEdit.images} onError={onReferenceCreateError} upload={uploadImage} />
       <TableControlsPlugin labels={t.workspace.docEdit.tableControls} />
       <WikilinksPlugin createPage={createPage} labels={t.workspace.docEdit.wikilinks} search={searchTitleIndex} />

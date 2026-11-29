@@ -67,7 +67,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(page.locator('[data-mega-content="outliner"]')).toHaveCount(0);
   });
 
-  test("quick commands match the block context menu and hand off to the page reference trigger", async ({ page }) => {
+  test("RN-03-09 quick commands keep the first six shortcuts and hand off to the page reference trigger", async ({ page }) => {
     const docId = "doc_roam_quick_commands";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
@@ -106,10 +106,37 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
 
     expect(await menuStyle(quickCommands)).toEqual(contextStyle);
     await expect(quickCommands.locator('[aria-selected="true"]')).toHaveCSS("background-color", highlight);
-    await expect(quickCommands.locator('[data-mega-content="quick-command-shortcut"]')).toHaveText(["⌘↵", "2 × 2", "↥", "[[", "((", "#"]);
+    const shortcuts = await quickCommands.locator('[data-mega-content="quick-command-shortcut"]').allTextContents();
+    expect(shortcuts.slice(0, 6)).toEqual(["⌘↵", "2 × 2", "↥", "[[", "((", "#"]);
 
     await quickCommands.getByRole("option", { name: "Page reference" }).click();
     await expect(page.locator('[data-mega-content="wikilink-menu"]')).toBeVisible();
+  });
+
+  test("RN-03-08 slash headings and quote keep the block id in en and zh-CN", async ({ page }) => {
+    const cases = [
+      { lang: "en", names: ["Heading 1", "Heading 2", "Heading 3", "Quote"] },
+      { lang: "zh-CN", names: ["标题 1", "标题 2", "标题 3", "引用"] },
+    ] as const;
+    const variants = ["h1", "h2", "h3", "quote"] as const;
+    for (const { lang, names } of cases) {
+      const docId = `doc_roam_heading_${lang}`;
+      await stubWorkspace(page, docId);
+      await page.goto(`/${lang}/workspace/docs/${docId}`);
+      const editable = page.locator('[data-mega-docs="editor"] [contenteditable="true"]').first();
+      await editable.click();
+      const block = page.locator('[data-mega-content="outliner"] [data-mega-block]').first();
+      const blockId = await block.getAttribute("data-block-id");
+      expect(blockId).toBeTruthy();
+      for (let index = 0; index < names.length; index += 1) {
+        await page.keyboard.type("/");
+        const menu = page.locator('[data-mega-content="quick-command-menu"]');
+        await expect(menu).toBeVisible();
+        await menu.getByRole("option", { name: names[index], exact: true }).click();
+        await expect(block).toHaveAttribute("data-mega-block", variants[index] ?? "");
+        await expect(block).toHaveAttribute("data-block-id", blockId ?? "");
+      }
+    }
   });
 
   test("Enter chooses the first quick command and changes the current block to TODO", async ({ page }) => {
@@ -193,7 +220,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await page.getByRole("menuitem", { name: "Make TODO" }).click();
     await expect(blocks.first()).toHaveAttribute("data-mega-block", "todo");
     await blocks.first().click({ position: { x: 90, y: 16 } });
-    await page.keyboard.press("Meta+ArrowLeft");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
     const caret = await page.evaluate(() => ({
       active: document.activeElement?.getAttribute("contenteditable"),
       offset: window.getSelection()?.anchorOffset,

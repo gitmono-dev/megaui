@@ -6,8 +6,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import {
   $createTextNode,
+  $getRoot,
+  $isElementNode,
+  $isLineBreakNode,
   $isParagraphNode,
   $isRootNode,
+  $isTextNode,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
   KEY_ARROW_DOWN_COMMAND,
@@ -16,11 +20,14 @@ import {
   type LexicalNode,
   type TextNode,
 } from "lexical";
+import { autoLinkEmailMatcher, autoLinkUrlMatcher } from "@lexical/link";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createRoamTable, $isMegaBlockNode, generateBlockId, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
+import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 import { requestNewTableFocus } from "./outline-table";
+import { parseRoamEmbedInput } from "./block-embed-paste";
 
 export interface QuickCommandsPluginLabels {
   ariaLabel: string;
@@ -30,9 +37,13 @@ export interface QuickCommandsPluginLabels {
   todo: string;
   table: string;
   image: string;
+  heading1?: string;
+  heading2?: string;
+  heading3?: string;
+  quote?: string;
 }
 
-type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page";
+type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote";
 
 interface QuickCommandDefinition {
   readonly action: QuickCommandAction;
@@ -124,6 +135,161 @@ function owningMegaBlock(node: LexicalNode): MegaBlockNode | null {
   return null;
 }
 
+const COMPLETED_WIKILINK = /^\[\[([^\]]{1,80})\]\]$/;
+const EXACT_BLOCK_REF = new RegExp(`^\\(\\(${BLOCK_ID_SOURCE}\\)\\)$`);
+const BLOCK_REF = new RegExp(`\\(\\(${BLOCK_ID_SOURCE}\\)\\)`);
+const AUTOLINK_SEPARATOR = /[.,;\s]/;
+
+function variantForAction(action: QuickCommandAction): Extract<MegaBlockVariant, "h1" | "h2" | "h3" | "quote"> | null {
+  switch (action) {
+    case "heading1":
+      return "h1";
+    case "heading2":
+      return "h2";
+    case "heading3":
+      return "h3";
+    case "quote":
+      return "quote";
+    default:
+      return null;
+  }
+}
+
+function $variantAnchorAllowed(node: LexicalNode): boolean {
+  let current: LexicalNode | null = node;
+  while (current) {
+    if ($isMegaCodeBlockNode(current) || $isMegaTableBlockNode(current)) return false;
+    if ($isMegaBlockNode(current)) return true;
+    if ($isParagraphNode(current) && $isRootNode(current.getParent())) return true;
+    current = current.getParent();
+  }
+  return false;
+}
+
+function $textsWouldMerge(left: TextNode, right: TextNode): boolean {
+  return left.isSimpleText() && right.isSimpleText()
+    && !left.isUnmergeable() && !right.isUnmergeable()
+    && left.getMode() === right.getMode()
+    && left.getFormat() === right.getFormat()
+    && left.getStyle() === right.getStyle();
+}
+
+function $separatorBoundary(node: LexicalNode | null, edge: "start" | "end"): boolean {
+  if (node === null || $isLineBreakNode(node)) return true;
+  if ($isTextNode(node)) {
+    const text = node.getTextContent();
+    const character = edge === "end" ? text.slice(-1) : text.slice(0, 1);
+    return character.length > 0 && AUTOLINK_SEPARATOR.test(character);
+  }
+  if ($isElementNode(node)) {
+    const descendant = edge === "end" ? node.getLastDescendant() : node.getFirstDescendant();
+    return descendant === null || $separatorBoundary(descendant, edge);
+  }
+  return false;
+}
+
+function $autolinkSpan(text: string): { index: number; length: number } | null {
+  const url = autoLinkUrlMatcher(text);
+  const email = autoLinkEmailMatcher(text);
+  const match = url === null ? email : email === null || url.index <= email.index ? url : email;
+  return match === null ? null : { index: match.index, length: match.length };
+}
+
+function $exactConvertedText(text: string): boolean {
+  return COMPLETED_WIKILINK.test(text) || parseRoamEmbedInput(text) !== null || EXACT_BLOCK_REF.test(text);
+}
+
+/** True when deleting the query would leave a wikilink, embed, block ref, or a newly bounded autolink. */
+function $removalWouldConvert(query: TextNode): boolean {
+  const previous = query.getPreviousSibling();
+  const next = query.getNextSibling();
+  const previousText = $isTextNode(previous) ? previous : null;
+  const nextText = $isTextNode(next) ? next : null;
+  if (previousText && nextText && $textsWouldMerge(previousText, nextText)) {
+    const left = previousText.getTextContent();
+    const merged = left + nextText.getTextContent();
+    if ($exactConvertedText(merged)) return true;
+    const blockRef = BLOCK_REF.exec(merged);
+    if (blockRef && blockRef.index < left.length && blockRef.index + blockRef[0].length > left.length) return true;
+    const link = $autolinkSpan(merged);
+    if (link && link.index < left.length && link.index + link.length > left.length) {
+      const before = link.index > 0 ? AUTOLINK_SEPARATOR.test(merged[link.index - 1] ?? "") : $separatorBoundary(previousText.getPreviousSibling(), "end");
+      const end = link.index + link.length;
+      const after = end < merged.length ? AUTOLINK_SEPARATOR.test(merged[end] ?? "") : $separatorBoundary(nextText.getNextSibling(), "start");
+      if (before && after) return true;
+    }
+  }
+  if (nextText?.isSimpleText()) {
+    const text = nextText.getTextContent();
+    if ($exactConvertedText(text)) return true;
+    const link = $autolinkSpan(text);
+    const queryBlocksBoundary = !AUTOLINK_SEPARATOR.test(query.getTextContent().slice(-1));
+    if (link && link.index === 0 && queryBlocksBoundary && $separatorBoundary(previous, "end")) {
+      const end = link.length;
+      const after = end === text.length || AUTOLINK_SEPARATOR.test(text[end] ?? "") || $separatorBoundary(nextText.getNextSibling(), "start");
+      if (after) return true;
+    }
+  }
+  if (previousText?.isSimpleText() && $exactConvertedText(previousText.getTextContent())) return true;
+  return false;
+}
+
+function $promoteRootParagraphs(): void {
+  for (const child of $getRoot().getChildren()) {
+    if (!$isParagraphNode(child)) continue;
+    const block = $createMegaBlock("text", generateBlockId());
+    block.append(...child.getChildren());
+    child.replace(block);
+  }
+}
+
+function $nearestMegaBlock(node: LexicalNode): MegaBlockNode | null {
+  let current: LexicalNode | null = node;
+  while (current) {
+    if ($isMegaBlockNode(current)) return current;
+    current = current.getParent();
+  }
+  return null;
+}
+
+function $removeStatusMacros(block: MegaBlockNode): void {
+  for (const child of block.getChildren()) {
+    if (!$isRoamMacroNode(child)) continue;
+    const macro = child.getMacro();
+    if (macro === "{{[[TODO]]}}" || macro === "{{[[DONE]]}}") child.remove();
+  }
+}
+
+function $placeCaretAtQuery(block: MegaBlockNode, query: TextNode): void {
+  const previous = query.getPreviousSibling();
+  const next = query.getNextSibling();
+  if ($isTextNode(previous)) {
+    const offset = previous.getTextContentSize();
+    query.remove();
+    previous.select(offset, offset);
+    return;
+  }
+  if ($isTextNode(next)) {
+    query.remove();
+    next.select(0, 0);
+    return;
+  }
+  const index = query.getIndexWithinParent();
+  query.remove();
+  block.select(index, index);
+}
+
+function applyBlockVariant(node: TextNode, variant: Extract<MegaBlockVariant, "h1" | "h2" | "h3" | "quote">): boolean {
+  if (!$variantAnchorAllowed(node) || $removalWouldConvert(node)) return false;
+  $promoteRootParagraphs();
+  const block = $nearestMegaBlock(node);
+  if (!block) return false;
+  $removeStatusMacros(block);
+  $placeCaretAtQuery(block, node);
+  block.setVariant(variant);
+  return true;
+}
+
 function triggerForAction(action: QuickCommandAction): string | null {
   switch (action) {
     case "page-reference":
@@ -135,6 +301,10 @@ function triggerForAction(action: QuickCommandAction): string | null {
     case "todo":
     case "table":
     case "image":
+    case "heading1":
+    case "heading2":
+    case "heading3":
+    case "quote":
       return null;
     default: {
       const _exhaustive: never = action;
@@ -151,17 +321,26 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
   const keyboardSelectedIndexRef = useRef(0);
   const selectOptionAndCleanUpRef = useRef<((option: QuickCommandOption) => void) | null>(null);
 
-  const definitions = useMemo<readonly QuickCommandDefinition[]>(
-    () => [
+  const definitions = useMemo<readonly QuickCommandDefinition[]>(() => {
+    const commands: QuickCommandDefinition[] = [
       { action: "todo", label: labels.todo, shortcut: "⌘↵" },
       { action: "table", label: labels.table, shortcut: "2 × 2" },
       { action: "image", label: labels.image, shortcut: "↥" },
       { action: "page-reference", label: labels.pageReference, shortcut: "[[" },
       { action: "block-reference", label: labels.blockReference, shortcut: "((" },
       { action: "tag-page", label: labels.tagPage, shortcut: "#" },
-    ],
-    [labels.blockReference, labels.image, labels.pageReference, labels.table, labels.tagPage, labels.todo],
-  );
+    ];
+    const extras: ReadonlyArray<readonly [QuickCommandAction, string | undefined, string]> = [
+      ["heading1", labels.heading1, "H1"],
+      ["heading2", labels.heading2, "H2"],
+      ["heading3", labels.heading3, "H3"],
+      ["quote", labels.quote, ">"],
+    ];
+    for (const [action, label, shortcut] of extras) {
+      if (label) commands.push({ action, label, shortcut });
+    }
+    return commands;
+  }, [labels.blockReference, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo]);
 
   const options = useMemo(() => {
     const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
@@ -186,6 +365,8 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
   }, [query, setKeyboardHighlight]);
 
   const applyCommandToTextNode = useCallback((node: TextNode, action: QuickCommandAction): boolean => {
+    const variant = variantForAction(action);
+    if (variant) return applyBlockVariant(node, variant);
     if (action === "image") {
       const block = owningMegaBlock(node);
       if (!block) return false;

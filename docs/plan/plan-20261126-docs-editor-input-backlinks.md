@@ -866,7 +866,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空（尚未推进；每次推进时在此追加状态与 UTC 时钟时间）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 04:17:10 UTC 本地 Verification 两条整文件命令全部通过、0 跳过；行首键已按平台选择。前态 `pending` / 空）
 
 **Description:** 在文档页的 `/` 菜单中增加 H1、H2、H3、引用四项。标签复用词典中已有的 `slashMenu` 键，以可选标签的形式传给插件：菜单按固定的定义顺序只展示已提供标签的项（可以只提供其中一部分），既有六项的顺序不变，旧调用方不受影响。本卡新增的四个动作只在触发文本属于大纲块自身的正文或根级段落时执行；触发文本位于代码块、旧式表格单元格这类叶子容器内时不执行（既有的 TODO、表格、图片动作保持现状，不修改它们既有的触发位置判定以免无判据改变既有行为）。动作作用于触发文本所属的大纲块：在移除查询后剩余文本不恰为完整 `[[标题]]`、完整嵌入宏 `{{embed: ...}}`、合并后形成的块引用 `((12位块ID))` 或新满足 `AutoLinkPlugin` 边界的 URL/邮箱（例如 `/H▏https://example.com` 或 `((abcdef` + 粗体 `/H` + `ghijkl))`，四类既有插件边界见 Out of scope 与「风险登记」）的前提下，保留该块的块 ID、其余正文与子块，移除块上全部的 TODO / DONE 状态宏（由本卡的动作自行移除，不修改共享的 `setVariant`，评论与聊天编辑器的 Backspace 也调用它），并把光标留在该块自身正文中原查询所在的位置。动作执行时根下若有段落，把根下的全部段落按原顺序归一化为大纲块（不论触发文本在段落里还是在已有的大纲块里；各段落的子节点原样移入新块），使动作之后的正文可以保存。本卡顺带把同一份 spec 中既有 TODO 用例里固定写死的 `Meta+ArrowLeft` 改为按平台选择行首键（仿照同文件对行尾键的处理），使整文件运行不依赖宿主平台。唯一行为轴：`/` 菜单的块变体入口。
 
@@ -893,23 +893,23 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Acceptance criteria（门族判据规范，EX-04）:** 下列每条判据对应一个名称以其编号开头的具名用例；单独运行一条时，Vitest 加 `-t '<编号>'`，Playwright 经联调脚本透传 `bash scripts/e2e-live-stack.sh <spec> -g '<编号>'`。验收以「Verification」中的整文件运行为准，任何一条不通过即整卡不达标。
 
-- [ ] **RN-03-01** 只看本卡的四种动作（H1、H2、H3、引用）在菜单中出现的子集，后续卡追加的其它菜单项不计：新标签只提供 H2、只提供 H2 与引用、四项全部提供时（三个夹具逐一验证），出现的新增动作集合依次恰为「H2」「H2、引用」「H1、H2、H3、引用」。〔`quick-commands.test.tsx`；3 项谓词〕
-- [ ] **RN-03-02** 不传新标签的旧标签对象：菜单只含既有六项，可以打开与过滤，不抛异常。〔`quick-commands.test.tsx`；3 项谓词〕
-- [ ] **RN-03-03** 逐一选择 H1、H2、H3、引用（四个夹具，其中 H2 一例只提供 H2 标签）：触发文本所属块的变体依次为 `h1`、`h2`、`h3`、`quote`。〔`quick-commands.test.tsx`；4 项谓词〕
-- [ ] **RN-03-04** 对已有的大纲块选择 H2，夹具的子节点依次为：文本「甲」、TODO 状态宏、DONE 状态宏、与「甲」同格式的文本「乙 /H」、粗体文本「丙」、一个页面引用、两个嵌套子块。期望树由前态得出：删去触发文本 `/H` 与两个状态宏，变体设为 `h2`，再经 Lexical 的文本归一化（夹具中的「甲」与「乙 」是默认状态、可合并的普通文本，合并为「甲乙 」）。选择后的序列化子树与期望树逐字段相等；块 ID、粗体文本的格式边界、引用节点、嵌套子块及其 ID 与顺序都与前态一致。〔`quick-commands.test.tsx`；1 项谓词〕
-- [ ] **RN-03-05** 选择之后直接键入「X」，字符落在触发块自身正文中原查询所在的位置，不进入子块（两个夹具逐一验证，触发块之下都有子块）：触发块自身的正文为「甲 /H乙」、光标在 `/H` 之后时，得到「甲 X乙」；触发块自身的正文只有 `/H` 时，得到「X」。两种情况下子块及其块 ID、顺序与折叠状态都不变。〔`quick-commands.test.tsx`；4 项谓词〕
-- [ ] **RN-03-06** 根下依次为大纲块 P、段落 Q、段落 R，其中 R 是粗体文字后接一个页面引用（Q 与 R 的块首都不是 Roam 源文本；通过带原模块透传的 `vi.mock("@megaui/core", ...)` 桩替 `generateBlockId` 为归一化生成的新块按序注入固定测试 ID）；触发文本位于段落 Q、或位于大纲块 P（两个夹具逐一验证）：对每个夹具分别断言 3 项独立谓词——① 动作后导出的完整根树 JSON 与该夹具手写的期望树逐字段深相等（覆盖根的三个子节点均为 `mega-block`、P 保留原块 ID、P/Q/R 顺序不变、未触发段落子节点序列化逐项相等、触发块移除查询并取得所选变体，1 项），② 导出 JSON 中全部 `blockId` 逐一满足 `isBlockId`（1 项），③ 全部 `blockId` 互不重复（1 项；2 夹具 × 3 断言）。〔`quick-commands.test.tsx`；6 项谓词〕
-- [ ] **RN-03-07** 触发节点位于嵌套代码块内、或位于「外层 `mega-block`（普通大纲块） → 旧式表格（`mega-table-block`） → 单元格 → 查询文本」的嵌套表格单元格内时（不得将 `mega-table-block` 直接放在根下，以免 `owningMegaBlock()` 自然返回 `null` 放过遗漏表格边界的实现；两个夹具逐一验证，夹具的根下另有一个普通段落）调用生产选择回调（在不带 `data-mega-content-preset="document"` 标记的普通 Lexical 编辑器中挂载 `QuickCommandsPlugin` 以免 RN-36 抑制菜单后无法调用，或以测试包装截获传入 `LexicalTypeaheadMenuPlugin` 的 `onSelectOption`）：各块（含表格外层 `mega-block`）的文本内容与格式位、变体、块 ID，以及块的结构与先后顺序都与调用前相同（查询文字仍在原处，根下的段落没有被归一化），没有块被改成标题或引用。〔`quick-commands.test.tsx`；2 项谓词〕
-- [ ] **RN-03-08** 文档页在 en 与 zh-CN 两种界面（逐一验证），对同一个块依次打开菜单并按精确可访问名称（`exact: true`，避免 zh-CN「引用」误匹配「页面引用」/「块引用」）选择标题 1、标题 2、标题 3、引用四项（en 为 Heading 1、Heading 2、Heading 3、Quote）：该块（块 ID 不变）的变体依次为 `h1`、`h2`、`h3`、`quote`（2 种界面 × 4 项变体）。〔`workspace-docs-roam.spec.ts`；8 项谓词〕
-- [ ] **RN-03-09** 文档页的菜单中，将 `workspace-docs-roam.spec.ts:109` 既有测试重命名为以 `RN-03-09` 开头（或拆出以 `RN-03-09` 开头的具名用例并自原用例移除该旧断言，确保 `-g 'RN-03-09'` 可直接命中），将其原先对全部六项的精确 `toHaveText` 断言改写为前六项按序比对：既有六项仍按原来的先后顺序排在最前，各项的名称与快捷提示成对不变（其后允许追加新项）。〔`workspace-docs-roam.spec.ts`；1 项谓词〕
-- [ ] **RN-03-10** 接 RN-03-01 的三个夹具：出现的新增动作全部严格排在既有六项之后，且彼此保持 `H1 → H2 → H3 → 引用` 的相对顺序。〔`quick-commands.test.tsx`；3 项谓词〕
-- [ ] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
+- [x] **RN-03-01** 只看本卡的四种动作（H1、H2、H3、引用）在菜单中出现的子集，后续卡追加的其它菜单项不计：新标签只提供 H2、只提供 H2 与引用、四项全部提供时（三个夹具逐一验证），出现的新增动作集合依次恰为「H2」「H2、引用」「H1、H2、H3、引用」。〔`quick-commands.test.tsx`；3 项谓词〕
+- [x] **RN-03-02** 不传新标签的旧标签对象：菜单只含既有六项，可以打开与过滤，不抛异常。〔`quick-commands.test.tsx`；3 项谓词〕
+- [x] **RN-03-03** 逐一选择 H1、H2、H3、引用（四个夹具，其中 H2 一例只提供 H2 标签）：触发文本所属块的变体依次为 `h1`、`h2`、`h3`、`quote`。〔`quick-commands.test.tsx`；4 项谓词〕
+- [x] **RN-03-04** 对已有的大纲块选择 H2，夹具的子节点依次为：文本「甲」、TODO 状态宏、DONE 状态宏、与「甲」同格式的文本「乙 /H」、粗体文本「丙」、一个页面引用、两个嵌套子块。期望树由前态得出：删去触发文本 `/H` 与两个状态宏，变体设为 `h2`，再经 Lexical 的文本归一化（夹具中的「甲」与「乙 」是默认状态、可合并的普通文本，合并为「甲乙 」）。选择后的序列化子树与期望树逐字段相等；块 ID、粗体文本的格式边界、引用节点、嵌套子块及其 ID 与顺序都与前态一致。〔`quick-commands.test.tsx`；1 项谓词〕
+- [x] **RN-03-05** 选择之后直接键入「X」，字符落在触发块自身正文中原查询所在的位置，不进入子块（两个夹具逐一验证，触发块之下都有子块）：触发块自身的正文为「甲 /H乙」、光标在 `/H` 之后时，得到「甲 X乙」；触发块自身的正文只有 `/H` 时，得到「X」。两种情况下子块及其块 ID、顺序与折叠状态都不变。〔`quick-commands.test.tsx`；4 项谓词〕
+- [x] **RN-03-06** 根下依次为大纲块 P、段落 Q、段落 R，其中 R 是粗体文字后接一个页面引用（Q 与 R 的块首都不是 Roam 源文本；通过带原模块透传的 `vi.mock("@megaui/core", ...)` 桩替 `generateBlockId` 为归一化生成的新块按序注入固定测试 ID）；触发文本位于段落 Q、或位于大纲块 P（两个夹具逐一验证）：对每个夹具分别断言 3 项独立谓词——① 动作后导出的完整根树 JSON 与该夹具手写的期望树逐字段深相等（覆盖根的三个子节点均为 `mega-block`、P 保留原块 ID、P/Q/R 顺序不变、未触发段落子节点序列化逐项相等、触发块移除查询并取得所选变体，1 项），② 导出 JSON 中全部 `blockId` 逐一满足 `isBlockId`（1 项），③ 全部 `blockId` 互不重复（1 项；2 夹具 × 3 断言）。〔`quick-commands.test.tsx`；6 项谓词〕
+- [x] **RN-03-07** 触发节点位于嵌套代码块内、或位于「外层 `mega-block`（普通大纲块） → 旧式表格（`mega-table-block`） → 单元格 → 查询文本」的嵌套表格单元格内时（不得将 `mega-table-block` 直接放在根下，以免 `owningMegaBlock()` 自然返回 `null` 放过遗漏表格边界的实现；两个夹具逐一验证，夹具的根下另有一个普通段落）调用生产选择回调（在不带 `data-mega-content-preset="document"` 标记的普通 Lexical 编辑器中挂载 `QuickCommandsPlugin` 以免 RN-36 抑制菜单后无法调用，或以测试包装截获传入 `LexicalTypeaheadMenuPlugin` 的 `onSelectOption`）：各块（含表格外层 `mega-block`）的文本内容与格式位、变体、块 ID，以及块的结构与先后顺序都与调用前相同（查询文字仍在原处，根下的段落没有被归一化），没有块被改成标题或引用。〔`quick-commands.test.tsx`；2 项谓词〕
+- [x] **RN-03-08** 文档页在 en 与 zh-CN 两种界面（逐一验证），对同一个块依次打开菜单并按精确可访问名称（`exact: true`，避免 zh-CN「引用」误匹配「页面引用」/「块引用」）选择标题 1、标题 2、标题 3、引用四项（en 为 Heading 1、Heading 2、Heading 3、Quote）：该块（块 ID 不变）的变体依次为 `h1`、`h2`、`h3`、`quote`（2 种界面 × 4 项变体）。〔`workspace-docs-roam.spec.ts`；8 项谓词〕
+- [x] **RN-03-09** 文档页的菜单中，将 `workspace-docs-roam.spec.ts:109` 既有测试重命名为以 `RN-03-09` 开头（或拆出以 `RN-03-09` 开头的具名用例并自原用例移除该旧断言，确保 `-g 'RN-03-09'` 可直接命中），将其原先对全部六项的精确 `toHaveText` 断言改写为前六项按序比对：既有六项仍按原来的先后顺序排在最前，各项的名称与快捷提示成对不变（其后允许追加新项）。〔`workspace-docs-roam.spec.ts`；1 项谓词〕
+- [x] **RN-03-10** 接 RN-03-01 的三个夹具：出现的新增动作全部严格排在既有六项之后，且彼此保持 `H1 → H2 → H3 → 引用` 的相对顺序。〔`quick-commands.test.tsx`；3 项谓词〕
+- [x] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/quick-commands.test.tsx --reporter=verbose`：用例 RN-03-01 等 8 个（01、02、03、04、05、06、07、10） 全部出现、通过且未被跳过
-- [ ] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-roam.spec.ts`（E2E 门）：用例 RN-03-08、RN-03-09 及整文件既有用例全部出现、通过且未被跳过
-- [ ] 人工代码核对（跨平台行首键修复）：只读核对 `apps/web/tests/e2e/workspace-docs-roam.spec.ts:196` 原先固定写死的 `Meta+ArrowLeft` 已替换为按平台选择行首键（仿照同文件 `:591` 行尾键逻辑，在 darwin 主机无法触发非 macOS 分支，独立计为一门）。〔1 项核对〕
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/quick-commands.test.tsx --reporter=verbose`：用例 RN-03-01 等 8 个（01、02、03、04、05、06、07、10） 全部出现、通过且未被跳过
+- [x] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-roam.spec.ts`（E2E 门）：用例 RN-03-08、RN-03-09 及整文件既有用例全部出现、通过且未被跳过
+- [x] 人工代码核对（跨平台行首键修复）：只读核对 `apps/web/tests/e2e/workspace-docs-roam.spec.ts:196` 原先固定写死的 `Meta+ArrowLeft` 已替换为按平台选择行首键（仿照同文件 `:591` 行尾键逻辑，在 darwin 主机无法触发非 macOS 分支，独立计为一门）。〔1 项核对〕
 
 **Dependencies:** RN-33（前一张卡；只为串行化共写的计划与索引文件，不消费其产物）；RN-45（消费：E2E 门的运行脚本 `scripts/e2e-live-stack.sh`）
 
@@ -2521,8 +2521,9 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 | RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 | `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb` | run 46212650230 / attempt 1 / success (2026-11-29 02:15:17 UTC) | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
 | RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `e5c511439d4a686651e9f43e54ec3aafa2776b82` | run 46215120007 / attempt 1 / failure | `quality` 在 Lint 失败：`block-focus.test.tsx` 的 `no-useless-assignment`。由 `RN-25（修复）` 承接 |
 | RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` | `c4e1d7b6534ef2cce0e3b8c11a1ad28adb8ce7c1` | run 46215695792 / attempt 1 / cancelled | 去掉未使用的赋值与未使用的测试参数。同 SHA 的 `quality` 被后继推送取消，不是 Lint 失败 |
-| RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `fe3ba834b7d6537f53763989e3fc903a5205712e` |  | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E。推送门 `run 46220341357` 仍在运行 |
-| RN-33 | 2026-11-29 03:42:33 UTC |  | `docs.test.ts` 25 命中 / 25 通过 / 0 跳过；`validation.test.ts` 43 命中 / 43 通过 / 0 跳过；`reader.test.tsx` 17 命中 / 17 通过 / 0 跳过；`blocks.test.ts` 8 命中 / 8 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 9 命中 / 9 通过 / 0 跳过。RN-33-01 至 RN-33-18 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入阅读视图格式说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 已补阅读视图；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  |  |
+| RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `fe3ba834b7d6537f53763989e3fc903a5205712e` | run 46220341357 / attempt 1 / cancelled | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E。同 SHA 的 `quality` 被后继推送取消，不是代码失败 |
+| RN-33 | 2026-11-29 03:42:33 UTC |  | `docs.test.ts` 25 命中 / 25 通过 / 0 跳过；`validation.test.ts` 43 命中 / 43 通过 / 0 跳过；`reader.test.tsx` 17 命中 / 17 通过 / 0 跳过；`blocks.test.ts` 8 命中 / 8 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 9 命中 / 9 通过 / 0 跳过。RN-33-01 至 RN-33-18 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入阅读视图格式说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 已补阅读视图；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `ad4b86f92c643e141a5b507dc6ba13d7c90321a1` |  | `quality` `run 46221725510` 仍在运行 |
+| RN-03 | 2026-11-29 04:17:10 UTC |  | `quick-commands.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-roam.spec.ts` 23 命中 / 23 通过 / 0 跳过。RN-03-01 至 RN-03-10 均出现且未被跳过。TODO 用例的行首键在 darwin 上为 `Meta+ArrowLeft`，其它平台为 `Home` | `docs/implementation/document-page-features.md` 已写入标题与引用菜单说明；`apps/web/tests/e2e/catalog/workspace-docs-roam.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记 RN-03-08 与 RN-03-09；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  |  |
 
 ## Review log
 
