@@ -638,7 +638,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 只按 ADR-ADM-02 的状态表写入或替换 pending 与 seal。不授予角色，不消费 proof。唯一行为轴：引导名单的 seal 与替换。
 
@@ -648,18 +648,18 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 还没有 seal 且变量未提供时不写库。
-- [ ] 还没有任何消费时，非法名单使启动失败，错误不含原值，pending 不变。
-- [ ] 第一次看到合法非空名单时，一个事务写入 pending 和 `id=1` 的 seal。两个进程同时启动只留下一个 seal。
-- [ ] 已有 seal、尚无消费、变量未提供时，不改 pending，启动不失败。
-- [ ] 已有 seal、尚无消费、名单合法时，一个事务替换未消费的 pending。
-- [ ] 已有消费后，变量无论是否合法都被忽略，启动不因它失败，已消费邮箱不会回到 pending。
-- [ ] 非 ASCII 邮箱不进入 pending。
+- [x] 还没有 seal 且变量未提供时不写库。
+- [x] 还没有任何消费时，非法名单使启动失败，错误不含原值，pending 不变。
+- [x] 第一次看到合法非空名单时，一个事务写入 pending 和 `id=1` 的 seal。两个进程同时启动只留下一个 seal。
+- [x] 已有 seal、尚无消费、变量未提供时，不改 pending，启动不失败。
+- [x] 已有 seal、尚无消费、名单合法时，一个事务替换未消费的 pending。
+- [x] 已有消费后，变量无论是否合法都被忽略，启动不因它失败，已消费邮箱不会回到 pending。
+- [x] 非 ASCII 邮箱不进入 pending。
 
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bootstrap-seal.spec.ts --reporter=verbose`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bootstrap-seal.spec.ts --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `T-1: env.example`
 
@@ -2281,7 +2281,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | `0234f93` | 推送 `f312105..0234f93`；`quality` 由后续卡补记 | 未发布 |
 | ADM-19 | 2026-11-29 08:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 1 passed；`signup.test.ts` 32 passed | `system-admin.md` 补了飞书证明 | `dcc063a` | 推送 `0234f93..dcc063a`；`quality` 由后续卡补记 | 未发布 |
 | ADM-33 | 2026-11-29 08:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `social-providers.test.ts` 3 passed；`system-admin-login-proof.spec.ts` 1 passed | `system-admin.md` 补了关联边界 | `1dd4fa1` | 推送 `dcc063a..1dd4fa1`；`quality` 由后续卡补记 | 未发布 |
-| ADM-35 | 2026-11-29 08:58:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 2 passed；`social-providers.test.ts` 3 passed | `system-admin.md` 补了 legacy/Google 凭证 | 本提交 | 推送后由 ADM-31 补记 | 未发布 |
+| ADM-35 | 2026-11-29 08:58:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 2 passed；`social-providers.test.ts` 3 passed | `system-admin.md` 补了 legacy/Google 凭证 | `3a9e515` | 推送 `1dd4fa1..3a9e515`；`quality` 由后续卡补记 | 未发布 |
+| ADM-31 | 2026-11-29 09:01:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-seal.spec.ts` 1 passed | `system-admin.md` 与 `configuration.md` 补了引导名单 | 本提交 | 推送后由 ADM-02 补记 | 未发布 |
 
 ## Review log
 
