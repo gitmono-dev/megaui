@@ -131,3 +131,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 删除用户组（ADM-23）
 
 `DELETE /api/v1/admin/groups/{group_id}` 删除组。页面二次确认只是浏览器行为，服务端不看确认字段。成功审计记录 group id 和删除计数。404 映射为失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。已删除的组、成员和权限不能由 megaui revert 恢复。
+
+## 添加组成员（ADM-11）
+
+`POST /api/v1/admin/groups/{group_id}/members` 添加成员。名单去重、拒绝空字符串，单次最多 100 个。非法时不打 mega2。成功审计记录 group id 和用户名数量，不记录 cookie。非代码管理员业务请求数为 0。未知结果不自动重放。
