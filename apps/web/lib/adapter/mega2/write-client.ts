@@ -23,7 +23,7 @@ interface Mega2WriteInit extends Mega2RequestOptions {
   body?: unknown;
 }
 
-function pickForwardHeaders(headers?: HeadersInit, jsonBody?: boolean): Headers {
+export function pickForwardHeaders(headers?: HeadersInit, jsonBody?: boolean): Headers {
   const outgoing = new Headers();
   if (jsonBody) {
     outgoing.set("Content-Type", "application/json");

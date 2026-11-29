@@ -1,8 +1,55 @@
+import { z } from "zod";
+
 import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
+import { getGroup, getUserGroups, listGroupMembers, listGroups } from "../mega2/groups-read";
+
+const paginationSchema = z.object({
+  pagination: z.object({
+    page: z.number().int().min(1),
+    per_page: z.number().int().min(1).max(100),
+  }).strict(),
+  additional: z.record(z.unknown()).default({}),
+}).strict();
+
+function pagination(body: unknown): { page: number; per_page: number } {
+  return paginationSchema.parse(body ?? {}).pagination;
+}
 
 registerMegaRoute({
   match: (method, segments) => method === "GET" && only(segments, ["system-admin", "code-admins"]),
   handle: async (context) => readCodeAdmins(context.headers),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "list"]),
+  handle: async (context) => listGroups(context.headers, pagination(context.body)),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET"
+    && segments.length === 3
+    && segments[0] === "system-admin"
+    && segments[1] === "groups",
+  handle: async (context) => getGroup(context.headers, context.segments[2] ?? ""),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST"
+    && segments.length === 5
+    && segments[0] === "system-admin"
+    && segments[1] === "groups"
+    && segments[3] === "members"
+    && segments[4] === "list",
+  handle: async (context) => listGroupMembers(context.headers, context.segments[2] ?? "", pagination(context.body)),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET"
+    && segments.length === 4
+    && segments[0] === "system-admin"
+    && segments[1] === "users"
+    && segments[3] === "groups",
+  handle: async (context) => getUserGroups(context.headers, context.segments[2] ?? ""),
 });

@@ -78,6 +78,16 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/groups")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Groups</h1><ul><li><a href=\"groups/9007199254740992\">9007199254740992 Group A</a></li><li><a href=\"groups/9007199254740993\">9007199254740993 Group B</a></li></ul></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/code-admins")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

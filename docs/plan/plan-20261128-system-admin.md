@@ -1271,7 +1271,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 只读组列表、组详情、成员列表和用户所属组。唯一行为轴：查看 mega2 用户组。
 
@@ -1281,15 +1281,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 四个读取都先过系统门和代码门。代码门失败时业务请求数为 0。
-- [ ] BFF 保持 mega2 的 POST 列表方法，不改成 GET。
-- [ ] 分页 body 非法时 400，不转发。
-- [ ] 页面能打开组详情和成员，并能按用户名查看所属组。没有提交按钮。组 id `9007199254740992` 与 `9007199254740993` 在列表、路由和后续写操作里保持两个不同的十进制字符串。
+- [x] 四个读取都先过系统门和代码门。代码门失败时业务请求数为 0。
+- [x] BFF 保持 mega2 的 POST 列表方法，不改成 GET。
+- [x] 分页 body 非法时 400，不转发。
+- [x] 页面能打开组详情和成员，并能按用户名查看所属组。没有提交按钮。组 id `9007199254740992` 与 `9007199254740993` 在列表、路由和后续写操作里保持两个不同的十进制字符串。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-groups-read.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-groups.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-groups-read.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-groups.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2294,7 +2294,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-06 | 2026-11-29 10:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-audit.spec.ts` 1 passed；Playwright `system-admin-audit.spec.ts` 1 passed | `system-admin.md` 补了审计读取 | `f2c2b01` | 推送 `c19ef88..f2c2b01`；`quality` 由后续卡补记 | 未发布 |
 | ADM-07 | 2026-11-29 10:26:00 UTC | 本地 Verification 通过；双仓发布未做 | `mega-site-settings.spec.ts` 9 passed | `code-readme-settings.md` 与 `system-admin.md` 补了授权 | `9b531ba` | 推送 `f2c2b01..9b531ba`；`quality` 由后续卡补记 | 未发布 |
 | ADM-32 | 2026-11-29 10:31:00 UTC | 本地 Verification 通过；双仓发布未做 | `settings-section.test.ts` 2 passed；Playwright `system-admin-code-readme.spec.ts` 1 passed | `code-readme-settings.md` 补了后台编辑页 | `e916938` | 推送 `9b531ba..e916938`；`quality` 由后续卡补记 | 未发布 |
-| ADM-08 | 2026-11-29 10:37:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-code-admins.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了代码门 | 本提交 | 推送后由 ADM-09 补记 | 未发布 |
+| ADM-08 | 2026-11-29 10:37:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-code-admins.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了代码门 | `9dc74a5` | 推送 `e916938..9dc74a5`；`quality` 由后续卡补记 | 未发布 |
+| ADM-09 | 2026-11-29 10:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-groups-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了组读取 | 本提交 | 推送后由 ADM-22 补记 | 未发布 |
 
 ## Review log
 

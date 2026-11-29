@@ -115,3 +115,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 代码管理员名单（ADM-08）
 
 `GET /api/mega/system-admin/code-admins` 先过系统门，再探测一次 mega2 `admin/me`，最后调用 `GET /api/v1/admin/list`。成功恰好 2 次 GET。明确非代码管理员返回 403 `MEGA2_CODE_ADMIN_REQUIRED`，探测超时、5xx 或坏包返回 503，业务 list 都不调用。legacy 和 OAuth 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，飞书主体为 `fs_<user id>`。
+
+## 用户组读取（ADM-09）
+
+四个读取都先过系统门和代码门：组列表、组详情、成员列表、用户所属组。BFF 保持 mega2 的 POST 列表方法。分页 body 非法时 400，不转发。页面没有提交按钮。i64 id 在 BFF 边界保持十进制字符串，`9007199254740992` 与 `9007199254740993` 不会混成同一个数字。
