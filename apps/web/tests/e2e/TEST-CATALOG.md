@@ -18,6 +18,7 @@
 | `system-admin-code-admins.spec.ts` | [system-admin-code-admins.md](./catalog/system-admin-code-admins.md) | ADM-08 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-notifications.spec.ts` | [system-admin-notifications.md](./catalog/system-admin-notifications.md) | ADM-25 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-push-queue.spec.ts` | [system-admin-push-queue.md](./catalog/system-admin-push-queue.md) | ADM-13 | isolated PG + gate server, does not read repo `.env` | N/A |
+| `system-admin-orion-get.spec.ts` | [system-admin-orion.md](./catalog/system-admin-orion.md) | ADM-15 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-groups.spec.ts` | [system-admin-groups.md](./catalog/system-admin-groups.md) | ADM-09 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `navigation-readiness.spec.ts` | [navigation-readiness.md](./catalog/navigation-readiness.md) | FS-92 | owned Next + synthetic session/PG + API stubs | N/A |
 | `feishu-login-page.spec.ts` | [feishu-login-page.md](./catalog/feishu-login-page.md) | FSL-129 | owned Next (Feishu mode) + isolated PG + Feishu Mock + real Chromium | N/A |

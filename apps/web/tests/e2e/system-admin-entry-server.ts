@@ -88,6 +88,16 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     }
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/orion")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Orion task</h1></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/notifications")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

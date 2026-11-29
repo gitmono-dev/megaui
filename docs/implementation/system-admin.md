@@ -163,3 +163,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 取消一条 Queued 记录（ADM-14）
 
 `POST /api/v1/push-queue/cancel/{id}`。id 不是十进制整数时 400，不打 mega2。404 与 400 都写 failed 审计，不写 success。非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。未知结果不自动再取消。
+
+## 按 id 读取 Orion 任务（ADM-15）
+
+`GET /v1/tasks/{task_id}` 的系统管理员 BFF。未配置时 503，JWT 签发数为 0。非系统管理员 403，`getTask` 调用数为 0，且不调用 `authorizeClRead`。系统管理员读取使用 `task.read`。响应不含 Authorization 或 secret。
