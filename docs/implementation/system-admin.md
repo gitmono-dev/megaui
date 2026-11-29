@@ -155,3 +155,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 暂停和恢复 push queue（ADM-26）
 
 `POST /api/v1/push-queue/pause` 与 `/resume`。操作前读取队列是否已经暂停。原本已暂停时，pause 不发反向 resume。原本在运行时，pause 的补偿才是 resume。resume 只在操作前确实是暂停时才把补偿定为 pause。确认文案写明这是全局动作，服务端不信任确认字段。非代码管理员业务 POST 数为 0。未知结果不自动再发。
+
+## 解除 hard stop（ADM-27）
+
+`POST /api/v1/push-queue/clear-hard-stop`。确认文案写明动作不可自动撤销。成功写 success 审计。非代码管理员 POST 数为 0。未知结果不自动重放。没有反向 API，已解除的 hard stop 保持解除。

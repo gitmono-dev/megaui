@@ -6,6 +6,7 @@ import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
 import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
 import { readPushQueue } from "../mega2/push-queue-read";
+import { clearPushQueueHardStop } from "../mega2/push-queue-hard-stop";
 import { compensatePushQueueAction, runPushQueueAction } from "../mega2/push-queue-run";
 import { restoreNotificationEventType, updateNotificationEventType } from "../mega2/notification-event-types-update";
 import { removeMega2GroupMember } from "../mega2/group-member-remove";
@@ -72,6 +73,14 @@ registerMegaRoute({
       operationId: z.string().uuid(),
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "push-queue", "clear-hard-stop"]),
+  handle: async (context) => {
+    const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
+    return clearPushQueueHardStop({ headers: context.headers, ...body });
   },
 });
 
