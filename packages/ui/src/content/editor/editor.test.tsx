@@ -542,3 +542,38 @@ describe("RN-25 document editor split", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("RN-02 presets without document inline marks", () => {
+  function typeClosingUnderscore(preset: "comment" | "chat") {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "literalblock1");
+      const text = $createTextNode("__文字_");
+      block.append(text);
+      $getRoot().append(block);
+    });
+    const editor = mountEditor(preset, json);
+    act(() => editor.update(() => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(text.getTextContentSize(), text.getTextContentSize());
+    }, { discrete: true }));
+    act(() => editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error("expected a caret");
+      selection.insertText("_");
+    }, { discrete: true }));
+    act(() => editor.update(() => {}, { discrete: true }));
+    editor.getEditorState().read(() => {
+      const text = $getRoot().getFirstDescendant();
+      expect($isTextNode(text) && text.getTextContent()).toBe("__文字__");
+      expect($isTextNode(text) && text.getFormat()).toBe(0);
+    });
+  }
+
+  it("RN-02-14 comment preset keeps typed markers literal", () => {
+    typeClosingUnderscore("comment");
+  });
+
+  it("RN-02-15 chat preset keeps typed markers literal", () => {
+    typeClosingUnderscore("chat");
+  });
+});

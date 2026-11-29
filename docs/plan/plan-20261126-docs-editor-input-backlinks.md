@@ -683,7 +683,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空（尚未推进；每次推进时在此追加状态与 UTC 时钟时间）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 03:20:45 UTC 本地 Verification 四条整文件命令全部通过、0 跳过。前态 `pending` / 空）
 
 **Description:** 在 `document` 实例中提供自定义转换：用户**键入**闭合标记时，把其间文字转为对应格式位（ADR-RN-01），开标记可以在同一块内更早的文本节点里，各节点原有的格式位保留（在粗体文字上键入斜体标记得到粗斜），但开闭标记之间隔着直属于大纲块的、带行内代码格式位的文本时不转换，转换后光标停在已转换文字之后，继续键入的文字不带该格式。只有光标处本次键入的闭合符触发转换：加载、粘贴、侧栏同步与远端协作更新不触发，同一文本节点里更早的成对字面标记不因之后的键入、删除或之后的转换被改写，唯一的例外是紧接在它后面只键入一个同种闭合标记、而没有新的开标记：这时按最近的同种标记配对，原来那一对的闭合符会被当作开标记用掉，可一次撤销还原。开标记只在同一个大纲块的同一行内寻找，不跨软换行。只读的 `document` 实例没有键入入口，不发生转换。不使用 `@lexical/markdown` 的默认转换器集合，ADR-RN-01 表之外的标记（例如 `==`、单个 `*`、单个 `_`，以及三个连续的 `*` 或 `_`）不转换。已带行内代码格式位的文本与代码块内的文本不转换（代码块本卡以粗体标记一例验证，其余标记与其它自动转换的豁免见 RN-26）。发生转换时若根下有根级段落（无论光标在段落里还是在既有大纲块里），根下的全部段落先按原顺序归一化为大纲块，子节点与选区保留，既有大纲块及其块 ID 不变，再完成转换；转换后根的子节点全部是块容器，因为段落与块容器混排的根通不过保存校验。唯一行为轴：行内格式的标记输入。
 
@@ -711,41 +711,41 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Acceptance criteria（门族判据规范，EX-02）:** 下列每条判据对应一个名称以其编号开头的具名用例；单独运行一条时，Vitest 加 `-t '<编号>'`，Playwright 经联调脚本透传 `bash scripts/e2e-live-stack.sh <spec> -g '<编号>'`。验收以「Verification」中的整文件运行为准，任何一条不通过即整卡不达标。
 
-- [ ] **RN-02-01** 键入 `**文字**` 的闭合标记后，得到文本恰为「文字」、格式位只有粗体的文本节点。〔`inline-format.test.tsx` (new)；1 项谓词〕
-- [ ] **RN-02-02** 前态为文本 `__文字_`、光标在末尾，键入最后一个 `_`：得到文本恰为「文字」、格式位只有斜体的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-03** 键入 `^^文字^^` 的闭合标记后，得到文本恰为「文字」、格式位只有高亮的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-04** 键入 `~~文字~~` 的闭合标记后，得到文本恰为「文字」、格式位只有删除线的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-05** 键入反引号包裹文字的闭合反引号后，得到文本恰为「文字」、格式位只有行内代码的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-06** 打开含字面 `__init__` 与成对星号文本的已保存正文：加载并经过一个自动保存周期后，正文 JSON 与加载前相等。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-07** 前态同样为文本 `__文字_`、光标在末尾，粘贴 `_`：文本恰为 `__文字__`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-08** 经侧栏镜像同步路径送入含成对标记的正文，文本与格式位不变。〔`editor-mirror.test.tsx`；1 项谓词〕
-- [ ] **RN-02-09** 在已带行内代码格式位的文本「前后」中间键入 `__init__`，得到文本 `前__init__后`，格式位仍只有行内代码。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-10** 从空文本逐字键入反引号包裹的 `__init__`，得到文本恰为 `__init__`、格式位只有行内代码的节点（内层下划线不先被转为斜体）。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-11** 发生转换时，根下的全部段落先按原顺序归一化为大纲块，子节点保留，再完成转换；转换后根的子节点全部是块容器。用例（光标在根级段落里；两个起始状态同一参数化用例，逐一断言，跨包夹具统一经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取，避免静态 `import` 触发 `exports`/`rootDir` 报错；通过带原模块透传的 `vi.mock("@megaui/core", ...)` 桩替 `generateBlockId`（起始态中的既有大纲块均使用显式 `blockId`，确保初始化与 `registerBlockIdTransform` 不额外消耗桩序列），按每个起始状态需要新生成的块数注入与入库夹具对应的固定测试 ID 序列——「甲」为根级段落时依次注入 3 个 ID、「甲」为既有大纲块时依次注入 2 个 ID）：根下依次为「甲」、一个内容为普通文字的根级段落（粗体文字「乙」后接指向「指南」的页面引用，块首不是 Roam 源文本）与根级段落 `__文字_`，其中「甲」在一个起始状态里是既有大纲块、在另一个起始状态里也是根级段落（此时根下没有任何大纲块）；在最后一个段落的末尾键入 `_`，对每个起始状态分别断言 3 项独立谓词：① 编辑器导出的 JSON 等于入库夹具 `packages/content/src/nodes/__fixtures__/inline-format-root-paragraphs-doc.json` (new)（根的三个子节点都是 `mega-block`，第二块的子节点与原段落的子节点逐项深相等，第三块的「文字」只带斜体，「甲」是既有大纲块时它的块 ID 不变），② 导出 JSON 中全部 `blockId` 逐一满足 `@megaui/core` 的 `isBlockId`（12 位 URL-safe），③ 导出 JSON 中全部 `blockId` 互不重复（2 起始状态 × 3 断言，保证 RN-33 保存校验直接通过）。〔`inline-format.test.tsx`；6 项谓词〕
-- [ ] **RN-02-12** 在同一编辑器的六个块中依次实际键入五种单格式样例，以及在已带粗体的文字上键入斜体标记得到的粗斜样例（六个块的文字依次为「粗体」「斜体」「高亮」「删除线」`__init__`「粗斜」；夹具经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取）：分别断言 3 项独立谓词——① 编辑器导出的 JSON 等于入库夹具 `packages/content/src/nodes/__fixtures__/inline-format-doc.json` (new)，② 夹具中全部固定测试块 ID 均满足 `@megaui/core` 的 `isBlockId`（12 位 URL-safe），③ 全部块 ID 互不重复。〔`inline-format.test.tsx`；3 项谓词〕
-- [ ] **RN-02-13** 未启用协作的主编辑器中，从 `__文字_` 键入最后一个 `_` 完成转换后，一次撤销得到完整的字面文本 `__文字__`、格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-14** 实际挂载 `comment` preset 键入同样的标记，文本保持原样。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-02-15** 实际挂载 `chat` preset 键入同样的标记，文本保持原样。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-02-16** 在真实文档页的编辑区内，从「前 ~~文字~| 后」键入最后一个波浪号：完整文本为「前 文字 后」，只有「文字」的计算样式含 `line-through`。〔`workspace-docs-inline-format.spec.ts` (new)；2 项谓词〕
-- [ ] **RN-02-17** 编辑视图中同时带粗体与斜体格式位的文本，其计算样式的 `font-weight` 为粗体且 `font-style` 为 `italic`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
-- [ ] **RN-02-18** 前态同样为文本 `__文字_`、本地光标在末尾，以带 `COLLABORATION_TAG` 的更新（`@lexical/yjs` 写入远端修改时使用的标记）在文本末尾补入 `_`：文本恰为 `__文字__`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-19** 同一块内依次为普通文本 `__甲` 与粗体文本 `乙_`，在末尾键入 `_`：开闭标记都被移除，「甲」只有斜体，「乙」恰为粗体加斜体（原有粗体不被清除）。〔`inline-format.test.tsx`；2 项谓词〕
-- [ ] **RN-02-20** 根级段落的归一化保留选区：上述根级段落用例（光标在最后一个段落中）转换后，选区是折叠的，位于第三个块中「文字」的末尾。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-21** 在代码块（`mega-code-block`）内键入 `**文字**` 的闭合标记：文本保持 `**文字**`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-22** 在真实文档页的编辑区内，块的文本为「前 ~~文字~」、其后没有别的内容，在末尾键入最后一个波浪号后继续键入「甲」：完整文本为「前 文字甲」，「文字」的计算样式仍含 `line-through`，「甲」的计算样式不含 `line-through`。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
-- [ ] **RN-02-23** 发生转换的光标在既有大纲块里、根下另有根级段落时同样归一化：根下依次为大纲块「甲」、同样的普通文字根级段落与大纲块 `__文字_`（两个大纲块的块 ID 与上述夹具的第一、第三块相同，且均满足 `isBlockId`；经同上 `vi.mock("@megaui/core", ...)` 为新归一化的第二块注入与夹具第二块一致的固定测试 ID），在最后一个大纲块的末尾键入 `_`，编辑器导出的 JSON 同样等于入库夹具 `inline-format-root-paragraphs-doc.json`——两个既有大纲块的块 ID 不变，「文字」只带斜体，段落成为第二块且子节点原样保留。〔`inline-format.test.tsx`；1 项谓词〕
-- [ ] **RN-02-24** 已保存正文里的字面标记不被之后的编辑改写（三个子情形同一参数化用例，逐一断言）：文本 `__init__ 和 __新_` 末尾键入 `_` 后，前段 `__init__ 和 ` 保持字面、格式位为 0，只有「新」变为斜体；文本 `__init__` 末尾键入 `x` 后，文本恰为 `__init__x`、格式位为 0；文本 `__init__x` 删去末尾的 `x` 后，文本恰为 `__init__`、格式位为 0。〔`inline-format.test.tsx`；3 项谓词〕
-- [ ] **RN-02-25** 表外标记（五个子情形同一参数化用例，逐一断言）键入最后一个标记字符后，文本保持字面、格式位为 0：`==文字==`、`*文字*`、`_文字_`，以及从空块逐字键入的 `***文字***` 与 `___文字___`——后两者在键入第二个与第三个闭合字符之后都核对一次，文本依次为 `***文字**`、`***文字***`（下划线同理），格式位始终为 0。〔`inline-format.test.tsx`；7 项谓词〕
-- [ ] **RN-02-26** 开闭标记之间隔着行内代码、分处两个大纲块、或隔着软换行时不转换（三个子情形同一参数化用例，逐一断言）：同一块内依次为普通文本 `__甲`、带行内代码格式位的文本 `X` 与普通文本 `乙_`，在末尾键入 `_` 后，三个节点依次为（`__甲`，格式位 0）、（`X`，只有行内代码）、（`乙__`，格式位 0）；前一块以 `__甲` 结尾、后一块为 `乙_`，在后一块末尾键入 `_` 后，两块的块 ID 不变，文本依次为 `__甲` 与 `乙__`，格式位都为 0；同一块内依次为 `__甲`、软换行与 `乙_`，在末尾键入 `_` 后，软换行仍在，两侧文本为 `__甲` 与 `乙__`，格式位都为 0。〔`inline-format.test.tsx`；3 项谓词〕
-- [ ] **RN-02-27** 在可编辑的侧栏镜像（另一个 `document` 实例）中，从 `__文字_` 键入最后一个 `_`：镜像与主编辑器的正文都是只带斜体的「文字」，没有残留的标记字符。〔`editor-mirror.test.tsx`；2 项谓词〕
-- [ ] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
+- [x] **RN-02-01** 键入 `**文字**` 的闭合标记后，得到文本恰为「文字」、格式位只有粗体的文本节点。〔`inline-format.test.tsx` (new)；1 项谓词〕
+- [x] **RN-02-02** 前态为文本 `__文字_`、光标在末尾，键入最后一个 `_`：得到文本恰为「文字」、格式位只有斜体的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-03** 键入 `^^文字^^` 的闭合标记后，得到文本恰为「文字」、格式位只有高亮的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-04** 键入 `~~文字~~` 的闭合标记后，得到文本恰为「文字」、格式位只有删除线的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-05** 键入反引号包裹文字的闭合反引号后，得到文本恰为「文字」、格式位只有行内代码的文本节点。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-06** 打开含字面 `__init__` 与成对星号文本的已保存正文：加载并经过一个自动保存周期后，正文 JSON 与加载前相等。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-07** 前态同样为文本 `__文字_`、光标在末尾，粘贴 `_`：文本恰为 `__文字__`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-08** 经侧栏镜像同步路径送入含成对标记的正文，文本与格式位不变。〔`editor-mirror.test.tsx`；1 项谓词〕
+- [x] **RN-02-09** 在已带行内代码格式位的文本「前后」中间键入 `__init__`，得到文本 `前__init__后`，格式位仍只有行内代码。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-10** 从空文本逐字键入反引号包裹的 `__init__`，得到文本恰为 `__init__`、格式位只有行内代码的节点（内层下划线不先被转为斜体）。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-11** 发生转换时，根下的全部段落先按原顺序归一化为大纲块，子节点保留，再完成转换；转换后根的子节点全部是块容器。用例（光标在根级段落里；两个起始状态同一参数化用例，逐一断言，跨包夹具统一经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取，避免静态 `import` 触发 `exports`/`rootDir` 报错；通过带原模块透传的 `vi.mock("@megaui/core", ...)` 桩替 `generateBlockId`（起始态中的既有大纲块均使用显式 `blockId`，确保初始化与 `registerBlockIdTransform` 不额外消耗桩序列），按每个起始状态需要新生成的块数注入与入库夹具对应的固定测试 ID 序列——「甲」为根级段落时依次注入 3 个 ID、「甲」为既有大纲块时依次注入 2 个 ID）：根下依次为「甲」、一个内容为普通文字的根级段落（粗体文字「乙」后接指向「指南」的页面引用，块首不是 Roam 源文本）与根级段落 `__文字_`，其中「甲」在一个起始状态里是既有大纲块、在另一个起始状态里也是根级段落（此时根下没有任何大纲块）；在最后一个段落的末尾键入 `_`，对每个起始状态分别断言 3 项独立谓词：① 编辑器导出的 JSON 等于入库夹具 `packages/content/src/nodes/__fixtures__/inline-format-root-paragraphs-doc.json` (new)（根的三个子节点都是 `mega-block`，第二块的子节点与原段落的子节点逐项深相等，第三块的「文字」只带斜体，「甲」是既有大纲块时它的块 ID 不变），② 导出 JSON 中全部 `blockId` 逐一满足 `@megaui/core` 的 `isBlockId`（12 位 URL-safe），③ 导出 JSON 中全部 `blockId` 互不重复（2 起始状态 × 3 断言，保证 RN-33 保存校验直接通过）。〔`inline-format.test.tsx`；6 项谓词〕
+- [x] **RN-02-12** 在同一编辑器的六个块中依次实际键入五种单格式样例，以及在已带粗体的文字上键入斜体标记得到的粗斜样例（六个块的文字依次为「粗体」「斜体」「高亮」「删除线」`__init__`「粗斜」；夹具经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取）：分别断言 3 项独立谓词——① 编辑器导出的 JSON 等于入库夹具 `packages/content/src/nodes/__fixtures__/inline-format-doc.json` (new)，② 夹具中全部固定测试块 ID 均满足 `@megaui/core` 的 `isBlockId`（12 位 URL-safe），③ 全部块 ID 互不重复。〔`inline-format.test.tsx`；3 项谓词〕
+- [x] **RN-02-13** 未启用协作的主编辑器中，从 `__文字_` 键入最后一个 `_` 完成转换后，一次撤销得到完整的字面文本 `__文字__`、格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-14** 实际挂载 `comment` preset 键入同样的标记，文本保持原样。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-02-15** 实际挂载 `chat` preset 键入同样的标记，文本保持原样。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-02-16** 在真实文档页的编辑区内，从「前 ~~文字~| 后」键入最后一个波浪号：完整文本为「前 文字 后」，只有「文字」的计算样式含 `line-through`。〔`workspace-docs-inline-format.spec.ts` (new)；2 项谓词〕
+- [x] **RN-02-17** 编辑视图中同时带粗体与斜体格式位的文本，其计算样式的 `font-weight` 为粗体且 `font-style` 为 `italic`。〔`workspace-docs-inline-format.spec.ts`；2 项谓词〕
+- [x] **RN-02-18** 前态同样为文本 `__文字_`、本地光标在末尾，以带 `COLLABORATION_TAG` 的更新（`@lexical/yjs` 写入远端修改时使用的标记）在文本末尾补入 `_`：文本恰为 `__文字__`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-19** 同一块内依次为普通文本 `__甲` 与粗体文本 `乙_`，在末尾键入 `_`：开闭标记都被移除，「甲」只有斜体，「乙」恰为粗体加斜体（原有粗体不被清除）。〔`inline-format.test.tsx`；2 项谓词〕
+- [x] **RN-02-20** 根级段落的归一化保留选区：上述根级段落用例（光标在最后一个段落中）转换后，选区是折叠的，位于第三个块中「文字」的末尾。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-21** 在代码块（`mega-code-block`）内键入 `**文字**` 的闭合标记：文本保持 `**文字**`，格式位为 0。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-22** 在真实文档页的编辑区内，块的文本为「前 ~~文字~」、其后没有别的内容，在末尾键入最后一个波浪号后继续键入「甲」：完整文本为「前 文字甲」，「文字」的计算样式仍含 `line-through`，「甲」的计算样式不含 `line-through`。〔`workspace-docs-inline-format.spec.ts`；3 项谓词〕
+- [x] **RN-02-23** 发生转换的光标在既有大纲块里、根下另有根级段落时同样归一化：根下依次为大纲块「甲」、同样的普通文字根级段落与大纲块 `__文字_`（两个大纲块的块 ID 与上述夹具的第一、第三块相同，且均满足 `isBlockId`；经同上 `vi.mock("@megaui/core", ...)` 为新归一化的第二块注入与夹具第二块一致的固定测试 ID），在最后一个大纲块的末尾键入 `_`，编辑器导出的 JSON 同样等于入库夹具 `inline-format-root-paragraphs-doc.json`——两个既有大纲块的块 ID 不变，「文字」只带斜体，段落成为第二块且子节点原样保留。〔`inline-format.test.tsx`；1 项谓词〕
+- [x] **RN-02-24** 已保存正文里的字面标记不被之后的编辑改写（三个子情形同一参数化用例，逐一断言）：文本 `__init__ 和 __新_` 末尾键入 `_` 后，前段 `__init__ 和 ` 保持字面、格式位为 0，只有「新」变为斜体；文本 `__init__` 末尾键入 `x` 后，文本恰为 `__init__x`、格式位为 0；文本 `__init__x` 删去末尾的 `x` 后，文本恰为 `__init__`、格式位为 0。〔`inline-format.test.tsx`；3 项谓词〕
+- [x] **RN-02-25** 表外标记（五个子情形同一参数化用例，逐一断言）键入最后一个标记字符后，文本保持字面、格式位为 0：`==文字==`、`*文字*`、`_文字_`，以及从空块逐字键入的 `***文字***` 与 `___文字___`——后两者在键入第二个与第三个闭合字符之后都核对一次，文本依次为 `***文字**`、`***文字***`（下划线同理），格式位始终为 0。〔`inline-format.test.tsx`；7 项谓词〕
+- [x] **RN-02-26** 开闭标记之间隔着行内代码、分处两个大纲块、或隔着软换行时不转换（三个子情形同一参数化用例，逐一断言）：同一块内依次为普通文本 `__甲`、带行内代码格式位的文本 `X` 与普通文本 `乙_`，在末尾键入 `_` 后，三个节点依次为（`__甲`，格式位 0）、（`X`，只有行内代码）、（`乙__`，格式位 0）；前一块以 `__甲` 结尾、后一块为 `乙_`，在后一块末尾键入 `_` 后，两块的块 ID 不变，文本依次为 `__甲` 与 `乙__`，格式位都为 0；同一块内依次为 `__甲`、软换行与 `乙_`，在末尾键入 `_` 后，软换行仍在，两侧文本为 `__甲` 与 `乙__`，格式位都为 0。〔`inline-format.test.tsx`；3 项谓词〕
+- [x] **RN-02-27** 在可编辑的侧栏镜像（另一个 `document` 实例）中，从 `__文字_` 键入最后一个 `_`：镜像与主编辑器的正文都是只带斜体的「文字」，没有残留的标记字符。〔`editor-mirror.test.tsx`；2 项谓词〕
+- [x] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/inline-format.test.tsx --reporter=verbose` (new)：用例 RN-02-01 等 20 个（01、02、03、04、05、06、07、09、10、11、12、13、18、19、20、21、23、24、25、26） 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/editor-mirror.test.tsx --reporter=verbose`：用例 RN-02-08、RN-02-27 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/editor/editor.test.tsx --reporter=verbose`：用例 RN-02-14、RN-02-15 全部出现、通过且未被跳过
-- [ ] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts` (new)（E2E 门）：用例 RN-02-16、RN-02-17、RN-02-22 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/inline-format.test.tsx --reporter=verbose` (new)：用例 RN-02-01 等 20 个（01、02、03、04、05、06、07、09、10、11、12、13、18、19、20、21、23、24、25、26） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/editor-mirror.test.tsx --reporter=verbose`：用例 RN-02-08、RN-02-27 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/editor.test.tsx --reporter=verbose`：用例 RN-02-14、RN-02-15 全部出现、通过且未被跳过
+- [x] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts` (new)（E2E 门）：用例 RN-02-16、RN-02-17、RN-02-22 全部出现、通过且未被跳过
 
 **Dependencies:** RN-25（前一张卡；消费：保持格式位与行内节点的拆分命令）；RN-45（消费：E2E 联调栈的运行脚本（本卡的 E2E 门用它运行 spec））
 
@@ -2520,7 +2520,8 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 |---|---|---|---|---|---|---|---|
 | RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 | `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb` | run 46212650230 / attempt 1 / success (2026-11-29 02:15:17 UTC) | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
 | RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `e5c511439d4a686651e9f43e54ec3aafa2776b82` | run 46215120007 / attempt 1 / failure | `quality` 在 Lint 失败：`block-focus.test.tsx` 的 `no-useless-assignment`。由 `RN-25（修复）` 承接 |
-| RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` |  |  | 去掉未使用的赋值与未使用的测试参数 |
+| RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` | `c4e1d7b6534ef2cce0e3b8c11a1ad28adb8ce7c1` | run 46215695792 / attempt 1 / cancelled | 去掉未使用的赋值与未使用的测试参数。同 SHA 的 `quality` 被后继推送取消，不是 Lint 失败 |
+| RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E |
 
 ## Review log
 

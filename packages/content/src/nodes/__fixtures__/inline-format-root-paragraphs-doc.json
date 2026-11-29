@@ -1,0 +1,83 @@
+{
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "甲",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "idblock00001",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 1,
+            "mode": "normal",
+            "style": "",
+            "text": "乙",
+            "type": "text",
+            "version": 1
+          },
+          {
+            "type": "mega-ref",
+            "version": 1,
+            "ref": {
+              "kind": "doc",
+              "targetTitle": "指南",
+              "targetId": "doc-1"
+            }
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "idblock00002",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 2,
+            "mode": "normal",
+            "style": "",
+            "text": "文字",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "idblock00003",
+        "variant": "text",
+        "collapsed": false
+      }
+    ],
+    "direction": null,
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}

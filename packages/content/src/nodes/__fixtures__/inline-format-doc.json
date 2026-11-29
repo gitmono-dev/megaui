@@ -1,0 +1,137 @@
+{
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 1,
+            "mode": "normal",
+            "style": "",
+            "text": "粗体",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "boldblock001",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 2,
+            "mode": "normal",
+            "style": "",
+            "text": "斜体",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "italblock001",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 128,
+            "mode": "normal",
+            "style": "",
+            "text": "高亮",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "highblock001",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 4,
+            "mode": "normal",
+            "style": "",
+            "text": "删除线",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "strikblock01",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 16,
+            "mode": "normal",
+            "style": "",
+            "text": "__init__",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "codeblock001",
+        "variant": "text",
+        "collapsed": false
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 3,
+            "mode": "normal",
+            "style": "",
+            "text": "粗斜",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "version": 1,
+        "blockId": "bothblock001",
+        "variant": "text",
+        "collapsed": false
+      }
+    ],
+    "direction": null,
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}

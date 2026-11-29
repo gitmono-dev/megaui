@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **最后快照：** `2026-11-29 02:24:17 UTC`（仓库基线 `megaui` `main` 见本次 `RN-25（修复）` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
+> **最后快照：** `2026-11-29 03:20:45 UTC`（仓库基线 `megaui` `main` 见本次 `RN-02` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
 > **本文件是 `megaui` 全仓计划的单一执行状况视图**，按任务卡粒度汇总每一份计划的执行状态，并登记计划内的延后决策/实施项（`DEFER-*`）与跨计划/外部依赖（`DEP-*`）。**任何执行计划的 Agent 在完成或推进一张任务卡时，必须在同一精确提交中同步更新本文件**；新建计划时必须在「一、计划一览」与 [`README.md`](README.md) 各登记一行，并把本文件的更新义务写入新计划的「使用规则」或修订历史。
 >
@@ -21,7 +21,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
-| [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版）**RN-45 与 RN-25 均为 `in-progress` / `locally-accepted`，其余活动卡仍 `pending` / 空，当前卡 `RN-25`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除 `RN-45` 与 `RN-25` 外仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-29 02:15:17 UTC`。`RN-45` 推送门 `run 46212650230 / attempt 1 / success`。 |
+| [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版）**RN-45、RN-25 与 RN-02 均为 `in-progress` / `locally-accepted`，其余活动卡仍 `pending` / 空，当前卡 `RN-02`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除 `RN-45`、`RN-25` 与 `RN-02` 外仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-29 02:15:17 UTC`。`RN-45` 推送门 `run 46212650230 / attempt 1 / success`。 |
 | [`plan-20261118.md`](plan-20261118.md) | 认证与企业登录（飞书邮箱验证码最小登录） | 已收口 | **65 / 65 张非延后卡全部 `done` / `complete`**（含 2026-11-22 新增 `FSL-181..184`）。全计划完成 3 次双仓协同发布：`v0.43.1`（`FSL-66`，`REL-01`）、`v0.43.2`（`FSL-39`）、最终版本 **`v0.44.0`**（`FSL-144`，`REL-02` 唯一末尾发布点，megaui `7adb75d` / mega2 `c8b49fc`；[megaui Release](https://github.com/gitmono-dev/megaui/releases/tag/v0.44.0)、[mega2 Release](https://github.com/gitmono-dev/mega2/releases/tag/v0.44.0)；megaui `docker.yml` run `45077896393` 与 mega2 `docker.yml` run `45077919909` 全 `success`；终态状态提交 `d5513a9`）。旧企业模式代码与表已清零并经真实租户手工验证（`FSL-143`）。 |
 | [`plan-20261117.md`](plan-20261117.md) | 认证与企业登录（飞书真实租户端到端登录） | 已取代 | **已被 [`plan-20261118.md`](plan-20261118.md) 取代**；门禁引导卡 `FSL-38`、`FSL-22`、`FSL-29`、`FSL-71`、`FSL-72`、`FSL-43`、`FSL-66`、`FSL-39`（8 张）迁入新计划沿用编号并全部完成，其余卡作废、不执行；原文保留作历史记录。 |
 
@@ -39,7 +39,7 @@
 |---|---|---|---|---|---|
 | Phase 0 | `RN-45` | E2E 联调栈的运行脚本 | `implementation` | `in-progress` / `locally-accepted` | `revert`（RN-02 推送前，RN-25 不消费脚本；其后只前滚）；链首入口卡，交付 `scripts/e2e-live-stack.sh` 与守卫测试；`EX-19`（AC 251/8，2026-11-28 04:49:59 UTC 用户具名批准）；2026-11-29 01:39:52 UTC 本地 8 命中 / 8 通过 / 0 跳过；提交 `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb`；推送门 `run 46212650230 / attempt 1 / success`（2026-11-29 02:15:17 UTC） |
 | Phase 1 | `RN-25` | 文档编辑器 Enter 拆分块保持行内内容 | `implementation` | `in-progress` / `locally-accepted` | `revert`（RN-26 交付前；自 RN-26 交付起只前滚、不整卡撤回）；`EX-01`（AC 46/8）；2026-11-29 02:12:00 UTC 四条整文件命令 76 命中 / 76 通过 / 0 跳过，RN-25-01 至 RN-25-28 均出现；推送门待后继卡补记 |
-| Phase 1 | `RN-02` | 文档编辑器 Roam 行内格式标记转换 | `implementation` | `pending` / 空 | `revert`（RN-26 交付前；自 RN-26 交付起只前滚、不整卡撤回）；`EX-02`（AC 50/8） |
+| Phase 1 | `RN-02` | 文档编辑器 Roam 行内格式标记转换 | `implementation` | `in-progress` / `locally-accepted` | `revert`（RN-26 交付前；自 RN-26 交付起只前滚、不整卡撤回）；`EX-02`（AC 50/8）；2026-11-29 03:20:45 UTC 四条整文件命令全部通过、0 跳过，RN-02-01 至 RN-02-27 均出现；推送门待后继卡补记 |
 | Phase 1 | `RN-33` | 行内格式的保存与阅读视图显示 | `implementation` | `pending` / 空 | `EX-03`（AC 26/8） |
 | Phase 1 | `RN-03` | `/` 菜单：标题与引用 | `implementation` | `pending` / 空 | `EX-04`（AC 35/8） |
 | Phase 1 | `RN-40` | 叶子块随大纲折叠与聚焦显示 | `implementation` | `pending` / 空 | `revert`（RN-26 交付前；自 RN-26 交付起只前滚、不整卡撤回）；`EX-05`（AC 53/8） |
@@ -67,14 +67,14 @@
 
 ### `plan-20261126-docs-editor-input-backlinks.md`
 
-当前卡 `RN-25`：`in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC）。本地 Verification 四条整文件命令 76 命中 / 76 通过 / 0 跳过。提交 `e5c511439d4a686651e9f43e54ec3aafa2776b82` 的推送门 `run 46215120007 / attempt 1 / failure`（Lint）。`RN-25（修复）` 于 2026-11-29 02:24:17 UTC 去掉该赋值，推送门待后继补记。`RN-45` 提交 `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb`，推送门 `run 46212650230 / attempt 1 / success`。`DEP-03` 仍未解除。`RN-23` 与 `RN-24` 不执行，保持 `pending` / 空。
+当前卡 `RN-02`：`in-progress` / `locally-accepted`（2026-11-29 03:20:45 UTC）。本地 Verification 四条整文件命令全部通过、0 跳过（`inline-format.test.tsx` 26、`editor-mirror.test.tsx` 8、`editor.test.tsx` 20、联调 E2E 3）。推送门待后继卡补记。`RN-25` 提交 `e5c511439d4a686651e9f43e54ec3aafa2776b82` 的推送门 `run 46215120007 / attempt 1 / failure`（Lint）。`RN-25（修复）` 提交 `c4e1d7b6534ef2cce0e3b8c11a1ad28adb8ce7c1` 的 `quality` 为 `run 46215695792 / attempt 1 / cancelled`。`RN-45` 提交 `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb`，推送门 `run 46212650230 / attempt 1 / success`。`DEP-03` 仍未解除。`RN-23` 与 `RN-24` 不执行，保持 `pending` / 空。
 
 ---
 
 ## 四、当前执行指针（next action）
 
 - **当前已发布基线：** 双仓最新稳定版本为 **`v0.44.0`**（[`plan-20261118.md`](plan-20261118.md) 已收口，终态提交 `d5513a9`）；当前 `megaui` `main` HEAD 为 `8ca228f1bf8d`（已领先 `v0.44.0` 若干与既有计划无关的 workspace/issues 提交）。
-- **下一步计划推进：** [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) 已于 2026-11-29 01:39:52 UTC 按用户指示开工（`DEP-03` 仍未解除，不把该依赖标成已解除）。`RN-45` 与 `RN-25` 本地门已通过。下一张卡是 `RN-02`。不执行 `RN-23` 与 `RN-24`，不发版。
+- **下一步计划推进：** [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) 已于 2026-11-29 01:39:52 UTC 按用户指示开工（`DEP-03` 仍未解除，不把该依赖标成已解除）。`RN-45`、`RN-25` 与 `RN-02` 本地门已通过。下一张卡是 `RN-33`。不执行 `RN-23` 与 `RN-24`，不发版。
 - **工作区提醒（ER-01 / GC-12）：** `2026-11-28 16:07:35 UTC` 时点 `megaui` 工作区存在未提交的 `workspace/code` / `workspace/issues` 与 `plan-20261128-system-admin.md` 目录 README 与图片渲染 WIP 改动（非本计划范围），提交计划或模板治理文档时必须精确 `libra add`，严禁混入无关改动。
 
 ### 四·零、零依赖可立即启动的任务卡（入度为零）

@@ -420,7 +420,8 @@ probe_http() {
 sql_ident="SELECT (SELECT system_identifier::text FROM pg_control_system()) || chr(124) || current_database()"
 
 probe_container_psql() {
-  compose_frozen exec -T postgres psql -h 127.0.0.1 -p "$pg_port" -U "$pg_user" -d megaui -tA -c "$sql_ident"
+  # The published host port is not reachable as that port inside the container.
+  compose_frozen exec -T postgres psql -h 127.0.0.1 -p 5432 -U "$pg_user" -d megaui -tA -c "$sql_ident"
 }
 
 probe_host_psql() {

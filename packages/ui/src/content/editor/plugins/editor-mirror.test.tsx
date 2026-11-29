@@ -110,6 +110,56 @@ describe("document editor mirror", () => {
     expect(body(mirror)).toBe(body(source));
     expect(body(mirror)).not.toContain("First");
   });
+  it("RN-02-08 a mirror sync of a pasted closing marker stays literal", () => {
+    const { source, mirror } = setup();
+    act(() => source.update(() => {
+      const block = $getRoot().getFirstChild();
+      if (!$isElementNode(block)) throw new Error("Missing block");
+      const text = $createTextNode("__文字_");
+      block.clear().append(text);
+      text.select(text.getTextContentSize(), text.getTextContentSize());
+    }, { discrete: true }));
+    act(() => source.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error("expected a caret");
+      selection.insertText("_");
+    }, { discrete: true, tag: "paste" }));
+    act(() => { mirror.update(() => {}, { discrete: true }); });
+    for (const editor of [source, mirror]) {
+      editor.getEditorState().read(() => {
+        const text = $getRoot().getFirstDescendant();
+        expect($isTextNode(text) && text.getTextContent()).toBe("__文字__");
+        expect($isTextNode(text) && text.getFormat()).toBe(0);
+      });
+    }
+  });
+
+  it("RN-02-27 typing the closing marker in the mirror converts both editors", () => {
+    const { source, mirror } = setup();
+    act(() => mirror.update(() => {
+      const block = $createMegaBlock("text", "mirrorblk001");
+      const text = $createTextNode("__文字_");
+      block.append(text);
+      $getRoot().clear().append(block);
+      text.select(text.getTextContentSize(), text.getTextContentSize());
+    }, { discrete: true }));
+    act(() => mirror.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error("expected a caret");
+      selection.insertText("_");
+    }, { discrete: true }));
+    act(() => { mirror.update(() => {}, { discrete: true }); });
+    act(() => { source.update(() => {}, { discrete: true }); });
+    for (const editor of [source, mirror]) {
+      editor.getEditorState().read(() => {
+        const text = $getRoot().getFirstDescendant();
+        expect($isTextNode(text) && text.getTextContent()).toBe("文字");
+        expect($isTextNode(text) && text.getFormat()).toBe(2);
+        expect($getRoot().getTextContent()).toBe("文字");
+      });
+    }
+  });
+
   it("inherits read-only changes and releases the bridge on unmount", () => {
     const { source, mirror, view } = setup();
     act(() => source.setEditable(false));

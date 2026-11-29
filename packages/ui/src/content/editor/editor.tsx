@@ -36,6 +36,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
+import { InlineFormatPlugin } from "./plugins/inline-format";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
 import { TagReferencesPlugin } from "../tag-references";
@@ -245,7 +246,12 @@ export function MegaContentEditor({
       onError: (error: Error) => {
         throw error;
       },
-      theme: {},
+      theme: {
+        text: {
+          italic: "mega-inline-italic",
+          strikethrough: "mega-inline-strikethrough",
+        },
+      },
     }),
     [collabActive, config.nodes, initialStateJSON, preset, readOnly],
   );
@@ -281,6 +287,7 @@ export function MegaContentEditor({
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
         <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
+        {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}
         {wikilinks && !readOnly ? <WikilinksPlugin allowCreate={wikilinks.allowCreate} labels={wikilinks.labels} search={wikilinks.search} /> : null}

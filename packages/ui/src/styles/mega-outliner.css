@@ -12,6 +12,16 @@
   line-height: 22px;
 }
 
+/* Bold uses the strong element. Italic and strikethrough need classes: a bold-italic
+   node renders as strong, so font-style would otherwise stay upright. */
+.mega-doc-typography .mega-inline-italic {
+  font-style: italic;
+}
+
+.mega-doc-typography .mega-inline-strikethrough {
+  text-decoration: line-through;
+}
+
 /* The caret itself conveys edit focus; an outer focus ring makes the page feel like a form. */
 [data-mega-content="outliner"] [data-mega-content="content-editable"] {
   background: transparent;
