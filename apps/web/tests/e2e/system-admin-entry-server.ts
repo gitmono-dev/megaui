@@ -78,6 +78,16 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/push-queue")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Push queue</h1><pre>{\"queued\":2,\"running\":1}</pre><pre>{\"rate\":10}</pre></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/notifications")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

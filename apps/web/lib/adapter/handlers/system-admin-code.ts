@@ -5,6 +5,7 @@ import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
 import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
+import { readPushQueue } from "../mega2/push-queue-read";
 import { restoreNotificationEventType, updateNotificationEventType } from "../mega2/notification-event-types-update";
 import { removeMega2GroupMember } from "../mega2/group-member-remove";
 import { addMega2GroupMembers } from "../mega2/group-members-add";
@@ -71,6 +72,11 @@ registerMegaRoute({
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
   },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET" && only(segments, ["system-admin", "push-queue"]),
+  handle: async (context) => readPushQueue(context.headers),
 });
 
 registerMegaRoute({
