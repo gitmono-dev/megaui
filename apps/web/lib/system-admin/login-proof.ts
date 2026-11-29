@@ -4,6 +4,7 @@ import { getPool } from "@megaui/database";
 import { MegaConflictError, MegaForbiddenError, MegaUnauthorizedError } from "@megaui/engine";
 import { createEmailSender } from "@megaui/email";
 
+import { consumeSystemAdminBootstrap } from "@/lib/system-admin/bootstrap";
 import { systemAdminCredentialAllowed } from "@/lib/enterprise-session";
 import { resolveAuthMailRuntime } from "@/lib/email-runtime";
 import { getRuntimeSecrets } from "@/lib/env";
@@ -55,9 +56,12 @@ export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Prom
        values ($1, $2, $3, 'feishu')`,
       [randomBytes(16).toString("hex"), input.userId, input.email],
     );
-    if (row.role === "system_admin") {
+    await consumeSystemAdminBootstrap(client, { userId: input.userId, email: input.email });
+    const role = await client.query<{ role: string | null }>(`select role from "user" where id = $1`, [input.userId]);
+    if (role.rows[0]?.role === "system_admin") {
       await client.query(
-        `insert into system_admin_session (session_id, user_id) values ($1, $2)`,
+        `insert into system_admin_session (session_id, user_id) values ($1, $2)
+         on conflict (session_id) do nothing`,
         [input.sessionId, input.userId],
       );
     }
@@ -66,7 +70,7 @@ export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Prom
     try { await client.query("rollback"); } catch { /* the caller deletes the session */ }
     throw error;
   } finally {
-    client.release();
+    client.release(new Error("return system-admin connection"));
   }
 }
 

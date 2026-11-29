@@ -61,3 +61,9 @@ Google 登录在会话创建后写入 `oauth_verified`，并且只在资料对�
 ## 引导名单的 seal（ADM-31）
 
 `MEGAUI_SYSTEM_ADMIN_EMAILS` 由 `parseSystemAdminEmails` 解析。未提供名单时启动不写库。还没有消费时，非法名单使启动失败，错误只有 `SYSTEM_ADMIN_BOOTSTRAP_LIST_INVALID`。第一次合法名单在一个事务里写入 pending 和 `id=1` 的 seal。已有 seal 且尚无消费时，合法名单替换未消费的 pending。已有消费后变量被忽略。本卡不授予角色，也不消费 proof。
+
+## 按证明一次性引导（ADM-02）
+
+飞书登录在证明写入后、同一事务里消费匹配的 pending。邮箱必须与本地用户按 `lower(email COLLATE "C")` 相同，且这个邮箱只对应一个用户。多人命中写 `rejected` 审计，不改角色。消费成功把该用户设为 `system_admin`，写一条 `bootstrap.grant` 成功审计，并给本次飞书会话补上凭证。两个并发消费只会提交一次。
+
+`scripts/system-admin-replace-bootstrap.mjs` 用 `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` 做常量时间比较。token 不对时不改角色。`from` 必须仍持有未补偿的 `bootstrap.grant`，`to` 必须已有和当前邮箱一致的证明。不能把有效管理员人数降到 0。同一个 `operationId` 重放不第二次改角色。

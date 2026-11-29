@@ -21,6 +21,7 @@
 | `MEGA_COLLAB_INTERNAL_URL` / `MEGA_COLLAB_INTERNAL_TOKEN` | 协作 | collab 内网 + ticket HMAC |
 | `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 浏览器 WS |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | Agent | OpenAI-compatible |
+| `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` | 否 | `scripts/system-admin-replace-bootstrap.mjs` 的补偿口令。缺失或与输入不一致时不修改任何角色。脚本还要求 JSON 含 `operationId`、`fromUserId`、`toUserId`；同一 `operationId` 重放不第二次改角色 |
 | `MEGAUI_SYSTEM_ADMIN_EMAILS` | 否 | 系统管理员一次性引导名单。未设置或只含空白表示没有名单，启动不写库。其它值按逗号拆分、去掉空白项并小写。每一项必须是不超过 320 字符的 ASCII 邮箱，且不能重复；否则名单非法。还没有任何消费时，非法名单使启动失败，错误文本是 `SYSTEM_ADMIN_BOOTSTRAP_LIST_INVALID`，不含原值，pending 不变。第一次看到合法非空名单时，同一个事务写入 pending 和 `id=1` 的 seal。已有 seal 且尚无消费时，合法名单替换未消费的 pending。已有消费后，变量被完全忽略，已消费邮箱不会回到 pending |
 | `AUTH_MODE` | 否 | 认证模式：仅 `legacy` / `enterprise`；缺省或空白按 `legacy`。由 `@megaui/core` 的 `resolveAuthMode` 解析，Web 与 collab 启动时校验：`maintenance` 与未设置 `AUTH_PROVIDER` 的 `enterprise` 以 `INVALID_AUTH_PROVIDER` 拒绝启动；其它取值在提供方合法时以 `INVALID_AUTH_MODE` 拒绝启动（提供方非法时先以 `INVALID_AUTH_PROVIDER` 拒绝） |
 | `AUTH_PROVIDER` | 否 | 认证提供方。规则由 `@megaui/core` 的 `resolveAuthMode`（FSL-116）定义：`AUTH_MODE=enterprise` 时必须为 `feishu`（飞书邮箱验证码登录），`AUTH_MODE=legacy` 时缺省或为 `local`；非法的 `AUTH_PROVIDER` 取值或不允许的组合（含 `enterprise` 不设提供方与任何 `maintenance`）以 `INVALID_AUTH_PROVIDER` 拒绝（先校验提供方），提供方合法而 `AUTH_MODE` 为其它值时以 `INVALID_AUTH_MODE` 拒绝。Web（会话入口、认证实例与启动钩子）与 collab 读取该键，见 [飞书邮箱验证码登录 · 配置](./implementation/feishu-login.md#配置) |
