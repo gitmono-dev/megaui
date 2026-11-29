@@ -14,7 +14,9 @@ import { ShellAvatar } from "@megaui/ui/shell";
 import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-loading";
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
-import { plainTextFromCommentBody } from "@/lib/comment-plain-text";
+import { markdownFromCommentBody } from "@/lib/comment-plain-text";
+import { MarkdownContent } from "@/components/markdown-content";
+import { MarkdownComposer } from "@/components/markdown-composer";
 
 import { isCLViewer, presentCLAuthor, type CLViewer } from "./cl-author";
 import { useCurrentCL } from "./cl-route";
@@ -114,9 +116,9 @@ function InlineComposer({ cl }: { cl: CL }) {
         <label>{labels.inlineSection.line}
           <input data-mega-cls="inline-line" type="number" min={1} value={line} onChange={(e) => setLine(e.target.value)} required />
         </label>
-        <label className={styles.full}>{labels.inlineSection.body}
-          <textarea data-mega-cls="inline-body" value={body} rows={3} onChange={(e) => setBody(e.target.value)} required />
-        </label>
+        <div className={styles.full}>{labels.inlineSection.body}
+          <MarkdownComposer aria-label={labels.inlineSection.body} data-mega-cls="inline-body" value={body} onChange={setBody} placeholder={labels.inlineSection.body} />
+        </div>
         {post.isError && <p className={styles.feedback} role="alert">{labels.activity.postError}</p>}
         <button className={styles.formButton} data-mega-cls="inline-submit" disabled={post.isPending || !body.trim()} type="submit">
           {post.isPending ? labels.inlineSection.submitting : labels.inlineSection.submit}
@@ -231,10 +233,10 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
           const body = (
             <>
               <Author viewer={viewer} user={entry.author} at={entry.createdAt} dateFormat={dateFormat} />
-              <p className={styles.body}>{plainTextFromCommentBody(entry.body)}</p>
+              <div className={styles.body}><MarkdownContent text={markdownFromCommentBody(entry.body)} /></div>
               {isInline && entry.replies.map((reply) => <div className={styles.reply} id={`comment-${reply.id}`} key={reply.id}>
                 <Author viewer={viewer} user={reply.author} at={reply.createdAt} dateFormat={dateFormat} />
-                <p className={styles.body}>{plainTextFromCommentBody(reply.body)}</p>
+                <div className={styles.body}><MarkdownContent text={markdownFromCommentBody(reply.body)} /></div>
               </div>)}
             </>
           );
@@ -257,9 +259,9 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
         event.preventDefault();
         if (draft.trim()) post.mutate(draft.trim());
       }}>
-        <label htmlFor="cl-comment-draft">{activity.add}</label>
-        <textarea id="cl-comment-draft" data-mega-cls="comment-input" onChange={(e) => setDraft(e.target.value)}
-          rows={3} required value={draft} />
+        <span>{activity.add}</span>
+        <MarkdownComposer id="cl-comment-draft" data-mega-cls="comment-input" onChange={setDraft}
+          placeholder={activity.add} value={draft} />
         {post.isError && <p className={styles.feedback} role="alert">{activity.postError}</p>}
         <button className={styles.formButton} data-mega-cls="comment-submit" disabled={post.isPending || !draft.trim()} type="submit">
           {post.isPending ? labels.composer.submitting : labels.composer.submit}
@@ -272,12 +274,17 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
 
 export default function CLConversationPage() {
   const cl = useCurrentCL();
+  const description = useQuery({
+    queryKey: megaQueryKeys.clDescription(cl.number),
+    queryFn: () => megaGet<{ body: string }>(["cls", String(cl.number), "description"]),
+  });
   const { data: session } = authClient.useSession();
   const { locale, t } = useTranslation();
   const labels = t.workspace.clDetail.conversation;
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
   const [showPatch, setShowPatch] = useState(false);
   const file = cl.files[0];
+  const descriptionText = (description.data ? markdownFromCommentBody(description.data.body) : "").trim() || cl.description;
   return (
     <div className={styles.overview}>
       <section className={styles.description} data-mega-cls="description" id="cl-description">
@@ -285,7 +292,7 @@ export default function CLConversationPage() {
           <h2 className={styles.subheading}>{labels.description.badge}</h2>
           <Author viewer={session?.user} user={cl.author} at={cl.createdAt} dateFormat={dateFormat} />
         </header>
-        <p className={cl.description ? styles.body : styles.empty}>{cl.description || labels.description.empty}</p>
+        {descriptionText ? <div className={styles.body}><MarkdownContent text={descriptionText} /></div> : <p className={styles.empty}>{labels.description.empty}</p>}
       </section>
       <CommitActivity number={cl.number} key={cl.publicId} />
       <Discussion cl={cl} viewer={session?.user} dateFormat={dateFormat} key={`discussion-${cl.publicId}`} />

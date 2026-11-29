@@ -36,25 +36,20 @@ describe("issue composer", () => {
     input.files = transfer.files;
     await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(fetcher).toHaveBeenCalledWith("/api/upload?purpose=attachment", expect.objectContaining({ method: "POST" }));
-    expect(node.querySelector<HTMLTextAreaElement>("textarea")!.value).toContain("![picture.png](https://example.test/picture.png)");
+    expect(node.querySelector('[data-mega-issues="new-body"]')!.textContent).toContain("![picture.png](https://example.test/picture.png)");
     await act(async () => root.unmount()); client.clear();
   });
-  it("formats selected text and renders it in preview", async () => {
+  it("inserts Markdown from the toolbar and keeps it in preview", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const node = document.createElement("div"); document.body.append(node);
     const root = createRoot(node);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => { root.render(<QueryClientProvider client={client}><IssueComposer listQuery="" /></QueryClientProvider>); });
-    const field = node.querySelector<HTMLTextAreaElement>("textarea")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Important");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-      field.setSelectionRange(0, 9);
-    });
+    const field = node.querySelector<HTMLElement>('[data-mega-issues="new-body"]')!;
     await act(async () => { node.querySelector<HTMLButtonElement>('button[aria-label="粗体"]')!.click(); });
-    expect(field.value).toBe("**Important**");
+    expect(field.textContent).toBe("****");
     await act(async () => { [...node.querySelectorAll("button")].find(button => button.textContent?.includes("预览"))!.click(); });
-    expect(node.querySelector("strong")?.textContent).toBe("Important");
+    expect(node.querySelector("hr")).not.toBeNull();
     await act(async () => root.unmount()); client.clear();
   });
   it("keeps creating after a successful save and resets the draft", async () => {

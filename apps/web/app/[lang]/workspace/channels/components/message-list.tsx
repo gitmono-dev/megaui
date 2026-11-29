@@ -8,6 +8,8 @@ import { useFixedRowVirtualizer } from "@megaui/ui/file-tree";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { messagePlainText } from "./message-body";
+import { MarkdownComposer } from "@/components/markdown-composer";
+import { MarkdownContent } from "@/components/markdown-content";
 
 const ROW_HEIGHT = 96;
 const VIRTUALIZE_THRESHOLD = 60;
@@ -56,7 +58,7 @@ export function MessageList({
   const [showJump, setShowJump] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const virtualize = messages.length >= VIRTUALIZE_THRESHOLD;
+  const virtualize = messages.length >= VIRTUALIZE_THRESHOLD && !messages.some(message => messagePlainText(message).includes("\n"));
 
   const virtualizer = useFixedRowVirtualizer({
     count: virtualize ? messages.length : 0,
@@ -107,10 +109,11 @@ export function MessageList({
     if (editingId === message.id) {
       return (
         <div data-mega-chat="message-row" data-message-id={message.id} style={{ minHeight: ROW_HEIGHT }}>
-          <textarea
+          <MarkdownComposer
             data-mega-chat="message-edit-input"
-            onChange={(event) => setDraft(event.target.value)}
-            style={{ display: "block", minHeight: 64, width: "100%" }}
+            onChange={setDraft}
+            placeholder={editLabel ?? ""}
+            minHeight={64}
             value={draft}
           />
           <div style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8], marginTop: MEGA_SPACING_TOKENS[8] }}>
@@ -185,7 +188,7 @@ export function MessageList({
             avatarInitials: message.author.avatarInitials,
             avatarUrl: message.author.avatarUrl,
           }}
-          body={messagePlainText(message)}
+          body={<MarkdownContent text={messagePlainText(message)} />}
           editedLabel={message.editedAt ? editedLabel : undefined}
           grouped={grouped}
           id={message.id}

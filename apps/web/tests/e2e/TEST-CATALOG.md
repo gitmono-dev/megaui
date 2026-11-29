@@ -22,7 +22,7 @@
 | `smoke.spec.ts` | — | SC-01 scaffold | stub | N/A |
 | `upload.spec.ts` | [upload.md](./catalog/upload.md) | WA-19 | stub | ran (rustfs `:19000`) |
 | `workspace-agent.spec.ts` | [workspace-agent.md](./catalog/workspace-agent.md) | WA-15 | stub | gated DEP-03 (LLM) |
-| `workspace-chat.spec.ts` | [workspace-chat.md](./catalog/workspace-chat.md) | WA-14 | stub | ran |
+| `workspace-chat.spec.ts` | [workspace-chat.md](./catalog/workspace-chat.md) | WA-14 chat and Markdown rendering | stub | ran |
 | `workspace-chat-live.spec.ts` | [workspace-chat-live.md](./catalog/workspace-chat-live.md) | RT-09 | local collab + real BFF | ran (local `:3000` + spawned/killed collab; compose `:17001/:17002` preferred) |
 | `workspace-cl-detail.spec.ts` | [workspace-cl-detail.md](./catalog/workspace-cl-detail.md) | WA-09 public CL links, responsive loading, overview and discussion filters | stub | ran |
 | `workspace-cl-files.spec.ts` | [workspace-cl-files.md](./catalog/workspace-cl-files.md) | WA-10 paged review cards, path filtering, Viewed progress, unified/split diffs, tree navigation, syntax colors, themes and revisions | stub | catalog-ready |
@@ -38,7 +38,7 @@
 | `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 | stub | ran |
 | `workspace-home.spec.ts` | [workspace-home.md](./catalog/workspace-home.md) | Recent CL links and dashboard typography, WA-07 | stub | catalog-ready |
 | `workspace-inbox.spec.ts` | [workspace-inbox.md](./catalog/workspace-inbox.md) | WA-16 inbox and release publish conflict | stub | ran |
-| `workspace-issues.spec.ts` | [workspace-issues.md](./catalog/workspace-issues.md) | WA-11 list loading, issue composer properties, persistence and detail | stub + isolated PostgreSQL | ran |
+| `workspace-issues.spec.ts` | [workspace-issues.md](./catalog/workspace-issues.md) | WA-11 list loading, Lexical Markdown editing and preview, issue properties, persistence and detail | stub + isolated PostgreSQL | ran |
 | `workspace-surface-style.spec.ts` | [workspace-surface-style.md](./catalog/workspace-surface-style.md) | UI-01 | stub | ran (compose `:17001`) |
 | `workspace-settings-credentials.spec.ts` | [workspace-settings-credentials.md](./catalog/workspace-settings-credentials.md) | WA-18 | stub | ran (isolated Web/Postgres) |
 | `workspace-images.spec.ts` | [workspace-images.md](./catalog/workspace-images.md) | Images | stub | catalog-ready |

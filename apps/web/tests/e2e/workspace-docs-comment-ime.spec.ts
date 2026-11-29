@@ -35,20 +35,20 @@ for (const mode of ['full document', 'focused block', 'sidebar'] as const) {
       for (const text of ['z', 'zhong', '中文']) {
         await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
         await expect(comment).toBeFocused();
-        await expect(comment).toHaveValue(text);
+        await expect.poll(() => comment.evaluate(element => element.textContent?.replaceAll('\u200b', ''))).toBe(text);
         expect(Math.abs(await comment.evaluate(element => element.getBoundingClientRect().top) - before)).toBeLessThan(3);
       }
       await cdp.send('Input.insertText', { text: '中文评论' });
-      await expect(comment).toHaveValue('中文评论');
+      await expect(comment).toHaveJSProperty('innerText', '中文评论');
       await expect(comment).toBeFocused();
       await page.keyboard.press('Enter');
       await cdp.send('Input.insertText', { text: '第二行' });
       await page.keyboard.type(' English');
-      await expect(comment).toHaveValue('中文评论\n第二行 English');
+      await expect(comment).toHaveJSProperty('innerText', '中文评论\n第二行 English');
       await expect(comment).toBeFocused();
       await page.getByRole('button', { name: 'Comment', exact: true }).click();
       await expect(page.locator('[data-mega-docs="comment"]')).toContainText('中文评论');
-      await expect(comment).toHaveValue('');
+      await expect.poll(() => comment.textContent()).toBe('');
       const { data: saved } = await (await page.request.get(`/api/mega/docs/${doc.id}`)).json();
       expect(JSON.parse(saved.body).root.children).toHaveLength(40);
       expect(saved.body).not.toContain('中文');

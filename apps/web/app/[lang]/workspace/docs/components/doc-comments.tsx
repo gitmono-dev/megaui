@@ -3,6 +3,8 @@
 import type { DocComment } from "@megaui/core";
 import { CommentThread } from "@megaui/ui/composites";
 import { MEGA_SPACING_TOKENS, MEGA_SURFACE_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MarkdownContent } from "@/components/markdown-content";
+import { MarkdownComposer } from "@/components/markdown-composer";
 
 import { RelativeTime } from "./relative-time";
 
@@ -86,7 +88,7 @@ export function DocComments({
         >
           <CommentThread
             author={comment.author}
-            body={comment.body}
+            body={<MarkdownContent text={comment.body} />}
             id={comment.id}
             roleLabel={comment.author.id === authorId ? labels.authorRole : undefined}
             timestampLabel={<RelativeTime locale={locale} now={now} value={comment.createdAt} />}
@@ -104,21 +106,11 @@ export function DocComments({
             padding: `calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[4]})`,
           }}
         >
-          <textarea
+          <MarkdownComposer
             data-mega-docs="comment-draft"
-            onChange={(event) => onDraftChange(event.target.value)}
+            onChange={onDraftChange}
             placeholder={labels.composer.placeholder}
-            rows={4}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: MEGA_TOKENS.text,
-              fontFamily: "inherit",
-              fontSize: MEGA_SURFACE_TOKENS.fieldFontSize,
-              outline: "none",
-              resize: "vertical",
-              width: "100%",
-            }}
+            minHeight={96}
             value={draft}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: MEGA_SPACING_TOKENS[8] }}>

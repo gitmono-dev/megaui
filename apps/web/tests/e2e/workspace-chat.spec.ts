@@ -364,6 +364,13 @@ test.describe("workspace chat (WA-14)", () => {
     await expect(page.locator('[data-mega-chat="thread-messages"]')).toContainText("Root for thread");
     await expect(page.locator('[data-mega-chat="thread-messages"]')).toContainText("Thread reply body");
 
+    const input = page.locator('[data-mega-chat="composer-input"]');
+    await input.fill("**Bold message**\n\n```javascript\nconst answer = 42;\n```");
+    await page.locator('[data-mega-chat="composer-send"]').click();
+    const formatted = page.locator('[data-mega-chat="message-row"]').filter({ hasText: "Bold message" });
+    await expect(formatted.locator("strong")).toHaveText("Bold message");
+    await expect(formatted.locator('[data-mega-code-block="javascript"]')).toBeVisible();
+
     await page.locator('[data-slot="reactions-bar-add"] button').first().click();
     await page.locator('[data-slot="reactions-bar-add"]').getByRole("button", { name: "👍" }).click();
     await expect(page.locator('[data-slot="reactions-bar"]').first()).toContainText("👍");

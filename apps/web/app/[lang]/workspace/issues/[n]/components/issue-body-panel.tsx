@@ -5,6 +5,7 @@ import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 import { ISSUE_REACTION_EMOJIS } from "../lib/issue-reactions";
 import type { IssueBodySaveState } from "../hooks/use-issue-body-editor";
 import { IssueMarkdown } from "../../components/issue-markdown";
+import { MarkdownComposer } from "@/components/markdown-composer";
 
 interface IssueBodyPanelProps {
   readonly addReactionLabel: string;
@@ -87,8 +88,8 @@ export function IssueBodyPanel({
             </div>
           ) : undefined}
           body={editingBody ? (
-            <textarea data-mega-issues="body-editor" onChange={event => onBodyChange(event.target.value)}
-              placeholder={placeholder} rows={8} style={{ width: "100%" }} value={bodyDraft} />
+            <MarkdownComposer data-mega-issues="body-editor" onChange={onBodyChange}
+              placeholder={placeholder} minHeight={160} value={bodyDraft} />
           ) : (
             <div data-mega-issues="body-text">{issue.body?.trim() ? <IssueMarkdown text={issue.body} /> : emptyLabel}</div>
           )}

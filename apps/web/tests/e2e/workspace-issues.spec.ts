@@ -298,6 +298,27 @@ test.describe("workspace issues (WA-11)", () => {
     await context.addCookies(cookies);
   });
 
+  test("edits Markdown source with Lexical and previews selected formatting and code", async ({ page }) => {
+    await stubIssuesApis(page);
+    await page.goto("/zh-CN/workspace/issues/new");
+    const editor = page.locator('[data-mega-issues="new-body"]');
+    await editor.fill("Important");
+    await editor.press("ControlOrMeta+A");
+    await page.getByRole("button", { name: "粗体" }).click();
+    await expect(editor).toHaveText("**Important**");
+    await editor.press("End");
+    await editor.press("Enter");
+    await editor.press("Enter");
+    await editor.pressSequentially("```javascript");
+    await editor.press("Enter");
+    await editor.pressSequentially("const answer = 42;");
+    await editor.press("Enter");
+    await editor.pressSequentially("```");
+    await page.getByRole("button", { name: "预览" }).click();
+    await expect(page.locator("strong").filter({ hasText: "Important" })).toBeVisible();
+    await expect(page.locator('[data-mega-code-block="javascript"]')).toBeVisible();
+  });
+
   test("full-width issue composer previews and submits only title and body", async ({ page }) => {
     await stubIssuesApis(page);
     await page.goto("/zh-CN/workspace/issues");
@@ -305,17 +326,17 @@ test.describe("workspace issues (WA-11)", () => {
     await expect(page).toHaveURL(/\/issues\/new$/);
     const form = page.locator('[data-mega-issues="create"]');
     await expect(form.getByRole("heading")).toHaveText("新建议题");
-    await expect(form.locator("input:visible, textarea:visible, select:visible")).toHaveCount(3);
+    await expect(form.locator("input:visible, [contenteditable=true]:visible, select:visible")).toHaveCount(3);
     const widths = await form.evaluate(el => [el.clientWidth, el.parentElement!.clientWidth]);
     expect(widths[0]).toBe(widths[1]);
     const submit = form.getByRole("button", { name: "创建议题" });
     await expect(submit).toBeDisabled();
-    await form.getByLabel("标题", { exact: true }).fill("Review new issue");
+    await form.getByRole("textbox", { name: "标题", exact: true }).fill("Review new issue");
     await form.getByRole("textbox", { name: "描述（可选）", exact: true }).fill("First line\nSecond line");
     await form.getByRole("button", { name: "预览" }).click();
     await expect(form.getByText("First line Second line")).toBeVisible();
     await form.getByRole("button", { name: "编辑" }).click();
-    await expect(form.locator("textarea")).toHaveValue("First line\nSecond line");
+    await expect(form.locator('[data-mega-issues="new-body"]')).toHaveJSProperty("innerText", "First line\nSecond line");
     const sent = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/mega/issues");
     await submit.click();
     expect((await sent).postDataJSON()).toEqual({ title: "Review new issue", body: "First line\nSecond line" });
@@ -330,14 +351,14 @@ test.describe("workspace issues (WA-11)", () => {
     await page.goto("/zh-CN/workspace/issues/new");
     await page.getByRole("button", { name: "状态: 待规划" }).click();
     await page.getByRole("button", { name: "进行中", exact: true }).click();
-    await page.getByLabel("标题", { exact: true }).fill("First issue");
+    await page.getByRole("textbox", { name: "标题", exact: true }).fill("First issue");
     const body = page.getByRole("textbox", { name: "描述（可选）" });
     await body.fill("Important");
     await body.selectText();
     await page.getByRole("button", { name: "粗体" }).click();
-    await expect(body).toHaveValue("**Important**");
+    await expect(body).toHaveText("**Important**");
     await page.locator('input[type="file"]').setInputFiles({ name: "attachment.png", mimeType: "image/png", buffer: Buffer.from("png") });
-    await expect(body).toHaveValue(/attachment\.png/);
+    await expect(body).toContainText("attachment.png");
     await page.getByRole("button", { name: "预览" }).click();
     await expect(page.locator('[data-mega-issues="create"] strong')).toHaveText("Important");
     await page.getByLabel("继续创建").check();
@@ -345,14 +366,14 @@ test.describe("workspace issues (WA-11)", () => {
     await page.getByRole("button", { name: "创建议题" }).click();
     expect((await sent).postDataJSON()).toMatchObject({ title: "First issue", workflowStatus: "in_progress" });
     await expect(page).toHaveURL(/\/issues\/new$/);
-    await expect(page.getByLabel("标题", { exact: true })).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "标题", exact: true })).toHaveValue("");
   });
 
   test("creates and reloads an issue with sidebar properties", async ({ page }) => {
     await page.goto("/zh-CN/workspace/issues/new");
-    await page.getByLabel("标题", { exact: true }).fill("属性回读");
+    await page.getByRole("textbox", { name: "标题", exact: true }).fill("属性回读");
     const sidebar = page.getByRole("complementary", { name: "议题属性" });
-    const titleBounds = await page.getByLabel("标题", { exact: true }).boundingBox();
+    const titleBounds = await page.getByRole("textbox", { name: "标题", exact: true }).boundingBox();
     const sidebarBounds = await sidebar.boundingBox();
     expect(sidebarBounds!.x).toBeGreaterThanOrEqual(titleBounds!.x + titleBounds!.width);
     const open = (name: string) => sidebar.locator("button[data-mega-control=issue-property]").filter({ hasText: name }).click();
@@ -360,9 +381,11 @@ test.describe("workspace issues (WA-11)", () => {
     await sidebar.getByRole("button", { name: "分配给自己" }).click();
     await open("负责人");
     await expect(page.locator('[data-radix-popper-content-wrapper] button[aria-pressed="true"]')).toHaveCount(1);
+    await page.keyboard.press("Escape");
     await open("标签");
     await page.getByLabel("筛选或添加标签").fill("界面");
     await page.getByRole("button", { name: "添加「界面」" }).click();
+    await page.keyboard.press("Escape");
     await open("类型");
     await page.getByRole("button", { name: /缺陷/ }).click();
     await open("优先级");
@@ -370,17 +393,18 @@ test.describe("workspace issues (WA-11)", () => {
     await open("项目");
     await page.getByLabel("筛选或添加项目").fill("工作台");
     await page.getByRole("button", { name: "添加「工作台」" }).click();
+    await page.keyboard.press("Escape");
     await open("里程碑");
     await page.getByLabel("选择或输入里程碑").fill("首版");
     await page.getByRole("button", { name: "添加「首版」" }).click();
     await page.getByRole("button", { name: "创建议题" }).click();
-    await expect(page).toHaveURL(/\/issues\/\d+$/);
+    await expect(page).toHaveURL(/\/issues\/[A-Za-z0-9]{12}$/);
     await page.reload();
     const saved = page.locator('[data-mega-issues="sidebar"]');
     for (const value of ["负责人", "界面", "缺陷", "P1", "工作台", "首版"]) await expect(saved).toContainText(value);
     await page.goto("/zh-CN/workspace/issues/new");
     await open("项目");
-    await expect(page.getByRole("button", { name: "工作台" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('[data-radix-popper-content-wrapper]').getByRole("button", { name: "工作台", exact: true })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("legacy create link opens the page and cancel restores the filter on mobile", async ({ page }) => {

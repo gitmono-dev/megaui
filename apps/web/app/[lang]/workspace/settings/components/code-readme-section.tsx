@@ -12,8 +12,9 @@ import { MegaApiError, megaGet, megaPut, megaQueryKeys } from "@megaui/ui/query"
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
-import { ReadmeProse } from "../../code/components/readme-prose";
-import { fieldStyle, SettingsCard, SettingsToast } from "./settings-primitives";
+import { MarkdownContent } from "@/components/markdown-content";
+import { MarkdownComposer } from "@/components/markdown-composer";
+import { SettingsCard, SettingsToast } from "./settings-primitives";
 
 interface CodeReadmeView {
   markdown: string;
@@ -103,19 +104,19 @@ export function CodeReadmeSection() {
       <p style={{ color: MEGA_TOKENS.muted }}>{text.pageDesc}</p>
       {toast ? <SettingsToast tone={toast.tone}>{toast.message}</SettingsToast> : null}
 
-      <label style={{ display: "grid", gap: MEGA_SPACING_TOKENS[3] }}>
+      <div style={{ display: "grid", gap: MEGA_SPACING_TOKENS[3] }}>
         <span style={{ fontWeight: 600 }}>{text.editorLabel}</span>
-        <textarea
+        <MarkdownComposer
+          aria-label={text.editorLabel}
           aria-invalid={tooLong}
           data-mega-settings="code-readme-editor"
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={setDraft}
           placeholder={text.editorPlaceholder}
-          rows={16}
+          minHeight={260}
           spellCheck={false}
-          style={{ ...fieldStyle, fontFamily: MEGA_TOKENS.fontMono, resize: "vertical" }}
           value={draft}
         />
-      </label>
+      </div>
       <p
         data-mega-settings="code-readme-length"
         style={{ color: tooLong ? MEGA_TOKENS.danger : MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[3]} 0` }}
@@ -144,8 +145,8 @@ export function CodeReadmeSection() {
         data-mega-settings="code-readme-preview"
         style={{ border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: MEGA_RADIUS_TOKENS.md }}
       >
-        {saved.blocks.length > 0 ? (
-          <ReadmeProse blocks={saved.blocks} />
+        {saved.markdown.trim() ? (
+          <div data-mega-code="readme" style={{ padding: MEGA_SPACING_TOKENS[8] }}><MarkdownContent text={saved.markdown} /></div>
         ) : (
           <p style={{ color: MEGA_TOKENS.muted, margin: 0, padding: MEGA_SPACING_TOKENS[8] }}>{text.previewEmpty}</p>
         )}

@@ -70,6 +70,31 @@ async function enter(editor: LexicalEditor) {
 }
 
 describe("BlockFocusPlugin Enter", () => {
+  it("does not reset the selection when the exit callback changes", async () => {
+    let editor!: LexicalEditor;
+    const config = {
+      namespace: "block-focus-rerender",
+      nodes: [...MEGA_CONTENT_BLOCK_NODES],
+      onError: (error: Error) => { throw error; },
+      editorState: () => { $getRoot().append($createMegaBlock("text", "target").append($createTextNode("Content"))); },
+    };
+    const view = (exit: () => void) => <LexicalComposer initialConfig={config}>
+      <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+      <BlockFocusPlugin blockId="target" onExit={exit} />
+      <EditorCapture onReady={ready => { editor = ready; }} />
+    </LexicalComposer>;
+    const mounted = render(view(() => {}));
+    await act(async () => {});
+    const input = document.createElement("input"); document.body.append(input); input.focus();
+    await act(async () => {});
+    const changes = vi.fn();
+    const unregister = editor.registerUpdateListener(changes);
+    await act(async () => mounted.rerender(view(() => {})));
+    expect(changes).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+    unregister(); input.remove();
+  });
+
   it("does not steal focus back after the user selects another control", () => {
     let scheduled: FrameRequestCallback | undefined;
     const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {

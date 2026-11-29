@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MarkdownComposer } from "@/components/markdown-composer";
 
 export function ChatComposer({
   disabled,
@@ -44,11 +45,11 @@ export function ChatComposer({
         paddingTop: MEGA_SPACING_TOKENS[8],
       }}
     >
-      <textarea
+      <div style={{ flex: 1, minWidth: 0 }}><MarkdownComposer
         aria-label={placeholder}
         data-mega-chat={`${testId}-input`}
         disabled={disabled}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={setDraft}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
@@ -56,17 +57,9 @@ export function ChatComposer({
           }
         }}
         placeholder={placeholder}
-        rows={2}
-        style={{
-          border: `1px solid ${MEGA_TOKENS.border}`,
-          borderRadius: MEGA_RADIUS_TOKENS.md,
-          flex: 1,
-          font: "inherit",
-          padding: MEGA_SPACING_TOKENS[8],
-          resize: "vertical",
-        }}
+        minHeight={64}
         value={draft}
-      />
+      /></div>
       <button
         aria-label={sendAriaLabel}
         data-mega-chat={`${testId}-send`}

@@ -13,6 +13,8 @@ import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
+import { MarkdownComposer } from "@/components/markdown-composer";
+import { MarkdownContent } from "@/components/markdown-content";
 
 const bodyFont = {
   color: MEGA_TOKENS.text,
@@ -155,10 +157,10 @@ export default function TagsPage() {
             {tags.draftDialog.titleLabel}
             <input data-mega-tags="draft-title" onChange={(event) => setTitle(event.target.value)} placeholder={tags.draftDialog.titlePlaceholder} required style={{ font: "inherit" }} value={title} />
           </label>
-          <label style={{ display: "grid", gap: MEGA_SPACING_TOKENS[4] }}>
+          <div style={{ display: "grid", gap: MEGA_SPACING_TOKENS[4] }}>
             {tags.draftDialog.notesLabel}
-            <textarea data-mega-tags="draft-notes" onChange={(event) => setNotes(event.target.value)} placeholder={tags.draftDialog.notesPlaceholder} rows={5} style={{ font: "inherit" }} value={notes} />
-          </label>
+            <MarkdownComposer aria-label={tags.draftDialog.notesLabel} data-mega-tags="draft-notes" onChange={setNotes} placeholder={tags.draftDialog.notesPlaceholder} value={notes} />
+          </div>
           <div style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8], justifyContent: "flex-end" }}>
             <button data-mega-tags="draft-cancel" onClick={() => setDraftOpen(false)} type="button">
               {tags.draftDialog.cancel}
@@ -231,7 +233,7 @@ export default function TagsPage() {
                 {release.notes.length > 0 ? (
                   <ul style={{ margin: `0 0 ${MEGA_SPACING_TOKENS[8]}`, paddingLeft: `calc(${MEGA_SPACING_TOKENS[8]} * 2)` }}>
                     {release.notes.map((note) => (
-                      <li key={note.id}>{note.text}</li>
+                      <li key={note.id}><MarkdownContent text={note.text} /></li>
                     ))}
                   </ul>
                 ) : null}

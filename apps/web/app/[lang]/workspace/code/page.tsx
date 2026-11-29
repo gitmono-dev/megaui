@@ -19,7 +19,7 @@ import { getSiteName } from "@/lib/site-name";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
-import { ReadmeProse } from "./components/readme-prose";
+import { MarkdownContent } from "@/components/markdown-content";
 
 const sectionStyle: CSSProperties = {
   background: MEGA_TOKENS.bg,
@@ -53,7 +53,7 @@ export default function CodeRootPage() {
     queryKey: megaQueryKeys.codeReadme(),
     queryFn: () => megaGet<CodeReadmeView>("code-readme"),
   });
-  const readmeBlocks = codeReadmeQuery.data?.blocks ?? [];
+  const readmeMarkdown = codeReadmeQuery.data?.markdown ?? "";
 
   const entries = useMemo(
     () => sortEntries(rootEntriesQuery.data ?? []),
@@ -153,7 +153,7 @@ export default function CodeRootPage() {
         )}
       </section>
 
-      {readmeBlocks.length > 0 ? (
+      {readmeMarkdown.trim() ? (
         <section
           aria-label={code.readme.title}
           data-mega-code="root-readme"
@@ -173,7 +173,7 @@ export default function CodeRootPage() {
             >
               {code.readme.title}
             </h2>
-            <ReadmeProse blocks={readmeBlocks} />
+            <div data-mega-code="readme" style={{ padding: MEGA_SPACING_TOKENS[8] }}><MarkdownContent text={readmeMarkdown} /></div>
           </div>
         </section>
       ) : null}

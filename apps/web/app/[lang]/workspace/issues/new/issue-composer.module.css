@@ -24,7 +24,7 @@
 .attachment { border-top: 1px solid var(--mega-border); padding: 6px; display: flex; align-items: center; gap: 8px; }
 .attachment button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--mega-muted); }
 .attachment input[hidden] { display: none; }
-.editor textarea, .preview {
+.editor [contenteditable], .preview {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -32,8 +32,8 @@
   padding: 14px;
   line-height: 1.55;
 }
-.editor textarea { border: 0; resize: vertical; }
-.editor textarea:focus-visible { outline-offset: -2px; }
+.editor [contenteditable] { border: 0; }
+.editor [contenteditable]:focus-visible { outline-offset: -2px; }
 .preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .preview[data-empty="true"] { color: var(--mega-muted); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

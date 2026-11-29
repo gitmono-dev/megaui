@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 
 import { ISSUE_WORKFLOW_STATUSES, type Issue, type IssuePropertiesInput } from "@megaui/core";
 import { Popover, PopoverContent, PopoverTrigger } from "@megaui/ui";
+import { MarkdownEditor, type MarkdownEditorHandle } from "@megaui/ui/markdown-editor";
 import { megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { useTranslation } from "@/hooks/use-translation";
 import { IssueProperties } from "./issue-properties";
@@ -32,15 +33,10 @@ export function IssueComposer({ listQuery }: { listQuery: string }) {
   const StatusIcon = STATUS_ICONS[properties.workflowStatus ?? "backlog"];
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(false);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<MarkdownEditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   function insert(before: string, after = "") {
-    const field = textarea.current;
-    if (!field) return;
-    const start = field.selectionStart, end = field.selectionEnd;
-    const selected = body.slice(start, end);
-    setBody(body.slice(0, start) + before + selected + after + body.slice(end));
-    requestAnimationFrame(() => { field.focus(); field.setSelectionRange(start + before.length, end + before.length); });
+    editor.current?.wrapSelection(before, after);
   }
   async function uploadFiles(files: FileList | File[]) {
     if (!files.length || uploading) return;
@@ -104,14 +100,14 @@ export function IssueComposer({ listQuery }: { listQuery: string }) {
                   ["heading", Heading, "## ", ""], ["bold", Bold, "**", "**"], ["italic", Italic, "*", "*"],
                   ["quote", Quote, "> ", ""], ["code", Code, "`", "`"], ["link", LinkIcon, "[", "](https://)"],
                   ["bullets", List, "- ", ""], ["numbered", ListOrdered, "1. ", ""], ["task", ListChecks, "- [ ] ", ""],
-                ] as const).map(([key, Icon, before, after]) => <button key={key} type="button" title={labels.tools[key]} aria-label={labels.tools[key]} onClick={() => insert(before, after)}><Icon size={16} aria-hidden="true" /></button>)}
+                ] as const).map(([key, Icon, before, after]) => <button key={key} type="button" title={labels.tools[key]} aria-label={labels.tools[key]} onMouseDown={event => event.preventDefault()} onClick={() => insert(before, after)}><Icon size={16} aria-hidden="true" /></button>)}
               </div>}
             </div>
             {preview ? <div className={styles.preview} data-empty={!body.trim()}>{body.trim() ? <IssueMarkdown text={body} /> : labels.emptyPreview}</div>
-              : <textarea ref={textarea} id="issue-description" data-mega-issues="new-body" placeholder={labels.descriptionPlaceholder}
+              : <MarkdownEditor editorRef={editor} id="issue-description" aria-label={labels.descriptionLabel} data-mega-issues="new-body" placeholder={labels.descriptionPlaceholder} minHeight="clamp(12rem, 35vh, 28rem)" style={{ padding: 14 }}
                   onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files); } }}
                   onDragOver={event => event.preventDefault()} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void uploadFiles(event.dataTransfer.files); } }}
-                  value={body} onChange={event => setBody(event.target.value)} />}
+                  value={body} onChange={setBody} />}
             <div className={styles.attachment}>
               <input ref={fileInput} type="file" multiple hidden onChange={event => { if (event.target.files) void uploadFiles(event.target.files); }} />
               <button type="button" onClick={() => fileInput.current?.click()} disabled={saving}><Paperclip size={15} />{uploading ? labels.uploading : labels.attach}</button>

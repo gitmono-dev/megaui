@@ -15,6 +15,7 @@
     "./code-view": "./src/code-view/index.ts",
     "./file-tree": "./src/file-tree/index.ts",
     "./content/editor": "./src/content/editor/index.ts",
+    "./markdown-editor": "./src/markdown-editor/index.ts",
     "./content/reader": "./src/content/reader/index.ts",
     "./composites": "./src/composites/index.ts",
     "./controls": "./src/controls/index.ts",

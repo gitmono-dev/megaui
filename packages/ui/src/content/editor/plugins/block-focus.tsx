@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { $getRoot, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND, KEY_ESCAPE_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, type MegaBlockNode } from "@megaui/content";
@@ -57,6 +57,8 @@ function syncBlockFocus(root: HTMLElement, blockId: string | null): boolean {
 /** Turns a copied `?block=` URL into an editable outline subtree. */
 export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): null {
   const [editor] = useLexicalComposerContext();
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
   const sync = useCallback(() => {
     const root = editor.getRootElement();
     if (root) syncBlockFocus(root, blockId);
@@ -117,7 +119,7 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
       KEY_ESCAPE_COMMAND,
       (event) => {
         event.preventDefault();
-        onExit();
+        onExitRef.current();
         return true;
       },
       COMMAND_PRIORITY_HIGH,
@@ -127,7 +129,7 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
       unregisterFocus();
       unregisterEscape();
     };
-  }, [blockId, editor, onExit]);
+  }, [blockId, editor]);
 
   return null;
 }
