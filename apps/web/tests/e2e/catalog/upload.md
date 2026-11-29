@@ -11,7 +11,7 @@ Avatar upload through `/api/upload?purpose=avatar` then profile preview via `aut
 
 | ID | Name | AC |
 |----|------|----|
-| S-01 | Upload avatar → profile preview | AC-3 |
+| S-01 | Avatar edit menu, upload preview, removal and reload; username read-only | AC-3 |
 
 ## Notes
 

@@ -1002,9 +1002,11 @@ export const en = {
       profile: {
         title: "Profile",
         subtitle: "How you appear across the workspace.",
+        avatarTitle: "Profile picture",
+        avatarEdit: "Edit",
         avatarChange: "Change avatar",
         avatarModalTitle: "Change avatar",
-        avatarUploadCta: "Click to upload an image",
+        avatarUploadCta: "Upload a photo…",
         avatarFileHelp: "PNG, JPG, GIF or WebP, up to 1MB.",
         avatarUrlLabel: "Paste image URL",
         avatarUrlPlaceholder: "https://…",

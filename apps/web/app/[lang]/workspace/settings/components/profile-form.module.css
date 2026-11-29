@@ -1,0 +1,65 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px);
+  gap: 32px;
+  align-items: start;
+}
+
+.form {
+  display: grid;
+  gap: var(--mega-space-8, 8px);
+}
+
+.username[data-mega-settings="field-username"] {
+  background: var(--mega-subtle) !important;
+  color: var(--mega-muted) !important;
+  cursor: default;
+}
+
+.avatarSection h2 {
+  margin: 0 0 12px;
+  font-size: var(--mega-density-font-size);
+  font-weight: 650;
+}
+
+.avatarFrame {
+  position: relative;
+  width: min(100%, 192px);
+}
+
+.avatarImage, .avatarFallback {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--mega-border);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatarFallback {
+  background: var(--mega-active-bg);
+  color: var(--mega-active-fg);
+  font-size: 4rem;
+  font-weight: 650;
+}
+
+.avatarEdit {
+  position: absolute;
+  bottom: 4px;
+  inset-inline-start: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.avatarMenu { min-width: 180px; }
+.fileInput { display: none; }
+
+@media (max-width: 640px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .avatarSection { grid-row: 1; }
+  .avatarFrame { width: 144px; }
+}

@@ -1002,9 +1002,11 @@ export const zhCN = {
       profile: {
         title: "个人资料",
         subtitle: "你在工作区中的展示信息。",
+        avatarTitle: "头像",
+        avatarEdit: "编辑",
         avatarChange: "更换头像",
         avatarModalTitle: "更换头像",
-        avatarUploadCta: "点击上传图片",
+        avatarUploadCta: "上传图片…",
         avatarFileHelp: "PNG、JPG、GIF 或 WebP，最大 1MB。",
         avatarUrlLabel: "粘贴图片 URL",
         avatarUrlPlaceholder: "https://…",
