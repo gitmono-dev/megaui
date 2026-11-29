@@ -83,6 +83,10 @@ export function markdownToProseBlocks(content: string): ProseBlock[] {
       paragraphLines.push(lines[index] ?? "");
       index += 1;
     }
+    if (paragraphLines.length === 0) {
+      paragraphLines.push(line);
+      index += 1;
+    }
     blocks.push({ type: "paragraph", text: paragraphLines.join("\n") });
   }
 
