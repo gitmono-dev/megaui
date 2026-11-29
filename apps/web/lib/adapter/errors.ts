@@ -13,6 +13,7 @@ import {
   MegaForbiddenError,
   MegaInternalError,
   MegaNotFoundError,
+  MegaUpstreamUnknownError,
   MegaTitleConflictError,
   MegaUnauthorizedError,
   SearchCjkScaleExceededError,
@@ -40,6 +41,15 @@ const MEGA_ERROR_MESSAGE_KEYS: Record<string, string> = {
   [MEGA_ERROR_CODES.TITLE_CONFLICT]: "errors.mega.titleConflict",
   [MEGA_ERROR_CODES.INTERNAL]: "errors.mega.internal",
   [MEGA_ERROR_CODES.SEARCH_CJK_SCALE_EXCEEDED]: "errors.search.cjkScaleExceeded",
+  [MEGA_ERROR_CODES.LAST_SYSTEM_ADMIN]: "errors.mega.lastSystemAdmin",
+  [MEGA_ERROR_CODES.OPERATION_MISMATCH]: "errors.mega.operationMismatch",
+  [MEGA_ERROR_CODES.IN_PROGRESS]: "errors.mega.inProgress",
+  [MEGA_ERROR_CODES.UNKNOWN_OUTCOME]: "errors.mega.unknownOutcome",
+  [MEGA_ERROR_CODES.UPSTREAM_NO_CHANGE]: "errors.mega.upstreamNoChange",
+  [MEGA_ERROR_CODES.UPSTREAM_UNKNOWN]: "errors.mega.upstreamUnknown",
+  [MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_REQUIRED]: "errors.mega.mega2CodeAdminRequired",
+  [MEGA_ERROR_CODES.CODE_ADMIN_API_UNAVAILABLE]: "errors.mega.codeAdminApiUnavailable",
+  [MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_UNAVAILABLE]: "errors.mega.mega2CodeAdminUnavailable",
 };
 
 function resolveMessageKey(code: string): string {
@@ -176,6 +186,15 @@ export function mapMegaErrorToHttpResponse(
       },
     } as MegaHttpFailureBody;
     return { status: 503, body };
+  }
+
+  if (error instanceof MegaUpstreamUnknownError) {
+    return {
+      status: 504,
+      body: {
+        error: localizeFailure(error.code, error.message, locale),
+      },
+    };
   }
 
   if (error instanceof Error && (error.name === "SystemAdminCredentialError" || error.name === "SystemAdminGateUnavailableError")) {

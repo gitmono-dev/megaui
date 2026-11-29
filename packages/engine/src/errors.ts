@@ -21,6 +21,15 @@ export const MEGA_ERROR_CODES = {
   INTERNAL: "MEGA_INTERNAL_ERROR",
   UNAUTHORIZED: "UNAUTHORIZED",
   SEARCH_CJK_SCALE_EXCEEDED: "SEARCH_CJK_SCALE_EXCEEDED",
+  LAST_SYSTEM_ADMIN: "LAST_SYSTEM_ADMIN",
+  OPERATION_MISMATCH: "OPERATION_MISMATCH",
+  IN_PROGRESS: "IN_PROGRESS",
+  UNKNOWN_OUTCOME: "UNKNOWN_OUTCOME",
+  UPSTREAM_NO_CHANGE: "UPSTREAM_NO_CHANGE",
+  UPSTREAM_UNKNOWN: "UPSTREAM_UNKNOWN",
+  MEGA2_CODE_ADMIN_REQUIRED: "MEGA2_CODE_ADMIN_REQUIRED",
+  CODE_ADMIN_API_UNAVAILABLE: "CODE_ADMIN_API_UNAVAILABLE",
+  MEGA2_CODE_ADMIN_UNAVAILABLE: "MEGA2_CODE_ADMIN_UNAVAILABLE",
 } as const;
 
 export type MegaErrorCode =
@@ -79,6 +88,15 @@ export class MegaInternalError extends MegaError {
  * generic error concern). A domain error, not an HTTP concern: no status
  * code is attached here (WA-05 maps this code to a 503 response).
  */
+/** Timeout, network failure, or upstream 5xx. The BFF maps this to HTTP 504. */
+export class MegaUpstreamUnknownError extends MegaError {
+  readonly code = MEGA_ERROR_CODES.UPSTREAM_UNKNOWN;
+
+  constructor(message = "Upstream result is unknown") {
+    super(message);
+  }
+}
+
 export class SearchCjkScaleExceededError extends MegaError {
   readonly code = MEGA_ERROR_CODES.SEARCH_CJK_SCALE_EXCEEDED;
 

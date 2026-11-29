@@ -79,3 +79,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 `GET /api/mega/system-admin/me` 由正式 catch-all 分发。已登录非管理员得到 200 和 `systemAdmin=false`。角色是 `system_admin` 但当前会话没有凭证时返回 `systemAdminCredential=missing`。`role` 为 `admin`、`user` 或 `null` 都不是系统管理员。mega2 明确否定时 `mega2CodeAdmin=false`；探测不可用时省略该字段并返回 `mega2CodeAdminStatus=unavailable`，HTTP 仍是 200。响应不含 cookie 或上游 secret。
 
 `requireSystemAdmin` 先分辨会话：没有 cookie 是 401，代登录、角色不符、无凭证或有效禁用是 403，会话库或数据库失败是 503，并且不会授予。升权前的旧会话没有凭证，因此被拒绝。
+
+## 上游错误映射（ADM-34）
+
+`MEGA_ERROR_CODES` 增加本计划使用的稳定 code：`LAST_SYSTEM_ADMIN`、`OPERATION_MISMATCH`、`IN_PROGRESS`、`UNKNOWN_OUTCOME`、`UPSTREAM_NO_CHANGE`、`UPSTREAM_UNKNOWN`、`MEGA2_CODE_ADMIN_REQUIRED`、`CODE_ADMIN_API_UNAVAILABLE`、`MEGA2_CODE_ADMIN_UNAVAILABLE`。超时、网络失败和上游 5xx 抛 `MegaUpstreamUnknownError`，统一映射为 HTTP 504，而不是 500。中英文 `messageKey` 成对。

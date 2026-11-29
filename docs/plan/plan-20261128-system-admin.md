@@ -1321,7 +1321,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 为系统后台新增统一错误码和 504 分支。唯一行为轴：统一上游错误映射。
 
@@ -1331,13 +1331,13 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] `MEGA_ERROR_CODES` 包含本计划使用的稳定 code。
-- [ ] 统一映射器能把上游未知结果映射为 504，而不是 500。
-- [ ] 中英文 messageKey 成对。
+- [x] `MEGA_ERROR_CODES` 包含本计划使用的稳定 code。
+- [x] 统一映射器能把上游未知结果映射为 504，而不是 500。
+- [x] 中英文 messageKey 成对。
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/adapter-errors.test.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm vitest run apps/web/tests/unit/adapter-errors.test.ts --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2285,7 +2285,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-31 | 2026-11-29 09:01:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-seal.spec.ts` 1 passed | `system-admin.md` 与 `configuration.md` 补了引导名单 | `8666fb6` | 推送 `3a9e515..8666fb6`；`quality` 由后续卡补记 | 未发布 |
 | ADM-02 | 2026-11-29 09:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap.spec.ts` 1 passed | `system-admin.md` 补了消费与补偿脚本 | `055f77f` | 推送 `8666fb6..055f77f`；`quality` 由后续卡补记 | 未发布 |
 | ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | `a0df6b7` | 推送 `055f77f..a0df6b7`；`quality` 由后续卡补记 | 未发布 |
-| ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | 本提交 | 推送后由 ADM-34 补记 | 未发布 |
+| ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | `fba8ff1` | 推送 `a0df6b7..fba8ff1`；`quality` 由后续卡补记 | 未发布 |
+| ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | 本提交 | 推送后由 ADM-20 补记 | 未发布 |
 
 ## Review log
 

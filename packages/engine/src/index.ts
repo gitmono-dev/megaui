@@ -8,6 +8,7 @@ export {
   MegaForbiddenError,
   MegaUnauthorizedError,
   MegaInternalError,
+  MegaUpstreamUnknownError,
   SearchCjkScaleExceededError,
   isMegaError,
   type MegaErrorCode,
