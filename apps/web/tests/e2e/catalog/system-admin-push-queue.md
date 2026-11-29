@@ -9,3 +9,7 @@ push queue 只读 snapshot 和 metrics。成功路径 3 次 GET。没有 pause�
 ## 解除 hard stop（ADM-27）
 
 确认文案写明动作不可自动撤销。成功写 success 审计。非代码管理员 POST 数为 0。未知结果不自动重放。
+
+## 取消一条 Queued 记录（ADM-14）
+
+id 不是十进制整数时 400，不打 mega2。404 与 400 都写 failed 审计，不写 success。非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。未知结果不自动再取消。

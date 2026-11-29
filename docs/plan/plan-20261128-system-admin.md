@@ -1885,7 +1885,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /api/v1/push-queue/cancel/{id}`。唯一行为轴：取消一条 Queued 记录。
 
@@ -1895,15 +1895,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] id 不是十进制整数时 400，不打 mega2。
-- [ ] 404 与 400 都写 failed 审计，不写 success。
-- [ ] 非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。
-- [ ] 未知结果不自动再取消。
+- [x] id 不是十进制整数时 400，不打 mega2。
+- [x] 404 与 400 都写 failed 审计，不写 success。
+- [x] 非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。
+- [x] 未知结果不自动再取消。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-push-queue-cancel.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-push-queue-cancel.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-push-queue-cancel.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-push-queue-cancel.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2305,7 +2305,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-12 | 2026-11-29 13:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了通知更新 | `2f8c54e` | 推送 `c7cffab..2f8c54e`；`quality` 由后续卡补记 | 未发布 |
 | ADM-13 | 2026-11-29 13:59:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了 push queue 读取 | `f0fb591` | 推送 `2f8c54e..f0fb591`；`quality` 由后续卡补记 | 未发布 |
 | ADM-26 | 2026-11-29 14:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-run.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了暂停和恢复 | `05ca0e3` | 推送 `f0fb591..05ca0e3`；`quality` 由后续卡补记 | 未发布 |
-| ADM-27 | 2026-11-29 14:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-hard-stop.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了解除 hard stop | 本提交 | 推送后由 ADM-14 补记 | 未发布 |
+| ADM-27 | 2026-11-29 14:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-hard-stop.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了解除 hard stop | `92cb800` | 推送 `05ca0e3..92cb800`；`quality` 由后续卡补记 | 未发布 |
+| ADM-14 | 2026-11-29 14:16:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-cancel.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了取消队列项 | 本提交 | 推送后由 ADM-15 补记 | 未发布 |
 
 ## Review log
 

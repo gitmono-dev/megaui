@@ -159,3 +159,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 解除 hard stop（ADM-27）
 
 `POST /api/v1/push-queue/clear-hard-stop`。确认文案写明动作不可自动撤销。成功写 success 审计。非代码管理员 POST 数为 0。未知结果不自动重放。没有反向 API，已解除的 hard stop 保持解除。
+
+## 取消一条 Queued 记录（ADM-14）
+
+`POST /api/v1/push-queue/cancel/{id}`。id 不是十进制整数时 400，不打 mega2。404 与 400 都写 failed 审计，不写 success。非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。未知结果不自动再取消。
