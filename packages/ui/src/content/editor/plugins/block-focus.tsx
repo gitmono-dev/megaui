@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { $getRoot, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND, KEY_ESCAPE_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, type MegaBlockNode } from "@megaui/content";
-import { $getSelectedMegaBlock, $splitMegaBlockAtSelection } from "../commands";
+import { $getSelectedMegaBlock } from "../commands";
+import { megaBlockSplitContext } from "./block-structure";
 
 export interface BlockFocusPluginProps {
   readonly blockId: string | null;
@@ -57,6 +58,7 @@ function syncBlockFocus(root: HTMLElement, blockId: string | null): boolean {
 /** Turns a copied `?block=` URL into an editable outline subtree. */
 export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): null {
   const [editor] = useLexicalComposerContext();
+  const splitAtSelection = useContext(megaBlockSplitContext);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const sync = useCallback(() => {
@@ -82,13 +84,13 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
         if ($getSelectedMegaBlock()?.getBlockId() !== blockId) return false;
         // Keep the new line inside the visible subtree. Menus retain HIGH priority;
         // descendant blocks fall through to the ordinary sibling-splitting handler.
-        const handled = $splitMegaBlockAtSelection("child");
+        const handled = splitAtSelection("child");
         if (handled) event?.preventDefault();
         return handled;
       },
       COMMAND_PRIORITY_NORMAL,
     );
-  }, [blockId, editor]);
+  }, [blockId, editor, splitAtSelection]);
 
   useEffect(() => {
     if (!blockId) return undefined;

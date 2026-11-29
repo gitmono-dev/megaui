@@ -505,7 +505,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 01:39:52 UTC 本地 Verification 8 命中 / 8 通过 / 0 跳过；推送门待后继卡补记。前态 `pending` / 空）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 01:39:52 UTC 本地 Verification 8 命中 / 8 通过 / 0 跳过；2026-11-29 02:15:17 UTC 推送门 `run 46212650230 / attempt 1 / success`。前态 `pending` / 空）
 
 **Description:** 交付 `scripts/e2e-live-stack.sh`：在 megaui 根目录执行 `bash scripts/e2e-live-stack.sh <spec 路径…> [-g '<编号>']`（原样向 `pnpm exec playwright test "$@"` 透传 spec 路径与可选的 `-g '<编号>'` 等 Playwright 参数，保持含空格参数不拆分；宿主前置：`psql`、`curl`、`uuidgen`、内存配置解析器 [`node` 或 `python3`]、支持 `-f -` 与 `up --wait-timeout` 的 Docker Compose v2，以及本机 Docker unix socket 端点），它为这一次运行单独启动一套联调栈、核对之后运行给定的 spec，最后只清理自己创建的东西。本计划此后各卡的 E2E 门都用它运行。计划只规定它必须具备的性质，写法由实现决定：① 只在本机的 Docker 上操作——有效端点必须是本机的 unix socket 且其上的 daemon 可用，并固定给其后的每一次 `docker` 调用（含正常与失败清理路径：环境固定 `DOCKER_HOST`、不设置 `DOCKER_CONTEXT`，且按 Docker 全局选项语义解析命令参数，绝不使用 `-c`、`--context`、`-H`、`--host` 及其 `=` 携值形式覆盖端点）；② 将 `uuidgen` 输出先转为小写再校验为合法 UUID（兼容 macOS `uuidgen` 输出大写 UUID），项目名、网络名与全部构建镜像名均由该小写 UUID 派生，生成不出合法的 UUID 就停止，不使用任何固定的或共享的名字（`mega2-it`、`mega2-test-network`、`mega2:local`、`website-next:local`、`megaui-collab:local`），且单次运行四个构建服务的镜像名彼此互不相同；③ 把 Compose 文件（含本次覆盖——显式为本次一次性 `postgres` 服务注入 `POSTGRES_HOST_AUTH_METHOD=trust`）以固定 profile 参数（`--profile app --profile web`）解析**恰好一次**并只保存在内存变量中（不把包含已解析口令/密钥的配置写入任何宿主文件，且严禁使用 here-string `<<<` 或 here-doc `<<`——macOS `/bin/bash` 3.2 会为其向 `$TMPDIR` 写入临时文件——只允许 `printf '%s' ... |` 管道），在内存解析结果上核对：**所有启用且含 `build:` 的服务名集合恰等于 `{mega2, website-db-init, megaui-collab, website-next}` 四项（拒绝多出如 `git-cli` 等额外构建服务）**，四者各自具备互不相同的本次专属镜像名，且将解析得到的 `build.context` 与仓库根目录两边均规范化为物理路径（`pwd -P`，避免经符号链接进入仓库时逻辑路径误判）后逐服务精确匹配——`mega2` 严格等于同级 `../mega2` 物理目录，`website-db-init`、`megaui-collab`、`website-next` 严格等于当前 `megaui` 物理目录（禁止两仓对调）——网络与卷都属于本次运行，**且 `postgres` 服务环境变量含 `POSTGRES_HOST_AUTH_METHOD=trust`、解析配置中全部启用服务（覆盖 `postgres`、`redis`、`rustfs`、`mega2`、`megaui-collab`、`website-next` 等所有含 `ports` 的服务）的每一项 `ports` 发布的宿主 IP 均严格等于 `127.0.0.1`（启动前拒绝空 IP、`0.0.0.0`、`::` 或任何非回环映射）**；此后的每一次 Compose 启动、查询与清理均携带同一组 `--profile app --profile web`、携带 `--project-directory ../mega2/docker`、解析后的 `-f`/`--file` 有序参数列表**严格恰等于 `["-"]`**（严禁再追加任何额外 `-f`/`--file` 覆盖文件或引用 `docker-compose.test.yml`），经 stdin 管道喂入这同一份内存解析结果；④ 启动之前，凡已存在带本次名字（即使无本项目标签）**或**带本项目标签（即使名字不同）的容器、卷、网络、镜像，或任一清单查询失败、对清单的筛选出错，都立即停止：既不调用 Compose `up`，也不执行任何删除调用（不触碰预置的既有资源；筛选出错不得当作「没有」），更不调用 `pnpm`；⑤ 启动之后、宿主一侧第一次写入之前，从内存解析的 Postgres 配置读取 `POSTGRES_USER`、口令与映射端口，核对固定宿主端口上的全部三处 HTTP 服务（`19180`、`17001`、`17002` 逐一验证归属）与 Postgres 都属于本次运行（端口归属、三处 HTTP 探活、以该 `POSTGRES_USER` 执行的 `psql` 探活验证数据库实例标识与库名；本次专属内存覆盖为该仅绑定 `127.0.0.1` 的一次性新 Postgres 实例设置 `POSTGRES_HOST_AUTH_METHOD=trust`，使宿主侧 `psql` 无需通过 `PGPASSWORD`/连接串/`.pgpass` 接收口令即可验证本机映射端口归属，同时保留 `POSTGRES_PASSWORD` 供 `pnpm` 的 `DATABASE_URL` 导出与既有服务使用；启动等待、HTTP 探活与 `psql` 探活均有可配置的有限超时，挂起须在超时内以非零退出并进入清理），再把 spec 需要的环境导出给 spec 进程（被测站点地址、跳过本地 Web、使用同一 `POSTGRES_USER` 与联调栈自身口令的 `DATABASE_URL`、邮件与认证模式变量、`MEGA2_PUBLIC_BASE_URL`、`NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL`、从联调栈读到的 `BETTER_AUTH_SECRET` 与 `MEGA_COLLAB_INTERNAL_TOKEN`）；⑥ 运行给定的 spec 路径与可选参数，此前任何一步失败（含预检失败、`up` 中途失败、探活/归属核对失败或超时）都不运行 `pnpm`；⑦ 无论成功还是失败（包括 `up` 中途失败，以及 `up` 成功但随后端口/探活/数据库归属核对失败或超时）都只清理本次运行创建的对象：删除之前先从本次容器的挂载清单记下匿名卷 ID（它们的名字不带项目前缀，也没有项目标签），执行同一份内存配置驱动的 `down -v`，随后复查这些匿名卷 ID 并只对仍存在且确认归属本次的匿名卷补删，同时删除本次已生成的镜像；清理之后本次运行创建的容器、网络、具名卷、匿名卷与镜像五类资源一个都不剩才算清理成功。清理命令失败（含已存在的镜像删不掉；尚未生成的镜像不算）、五类资源任一类复查查到残留、或复查用的清单查询出错、或对复查结果的筛选出错，都以非零状态结束并列出对象（且诊断输出不得泄露任何凭据），但不掩盖 spec、启动或探活自己的非零失败状态（例如 `up` 或探活失败而清理成功时，脚本仍须以非零状态结束）。脚本与测试文件都要通过仓库现有的品牌残留与密钥守卫（品牌残留守卫扫描全仓，测试夹具同样不得照抄 `docker-compose.test.yml` 中的任何旧品牌字面串），不能出现守卫拒绝的字面写法（例如把密钥变量名直接写成赋值）；来自 Compose 与容器的数据库口令、`BETTER_AUTH_SECRET`、`MEGA_COLLAB_INTERNAL_TOKEN` **只导出给 `pnpm` 子进程**，不得泄漏到脚本调用的**任何其它外部子进程**的环境中，无论正常还是失败退出均不打印到 stdout/stderr、不出现在任何外部子进程的命令行参数、也不写入任何宿主文件。脚本内全部外部命令一律按裸命令名经 `PATH` 解析（禁止绝对/相对路径可执行调用如 `/usr/bin/...`、`./...`、`command -p`、`env -P` 或覆写 `PATH` 为系统目录），以保证测试的封闭 `PATH` 包装目录能够 100% 截获全部外部子进程。本卡的测试必须在独立临时父目录内自建 `megaui/scripts/`（拷贝被测脚本）与同级 `mega2/docker/` 沙箱布局——不依赖仓库外真实的 `../mega2`（兼容 CI 仅检出单仓 `.github/workflows/ci.yml:32`）——并将脚本执行的 `PATH` 锁定为测试专属封闭桩/包装目录（仅包含五项桩命令 `docker`/`curl`/`psql`/`pnpm`/`uuidgen` 以及脚本实际用到的全部外部工具包装器，含所选内存配置解析器 `node` 或 `python3`，未纳入记录包装的外部命令一律不可解析并失败，从而在正常与失败路径上完整捕获**全部外部子进程**的 `argv` 与 `env`；桩日志存放在不被凭据扫描覆盖的专用目录，脚本本身在单独指定的全新 `TMPDIR` 下运行）驱动真实的脚本，不启动容器。同时只替换 `apps/web/tests/e2e/TEST-CATALOG.md` 中 `## Live-tier runbook` 标题（第 49 行）与第 50 行空行之后的第 51–74 行旧命令块与第 75–76 行指向 `live-e2e-notes.md` 的说明，改为一段简短的指引（运行上面那条命令、它做什么、它从不触碰共享的联调栈），**原样保留**该文件第 1–50 行以及第 77–90 行（含第 77 行空行、第 78–90 行飞书说明与既有 Roam 回归目录条目）。唯一行为轴：E2E 联调栈的专属运行与清理。
 
@@ -576,7 +576,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空（尚未推进；每次推进时在此追加状态与 UTC 时钟时间）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC 本地 Verification 四条整文件命令全部通过、0 跳过；推送门待后继卡补记。前态 `pending` / 空）
 
 **Description:** 为可编辑的 `document` 实例提供保持内容的拆分，适用于由 Enter 按键触发、光标位于既有大纲块直属行内内容中、且这些行内内容都排在嵌套节点之前的情形：以光标在所属大纲块中的位置为分界，分界之后的行内内容（文本、行内引用、普通链接与自动链接、图片、嵌入、软换行）按原顺序移入新块，文本保留格式位，被拆开的链接两半都保留原地址，没有被切开的节点原样移动（引用与嵌入的目标不变）；决定块状态的结构宏（TODO / DONE、表格宏）与全部嵌套节点（普通块、代码块、分割线、表格块 `mega-table-block`、旧表格投影 `mega-outline-table`）留在原块。聚焦根上的拆分把新块放在全部既有子级节点之前。拆分后光标在新块正文的最前面。拆分不改变现有的各项语法转换：拆分后某一侧的文本若恰为某个既有转换识别的完整源文本（例如移入新块块首的表格宏或 TODO 宏，由 `RoamSyntaxPlugin` 处理），仍由该转换处理，结果与直接键入它相同（这样的字面文本在重新打开文档时本来也会被转换，所以不承诺保留）；本卡以表格宏与 TODO 宏两例固定这一结果。`comment` 与 `chat` preset 继续使用现有拆分。公开导出的 `$splitMegaBlockAtSelection` 签名不变（可选参数 `placement`），直接调用它得到的是新的保持内容的拆分，本卡的命令用例就是这样调用的。按键入口的选择只在 `MegaContentEditor` 里按 preset 作出（不向公开导出的 `BlockStructurePlugin`、`BlockFocusPlugin` 新增公开 props，保留下来的旧拆分逻辑置于 `block-structure.tsx` 内部非导出辅助函数——不放入经 `index.ts:15` `export *` 转出的 `commands.ts`——由 `editor.tsx` 经包内未导出 React context 按 preset 分派给 `comment` 与 `chat`）：`comment` 与 `chat` 选用保留下来的现有拆分逻辑，其余情形都是新的拆分——包括 `document` preset，以及公开导出的 `BlockStructurePlugin`、`BlockFocusPlugin` 不经 `MegaContentEditor` 单独挂载的情形（本卡的普通 Enter 与聚焦根用例各有一条就是这样挂载的）。仓内除这两个按键插件外没有别的调用方。它是行内格式（RN-02）可用的前提。唯一行为轴：文档块拆分的内容保持。
 
@@ -612,42 +612,42 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Acceptance criteria（门族判据规范，EX-01）:** 下列每条判据对应一个名称以其编号开头的具名用例；单独运行一条时，Vitest 加 `-t '<编号>'`，Playwright 经联调脚本透传 `bash scripts/e2e-live-stack.sh <spec> -g '<编号>'`。验收以「Verification」中的整文件运行为准，任何一条不通过即整卡不达标。
 
-- [ ] **RN-25-01** 不经 `MegaContentEditor`、单独挂载 `BlockStructurePlugin` 时按 Enter：子节点依次为粗体文本与页面引用的块从文本中间拆分后，新块依次含带粗体的后半段文本与该引用。〔`block-structure.test.tsx`；1 项谓词〕
-- [ ] **RN-25-02** 行内夹具块的子节点依次为：文本「前」、粗体文本「中间」、页面引用、完整的普通链接（含普通与粗体两个文本子节点，`target`、`rel`、`title` 都取非默认值）、图片、嵌入、软换行（`linebreak`）、块引用、文本「尾」，最后是一个嵌套块；光标在「中|间」处拆分后，新块的子节点依次恰为：粗体文本「间」、页面引用、普通链接、图片、嵌入、软换行、块引用、文本「尾」——除被切开的文本外，各项的序列化对象与拆分前深相等（包括链接的地址与其它属性、引用与嵌入的目标字段）。〔`commands.test.ts`；1 项谓词〕
-- [ ] **RN-25-03** 同一夹具拆分后，原块的子节点依次恰为：文本「前」、粗体文本「中」、原嵌套块——除被切开的文本外，各项的序列化对象与拆分前深相等。〔`commands.test.ts`；1 项谓词〕
-- [ ] **RN-25-04** 原块的嵌套节点（普通块、代码块、分割线、表格块 `mega-table-block`、旧表格投影 `mega-outline-table` 及紧随其后的来源块）留在原块，块 ID 与顺序不变。〔`commands.test.ts`；1 项谓词〕
-- [ ] **RN-25-05** TODO 与 DONE 两个初态（同一参数化用例，逐一断言）从正文中间拆分：原块保留原来的状态宏与勾选状态，新块是普通文本块，子节点只有移入的正文，没有状态宏。〔`commands.test.ts`；4 项谓词〕
-- [ ] **RN-25-06** 元素光标位于表格来源块的偏移 0 时拆分：来源块之后新增一个空的普通块，光标在这个新块里；表格宏仍是原块的子节点，原块下各行块的块 ID 与正文都与拆分前相同。〔`commands.test.ts`；3 项谓词〕
-- [ ] **RN-25-07** 块的子节点依次为文本「甲」、页面引用、文本「乙」、块引用与一个嵌套块，光标为块元素偏移 2（页面引用之后）时拆分：原块的子节点依次恰为文本「甲」、页面引用、原嵌套块，新块的子节点依次恰为文本「乙」、块引用。〔`commands.test.ts`；2 项谓词〕
-- [ ] **RN-25-08** 后半段非空且其后有引用的块，分别按普通拆分与聚焦根拆分（两种 `placement`，同一参数化用例逐一断言）之后立即在当前选区插入文字「甲」：它出现在新块正文的最前面，位于移入的后半段文本与引用之前。〔`commands.test.ts`；2 项谓词〕
-- [ ] **RN-25-09** 实际挂载 `document` preset，对表格来源块在元素偏移 0 处按 Enter：来源块之后多出一个新块（1 项），渲染稳定后页面上恰有 1 张表格（`table` 元素，1 项），它在原块的元素内（1 项），并显示夹具中一个已知单元格的文字（1 项）。〔`editor.test.tsx`；4 项谓词〕
-- [ ] **RN-25-10** 在实际挂载自动链接的 `document` 编辑器中，对自动识别出的 `https://example.com/guide` 按 Enter（光标的三个位置同一参数化用例，逐一断言）：在 `https://example.com/gu` 之后时，转换稳定后原块显示 `https://example.com/gu`、新块显示 `ide`，两段都是指向 `https://example.com/guide` 的链接；在链接文字末尾时，整条链接留在原块，仍是 `autolink` 节点且序列化对象与拆分前深相等；在链接文字开头（偏移 0）时，整条链接移入新块，仍是 `autolink` 节点且序列化对象与拆分前深相等。〔`editor.test.tsx`；4 项谓词〕
-- [ ] **RN-25-11** 同一场景（光标在 `https://example.com/gu` 之后）下，被拆开的链接之后依次是一个空格、一条完整的自动链接 `https://example.org/next`、一个空格与文字「尾」：转换稳定后它们都在新块中、次序不变，那条完整的自动链接仍是 `autolink` 节点，其序列化对象与拆分前深相等。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-12** 在同一编辑器中，对 `href` 为 `https://example.com/guide`、`target` / `rel` / `title` 均取非默认值、子节点依次为普通文本「指南」与粗体文本「手册」的普通链接（`link` 节点，不是自动链接）从「指|南」处按 Enter：转换稳定后，原块的链接只含普通文本「指」，新块的链接依次含普通文本「南」与粗体文本「手册」，两个链接的 `href`、`target`、`rel`、`title` 均等于原链接值。〔`editor.test.tsx`；2 项谓词〕
-- [ ] **RN-25-13** 同一场景下，原链接之后的块引用节点在新块中，位于新块的链接之后。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-14** 在同一编辑器中，对变体为普通文本、没有子块、文本恰为 `前{{[[table]]}}` 的块从「前」之后按 Enter：转换稳定后，两块的序列化内容等于入库的期望正文——原块只含文本「前」，新块是表格来源块（首个子节点为表格宏，其下新建两行、每行含内容不变量补入的段落与一个子块；新建各块的 ID 用固定的测试 ID），与在块首键入该宏的现有结果相同。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-15** 同一场景下，转换稳定后选区的锚点落在新块首行块的子树内（现有块首转换的落点），不在原块内。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-16** 在同一编辑器中，对文本恰为 `前{{[[TODO]]}} 任务` 的块从「前」之后按 Enter：转换稳定后，原块正文为「前」，新块的变体为 `todo`、正文为「任务」。〔`editor.test.tsx`；2 项谓词〕
-- [ ] **RN-25-17** 实际挂载 `document` preset：对「格式文本后接引用」的块从格式文本中间按 Enter，两块的序列化内容等于入库的期望正文（后半段文本保留格式位并与引用一同在新块；新块 ID 用固定的测试 ID）。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-18** 同一场景下（未启用协作），随后一次撤销恢复为拆分前的完整正文。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-19** 实际挂载 `comment` preset：对同一夹具按 Enter，序列化结果等于入库的期望正文（现有拆分的结果；新块 ID 用固定的测试 ID）。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-20** 实际挂载 `chat` preset：同一夹具的拆分结果等于入库的期望正文。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-21** 实际挂载 `chat` preset：Mod+Enter 只触发一次发送。〔`editor.test.tsx`；1 项谓词〕
-- [ ] **RN-25-22** 聚焦根上拆分：原首个子级节点是代码块、分割线或表格块（`mega-table-block`）时，新块都成为聚焦根的首个子级节点（三个子情形同一参数化用例，逐一断言）。〔`block-focus.test.tsx`；3 项谓词〕
-- [ ] **RN-25-23** 聚焦根上拆分：后半段文本的格式位与其后的引用、图片都在新块中。〔`block-focus.test.tsx`；1 项谓词〕
-- [ ] **RN-25-24** 聚焦根上拆分：既有子块的顺序与块 ID 不变（按完整子节点顺序断言）。〔`block-focus.test.tsx`；1 项谓词〕
-- [ ] **RN-25-25** 聚焦根的前两个子级节点依次为旧表格投影（`mega-outline-table`）及其来源块（旧正文夹具）时拆分：聚焦根的子级节点依次为新块、原投影、原来源块。〔`block-focus.test.tsx`；1 项谓词〕
-- [ ] **RN-25-26** 同一场景下，原投影与原来源块的块 ID、投影的 `sourceBlockId` 都与拆分前相同。〔`block-focus.test.tsx`；1 项谓词〕
-- [ ] **RN-25-27** 以同一旧正文夹具实际挂载 `document` preset 并挂上 `BlockFocusPlugin`，在聚焦根上按 Enter：渲染稳定后页面上恰有 1 张表格（`table` 元素），并显示来源块中一个已知单元格的文字。〔`block-focus.test.tsx`；2 项谓词〕
-- [ ] **RN-25-28** 未启用协作时，聚焦根拆分后一次撤销恢复为拆分前的序列化正文。〔`block-focus.test.tsx`；1 项谓词〕
-- [ ] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
+- [x] **RN-25-01** 不经 `MegaContentEditor`、单独挂载 `BlockStructurePlugin` 时按 Enter：子节点依次为粗体文本与页面引用的块从文本中间拆分后，新块依次含带粗体的后半段文本与该引用。〔`block-structure.test.tsx`；1 项谓词〕
+- [x] **RN-25-02** 行内夹具块的子节点依次为：文本「前」、粗体文本「中间」、页面引用、完整的普通链接（含普通与粗体两个文本子节点，`target`、`rel`、`title` 都取非默认值）、图片、嵌入、软换行（`linebreak`）、块引用、文本「尾」，最后是一个嵌套块；光标在「中|间」处拆分后，新块的子节点依次恰为：粗体文本「间」、页面引用、普通链接、图片、嵌入、软换行、块引用、文本「尾」——除被切开的文本外，各项的序列化对象与拆分前深相等（包括链接的地址与其它属性、引用与嵌入的目标字段）。〔`commands.test.ts`；1 项谓词〕
+- [x] **RN-25-03** 同一夹具拆分后，原块的子节点依次恰为：文本「前」、粗体文本「中」、原嵌套块——除被切开的文本外，各项的序列化对象与拆分前深相等。〔`commands.test.ts`；1 项谓词〕
+- [x] **RN-25-04** 原块的嵌套节点（普通块、代码块、分割线、表格块 `mega-table-block`、旧表格投影 `mega-outline-table` 及紧随其后的来源块）留在原块，块 ID 与顺序不变。〔`commands.test.ts`；1 项谓词〕
+- [x] **RN-25-05** TODO 与 DONE 两个初态（同一参数化用例，逐一断言）从正文中间拆分：原块保留原来的状态宏与勾选状态，新块是普通文本块，子节点只有移入的正文，没有状态宏。〔`commands.test.ts`；4 项谓词〕
+- [x] **RN-25-06** 元素光标位于表格来源块的偏移 0 时拆分：来源块之后新增一个空的普通块，光标在这个新块里；表格宏仍是原块的子节点，原块下各行块的块 ID 与正文都与拆分前相同。〔`commands.test.ts`；3 项谓词〕
+- [x] **RN-25-07** 块的子节点依次为文本「甲」、页面引用、文本「乙」、块引用与一个嵌套块，光标为块元素偏移 2（页面引用之后）时拆分：原块的子节点依次恰为文本「甲」、页面引用、原嵌套块，新块的子节点依次恰为文本「乙」、块引用。〔`commands.test.ts`；2 项谓词〕
+- [x] **RN-25-08** 后半段非空且其后有引用的块，分别按普通拆分与聚焦根拆分（两种 `placement`，同一参数化用例逐一断言）之后立即在当前选区插入文字「甲」：它出现在新块正文的最前面，位于移入的后半段文本与引用之前。〔`commands.test.ts`；2 项谓词〕
+- [x] **RN-25-09** 实际挂载 `document` preset，对表格来源块在元素偏移 0 处按 Enter：来源块之后多出一个新块（1 项），渲染稳定后页面上恰有 1 张表格（`table` 元素，1 项），它在原块的元素内（1 项），并显示夹具中一个已知单元格的文字（1 项）。〔`editor.test.tsx`；4 项谓词〕
+- [x] **RN-25-10** 在实际挂载自动链接的 `document` 编辑器中，对自动识别出的 `https://example.com/guide` 按 Enter（光标的三个位置同一参数化用例，逐一断言）：在 `https://example.com/gu` 之后时，转换稳定后原块显示 `https://example.com/gu`、新块显示 `ide`，两段都是指向 `https://example.com/guide` 的链接；在链接文字末尾时，整条链接留在原块，仍是 `autolink` 节点且序列化对象与拆分前深相等；在链接文字开头（偏移 0）时，整条链接移入新块，仍是 `autolink` 节点且序列化对象与拆分前深相等。〔`editor.test.tsx`；4 项谓词〕
+- [x] **RN-25-11** 同一场景（光标在 `https://example.com/gu` 之后）下，被拆开的链接之后依次是一个空格、一条完整的自动链接 `https://example.org/next`、一个空格与文字「尾」：转换稳定后它们都在新块中、次序不变，那条完整的自动链接仍是 `autolink` 节点，其序列化对象与拆分前深相等。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-12** 在同一编辑器中，对 `href` 为 `https://example.com/guide`、`target` / `rel` / `title` 均取非默认值、子节点依次为普通文本「指南」与粗体文本「手册」的普通链接（`link` 节点，不是自动链接）从「指|南」处按 Enter：转换稳定后，原块的链接只含普通文本「指」，新块的链接依次含普通文本「南」与粗体文本「手册」，两个链接的 `href`、`target`、`rel`、`title` 均等于原链接值。〔`editor.test.tsx`；2 项谓词〕
+- [x] **RN-25-13** 同一场景下，原链接之后的块引用节点在新块中，位于新块的链接之后。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-14** 在同一编辑器中，对变体为普通文本、没有子块、文本恰为 `前{{[[table]]}}` 的块从「前」之后按 Enter：转换稳定后，两块的序列化内容等于入库的期望正文——原块只含文本「前」，新块是表格来源块（首个子节点为表格宏，其下新建两行、每行含内容不变量补入的段落与一个子块；新建各块的 ID 用固定的测试 ID），与在块首键入该宏的现有结果相同。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-15** 同一场景下，转换稳定后选区的锚点落在新块首行块的子树内（现有块首转换的落点），不在原块内。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-16** 在同一编辑器中，对文本恰为 `前{{[[TODO]]}} 任务` 的块从「前」之后按 Enter：转换稳定后，原块正文为「前」，新块的变体为 `todo`、正文为「任务」。〔`editor.test.tsx`；2 项谓词〕
+- [x] **RN-25-17** 实际挂载 `document` preset：对「格式文本后接引用」的块从格式文本中间按 Enter，两块的序列化内容等于入库的期望正文（后半段文本保留格式位并与引用一同在新块；新块 ID 用固定的测试 ID）。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-18** 同一场景下（未启用协作），随后一次撤销恢复为拆分前的完整正文。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-19** 实际挂载 `comment` preset：对同一夹具按 Enter，序列化结果等于入库的期望正文（现有拆分的结果；新块 ID 用固定的测试 ID）。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-20** 实际挂载 `chat` preset：同一夹具的拆分结果等于入库的期望正文。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-21** 实际挂载 `chat` preset：Mod+Enter 只触发一次发送。〔`editor.test.tsx`；1 项谓词〕
+- [x] **RN-25-22** 聚焦根上拆分：原首个子级节点是代码块、分割线或表格块（`mega-table-block`）时，新块都成为聚焦根的首个子级节点（三个子情形同一参数化用例，逐一断言）。〔`block-focus.test.tsx`；3 项谓词〕
+- [x] **RN-25-23** 聚焦根上拆分：后半段文本的格式位与其后的引用、图片都在新块中。〔`block-focus.test.tsx`；1 项谓词〕
+- [x] **RN-25-24** 聚焦根上拆分：既有子块的顺序与块 ID 不变（按完整子节点顺序断言）。〔`block-focus.test.tsx`；1 项谓词〕
+- [x] **RN-25-25** 聚焦根的前两个子级节点依次为旧表格投影（`mega-outline-table`）及其来源块（旧正文夹具）时拆分：聚焦根的子级节点依次为新块、原投影、原来源块。〔`block-focus.test.tsx`；1 项谓词〕
+- [x] **RN-25-26** 同一场景下，原投影与原来源块的块 ID、投影的 `sourceBlockId` 都与拆分前相同。〔`block-focus.test.tsx`；1 项谓词〕
+- [x] **RN-25-27** 以同一旧正文夹具实际挂载 `document` preset 并挂上 `BlockFocusPlugin`，在聚焦根上按 Enter：渲染稳定后页面上恰有 1 张表格（`table` 元素），并显示来源块中一个已知单元格的文字。〔`block-focus.test.tsx`；2 项谓词〕
+- [x] **RN-25-28** 未启用协作时，聚焦根拆分后一次撤销恢复为拆分前的序列化正文。〔`block-focus.test.tsx`；1 项谓词〕
+- [x] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/block-structure.test.tsx --reporter=verbose`：用例 RN-25-01 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/editor/commands.test.ts --reporter=verbose`：用例 RN-25-02 等 7 个（02、03、04、05、06、07、08） 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/editor/editor.test.tsx --reporter=verbose`：用例 RN-25-09 等 13 个（09、10、11、12、13、14、15、16、17、18、19、20、21） 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/block-focus.test.tsx --reporter=verbose`：用例 RN-25-22 等 7 个（22、23、24、25、26、27、28） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/block-structure.test.tsx --reporter=verbose`：用例 RN-25-01 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/commands.test.ts --reporter=verbose`：用例 RN-25-02 等 7 个（02、03、04、05、06、07、08） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/editor.test.tsx --reporter=verbose`：用例 RN-25-09 等 13 个（09、10、11、12、13、14、15、16、17、18、19、20、21） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/block-focus.test.tsx --reporter=verbose`：用例 RN-25-22 等 7 个（22、23、24、25、26、27、28） 全部出现、通过且未被跳过
 
 **Dependencies:** RN-45（前一张卡；只为串行化共写的计划与索引文件，不消费其产物）
 
@@ -2518,7 +2518,8 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 | 任务 | 时间（UTC） | review 结论 | Verification 结果摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`quality` run ID / 结论） | 其它（镜像标识、发布结果等） |
 |---|---|---|---|---|---|---|---|
-| RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 |  |  | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
+| RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 | `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb` | run 46212650230 / attempt 1 / success (2026-11-29 02:15:17 UTC) | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
+| RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  | `DEP-03` 仍未解除；不执行 `RN-23`/`RN-24`；不发版 |
 
 ## Review log
 

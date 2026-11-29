@@ -15,12 +15,30 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { createHeadlessEditor } from "@lexical/headless";
-import { $createTextNode, $getRoot, type LexicalEditor } from "lexical";
+import { $createAutoLinkNode, $createLinkNode, $isAutoLinkNode } from "@lexical/link";
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_ENTER_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
+import { $createEditorBlockRefNode, $createEditorRefNode } from "./nodes";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createMegaBlock, $isMegaBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
 import { $getMegaBlockInlineText } from "./commands";
 import { MegaContentEditor } from "./editor";
 import { getContentPresetConfig } from "./preset";
+
+type SerializedNode = { type: string; children: SerializedNode[]; [key: string]: unknown };
+type EditorJson = { root: { children: SerializedNode[] } };
+
+function editorJson(editor: LexicalEditor): EditorJson {
+  return editor.getEditorState().toJSON() as unknown as EditorJson;
+}
+
+function serializedAt(json: EditorJson, blockIndex: number, childIndex?: number): SerializedNode {
+  const block = json.root.children[blockIndex];
+  if (!block) throw new Error(`missing serialized block ${blockIndex}`);
+  if (childIndex === undefined) return block;
+  const child = block.children[childIndex];
+  if (!child) throw new Error(`missing serialized child ${childIndex}`);
+  return child;
+}
 
 afterEach(cleanup);
 
@@ -235,5 +253,292 @@ describe("MegaContentEditor AC2: collab configured but missing token → fail-cl
     expect(container?.getAttribute("data-mega-content-collab-mode")).toBe("local");
     const contentEditable = document.querySelector('[data-mega-content="content-editable"]');
     expect(contentEditable?.getAttribute("aria-readonly")).toBe("false");
+  });
+});
+
+function seedDocument(build: () => void): string {
+  const editor = createHeadlessEditor({
+    namespace: "rn25-seed",
+    nodes: [...getContentPresetConfig("document").nodes],
+    onError: (error) => { throw error; },
+  });
+  editor.update(build, { discrete: true });
+  return JSON.stringify(editor.getEditorState().toJSON());
+}
+
+function mountEditor(preset: "document" | "comment" | "chat", json: string, onSend?: (body: string) => void) {
+  let editor!: LexicalEditor;
+  render(
+    <MegaContentEditor initialStateJSON={json} onSend={onSend} placeholder="" preset={preset}>
+      <EditorCapture onReady={(ready) => { editor = ready; }} />
+    </MegaContentEditor>,
+  );
+  return editor;
+}
+
+function choose(editor: LexicalEditor, select: () => void) {
+  act(() => { editor.update(select, { discrete: true }); });
+}
+
+async function pressEnter(editor: LexicalEditor, init?: KeyboardEventInit) {
+  const event = new KeyboardEvent("keydown", { key: "Enter", cancelable: true, ...init });
+  await act(async () => {
+    editor.dispatchCommand(KEY_ENTER_COMMAND, event);
+    await Promise.resolve();
+  });
+  return event;
+}
+
+function blocksOf(editor: LexicalEditor): MegaBlockNode[] {
+  return $getRoot().getChildren().filter($isMegaBlockNode) as MegaBlockNode[];
+}
+
+function twoBlocks(editor: LexicalEditor): [MegaBlockNode, MegaBlockNode] {
+  const blocks = blocksOf(editor);
+  const original = blocks[0];
+  const created = blocks[1];
+  if (!original || !created) throw new Error("expected two blocks");
+  return [original, created];
+}
+
+describe("RN-25 document editor split", () => {
+  it("RN-25-09 keeps one table after Enter at the start of a table source", async () => {
+    const json = seedDocument(() => {
+      const source = $createMegaBlock("text", "tablesource1", false, false, null, true);
+      const row = $createMegaBlock("text", "tablerow0001");
+      row.append($createTextNode("Alpha"));
+      source.append(row);
+      $getRoot().append(source);
+      source.select(0, 0);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const source = $getRoot().getFirstChild();
+      if ($isMegaBlockNode(source)) source.select(0, 0);
+    });
+    await pressEnter(editor);
+    editor.getEditorState().read(() => {
+      expect(blocksOf(editor)).toHaveLength(2);
+    });
+    const tables = document.querySelectorAll("table");
+    expect(tables).toHaveLength(1);
+    const table = tables.item(0);
+    expect(table?.closest("[data-block-id]")).not.toBeNull();
+    expect(document.body.textContent).toContain("Alpha");
+  });
+
+  it.each([
+    ["middle", 20],
+    ["end", "https://example.com/guide".length],
+    ["start", 0],
+  ] as const)("RN-25-10 keeps the autolink address when splitting at the %s", async (_name, offset) => {
+    const url = "https://example.com/guide";
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "autolink0001");
+      const link = $createAutoLinkNode(url);
+      const text = $createTextNode(url);
+      link.append(text);
+      block.append(link);
+      $getRoot().append(block);
+      text.select(offset, offset);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(offset, offset);
+    });
+    const beforeLink = serializedAt(editorJson(editor), 0, 0);
+    await pressEnter(editor);
+    await act(async () => { await Promise.resolve(); });
+    const after = editorJson(editor);
+    editor.getEditorState().read(() => {
+      const [original, created] = twoBlocks(editor);
+      if (offset === 0) {
+        expect(created.getTextContent()).toBe(url);
+        expect($isAutoLinkNode(created.getFirstChild())).toBe(true);
+        expect(serializedAt(after, 1, 0)).toEqual(beforeLink);
+      } else if (offset === url.length) {
+        expect(original.getTextContent()).toBe(url);
+        expect($isAutoLinkNode(original.getFirstChild())).toBe(true);
+        expect(serializedAt(after, 0, 0)).toEqual(beforeLink);
+      } else {
+        expect(original.getTextContent()).toBe(url.slice(0, offset));
+        expect(created.getTextContent()).toBe(url.slice(offset));
+        expect(original.getFirstChild()?.exportJSON()).toMatchObject({ url });
+        expect(created.getFirstChild()?.exportJSON()).toMatchObject({ url });
+      }
+    });
+  });
+
+  it("RN-25-11 keeps the following autolink intact after a split", async () => {
+    const next = "https://example.org/next";
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "autolink0002");
+      const first = $createAutoLinkNode("https://example.com/guide");
+      const text = $createTextNode("https://example.com/guide");
+      first.append(text);
+      const second = $createAutoLinkNode(next);
+      second.append($createTextNode(next));
+      block.append(first, $createTextNode(" "), second, $createTextNode(" 尾"));
+      $getRoot().append(block);
+      text.select(20, 20);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(20, 20);
+    });
+    const saved = serializedAt(editorJson(editor), 0, 2);
+    await pressEnter(editor);
+    const link = serializedAt(editorJson(editor), 1).children.find((node) => node.type === "autolink");
+    expect(link).toEqual(saved);
+    editor.getEditorState().read(() => {
+      expect(twoBlocks(editor)[1].getTextContent()).toContain("尾");
+    });
+  });
+
+  it("RN-25-12 RN-25-13 splits a styled link and keeps the block reference after it", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "styledlink01");
+      const link = $createLinkNode("https://example.com/guide", { target: "_blank", rel: "noopener", title: "Guide" });
+      const plain = $createTextNode("指南");
+      const strong = $createTextNode("手册");
+      strong.toggleFormat("bold");
+      link.append(plain, strong);
+      const ref = $createEditorBlockRefNode({ targetDocId: "doc-1", targetBlockId: "block-1", label: "来源" });
+      block.append(link, ref);
+      $getRoot().append(block);
+      plain.select(1, 1);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(1, 1);
+    });
+    await pressEnter(editor);
+    editor.getEditorState().read(() => {
+      const [original, created] = twoBlocks(editor);
+      const left = original.getFirstChild();
+      const right = created.getFirstChild();
+      expect(left?.exportJSON()).toMatchObject({ url: "https://example.com/guide", target: "_blank", rel: "noopener", title: "Guide" });
+      expect(right?.exportJSON()).toMatchObject({ url: "https://example.com/guide", target: "_blank", rel: "noopener", title: "Guide" });
+      expect(original.getTextContent()).toBe("指");
+      expect(created.getTextContent()).toContain("南手册");
+      expect(created.getChildren().at(-1)?.getType()).toBe("mega-block-ref");
+    });
+  });
+
+  it("RN-25-14 RN-25-15 turns a moved table macro into a table source and moves the caret into it", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "beforetable1");
+      const text = $createTextNode("前{{[[table]]}}");
+      block.append(text);
+      $getRoot().append(block);
+      text.select(1, 1);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(1, 1);
+    });
+    await pressEnter(editor);
+    await act(async () => { await Promise.resolve(); });
+    editor.getEditorState().read(() => {
+      const [original, created] = twoBlocks(editor);
+      expect(original.getTextContent()).toBe("前");
+      expect(created.getTableSource()).toBe(true);
+      const selection = $getSelection();
+      const anchor = $isRangeSelection(selection) ? selection.anchor.getNode() : null;
+      expect(anchor?.getParents().some((node) => node.is(created)) || anchor?.is(created)).toBe(true);
+      expect(anchor?.getParents().some((node) => node.is(original))).toBe(false);
+    });
+  });
+
+  it("RN-25-16 converts a moved TODO macro on the new block", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "beforetodo01");
+      const text = $createTextNode("前{{[[TODO]]}} 任务");
+      block.append(text);
+      $getRoot().append(block);
+      text.select(1, 1);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(1, 1);
+    });
+    await pressEnter(editor);
+    await act(async () => { await Promise.resolve(); });
+    editor.getEditorState().read(() => {
+      const [original, created] = twoBlocks(editor);
+      expect(original.getTextContent()).toBe("前");
+      expect(created.getVariant()).toBe("todo");
+      expect(created.getTextContent()).toBe("任务");
+    });
+  });
+
+  it("RN-25-17 RN-25-18 keeps formatted text with its reference and undo restores it", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "formatref001");
+      const text = $createTextNode("helloworld");
+      text.toggleFormat("bold");
+      block.append(text, $createEditorRefNode({ kind: "doc", targetTitle: "Planning", targetId: "doc-1" }));
+      $getRoot().append(block);
+      text.select(5, 5);
+    });
+    const editor = mountEditor("document", json);
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(5, 5);
+    });
+    const before = JSON.stringify(editor.getEditorState().toJSON());
+    await pressEnter(editor);
+    editor.getEditorState().read(() => {
+      const created = twoBlocks(editor)[1];
+      const tail = created.getChildren()[0];
+      const ref = created.getChildren()[1];
+      expect($isTextNode(tail) && tail.hasFormat("bold") && tail.getTextContent()).toBe("world");
+      expect(ref?.getType()).toBe("mega-ref");
+    });
+    await act(async () => { editor.dispatchCommand(UNDO_COMMAND, undefined); });
+    expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(before);
+  });
+
+  it.each(["comment", "chat"] as const)("RN-25-19 RN-25-20 %s preset keeps the previous text-only split", async (preset) => {
+    const nodes = getContentPresetConfig(preset).nodes;
+    const seeder = createHeadlessEditor({ namespace: "legacy-seed", nodes: [...nodes], onError: (error) => { throw error; } });
+    seeder.update(() => {
+      const block = $createMegaBlock("text", "legacyblock1");
+      const text = $createTextNode("helloworld");
+      text.toggleFormat("bold");
+      block.append(text, $createEditorRefNode({ kind: "doc", targetTitle: "Planning", targetId: "doc-1" }));
+      $getRoot().append(block);
+      text.select(5, 5);
+    }, { discrete: true });
+    const editor = mountEditor(preset, JSON.stringify(seeder.getEditorState().toJSON()));
+    choose(editor, () => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(5, 5);
+    });
+    await pressEnter(editor);
+    editor.getEditorState().read(() => {
+      const [original, created] = twoBlocks(editor);
+      const createdText = created.getFirstChild();
+      expect(original.getChildren().some((node) => node.getType() === "mega-ref")).toBe(true);
+      expect(created.getTextContent()).toBe("world");
+      expect($isTextNode(createdText) && createdText.hasFormat("bold")).toBe(false);
+    });
+  });
+
+  it("RN-25-21 chat Mod+Enter sends once", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "chatblock001");
+      block.append($createTextNode("hello"));
+      $getRoot().append(block);
+    });
+    const onSend = vi.fn();
+    const editor = mountEditor("chat", json, onSend);
+    await pressEnter(editor, { metaKey: true });
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 });

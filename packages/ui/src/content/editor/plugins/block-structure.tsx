@@ -7,10 +7,12 @@
  */
 "use client";
 
-import { useEffect } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import {
+  $createTextNode,
   $getSelection,
   $isRangeSelection,
+  $isTextNode,
   type LexicalNode,
   COMMAND_PRIORITY_LOW,
   KEY_ARROW_DOWN_COMMAND,
@@ -32,6 +34,46 @@ import {
   $outdentMegaBlock,
   $splitMegaBlockAtSelection,
 } from "../commands";
+import { $createMegaBlock, $isMegaBlockNode, generateBlockId } from "@megaui/content";
+
+type SplitAtSelection = (placement?: "sibling" | "child") => boolean;
+
+/** Package-internal. `comment` and `chat` keep the previous split; everything else preserves inline content. */
+export const megaBlockSplitContext = createContext<SplitAtSelection>($splitMegaBlockAtSelection);
+
+function $splitLegacyMegaBlockAtSelection(placement: "sibling" | "child" = "sibling"): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const block = $getSelectedMegaBlock();
+  if (!block) return false;
+  const anchorNode = selection.anchor.getNode();
+  const newBlock = $createMegaBlock("text", generateBlockId());
+  if ($isTextNode(anchorNode)) {
+    const fullText = anchorNode.getTextContent();
+    const offset = selection.anchor.offset;
+    anchorNode.setTextContent(fullText.slice(0, offset));
+    const after = fullText.slice(offset);
+    if (after.length > 0) newBlock.append($createTextNode(after));
+  }
+  if (placement === "child") {
+    const firstChild = block.getChildren().find($isMegaBlockNode);
+    if (firstChild) firstChild.insertBefore(newBlock);
+    else block.append(newBlock);
+    block.setCollapsed(false);
+  } else {
+    block.insertAfter(newBlock);
+  }
+  newBlock.selectStart();
+  return true;
+}
+
+export function MegaBlockSplitMode({ legacy, children }: { legacy: boolean; children: ReactNode }) {
+  return (
+    <megaBlockSplitContext.Provider value={legacy ? $splitLegacyMegaBlockAtSelection : $splitMegaBlockAtSelection}>
+      {children}
+    </megaBlockSplitContext.Provider>
+  );
+}
 
 function isAtBlockStart(): boolean {
   const selection = $getSelection();
@@ -60,6 +102,7 @@ export function BlockStructurePlugin({
   registerInvariants?: boolean;
 } = {}) {
   const [editor] = useLexicalComposerContext();
+  const splitAtSelection = useContext(megaBlockSplitContext);
 
   useEffect(() => {
     const unregisterInvariants = registerInvariants ? registerMegaContentInvariants(editor) : () => {};
@@ -88,7 +131,7 @@ export function BlockStructurePlugin({
       (event) => {
         let handled = false;
         editor.update(() => {
-          handled = $splitMegaBlockAtSelection();
+          handled = splitAtSelection("sibling");
         });
         if (handled) {
           event?.preventDefault();
@@ -188,7 +231,7 @@ export function BlockStructurePlugin({
       unregisterArrowDown();
       unregisterSpace();
     };
-  }, [allowNesting, editor, registerInvariants]);
+  }, [allowNesting, editor, registerInvariants, splitAtSelection]);
 
   return null;
 }

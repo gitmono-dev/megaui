@@ -6,6 +6,7 @@
  * when splitting the root of a focused outline.
  */
 
+import { $createLinkNode, $isAutoLinkNode, $isLinkNode, type LinkNode } from "@lexical/link";
 import {
   $createTextNode,
   $getRoot,
@@ -13,6 +14,7 @@ import {
   $isRangeSelection,
   $isTextNode,
   type LexicalNode,
+  type TextNode,
 } from "lexical";
 import type { Transformer } from "@lexical/markdown";
 import {
@@ -21,6 +23,11 @@ import {
   $createMegaHrBlock,
   $createRoamTable,
   $isMegaBlockNode,
+  $isMegaCodeBlockNode,
+  $isMegaHrBlockNode,
+  $isMegaOutlineTableNode,
+  $isMegaTableBlockNode,
+  $isRoamMacroNode,
   generateBlockId,
   type MegaBlockNode,
   type MegaBlockVariant,
@@ -158,37 +165,160 @@ export function $mergeMegaBlockWithPrevious(block: MegaBlockNode): boolean {
   return false;
 }
 
-/**
- * Roam-style Enter: split inline text into a sibling, or a first child in a focused outline.
- * Existing nested children remain on the upper block.
- */
-export function $splitMegaBlockAtSelection(placement: "sibling" | "child" = "sibling"): boolean {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
-    return false;
-  }
-  const block = $getSelectedMegaBlock();
-  if (!block) {
-    return false;
-  }
+function $isKeptOnSplit(node: LexicalNode): boolean {
+  return (
+    $isMegaBlockNode(node) ||
+    $isMegaCodeBlockNode(node) ||
+    $isMegaHrBlockNode(node) ||
+    $isMegaTableBlockNode(node) ||
+    $isMegaOutlineTableNode(node) ||
+    $isRoamMacroNode(node) ||
+    node.getType() === "paragraph"
+  );
+}
 
-  const anchorNode = selection.anchor.getNode();
-  const newBlock = $createMegaBlock("text", generateBlockId());
-  if ($isTextNode(anchorNode)) {
-    const fullText = anchorNode.getTextContent();
-    const offset = selection.anchor.offset;
-    anchorNode.setTextContent(fullText.slice(0, offset));
-    const after = fullText.slice(offset);
-    if (after.length > 0) newBlock.append($createTextNode(after));
+function $isChildBlock(node: LexicalNode): boolean {
+  return (
+    $isMegaBlockNode(node) ||
+    $isMegaCodeBlockNode(node) ||
+    $isMegaHrBlockNode(node) ||
+    $isMegaTableBlockNode(node) ||
+    $isMegaOutlineTableNode(node)
+  );
+}
+
+function $insideParagraph(block: MegaBlockNode, node: LexicalNode): boolean {
+  let current: LexicalNode | null = node;
+  while (current && current !== block) {
+    if (current.getType() === "paragraph") return true;
+    current = current.getParent();
   }
+  return false;
+}
+
+function $directChild(block: MegaBlockNode, node: LexicalNode): LexicalNode | null {
+  let current: LexicalNode | null = node;
+  while (current && current.getParent() !== block) current = current.getParent();
+  return current;
+}
+
+function $linkShell(link: LinkNode): LinkNode {
+  return $createLinkNode(link.getURL(), {
+    rel: link.getRel(),
+    target: link.getTarget(),
+    title: link.getTitle(),
+  });
+}
+
+/** A bisected autolink becomes an ordinary link so a partial URL keeps the original address. */
+function $asStableLink(link: LinkNode): LinkNode {
+  if (!$isAutoLinkNode(link)) return link;
+  const stable = $linkShell(link);
+  const children = link.getChildren();
+  link.replace(stable);
+  for (const child of children) stable.append(child);
+  return stable;
+}
+
+function $bisectLink(link: LinkNode, text: TextNode, offset: number): LinkNode | null {
+  const length = text.getTextContentSize();
+  if (offset <= 0) return link;
+  if (offset >= length && text.getNextSibling() === null) return null;
+  const stable = $asStableLink(link);
+  const anchor = stable.getChildren().find((child) => child.is(text) || child.getKey() === text.getKey()) ?? text;
+  let rightText: TextNode | null = null;
+  if ($isTextNode(anchor) && offset < anchor.getTextContentSize()) {
+    rightText = anchor.splitText(offset)[1] ?? null;
+  }
+  const moving: LexicalNode[] = [];
+  let passed = false;
+  for (const child of stable.getChildren()) {
+    if (child.is(anchor)) {
+      passed = true;
+      continue;
+    }
+    if (rightText && child.is(rightText)) {
+      moving.push(child);
+      passed = true;
+      continue;
+    }
+    if (passed) moving.push(child);
+  }
+  if (moving.length === 0) return null;
+  const next = $linkShell(stable);
+  for (const child of moving) next.append(child);
+  if (stable.getChildrenSize() === 0) stable.remove();
+  return next;
+}
+
+function $placeSplitBlock(block: MegaBlockNode, newBlock: MegaBlockNode, placement: "sibling" | "child"): void {
   if (placement === "child") {
-    const firstChild = $getNestedMegaBlocks(block)[0];
+    const firstChild = block.getChildren().find($isChildBlock);
     if (firstChild) firstChild.insertBefore(newBlock);
     else block.append(newBlock);
     block.setCollapsed(false);
-  } else {
-    block.insertAfter(newBlock);
+    return;
   }
+  block.insertAfter(newBlock);
+}
+
+/**
+ * Enter splits an outline block and keeps inline content.
+ * Nested blocks and structural macros stay on the original block.
+ * A paragraph wrapper keeps the previous text-only split.
+ */
+export function $splitMegaBlockAtSelection(placement: "sibling" | "child" = "sibling"): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const block = $getSelectedMegaBlock();
+  if (!block) return false;
+
+  const anchor = selection.anchor.getNode();
+  const offset = selection.anchor.offset;
+  const newBlock = $createMegaBlock("text", generateBlockId());
+
+  if ($isTextNode(anchor) && $insideParagraph(block, anchor)) {
+    const fullText = anchor.getTextContent();
+    anchor.setTextContent(fullText.slice(0, offset));
+    const after = fullText.slice(offset);
+    if (after.length > 0) newBlock.append($createTextNode(after));
+    $placeSplitBlock(block, newBlock, placement);
+    newBlock.selectStart();
+    return true;
+  }
+
+  const fragment: LexicalNode[] = [];
+  if (anchor.is(block)) {
+    for (const child of block.getChildren().slice(offset)) {
+      if (!$isKeptOnSplit(child)) fragment.push(child);
+    }
+  } else {
+    const child = $directChild(block, anchor);
+    if (!child) return false;
+    const index = child.getIndexWithinParent();
+    let moveFrom = index + 1;
+    if ($isLinkNode(child) && $isTextNode(anchor)) {
+      const right = $bisectLink(child, anchor, offset);
+      if (right) {
+        if (right.is(child)) moveFrom = index;
+        else fragment.push(right);
+      }
+    } else if ($isTextNode(child) && child.is(anchor)) {
+      if (offset <= 0) moveFrom = index;
+      else if (offset < child.getTextContentSize()) {
+        const right = child.splitText(offset)[1];
+        if (right) fragment.push(right);
+      }
+    } else if (offset <= 0) {
+      moveFrom = index;
+    }
+    for (const next of block.getChildren().slice(moveFrom)) {
+      if (!$isKeptOnSplit(next) && !fragment.some((node) => node.is(next))) fragment.push(next);
+    }
+  }
+
+  for (const node of fragment) newBlock.append(node);
+  $placeSplitBlock(block, newBlock, placement);
   newBlock.selectStart();
   return true;
 }

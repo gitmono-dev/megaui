@@ -35,7 +35,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
-import { BlockStructurePlugin } from "./plugins/block-structure";
+import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
 import { TagReferencesPlugin } from "../tag-references";
@@ -279,6 +279,7 @@ export function MegaContentEditor({
         {config.features.links ? <LinkPlugin validateUrl={isSafeHref} /> : null}
         {preset === "document" ? <AutoLinkPlugin matchers={DOCUMENT_AUTO_LINK_MATCHERS} /> : null}
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
+        <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}
@@ -289,6 +290,7 @@ export function MegaContentEditor({
         {onChange ? <EditorChangePlugin onChange={onChange} /> : null}
         {onSend && !readOnly ? <ChatSendPlugin onSend={onSend} /> : null}
         {children}
+        </MegaBlockSplitMode>
       </div>
     </LexicalComposer>
   );

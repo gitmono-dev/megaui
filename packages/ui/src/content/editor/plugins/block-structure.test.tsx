@@ -178,6 +178,32 @@ describe("BlockStructurePlugin", () => {
     });
   });
 
+  it("RN-25-01 Enter keeps the bold remainder and the following page reference", async () => {
+    let editor!: LexicalEditor;
+    render(<Harness onReady={(ready) => { editor = ready; }} />);
+    act(() => {
+      editor.update(() => {
+        const block = $createMegaBlock("text", generateBlockId());
+        const text = $createTextNode("helloworld");
+        text.toggleFormat("bold");
+        const ref = $createEditorRefNode({ kind: "doc", targetTitle: "Planning", targetId: "doc-1" });
+        block.append(text, ref);
+        $getRoot().clear();
+        $getRoot().append(block);
+        text.select(5, 5);
+      }, { discrete: true });
+    });
+    await dispatchEnter(editor);
+    editor.getEditorState().read(() => {
+      const created = $getRoot().getChildren()[1];
+      if (!$isMegaBlockNode(created)) throw new Error("expected the new block");
+      const tail = created.getChildren()[0];
+      const page = created.getChildren()[1];
+      expect($isTextNode(tail) && tail.getTextContent() === "world" && tail.hasFormat("bold")).toBe(true);
+      expect(page?.getTextContent()).toContain("Planning");
+    });
+  });
+
   it("Enter splits the current mega block into two siblings (Roam-style)", async () => {
     let editor!: LexicalEditor;
     render(<Harness onReady={(e) => (editor = e)} />);
