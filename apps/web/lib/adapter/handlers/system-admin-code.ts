@@ -3,6 +3,7 @@ import { z } from "zod";
 import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
+import { createMega2Group } from "../mega2/groups-create";
 import { getGroup, getUserGroups, listGroupMembers, listGroups } from "../mega2/groups-read";
 
 const paginationSchema = z.object({
@@ -25,6 +26,18 @@ registerMegaRoute({
 registerMegaRoute({
   match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "list"]),
   handle: async (context) => listGroups(context.headers, pagination(context.body)),
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "create"]),
+  handle: async (context) => {
+    const body = z.object({
+      name: z.string(),
+      description: z.string().optional(),
+      operationId: z.string().uuid(),
+    }).strict().parse(context.body);
+    return createMega2Group({ headers: context.headers, ...body });
+  },
 });
 
 registerMegaRoute({

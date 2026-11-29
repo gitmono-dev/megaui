@@ -1377,7 +1377,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自原 `ADM-10` 拆出。原 `ADM-10` 保留为更新。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /api/v1/admin/groups`。唯一行为轴：创建 mega2 用户组。
 
@@ -1387,15 +1387,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] BFF 按 UTF-8 字节拒绝空名和超长名，不打 mega2。
-- [ ] 409 映射为冲突而不是 500。首次上游超时经正式 catch-all 返回 504，重放返回 409 `UNKNOWN_OUTCOME`。成功写 success 审计。
-- [ ] 非代码管理员的业务 POST 数为 0。
-- [ ] 同一 operationId 不第二次创建。未知结果返回 409 `UNKNOWN_OUTCOME`，页面不自动重试。
+- [x] BFF 按 UTF-8 字节拒绝空名和超长名，不打 mega2。
+- [x] 409 映射为冲突而不是 500。首次上游超时经正式 catch-all 返回 504，重放返回 409 `UNKNOWN_OUTCOME`。成功写 success 审计。
+- [x] 非代码管理员的业务 POST 数为 0。
+- [x] 同一 operationId 不第二次创建。未知结果返回 409 `UNKNOWN_OUTCOME`，页面不自动重试。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-create.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-create.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-create.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-create.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2295,7 +2295,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-07 | 2026-11-29 10:26:00 UTC | 本地 Verification 通过；双仓发布未做 | `mega-site-settings.spec.ts` 9 passed | `code-readme-settings.md` 与 `system-admin.md` 补了授权 | `9b531ba` | 推送 `f2c2b01..9b531ba`；`quality` 由后续卡补记 | 未发布 |
 | ADM-32 | 2026-11-29 10:31:00 UTC | 本地 Verification 通过；双仓发布未做 | `settings-section.test.ts` 2 passed；Playwright `system-admin-code-readme.spec.ts` 1 passed | `code-readme-settings.md` 补了后台编辑页 | `e916938` | 推送 `9b531ba..e916938`；`quality` 由后续卡补记 | 未发布 |
 | ADM-08 | 2026-11-29 10:37:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-code-admins.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了代码门 | `9dc74a5` | 推送 `e916938..9dc74a5`；`quality` 由后续卡补记 | 未发布 |
-| ADM-09 | 2026-11-29 10:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-groups-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了组读取 | 本提交 | 推送后由 ADM-22 补记 | 未发布 |
+| ADM-09 | 2026-11-29 10:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-groups-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了组读取 | `fb8af65` | 推送 `9dc74a5..fb8af65`；`quality` 由后续卡补记 | 未发布 |
+| ADM-22 | 2026-11-29 10:51:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-create.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了创建组 | 本提交 | 推送后由 ADM-10 补记 | 未发布 |
 
 ## Review log
 

@@ -13,6 +13,7 @@ import {
   MegaInternalError,
   MegaNotFoundError,
   MegaUnauthorizedError,
+  MegaUpstreamUnknownError,
   resolveMega2BaseUrl,
   type Mega2RequestOptions,
 } from "@megaui/engine";
@@ -141,6 +142,12 @@ async function readCommonResult<T>(
     );
   }
   if (!envelope.data.req_result) {
+    if (response.status === 409) {
+      throw new MegaConflictError(envelope.data.err_message);
+    }
+    if (response.status >= 500) {
+      throw new MegaUpstreamUnknownError(envelope.data.err_message);
+    }
     throw mapCommonResultFailure(envelope.data.err_message, path);
   }
   if (!allowNullData && (envelope.data.data === null || envelope.data.data === undefined)) {
