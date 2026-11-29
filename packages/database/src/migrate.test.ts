@@ -60,6 +60,11 @@ const EXPECTED_PUBLIC_TABLES = [
   "mega_releases",
   "mega_site_settings",
   "session",
+  "system_admin_bootstrap",
+  "system_admin_bootstrap_seal",
+  "system_admin_email_token",
+  "system_admin_login_proof",
+  "system_admin_session",
   "user",
   "verification",
 ] as const;
@@ -119,6 +124,37 @@ describe.skipIf(!dockerAvailable)(
 
     it("creates no table outside the explicit manifest (FSL-168: the enterprise tables are dropped)", async () => {
       expect(await readPublicTables(pool)).toEqual([...EXPECTED_PUBLIC_TABLES]);
+    });
+
+    it("ADM-01: the five system-admin tables keep their constraints", async () => {
+      const checks = await pool.query<{ name: string }>(
+        `select con.conname as name
+           from pg_constraint con
+           join pg_class rel on rel.oid = con.conrelid
+           join pg_namespace nsp on nsp.oid = rel.relnamespace
+          where nsp.nspname = 'public'
+            and rel.relname in ('system_admin_login_proof', 'system_admin_bootstrap_seal')
+            and con.contype = 'c'
+          order by con.conname`,
+      );
+      expect(checks.rows.map(row => row.name)).toEqual([
+        "system_admin_bootstrap_seal_id_check",
+        "system_admin_login_proof_method_check",
+      ]);
+      const indexes = await pool.query<{ name: string }>(
+        `select indexname as name from pg_indexes
+          where schemaname = 'public'
+            and indexname in ('system_admin_login_proof_email_user_idx', 'system_admin_email_token_email_user_idx')
+          order by indexname`,
+      );
+      expect(indexes.rows.map(row => row.name)).toEqual([
+        "system_admin_email_token_email_user_idx",
+        "system_admin_login_proof_email_user_idx",
+      ]);
+      const rejected = await pool.query(
+        `insert into system_admin_bootstrap_seal (id) values (2)`,
+      ).then(() => "inserted", () => "rejected");
+      expect(rejected).toBe("rejected");
     });
 
     it("backfills local and live CLs, preserves unaffected codes, and retains colliding old spellings", async () => {

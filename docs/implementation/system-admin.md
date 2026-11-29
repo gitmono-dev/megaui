@@ -22,3 +22,15 @@ Better Auth 的 admin 插件仍注册，但下列身份写操作在 legacy 与�
 HTTP 回答 `404`，响应体 `{ "error": "NOT_FOUND" }`，`Cache-Control: no-store`。直接调用在改数据库之前以 `NOT_FOUND` 拒绝。`deleteUser.enabled` 为 `false`。飞书模式原有的 request、verify、get-session、sign-out 允许列表不变。
 
 `resolveWebActor` 读到非空 `session.impersonatedBy` 时不产生 actor，因此代登录会话不能进入系统后台。
+
+## 登录证明与引导表（ADM-01）
+
+迁移 `0030_system_admin_bootstrap` 增加五张表，没有 down migration：
+
+- `system_admin_login_proof`：`method` 只允许 `feishu`、`legacy_verified`、`oauth_verified`，`user_id` 级联删除，并有 `(email_normalized, user_id)` 索引。
+- `system_admin_bootstrap`：`email_normalized` 主键，`consumed_at` 与 `consumed_user_id` 可空。
+- `system_admin_bootstrap_seal`：只允许 `id = 1`。
+- `system_admin_session`：`session_id` 主键，级联删除对应 `session`。
+- `system_admin_email_token`：以 token hash 为主键，含过期时间和可空的 `consumed_at`。
+
+开工时 journal 末项已是 `0029_issue_public_id`，所以本卡不用计划初稿里的 `0029`。

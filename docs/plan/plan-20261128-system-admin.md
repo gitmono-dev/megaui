@@ -209,7 +209,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | DEP-ADM-03 | incoming | 上游 revision | orion2 `bf47e308f5b25056ccf6f526793dfc01976f08b6` | orion2 | 四条业务路由仍在，创建体仍拒绝未知字段 | `http.rs:240-247`，`orion-contracts/src/http.rs:11-20` | 不一致先改计划 |
 | DEP-ADM-04 | incoming | 跨计划 | `docs/implementation/document-page-features.md` 不再使 `bash scripts/check-docs-links.sh` 失败 | `plan-20261126` 的 `RN-01` 或同等修复 | 脚本退出码 0，且不是由本计划改那份文档达成 | 2026-11-28 只读执行仍报该文件的 `地址` | 未解除则本计划停在开工门，不把断链修复夹进 admin 卡 |
 | DEP-ADM-06 | incoming | 跨计划发布窗口 | `plan-20261126` 的 `REL-01` 排他期 | 两份计划的发布者 | 本计划任一双仓发布窗口不得与对方 `RN-45` 推送后到 `RN-23` 发布完成的排他期重叠。开工前由用户书面裁定先后 | 2026-11-28 核对对方计划的 `REL-01` | 没有书面裁定时，不进入本计划发布窗口 |
-| DEP-ADM-05 | incoming | 共享迁移号 | 执行时 journal 末项 | 执行者 | `ADM-01` 使用末项的下一个 idx。2026-11-28 预期是 `0029`，`ADM-17` 再下一个 | `_journal.json` idx 28 | 号码被占用就改计划中的号码，不覆盖别人的迁移 |
+| DEP-ADM-05 | incoming | 共享迁移号 | 执行时 journal 末项 | 执行者 | `ADM-01` 使用末项的下一个 idx。2026-11-29 末项是 `0029_issue_public_id`，本卡使用 `0030`，`ADM-17` 再下一个 | `_journal.json` idx 29 | 号码被占用就改计划中的号码，不覆盖别人的迁移 |
 
 ### 发布分组与并发窗口
 
@@ -369,38 +369,38 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 增加 `system_admin_login_proof`、`system_admin_bootstrap`、`system_admin_bootstrap_seal`、`system_admin_session`、`system_admin_email_token`。唯一行为轴：登录证明与引导状态的表。
 
 **Out of scope:** 审计表由 `ADM-17` 承接。不写证明，不消费名单。
 
-**Current evidence:** journal 末项 idx 28。用户表已有 role 和 banned 列。
+**Current evidence:** 2026-11-29 开工时 journal 末项是 idx 29 / `0029_issue_public_id`。用户表已有 role 和 banned 列。
 
 **Acceptance criteria:**
 
-- [ ] proof 含 `id`、`user_id`、`email_normalized`、`method`、`created_at`。`method` 只允许 `feishu`、`legacy_verified`、`oauth_verified`。`user_id` 外键级联删除。另有 `system_admin_session`：`session_id` 主键、`user_id`、`issued_at`，外键到 `session` 并级联删除。`system_admin_email_token` 含 token hash、user_id、email_normalized、expires_at、consumed_at。
-- [ ] bootstrap 以 `email_normalized` 为主键，含可空的 `consumed_at` 和 `consumed_user_id`。seal 只能有 `id=1`。
-- [ ] 索引覆盖 `(email_normalized, user_id)`。没有 down migration。
-- [ ] 从当时的 journal 末项升级、中断后再次前滚，结果都是这五张表约束完整，或者仍停在升级前的末项。不允许缺约束的半张表。
-- [ ] 运行角色可以 DML 这五张表，不能执行这段 DDL。旧 Web 不读这些表也能启动。
+- [x] proof 含 `id`、`user_id`、`email_normalized`、`method`、`created_at`。`method` 只允许 `feishu`、`legacy_verified`、`oauth_verified`。`user_id` 外键级联删除。另有 `system_admin_session`：`session_id` 主键、`user_id`、`issued_at`，外键到 `session` 并级联删除。`system_admin_email_token` 含 token hash、user_id、email_normalized、expires_at、consumed_at。
+- [x] bootstrap 以 `email_normalized` 为主键，含可空的 `consumed_at` 和 `consumed_user_id`。seal 只能有 `id=1`。
+- [x] 索引覆盖 `(email_normalized, user_id)`。没有 down migration。
+- [x] 从当时的 journal 末项升级、中断后再次前滚，结果都是这五张表约束完整，或者仍停在升级前的末项。不允许缺约束的半张表。
+- [x] 运行角色可以 DML 这五张表，不能执行这段 DDL。旧 Web 不读这些表也能启动。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
 
 **Full-suite trigger:** `T-1: packages/database/drizzle/**`
 
 **Dependencies:** `ADM-18`；`DEP-ADM-05`
 
-**Implementation write set:** `packages/database/src/schema/mega/system-admin-bootstrap.ts`、schema 出口、对应 `drizzle/0029` 或执行时的下一个号、journal、snapshot、`migrate.test.ts`、`docs/implementation/system-admin.md`、三份记账文件
+**Implementation write set:** `packages/database/src/schema/mega/system-admin-bootstrap.ts`、schema 出口、`drizzle/0030_system_admin_bootstrap`、journal、snapshot、`migrate.test.ts`、`docs/implementation/system-admin.md`、三份记账文件
 
 **Docs and compatibility impact:** `docs/implementation/system-admin.md`。其余 N/A。
 
 **Rollback mode:** `forward-only`
 
-**Migration and rollback:** 预期号 `0029`，以开工时 journal 为准。已发布后的列缺陷用新迁移前滚，不改已发布 SQL。
+**Migration and rollback:** 实际号 `0030`。已发布后的列缺陷用新迁移前滚，不改已发布 SQL。
 
 **Security and privacy:** Inherited
 
@@ -2276,7 +2276,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要 | 文档门 | 提交 SHA | 推送门 | 发布 |
 |---|---|---|---|---|---|---|---|
-| ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | 本提交 | 推送后由 ADM-01 补记 | 未发布 |
+| ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | `77888a810d78a066806f29fb09007d7ab047c03d` | 推送 `d73ccaa..77888a8`；`quality` 由后续卡补记 | 未发布 |
+| ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | 本提交 | 推送后由 ADM-17 补记 | 未发布 |
 
 ## Review log
 
