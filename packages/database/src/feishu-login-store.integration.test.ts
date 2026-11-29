@@ -461,7 +461,7 @@ describe("feishu login code consumption (FSL-124, FSL-151)", () => {
       seen.push(openId);
       return openIdHmac(openId);
     });
-    expect(result).toEqual({ kind: "consumed", userId: USER_ID });
+    expect(result).toEqual({ kind: "consumed", userId: USER_ID, email: "alice@example.com" });
     // The binding was looked up with the HMAC of the held open_id.
     expect(seen).toEqual([OPEN_ID]);
     const after = (await row(id))!;
@@ -620,7 +620,7 @@ describe("feishu login code consumption (FSL-124, FSL-151)", () => {
     const flowHash = hex();
     const older = await insertRow(flowHash, 1, "active");
     const newer = await insertRow(flowHash, 2, "active");
-    expect(await consume(flowHash)).toEqual({ kind: "consumed", userId: USER_ID });
+    expect(await consume(flowHash)).toEqual({ kind: "consumed", userId: USER_ID, email: "alice@example.com" });
     expect((await row(newer))!.state).toBe("consumed");
     expect((await row(older))!.state).toBe("active");
   });
@@ -709,7 +709,7 @@ describe("feishu login code consumption (FSL-124, FSL-151)", () => {
     await lockWaiters(1);
     expect(await settled(b)).toBe(false);
     first.release();
-    expect(await Promise.all([a, b])).toEqual([{ kind: "consumed", userId: USER_ID }, { kind: "invalid" }]);
+    expect(await Promise.all([a, b])).toEqual([{ kind: "consumed", userId: USER_ID, email: "alice@example.com" }, { kind: "invalid" }]);
     // The loser read the committed `consumed` row: it was not counted as a failure.
     expect(await row(id)).toEqual({ ...before, state: "consumed", email: null, open_id: null, display_name: null, code_hmac: null });
 
@@ -720,7 +720,7 @@ describe("feishu login code consumption (FSL-124, FSL-151)", () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, (_, index) => consumeOn(index % 2 === 0 ? pool : second, flowHash2)),
     );
-    expect(results.filter((result) => result.kind === "consumed")).toEqual([{ kind: "consumed", userId: USER_ID }]);
+    expect(results.filter((result) => result.kind === "consumed")).toEqual([{ kind: "consumed", userId: USER_ID, email: "alice@example.com" }]);
     expect(results.filter((result) => result.kind === "invalid")).toHaveLength(9);
     expect(await row(id2)).toEqual({ ...before2, state: "consumed", email: null, open_id: null, display_name: null, code_hmac: null });
   });

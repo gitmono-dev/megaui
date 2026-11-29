@@ -590,7 +590,7 @@ export type FeishuLoginConsumeResult =
    * The row is now `consumed` with its sensitive fields cleared; the binding names the user (an
    * existing one, or the one this transaction created with the user on a first login, FSL-125).
    */
-  | { readonly kind: "consumed"; readonly userId: string }
+  | { readonly kind: "consumed"; readonly userId: string; readonly email: string }
   /**
    * The code was not accepted: the flow has no row, its newest row is not an unexpired `active`
    * row (or has already reached the failure limit), or the code does not match. Only a mismatch
@@ -814,7 +814,7 @@ export async function consumeFeishuLoginCode(
         [input.appId, openIdHmac],
       );
       const userId = binding.rows[0]?.user_id;
-      if (userId !== undefined) return { kind: "consumed", userId } as const;
+      if (userId !== undefined) return { kind: "consumed", userId, email } as const;
       if (newUserId === undefined) throw UNBOUND;
       // First login (FSL-152): the first logins of one member are serialized by its identity lock,
       // and the binding is read again after it, so a concurrent first login that committed the
@@ -828,7 +828,7 @@ export async function consumeFeishuLoginCode(
         [input.appId, openIdHmac],
       );
       const lockedUserId = rebound.rows[0]?.user_id;
-      if (lockedUserId !== undefined) return { kind: "consumed", userId: lockedUserId } as const;
+      if (lockedUserId !== undefined) return { kind: "consumed", userId: lockedUserId, email } as const;
       // FSL-125: the account and its binding, in this transaction, so they commit with the
       // consumption or not at all. FSL-152: a local user that already holds the email is not
       // merged; only the account creation is rolled back (to the savepoint) and the consumption
@@ -856,7 +856,7 @@ export async function consumeFeishuLoginCode(
         return { kind: "conflict" } as const;
       }
       await client.query(`release savepoint ${ACCOUNT_SAVEPOINT}`);
-      return { kind: "consumed", userId: newUserId } as const;
+      return { kind: "consumed", userId: newUserId, email } as const;
     });
   } catch (error) {
     if (error === UNBOUND) return { kind: "unbound" };

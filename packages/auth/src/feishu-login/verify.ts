@@ -110,6 +110,15 @@ export interface FeishuLoginVerifyOptions {
   readonly otpHmacKey: Uint8Array;
   /** Receives stable log keys only (FSL-152, FSL-169, FSL-161). Defaults to `console.warn`. */
   readonly log?: (key: FeishuLoginVerifyLogKey) => void;
+  /**
+   * ADM-19: called after the Feishu session marker commits. The web app records the login proof.
+   * A throw deletes the session just created and the verify answer is 503.
+   */
+  readonly onFeishuLoginIssued?: (input: {
+    readonly userId: string;
+    readonly sessionId: string;
+    readonly email: string;
+  }) => Promise<void>;
 }
 
 /** Validated verify options; the key is copied so later changes of the caller's buffer do not apply. */
@@ -132,6 +141,7 @@ export function readFeishuLoginVerifyOptions(options: FeishuLoginVerifyOptions):
     appId: options.appId,
     otpHmacKey: Uint8Array.from(options.otpHmacKey),
     ...(options.log === undefined ? {} : { log: options.log }),
+    ...(typeof options.onFeishuLoginIssued === "function" ? { onFeishuLoginIssued: options.onFeishuLoginIssued } : {}),
   };
 }
 
@@ -260,6 +270,7 @@ async function issueFeishuLoginSession(
   ctx: BetterAuthEndpointContext,
   options: FeishuLoginVerifyOptions,
   userId: string,
+  email: string,
 ): Promise<"issued" | "retry"> {
   const adapter = ctx.context.internalAdapter;
   let user: IssuedUser;
@@ -281,9 +292,10 @@ async function issueFeishuLoginSession(
   }
   try {
     await recordFeishuLoginSession(options.pool, session.id);
+    await options.onFeishuLoginIssued?.({ userId, sessionId: session.id, email });
   } catch {
-    // An unmarked session must not stay usable: delete it (a marker row written despite the
-    // error goes with it by its cascade). Its token has not been sent: the cookie comes later.
+    // An unmarked session, or a session whose admin credential could not be written, must not
+    // stay usable. Its token has not been sent: the cookie comes later.
     try {
       await adapter.deleteSession(session.token);
     } catch {
@@ -339,7 +351,7 @@ export async function verifyFeishuLoginCode(
     return { status: 409, body: FEISHU_LOGIN_VERIFY_ACCOUNT_CONFLICT };
   }
   if (result.kind !== "consumed") return { status: 401, body: FEISHU_LOGIN_VERIFY_INVALID };
-  if ((await issueFeishuLoginSession(ctx, options, result.userId)) === "retry") {
+  if ((await issueFeishuLoginSession(ctx, options, result.userId, result.email)) === "retry") {
     reportVerify(options, FEISHU_LOGIN_SESSION_FAILED);
     return { status: 503, body: FEISHU_LOGIN_VERIFY_RETRY };
   }

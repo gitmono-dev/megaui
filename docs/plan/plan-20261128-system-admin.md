@@ -473,7 +473,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 只在飞书合格登录成功后写 proof 和会话凭证。唯一行为轴：写入飞书登录证明。
 
@@ -483,15 +483,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 飞书证明使用本次验证码里的邮箱，并由 `feishu-login-store` 把该邮箱传出消费事务。同一身份的本次邮箱与本地旧邮箱不同时，不写新 proof，并删除该用户已有的 feishu proof。之后重启也不授予旧地址。
-- [ ] 本卡只写飞书 proof 和飞书会话凭证。只有当时 `role=system_admin` 才签发；普通用户不签发。凭证写失败时删除刚建会话并返回 503。正式 `me` 的验收由 `ADM-03` 负责。Google 证明由 `ADM-35` 写入。GitHub 不写 proof。
-- [ ] 代登录不写 proof。
-- [ ] 重复合格登录可以新增多行，但不会修改 `user.role`。
+- [x] 飞书证明使用本次验证码里的邮箱，并由 `feishu-login-store` 把该邮箱传出消费事务。同一身份的本次邮箱与本地旧邮箱不同时，不写新 proof，并删除该用户已有的 feishu proof。之后重启也不授予旧地址。
+- [x] 本卡只写飞书 proof 和飞书会话凭证。只有当时 `role=system_admin` 才签发；普通用户不签发。凭证写失败时删除刚建会话并返回 503。正式 `me` 的验收由 `ADM-03` 负责。Google 证明由 `ADM-35` 写入。GitHub 不写 proof。
+- [x] 代登录不写 proof。
+- [x] 重复合格登录可以新增多行，但不会修改 `user.role`。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm vitest run packages/auth/src/feishu-login/signup.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm vitest run packages/auth/src/feishu-login/signup.test.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`
 
@@ -2278,7 +2278,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 |---|---|---|---|---|---|---|---|
 | ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | `77888a810d78a066806f29fb09007d7ab047c03d` | 推送 `d73ccaa..77888a8`；`quality` 由后续卡补记 | 未发布 |
 | ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | `f312105b43ea915a2c4927ef95e63e8dad15224c` | 推送 `77888a8..f312105`；`quality` 由后续卡补记 | 未发布 |
-| ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | 本提交 | 推送后由 ADM-19 补记 | 未发布 |
+| ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | `0234f93` | 推送 `f312105..0234f93`；`quality` 由后续卡补记 | 未发布 |
+| ADM-19 | 2026-11-29 08:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 1 passed；`signup.test.ts` 32 passed | `system-admin.md` 补了飞书证明 | 本提交 | 推送后由 ADM-33 补记 | 未发布 |
 
 ## Review log
 

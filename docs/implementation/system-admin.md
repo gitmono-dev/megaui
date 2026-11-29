@@ -38,3 +38,12 @@ HTTP 回答 `404`，响应体 `{ "error": "NOT_FOUND" }`，`Cache-Control: no-st
 ## 审计与操作表（ADM-17）
 
 迁移 `0031_system_admin_audit` 增加 `system_admin_audit` 与 `system_admin_operation`。审计表没有 `recovery_json`。操作表的 `recovery_json` 和 `result_json` 不进入审计列表。两张表都有 `(created_at, id)` 索引。
+
+## 飞书登录证明（ADM-19）
+
+飞书验证码消费事务把本次邮箱交回调用方。会话标记写入成功后，`apps/web/lib/auth.ts` 注入的回调调用 `recordFeishuLoginProof`：
+
+- 邮箱与本地 `user.email` 按 `lower(email COLLATE "C")` 相同，且是 ASCII 邮箱时，插入一行 `method = feishu` 的证明。重复登录再插入一行，不修改 `user.role`。
+- 同一身份的本次邮箱与本地邮箱不同时，不写新证明，并删除该用户已有的飞书证明。
+- 代登录会话不写证明。
+- 只有当时 `role = system_admin` 才写 `system_admin_session`。凭证写入失败则回滚这次证明、删除刚建会话并返回 503。

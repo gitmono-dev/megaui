@@ -18,6 +18,7 @@ import {
 import { resolveAuthMailRuntime } from "./email-runtime";
 import { getRuntimeSecrets } from "./env";
 import { readFeishuLoginConfig } from "./feishu-login-config";
+import { recordFeishuLoginProof } from "./system-admin/login-proof";
 
 // megaui-only (WA-01): app-local better-auth singleton via PK-06 `createAuth`.
 // FSL-132: only two constructions remain, legacy (email and password, social
@@ -97,7 +98,13 @@ export function createFeishuWebAuth(options: FeishuWebAuthOptions = {}): Auth {
         deliver: reservation => issuer.deliverFeishuLoginCode(reservation as FeishuLoginReservation),
       },
       log: logFeishuLoginKey,
-      verify: { pool, appId: config.appId, otpHmacKey: config.otpHmacKey, log: logFeishuLoginKey },
+      verify: {
+        pool,
+        appId: config.appId,
+        otpHmacKey: config.otpHmacKey,
+        log: logFeishuLoginKey,
+        onFeishuLoginIssued: input => recordFeishuLoginProof(input),
+      },
     },
   });
 }
