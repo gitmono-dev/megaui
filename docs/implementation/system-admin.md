@@ -139,3 +139,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 移除一名组成员（ADM-24）
 
 `DELETE /api/v1/admin/groups/{group_id}/members/{username}` 只移除路径中的一个用户名。`removed=false` 记 `upstream_failed` / `UPSTREAM_NO_CHANGE`，不记 success。404 写失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。
+
+## 列出通知事件类型（ADM-25）
+
+`GET /api/v1/admin/notification-event-types` 只读列出。系统门失败时请求数为 0，代码门失败时业务 GET 数为 0。渲染 code、category、description、system_required、default_enabled。页面没有保存按钮。

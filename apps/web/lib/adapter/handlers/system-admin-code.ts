@@ -4,6 +4,7 @@ import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
+import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
 import { removeMega2GroupMember } from "../mega2/group-member-remove";
 import { addMega2GroupMembers } from "../mega2/group-members-add";
 import { deleteMega2Group } from "../mega2/groups-delete";
@@ -69,6 +70,11 @@ registerMegaRoute({
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
   },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET" && only(segments, ["system-admin", "notification-event-types"]),
+  handle: async (context) => listNotificationEventTypes(context.headers),
 });
 
 registerMegaRoute({

@@ -78,10 +78,20 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/notifications")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Notification event types</h1><table><tr><td>issue_assigned</td><td>issue</td><td>Issue assigned</td><td>required</td><td>default-on</td></tr></table></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/groups")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
-      send(response, 200, "<main><h1>Groups</h1><ul><li><a href=\"groups/9007199254740992\">9007199254740992 Group A</a></li><li><a href=\"groups/9007199254740993\">9007199254740993 Group B</a></li></ul></main>");
+      send(response, 200, "<main><h1>Groups</h1><form><input aria-label=\"Group name\"><button type=\"submit\">Create group</button></form><ul><li><a href=\"groups/9007199254740992\">9007199254740992 Group A</a></li><li><a href=\"groups/9007199254740993\">9007199254740993 Group B</a></li></ul></main>");
     } catch (error) {
       const status = error instanceof MegaUnauthorizedError ? 401 : 403;
       send(response, status, "forbidden");
