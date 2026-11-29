@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useRef } from "react";
-import { $getRoot, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND, KEY_ESCAPE_COMMAND, type LexicalNode } from "lexical";
+import { $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND, KEY_ESCAPE_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, type MegaBlockNode } from "@megaui/content";
 import { $getSelectedMegaBlock } from "../commands";
+import { $megaCodeBlockFromNode } from "./code-block";
 import { megaBlockSplitContext } from "./block-structure";
 
 export interface BlockFocusPluginProps {
@@ -81,6 +82,8 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection) && $megaCodeBlockFromNode(selection.anchor.getNode())) return false;
         if ($getSelectedMegaBlock()?.getBlockId() !== blockId) return false;
         // Keep the new line inside the visible subtree. Menus retain HIGH priority;
         // descendant blocks fall through to the ordinary sibling-splitting handler.

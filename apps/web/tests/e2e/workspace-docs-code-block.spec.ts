@@ -247,4 +247,148 @@ test.describe("workspace docs code and divider leaves", () => {
       await expect(leaf).toBeVisible();
     }
   });
+
+  test("RN-35-08 one keypress changes the code block once", async ({ page }) => {
+    const suffix = Math.random().toString(36).slice(2);
+    await openEditor(page, `doc_rn35_enter_${suffix}`, documentBody([
+      code("codeblock001", "abcd"),
+    ]));
+    const editor = page.locator('[data-mega-docs="editor"]');
+    const blockCount = await editor.locator("[data-mega-block]").count();
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, 2);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("X");
+    await expect.poll(() => page.locator('code[data-mega-leaf-block="code"]').innerText()).toBe("ab\nXcd");
+    await expect(editor.locator("[data-mega-block]")).toHaveCount(blockCount);
+
+    await openEditor(page, `doc_rn35_mod_${suffix}`, documentBody([
+      code("codeblock001", "abcd"),
+    ]));
+    const modEditor = page.locator('[data-mega-docs="editor"]');
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, 2);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.type("Z");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveText("abcd");
+    await expect(modEditor.locator("[data-mega-block]")).toHaveCount(1);
+    await expect(modEditor.locator("[data-mega-block]").last()).toHaveText("Z");
+
+    await openEditor(page, `doc_rn35_empty_${suffix}`, documentBody([
+      block("lineabc00001", [text("abc")]),
+      emptyCode("emptycode001"),
+    ]));
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, -1);
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("X");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveCount(0);
+    await expect(outlineBlock(page, "lineabc00001")).toHaveText("abcX");
+  });
+
+  test("RN-35-09 tab and shift-tab stay inside the code block", async ({ page }) => {
+    const suffix = Math.random().toString(36).slice(2);
+    const cases = [
+      { body: code("codeblock001", "abcd"), offset: 2, key: "Tab", expected: "ab  Xcd" },
+      { body: code("codeblock001", "  abcd"), offset: 4, key: "Shift+Tab", expected: "abXcd" },
+      { body: code("codeblock001", "abcd"), offset: 2, key: "Shift+Tab", expected: "abXcd" },
+    ] as const;
+    for (const [index, item] of cases.entries()) {
+      await openEditor(page, `doc_rn35_tab_${suffix}_${index}`, documentBody([item.body]));
+      await expect(page.getByRole("button", { name: "Rename" })).toBeVisible();
+      await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, item.offset);
+      await page.keyboard.press(item.key);
+      const editable = page.locator('[data-mega-docs="editor"] [contenteditable="true"]');
+      await expect.poll(() => editable.evaluate((root) => {
+        const active = document.activeElement;
+        return Boolean(active && (active === root || root.contains(active)));
+      })).toBe(true);
+      await page.keyboard.type("X");
+      await expect.poll(() => page.locator('code[data-mega-leaf-block="code"]').innerText()).toBe(item.expected);
+    }
+  });
+
+  test("RN-35-10 unhandled deletes keep the browser result", async ({ page }) => {
+    const suffix = Math.random().toString(36).slice(2);
+    await openEditor(page, `doc_rn35_delete_${suffix}`, documentBody([code("codeblock001", "abc")]));
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, 0);
+    await page.keyboard.press("Delete");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveText("bc");
+
+    await openEditor(page, `doc_rn35_mid_${suffix}`, documentBody([code("codeblock001", "abc")]));
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, 2);
+    await page.keyboard.press("Backspace");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveText("ac");
+
+    await openEditor(page, `doc_rn35_sel_${suffix}`, documentBody([code("codeblock001", "abc")]));
+    await selectRange(page, page.locator('code[data-mega-leaf-block="code"]'), 0, 2);
+    await page.keyboard.press("Backspace");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveText("c");
+
+    await openEditor(page, `doc_rn35_line_${suffix}`, documentBody([
+      { blockId: "codeblock001", children: [text("ab"), { type: "linebreak", version: 1 }, text("cd")], direction: null, format: "", indent: 0, language: "", type: "mega-code-block", version: 1 },
+    ]));
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 1, 0);
+    await page.keyboard.press("Backspace");
+    await expect.poll(() => page.locator('code[data-mega-leaf-block="code"]').innerText()).toBe("abcd");
+
+    await openEditor(page, `doc_rn35_keep_${suffix}`, documentBody([
+      block("lineabc00001", [text("abc")]),
+      emptyCode("emptycode001"),
+    ]));
+    await placeCaret(page.locator('code[data-mega-leaf-block="code"]'), 0, -1);
+    await page.keyboard.press("Delete");
+    await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveCount(1);
+    await expect(outlineBlock(page, "lineabc00001")).toHaveText("abc");
+  });
 });
+
+function emptyCode(blockId: string) {
+  return { blockId, children: [], direction: null, format: "", indent: 0, language: "", type: "mega-code-block", version: 1 };
+}
+
+async function placeCaret(code: Locator, textIndex: number, offset: number): Promise<void> {
+  const apply = () => code.evaluate((element, args) => {
+    const editable = element.closest("[contenteditable='true']");
+    if (editable instanceof HTMLElement) editable.focus();
+    const range = document.createRange();
+    const texts = [...element.querySelectorAll("[data-lexical-text='true']")];
+    const target = texts[args.textIndex]?.firstChild;
+    if (target && args.offset >= 0) range.setStart(target, Math.min(args.offset, target.textContent?.length ?? 0));
+    else range.setStart(element, 0);
+    range.collapse(true);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  }, { textIndex, offset });
+  await apply();
+  await expect.poll(async () => {
+    const where = await code.evaluate((element) => {
+      const node = document.getSelection()?.anchorNode ?? null;
+      if (!node) return "none";
+      if (node === element || element.contains(node)) return "inside";
+      const name = node instanceof Element ? node.tagName : node.nodeName;
+      return `outside:${name}:${(node.textContent ?? "").slice(0, 24)}`;
+    });
+    if (where !== "inside") await apply();
+    return where;
+  }).toBe("inside");
+}
+
+async function selectRange(page: Page, code: Locator, start: number, end: number): Promise<void> {
+  const extend = async () => {
+    await placeCaret(code, 0, start);
+    for (let index = start; index < end; index += 1) await page.keyboard.press("Shift+ArrowRight");
+  };
+  await extend();
+  await expect.poll(async () => {
+    const where = await code.evaluate((element, length) => {
+      const selection = document.getSelection();
+      const node = selection?.anchorNode ?? null;
+      const selected = selection?.toString() ?? "";
+      const inside = Boolean(node && (node === element || element.contains(node)));
+      if (selection && !selection.isCollapsed && inside && selected.length === length) return "selected";
+      return `miss:${selection?.isCollapsed ? "collapsed" : selected}:${inside}`;
+    }, end - start);
+    if (where !== "selected") await extend();
+    return where;
+  }).toBe("selected");
+}

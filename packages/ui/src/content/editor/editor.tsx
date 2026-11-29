@@ -36,6 +36,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
+import { CodeBlockKeyPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
@@ -287,6 +288,7 @@ export function MegaContentEditor({
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
         <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
+        {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}

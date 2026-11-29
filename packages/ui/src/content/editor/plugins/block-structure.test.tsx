@@ -10,8 +10,9 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
-import { $createMegaBlock, $isMegaBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $isMegaBlockNode, createEmptyMegaDocumentEditorStateJSON, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
 import { $getMegaBlockInlineText } from "../commands";
+import { MegaContentEditor } from "../editor";
 import { BlockStructurePlugin } from "./block-structure";
 import { $createEditorRefNode, EditorRefNode } from "../nodes";
 
@@ -288,6 +289,57 @@ describe("BlockStructurePlugin", () => {
       const [block] = $getRoot().getChildren();
       expect($isMegaBlockNode(block)).toBe(true);
       expect((block as MegaBlockNode).getBlockId()).not.toBe("");
+    });
+  });
+
+  it("RN-35-13 keeps Tab, Enter, and Backspace on ordinary outline blocks", async () => {
+    async function mountOutline(place: "second-start" | "second-middle"): Promise<LexicalEditor> {
+      let editor!: LexicalEditor;
+      render(
+        <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+          <EditorCapture onReady={(ready) => { editor = ready; }} />
+        </MegaContentEditor>,
+      );
+      act(() => editor.update(() => {
+        const first = $createMegaBlock("text", "firstblock01");
+        first.append($createTextNode("Alpha"));
+        const second = $createMegaBlock("text", "secondblock1");
+        const text = $createTextNode("Beta");
+        second.append(text);
+        $getRoot().clear().append(first, second);
+        text.select(place === "second-start" ? 0 : 2, place === "second-start" ? 0 : 2);
+      }, { discrete: true }));
+      return editor;
+    }
+    const tabbed = await mountOutline("second-middle");
+    await dispatchTab(tabbed);
+    tabbed.getEditorState().read(() => {
+      const root = $getRoot().getChildren();
+      expect(root).toHaveLength(1);
+      const parent = root[0];
+      if (!$isMegaBlockNode(parent)) throw new Error("expected the indented parent");
+      expect(parent.getBlockId()).toBe("firstblock01");
+      const child = parent.getChildren().find($isMegaBlockNode);
+      expect(child?.getBlockId()).toBe("secondblock1");
+    });
+    cleanup();
+
+    const split = await mountOutline("second-middle");
+    await dispatchEnter(split);
+    split.getEditorState().read(() => {
+      const children = $getRoot().getChildren();
+      expect(children).toHaveLength(3);
+      expect($isMegaBlockNode(children[1]) && children[1].getTextContent()).toBe("Be");
+      expect($isMegaBlockNode(children[2]) && children[2].getTextContent()).toBe("ta");
+    });
+    cleanup();
+
+    const merged = await mountOutline("second-start");
+    await dispatchBackspace(merged);
+    merged.getEditorState().read(() => {
+      const children = $getRoot().getChildren();
+      expect(children).toHaveLength(1);
+      expect($isMegaBlockNode(children[0]) && children[0].getTextContent()).toBe("AlphaBeta");
     });
   });
 });

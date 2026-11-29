@@ -13,6 +13,7 @@ Code blocks and dividers follow their parent block when it is folded, in both th
 | S-03 | Focus hides leaves outside the subtree | RN-40-04, RN-40-05, RN-40-06 |
 | S-04 | Sidebar focus leaves the main outline unchanged | RN-40-07 |
 | S-05 | Reader fold and expand | RN-40-08, RN-40-09 |
+| S-06 | Code-block keys | RN-35-08, RN-35-09, RN-35-10 |
 
 ## Assertions
 
@@ -21,3 +22,4 @@ Code blocks and dividers follow their parent block when it is folded, in both th
 - Focusing block B hides the four leaves outside B and the two leaves under its folded descendant. Leaves directly under B stay visible. Expanding and folding that descendant shows and hides its leaves without leaving the focus.
 - Escape restores the four outside leaves.
 - Opening B in the sidebar shows B and its visible leaves there, hides the outside leaves in the sidebar, and leaves the six previously visible leaves on the main outline.
+- Inside a code block, one Enter inserts one newline, one Mod+Enter adds one following text block, and Backspace removes only an empty code block. Tab and Shift+Tab edit the current line and leave focus in the code block. Delete, a middle Backspace, a selected deletion, and Backspace at the start of a later line keep the ordinary editing result.

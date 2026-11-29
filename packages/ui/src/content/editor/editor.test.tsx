@@ -12,14 +12,23 @@
 import * as React from "react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const recordedBlockIds = vi.hoisted(() => ({ queue: [] as string[] }));
+vi.mock("@megaui/core", async () => {
+  const actual = await vi.importActual<typeof import("@megaui/core")>("@megaui/core");
+  return {
+    ...actual,
+    generateBlockId: () => recordedBlockIds.queue.shift() ?? actual.generateBlockId(),
+  };
+});
 import { act, cleanup, render } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createAutoLinkNode, $createLinkNode, $isAutoLinkNode } from "@lexical/link";
-import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_ENTER_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_TAB_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
 import { $createEditorBlockRefNode, $createEditorRefNode } from "./nodes";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $isMegaBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $createMegaCodeBlock, $createRoamMacro, $isMegaBlockNode, $isMegaCodeBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
 import { $getMegaBlockInlineText } from "./commands";
 import { MegaContentEditor } from "./editor";
 import { getContentPresetConfig } from "./preset";
@@ -575,5 +584,123 @@ describe("RN-02 presets without document inline marks", () => {
 
   it("RN-02-15 chat preset keeps typed markers literal", () => {
     typeClosingUnderscore("chat");
+  });
+});
+
+describe("RN-35 code keys stay off comment and chat", () => {
+  function caret(editor: LexicalEditor) {
+    return editor.getEditorState().read(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return null;
+      const point = (kind: "anchor" | "focus") => {
+        const endpoint = selection[kind];
+        const path: number[] = [];
+        let current: ReturnType<typeof endpoint.getNode> | null = endpoint.getNode();
+        while (current?.getParent()) {
+          path.unshift(current.getIndexWithinParent());
+          current = current.getParent();
+        }
+        return { path, offset: endpoint.offset, type: endpoint.type };
+      };
+      return { anchor: point("anchor"), focus: point("focus") };
+    });
+  }
+
+  async function pressKey(editor: LexicalEditor, key: "Enter" | "Tab" | "Backspace") {
+    const event = new KeyboardEvent("keydown", { cancelable: true, bubbles: true, key });
+    await act(async () => {
+      if (key === "Enter") editor.dispatchCommand(KEY_ENTER_COMMAND, event);
+      else if (key === "Tab") editor.dispatchCommand(KEY_TAB_COMMAND, event);
+      else editor.dispatchCommand(KEY_BACKSPACE_COMMAND, event);
+      await Promise.resolve();
+    });
+  }
+
+  it("RN-35-11 chat Mod+Enter sends once and does not create a block", async () => {
+    const json = seedDocument(() => {
+      const code = $createMegaCodeBlock("codeblock001");
+      code.append($createTextNode("abcd"));
+      $getRoot().append(code);
+    });
+    const onSend = vi.fn();
+    const editor = mountEditor("chat", json, onSend);
+    const before = editor.getEditorState().toJSON();
+    await pressEnter(editor, { metaKey: true });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(editor.getEditorState().toJSON()).toEqual(before);
+  });
+
+  it("RN-35-12 comment and chat keep the pre-change code key behavior", async () => {
+    const text = (value: string) => ({ detail: 0, format: 0, mode: "normal", style: "", text: value, type: "text", version: 1 });
+    const block = (blockId: string, children: object[]) => ({
+      blockId, children, collapsed: false, direction: null, format: "", indent: 0, type: "mega-block", variant: "text", version: 1,
+    });
+    const code = (blockId: string, value: string) => ({
+      blockId, children: value ? [text(value)] : [], direction: null, format: "", indent: 0, language: "", type: "mega-code-block", version: 1,
+    });
+    const root = (children: object[]) => ({ root: { children, direction: null, format: "", indent: 0, type: "root", version: 1 } });
+    const enterBody = root([
+      block("beforeblock1", [text("before")]),
+      block("parentblock1", [text("parent"), code("codeblock001", "ab")]),
+      block("newblock0001", [text("cd")]),
+    ]);
+    const commentTabBody = root([
+      block("beforeblock1", [text("before"), block("parentblock1", [text("parent"), code("codeblock001", "abcd")])]),
+    ]);
+    const chatTabBody = root([
+      block("beforeblock1", [text("before")]),
+      block("parentblock1", [text("parent"), code("codeblock001", "abcd")]),
+    ]);
+    const backspaceBody = root([block("todoparent01", [code("emptycode001", "")])]);
+    const expected = {
+      comment: {
+        enter: { body: enterBody, caret: { anchor: { path: [2, 0], offset: 0, type: "text" }, focus: { path: [2, 0], offset: 0, type: "text" } } },
+        tab: { body: commentTabBody, caret: { anchor: { path: [0, 1, 1, 0], offset: 2, type: "text" }, focus: { path: [0, 1, 1, 0], offset: 2, type: "text" } } },
+        backspace: { body: backspaceBody, caret: { anchor: { path: [0, 0], offset: 0, type: "element" }, focus: { path: [0, 0], offset: 0, type: "element" } } },
+      },
+      chat: {
+        enter: { body: enterBody, caret: { anchor: { path: [2, 0], offset: 0, type: "text" }, focus: { path: [2, 0], offset: 0, type: "text" } } },
+        tab: { body: chatTabBody, caret: { anchor: { path: [1, 1, 0], offset: 2, type: "text" }, focus: { path: [1, 1, 0], offset: 2, type: "text" } } },
+        backspace: { body: backspaceBody, caret: { anchor: { path: [0, 0], offset: 0, type: "element" }, focus: { path: [0, 0], offset: 0, type: "element" } } },
+      },
+    } as const;
+    for (const preset of ["comment", "chat"] as const) {
+      for (const key of ["enter", "tab", "backspace"] as const) {
+        recordedBlockIds.queue = key === "enter" ? ["newblock0001"] : [];
+        const json = seedDocument(() => {
+          if (key === "backspace") {
+            const parent = $createMegaBlock("text", "todoparent01");
+            parent.append($createRoamMacro("{{[[TODO]]}}"));
+            parent.append($createMegaCodeBlock("emptycode001"));
+            $getRoot().append(parent);
+            return;
+          }
+          const before = $createMegaBlock("text", "beforeblock1");
+          before.append($createTextNode("before"));
+          const parent = $createMegaBlock("text", "parentblock1");
+          const nested = $createMegaCodeBlock("codeblock001");
+          nested.append($createTextNode("abcd"));
+          parent.append($createTextNode("parent"), nested);
+          $getRoot().append(before, parent);
+        });
+        const editor = mountEditor(preset, json);
+        act(() => editor.update(() => {
+          if (key === "backspace") {
+            const parent = $getRoot().getFirstChild();
+            const empty = $isMegaBlockNode(parent) ? parent.getLastChild() : null;
+            if ($isMegaCodeBlockNode(empty)) empty.select(0, 0);
+            return;
+          }
+          const nested = $getRoot().getLastDescendant();
+          if ($isTextNode(nested)) nested.select(2, 2);
+        }, { discrete: true }));
+        if (key === "enter") await pressKey(editor, "Enter");
+        if (key === "tab") await pressKey(editor, "Tab");
+        if (key === "backspace") await pressKey(editor, "Backspace");
+        expect(editor.getEditorState().toJSON()).toEqual(expected[preset][key].body);
+        expect(caret(editor)).toEqual(expected[preset][key].caret);
+        cleanup();
+      }
+    }
   });
 });

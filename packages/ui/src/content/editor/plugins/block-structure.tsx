@@ -13,6 +13,7 @@ import {
   $getSelection,
   $isRangeSelection,
   $isTextNode,
+  type LexicalEditor,
   type LexicalNode,
   COMMAND_PRIORITY_LOW,
   KEY_ARROW_DOWN_COMMAND,
@@ -35,6 +36,7 @@ import {
   $splitMegaBlockAtSelection,
 } from "../commands";
 import { $createMegaBlock, $isMegaBlockNode, generateBlockId } from "@megaui/content";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 type SplitAtSelection = (placement?: "sibling" | "child") => boolean;
 
@@ -75,6 +77,13 @@ export function MegaBlockSplitMode({ legacy, children }: { legacy: boolean; chil
   );
 }
 
+function documentCodeSelection(editor: LexicalEditor): boolean {
+  if (editor.getRootElement()?.closest("[data-mega-content-preset]")?.getAttribute("data-mega-content-preset") !== "document") return false;
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return false;
+  return $megaCodeBlockFromNode(selection.anchor.getNode()) !== null;
+}
+
 function isAtBlockStart(): boolean {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || !selection.isCollapsed() || selection.anchor.offset !== 0) {
@@ -110,6 +119,7 @@ export function BlockStructurePlugin({
     const unregisterTab = editor.registerCommand(
       KEY_TAB_COMMAND,
       (event) => {
+        if (documentCodeSelection(editor)) return false;
         if (!allowNesting) {
           return false;
         }
@@ -129,6 +139,7 @@ export function BlockStructurePlugin({
     const unregisterEnter = editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
+        if (documentCodeSelection(editor)) return false;
         let handled = false;
         editor.update(() => {
           handled = splitAtSelection("sibling");
@@ -144,6 +155,7 @@ export function BlockStructurePlugin({
     const unregisterBackspace = editor.registerCommand(
       KEY_BACKSPACE_COMMAND,
       (event) => {
+        if (documentCodeSelection(editor)) return false;
         if (!isAtBlockStart()) {
           return false;
         }
