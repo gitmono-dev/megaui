@@ -175,6 +175,23 @@ export async function deleteCommonResultVoid(
   await readCommonResult<null>(response, path, true);
 }
 
+export async function deleteCommonResultJson<Schema extends z.ZodTypeAny>(
+  path: string,
+  dataSchema: Schema,
+  options: Mega2RequestOptions = {},
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<z.output<Schema>> {
+  const response = await mega2WriteFetch(path, { ...options, method: "DELETE" }, env);
+  const data = await readCommonResult<unknown>(response, path, false);
+  const parsed = dataSchema.safeParse(data);
+  if (!parsed.success) {
+    throw new MegaInternalError(
+      `mega2 response data for ${path} does not match the pinned contract`,
+    );
+  }
+  return parsed.data as z.output<Schema>;
+}
+
 export async function deleteCommonResultWithBody(path: string, body: unknown, options: Mega2RequestOptions = {}): Promise<void> {
   const response = await mega2WriteFetch(path, { ...options, method: "DELETE", body });
   await readCommonResult<null>(response, path, true);

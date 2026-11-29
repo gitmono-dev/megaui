@@ -127,3 +127,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 更新用户组（ADM-10）
 
 `PUT /api/v1/admin/groups/{group_id}` 更新组。名称校验与创建相同，404 与 409 分别映射，不落到 500。成功前把旧 name 和 description 存到 operation 的 recovery_json。补偿用新 operationId 把这两个字段一起 PUT 回去，不只恢复名称。未知结果不自动重放。
+
+## 删除用户组（ADM-23）
+
+`DELETE /api/v1/admin/groups/{group_id}` 删除组。页面二次确认只是浏览器行为，服务端不看确认字段。成功审计记录 group id 和删除计数。404 映射为失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。已删除的组、成员和权限不能由 megaui revert 恢复。

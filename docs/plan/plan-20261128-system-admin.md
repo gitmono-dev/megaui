@@ -1479,7 +1479,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-10` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `DELETE /api/v1/admin/groups/{group_id}`。唯一行为轴：删除 mega2 用户组。
 
@@ -1489,15 +1489,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 页面二次确认只是浏览器行为。服务端不看确认字段。
-- [ ] 成功审计记录 group id 和删除计数。404 映射为失败审计。
-- [ ] 非代码管理员业务 DELETE 数为 0。
-- [ ] 未知结果不自动再删。
+- [x] 页面二次确认只是浏览器行为。服务端不看确认字段。
+- [x] 成功审计记录 group id 和删除计数。404 映射为失败审计。
+- [x] 非代码管理员业务 DELETE 数为 0。
+- [x] 未知结果不自动再删。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-delete.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-delete.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-group-delete.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-group-delete.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2297,7 +2297,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-08 | 2026-11-29 10:37:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-code-admins.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了代码门 | `9dc74a5` | 推送 `e916938..9dc74a5`；`quality` 由后续卡补记 | 未发布 |
 | ADM-09 | 2026-11-29 10:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-groups-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了组读取 | `fb8af65` | 推送 `9dc74a5..fb8af65`；`quality` 由后续卡补记 | 未发布 |
 | ADM-22 | 2026-11-29 10:51:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-create.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了创建组 | `98d0963` | 推送 `fb8af65..98d0963`；`quality` 由后续卡补记 | 未发布 |
-| ADM-10 | 2026-11-29 11:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了更新组 | 本提交 | 推送后由 ADM-23 补记 | 未发布 |
+| ADM-10 | 2026-11-29 11:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了更新组 | `04b07a9` | 推送 `98d0963..04b07a9`；`quality` 由后续卡补记 | 未发布 |
+| ADM-23 | 2026-11-29 11:24:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-delete.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了删除组 | 本提交 | 推送后由 ADM-11 补记 | 未发布 |
 
 ## Review log
 
