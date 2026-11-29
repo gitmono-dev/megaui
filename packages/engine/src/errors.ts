@@ -49,7 +49,7 @@ export class MegaConflictError extends MegaError {
 }
 
 /** A 409 whose public code is one of the stable system-admin codes. */
-export class MegaStableConflictError extends MegaConflictError {
+export class MegaStableConflictError extends MegaError {
   readonly code: MegaErrorCode;
 
   constructor(code: MegaErrorCode) {
