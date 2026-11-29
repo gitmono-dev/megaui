@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **最后快照：** `2026-11-29 02:15:17 UTC`（仓库基线 `megaui` `main` 见本次 `RN-25` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
+> **最后快照：** `2026-11-29 02:24:17 UTC`（仓库基线 `megaui` `main` 见本次 `RN-25（修复）` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
 > **本文件是 `megaui` 全仓计划的单一执行状况视图**，按任务卡粒度汇总每一份计划的执行状态，并登记计划内的延后决策/实施项（`DEFER-*`）与跨计划/外部依赖（`DEP-*`）。**任何执行计划的 Agent 在完成或推进一张任务卡时，必须在同一精确提交中同步更新本文件**；新建计划时必须在「一、计划一览」与 [`README.md`](README.md) 各登记一行，并把本文件的更新义务写入新计划的「使用规则」或修订历史。
 >
@@ -67,7 +67,7 @@
 
 ### `plan-20261126-docs-editor-input-backlinks.md`
 
-当前卡 `RN-25`：`in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC）。本地 Verification 四条整文件命令 76 命中 / 76 通过 / 0 跳过。提交 SHA 与 `quality` 推送门由下一张卡补记。`RN-45` 提交 `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb`，推送门 `run 46212650230 / attempt 1 / success`。`DEP-03` 仍未解除。`RN-23` 与 `RN-24` 不执行，保持 `pending` / 空。
+当前卡 `RN-25`：`in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC）。本地 Verification 四条整文件命令 76 命中 / 76 通过 / 0 跳过。提交 `e5c511439d4a686651e9f43e54ec3aafa2776b82` 的推送门 `run 46215120007 / attempt 1 / failure`（Lint）。`RN-25（修复）` 于 2026-11-29 02:24:17 UTC 去掉该赋值，推送门待后继补记。`RN-45` 提交 `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb`，推送门 `run 46212650230 / attempt 1 / success`。`DEP-03` 仍未解除。`RN-23` 与 `RN-24` 不执行，保持 `pending` / 空。
 
 ---
 

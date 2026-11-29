@@ -344,16 +344,14 @@ describe("RN-25 focused split", () => {
         <EditorCapture onReady={(ready) => { editor = ready; }} />
       </LexicalComposer>,
     );
-    let before = "";
     act(() => {
       editor.update(() => {
-        editor.getEditorState().read(() => { before = JSON.stringify(editor.getEditorState().toJSON()); });
         const target = $getRoot().getFirstChild();
         const text = $isMegaBlockNode(target) ? target.getFirstChild() : null;
         if ($isTextNode(text)) text.select(5, 5);
       }, { discrete: true });
     });
-    before = JSON.stringify(editor.getEditorState().toJSON());
+    const before = JSON.stringify(editor.getEditorState().toJSON());
     await enter(editor);
     await act(async () => { editor.dispatchCommand(UNDO_COMMAND, undefined); });
     expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(before);

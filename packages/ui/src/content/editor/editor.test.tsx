@@ -289,12 +289,12 @@ async function pressEnter(editor: LexicalEditor, init?: KeyboardEventInit) {
   return event;
 }
 
-function blocksOf(editor: LexicalEditor): MegaBlockNode[] {
+function blocksOf(): MegaBlockNode[] {
   return $getRoot().getChildren().filter($isMegaBlockNode) as MegaBlockNode[];
 }
 
-function twoBlocks(editor: LexicalEditor): [MegaBlockNode, MegaBlockNode] {
-  const blocks = blocksOf(editor);
+function twoBlocks(): [MegaBlockNode, MegaBlockNode] {
+  const blocks = blocksOf();
   const original = blocks[0];
   const created = blocks[1];
   if (!original || !created) throw new Error("expected two blocks");
@@ -318,7 +318,7 @@ describe("RN-25 document editor split", () => {
     });
     await pressEnter(editor);
     editor.getEditorState().read(() => {
-      expect(blocksOf(editor)).toHaveLength(2);
+      expect(blocksOf()).toHaveLength(2);
     });
     const tables = document.querySelectorAll("table");
     expect(tables).toHaveLength(1);
@@ -352,7 +352,7 @@ describe("RN-25 document editor split", () => {
     await act(async () => { await Promise.resolve(); });
     const after = editorJson(editor);
     editor.getEditorState().read(() => {
-      const [original, created] = twoBlocks(editor);
+      const [original, created] = twoBlocks();
       if (offset === 0) {
         expect(created.getTextContent()).toBe(url);
         expect($isAutoLinkNode(created.getFirstChild())).toBe(true);
@@ -393,7 +393,7 @@ describe("RN-25 document editor split", () => {
     const link = serializedAt(editorJson(editor), 1).children.find((node) => node.type === "autolink");
     expect(link).toEqual(saved);
     editor.getEditorState().read(() => {
-      expect(twoBlocks(editor)[1].getTextContent()).toContain("尾");
+      expect(twoBlocks()[1].getTextContent()).toContain("尾");
     });
   });
 
@@ -417,7 +417,7 @@ describe("RN-25 document editor split", () => {
     });
     await pressEnter(editor);
     editor.getEditorState().read(() => {
-      const [original, created] = twoBlocks(editor);
+      const [original, created] = twoBlocks();
       const left = original.getFirstChild();
       const right = created.getFirstChild();
       expect(left?.exportJSON()).toMatchObject({ url: "https://example.com/guide", target: "_blank", rel: "noopener", title: "Guide" });
@@ -444,7 +444,7 @@ describe("RN-25 document editor split", () => {
     await pressEnter(editor);
     await act(async () => { await Promise.resolve(); });
     editor.getEditorState().read(() => {
-      const [original, created] = twoBlocks(editor);
+      const [original, created] = twoBlocks();
       expect(original.getTextContent()).toBe("前");
       expect(created.getTableSource()).toBe(true);
       const selection = $getSelection();
@@ -470,7 +470,7 @@ describe("RN-25 document editor split", () => {
     await pressEnter(editor);
     await act(async () => { await Promise.resolve(); });
     editor.getEditorState().read(() => {
-      const [original, created] = twoBlocks(editor);
+      const [original, created] = twoBlocks();
       expect(original.getTextContent()).toBe("前");
       expect(created.getVariant()).toBe("todo");
       expect(created.getTextContent()).toBe("任务");
@@ -494,7 +494,7 @@ describe("RN-25 document editor split", () => {
     const before = JSON.stringify(editor.getEditorState().toJSON());
     await pressEnter(editor);
     editor.getEditorState().read(() => {
-      const created = twoBlocks(editor)[1];
+      const created = twoBlocks()[1];
       const tail = created.getChildren()[0];
       const ref = created.getChildren()[1];
       expect($isTextNode(tail) && tail.hasFormat("bold") && tail.getTextContent()).toBe("world");
@@ -522,7 +522,7 @@ describe("RN-25 document editor split", () => {
     });
     await pressEnter(editor);
     editor.getEditorState().read(() => {
-      const [original, created] = twoBlocks(editor);
+      const [original, created] = twoBlocks();
       const createdText = created.getFirstChild();
       expect(original.getChildren().some((node) => node.getType() === "mega-ref")).toBe(true);
       expect(created.getTextContent()).toBe("world");

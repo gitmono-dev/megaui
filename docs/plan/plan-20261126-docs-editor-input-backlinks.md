@@ -576,7 +576,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC 本地 Verification 四条整文件命令全部通过、0 跳过；推送门待后继卡补记。前态 `pending` / 空）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 02:12:00 UTC 本地 Verification 四条整文件命令全部通过、0 跳过。提交 `e5c511439d4a686651e9f43e54ec3aafa2776b82` 的推送门 `run 46215120007 / attempt 1 / failure`；2026-11-29 02:24:17 UTC `RN-25（修复）` 去掉 Lint 报错的无用赋值。前态 `pending` / 空）
 
 **Description:** 为可编辑的 `document` 实例提供保持内容的拆分，适用于由 Enter 按键触发、光标位于既有大纲块直属行内内容中、且这些行内内容都排在嵌套节点之前的情形：以光标在所属大纲块中的位置为分界，分界之后的行内内容（文本、行内引用、普通链接与自动链接、图片、嵌入、软换行）按原顺序移入新块，文本保留格式位，被拆开的链接两半都保留原地址，没有被切开的节点原样移动（引用与嵌入的目标不变）；决定块状态的结构宏（TODO / DONE、表格宏）与全部嵌套节点（普通块、代码块、分割线、表格块 `mega-table-block`、旧表格投影 `mega-outline-table`）留在原块。聚焦根上的拆分把新块放在全部既有子级节点之前。拆分后光标在新块正文的最前面。拆分不改变现有的各项语法转换：拆分后某一侧的文本若恰为某个既有转换识别的完整源文本（例如移入新块块首的表格宏或 TODO 宏，由 `RoamSyntaxPlugin` 处理），仍由该转换处理，结果与直接键入它相同（这样的字面文本在重新打开文档时本来也会被转换，所以不承诺保留）；本卡以表格宏与 TODO 宏两例固定这一结果。`comment` 与 `chat` preset 继续使用现有拆分。公开导出的 `$splitMegaBlockAtSelection` 签名不变（可选参数 `placement`），直接调用它得到的是新的保持内容的拆分，本卡的命令用例就是这样调用的。按键入口的选择只在 `MegaContentEditor` 里按 preset 作出（不向公开导出的 `BlockStructurePlugin`、`BlockFocusPlugin` 新增公开 props，保留下来的旧拆分逻辑置于 `block-structure.tsx` 内部非导出辅助函数——不放入经 `index.ts:15` `export *` 转出的 `commands.ts`——由 `editor.tsx` 经包内未导出 React context 按 preset 分派给 `comment` 与 `chat`）：`comment` 与 `chat` 选用保留下来的现有拆分逻辑，其余情形都是新的拆分——包括 `document` preset，以及公开导出的 `BlockStructurePlugin`、`BlockFocusPlugin` 不经 `MegaContentEditor` 单独挂载的情形（本卡的普通 Enter 与聚焦根用例各有一条就是这样挂载的）。仓内除这两个按键插件外没有别的调用方。它是行内格式（RN-02）可用的前提。唯一行为轴：文档块拆分的内容保持。
 
@@ -2519,7 +2519,8 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 | 任务 | 时间（UTC） | review 结论 | Verification 结果摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`quality` run ID / 结论） | 其它（镜像标识、发布结果等） |
 |---|---|---|---|---|---|---|---|
 | RN-45 | 2026-11-29 01:39:52 UTC |  | `pnpm vitest run tests/guards/e2e-live-stack.test.ts --reporter=verbose`：8 命中 / 8 通过 / 0 跳过 | `apps/web/tests/e2e/TEST-CATALOG.md` 仅替换第 51–76 行 runbook；第 1–50 行与第 77–90 行与开工基线逐字相同 | `2a874acbeb9b9d8696e8933177ad22a8a4fdefeb` | run 46212650230 / attempt 1 / success (2026-11-29 02:15:17 UTC) | 用户覆盖：`DEP-03` 未解除仍开工；不执行 `RN-23`/`RN-24` |
-| RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  | `DEP-03` 仍未解除；不执行 `RN-23`/`RN-24`；不发版 |
+| RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `e5c511439d4a686651e9f43e54ec3aafa2776b82` | run 46215120007 / attempt 1 / failure | `quality` 在 Lint 失败：`block-focus.test.tsx` 的 `no-useless-assignment`。由 `RN-25（修复）` 承接 |
+| RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` |  |  | 去掉未使用的赋值与未使用的测试参数 |
 
 ## Review log
 
