@@ -8,3 +8,4 @@ export * from "./mega-chat";
 export * from "./mega-chat-closure";
 export * from "./mega-site-settings";
 export * from "./system-admin-bootstrap";
+export * from "./system-admin-audit";

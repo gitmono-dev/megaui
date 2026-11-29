@@ -422,7 +422,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-01` 拆出（G-09）。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 增加 `system_admin_audit` 与 `system_admin_operation`。唯一行为轴：审计和上游操作状态的表。
 
@@ -432,16 +432,16 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] audit 列只有 id、actor_user_id、actor_kind、action、target_user_id、target_ref、result、reason_code、request_id、created_at。`result` 含 `success`、`rejected`、`upstream_failed`、`unknown`。审计读取不返回 `recovery_json`。
-- [ ] operation 以 `id` 为主键，另有 actor_user_id、action、target_ref、request_fingerprint、state、recovery_json、result_json、created_at、updated_at。`state` 只允许 `reserved`、`succeeded`、`failed`、`unknown`。`result_json` 保存重放需要的非秘密标识，例如 `task_id` 与 `attempt_id`，并额外保存 `http_status` 与 `error_code`。重放时返回原 HTTP 状态和稳定错误码，不重新调用上游。`recovery_json` 只给补偿使用。这两列都不进审计列表。
-- [ ] `created_at,id` 索引支持稳定倒序分页。
-- [ ] 前滚、中断重跑和运行角色 DML 的判据与 `ADM-01` 相同，对象换成这两张表。
-- [ ] 旧 Web 不读这两张表也能启动。
+- [x] audit 列只有 id、actor_user_id、actor_kind、action、target_user_id、target_ref、result、reason_code、request_id、created_at。`result` 含 `success`、`rejected`、`upstream_failed`、`unknown`。审计读取不返回 `recovery_json`。
+- [x] operation 以 `id` 为主键，另有 actor_user_id、action、target_ref、request_fingerprint、state、recovery_json、result_json、created_at、updated_at。`state` 只允许 `reserved`、`succeeded`、`failed`、`unknown`。`result_json` 保存重放需要的非秘密标识，例如 `task_id` 与 `attempt_id`，并额外保存 `http_status` 与 `error_code`。重放时返回原 HTTP 状态和稳定错误码，不重新调用上游。`recovery_json` 只给补偿使用。这两列都不进审计列表。
+- [x] `created_at,id` 索引支持稳定倒序分页。
+- [x] 前滚、中断重跑和运行角色 DML 的判据与 `ADM-01` 相同，对象换成这两张表。
+- [x] 旧 Web 不读这两张表也能启动。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
 
 **Full-suite trigger:** `T-1: packages/database/drizzle/**`
 
@@ -2277,7 +2277,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要 | 文档门 | 提交 SHA | 推送门 | 发布 |
 |---|---|---|---|---|---|---|---|
 | ADM-18 | 2026-11-29 08:42:00 UTC | 本地 Verification 通过；双仓发布未做（`DEP-ADM-06` 仍未书面裁定，且用户要求不等待质量门再开下一卡） | `legacy-auth-admin-closed.spec.ts` 1 passed；`feishu-login-request.spec.ts` 5 passed | `system-admin.md` 已建 | `77888a810d78a066806f29fb09007d7ab047c03d` | 推送 `d73ccaa..77888a8`；`quality` 由后续卡补记 | 未发布 |
-| ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | 本提交 | 推送后由 ADM-17 补记 | 未发布 |
+| ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | `f312105b43ea915a2c4927ef95e63e8dad15224c` | 推送 `77888a8..f312105`；`quality` 由后续卡补记 | 未发布 |
+| ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | 本提交 | 推送后由 ADM-19 补记 | 未发布 |
 
 ## Review log
 

@@ -34,3 +34,7 @@ HTTP 回答 `404`，响应体 `{ "error": "NOT_FOUND" }`，`Cache-Control: no-st
 - `system_admin_email_token`：以 token hash 为主键，含过期时间和可空的 `consumed_at`。
 
 开工时 journal 末项已是 `0029_issue_public_id`，所以本卡不用计划初稿里的 `0029`。
+
+## 审计与操作表（ADM-17）
+
+迁移 `0031_system_admin_audit` 增加 `system_admin_audit` 与 `system_admin_operation`。审计表没有 `recovery_json`。操作表的 `recovery_json` 和 `result_json` 不进入审计列表。两张表都有 `(created_at, id)` 索引。

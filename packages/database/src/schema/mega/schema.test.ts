@@ -1,5 +1,6 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { systemAdminAudit, systemAdminOperation } from "./system-admin-audit";
 import {
   megaAgentThreads,
   megaChannels,
@@ -89,5 +90,17 @@ describe("mega schema table inventory (PK-05 AC1)", () => {
     expect(issues.authorId.notNull).toBe(true);
     const members = getTableColumns(megaChannelMembers);
     expect(members.userId.notNull).toBe(true);
+  });
+});
+
+describe("ADM-17 system admin audit tables", () => {
+  it("keeps recovery_json off the audit table and on the operation table", () => {
+    expect(Object.keys(getTableColumns(systemAdminAudit)).sort()).toEqual([
+      "action", "actorKind", "actorUserId", "createdAt", "id", "reasonCode", "requestId", "result", "targetRef", "targetUserId",
+    ]);
+    expect(getTableName(systemAdminAudit)).toBe("system_admin_audit");
+    expect(Object.keys(getTableColumns(systemAdminOperation)).sort()).toEqual([
+      "action", "actorUserId", "createdAt", "id", "recoveryJson", "requestFingerprint", "resultJson", "state", "targetRef", "updatedAt",
+    ]);
   });
 });
