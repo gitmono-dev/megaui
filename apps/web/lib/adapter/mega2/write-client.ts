@@ -8,6 +8,7 @@ import {
   commonResultWireSchema,
   DEFAULT_MEGA2_TIMEOUT_MS,
   MegaBadRequestError,
+  MegaConflictError,
   MegaError,
   MegaForbiddenError,
   MegaInternalError,

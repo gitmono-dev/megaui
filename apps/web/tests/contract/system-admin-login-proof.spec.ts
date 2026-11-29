@@ -46,6 +46,11 @@ const MANAGED = [
   "FEISHU_APP_ID", "FEISHU_APP_SECRET", "ENTERPRISE_OTP_HMAC_KEY", "FEISHU_PROVIDER", "NODE_ENV",
 ] as const;
 const saved = new Map(MANAGED.map(key => [key, process.env[key]]));
+
+function writeEnv(key: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
 let isolated: IsolatedPostgres | undefined;
 
 function sha256Hex(value: string): string {
@@ -99,9 +104,7 @@ describe("ADM-19 Feishu login proof", () => {
     for (const end of [() => closeDatabaseClient(), () => isolated?.destroy()]) {
       try { await end(); } catch (error) { errors.push(error); }
     }
-    for (const [key, value] of saved) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
+    for (const [key, value] of saved) writeEnv(key, value);
     if (errors.length) throw new AggregateError(errors, "ADM-19 cleanup failed");
   }, 120_000);
 
@@ -189,9 +192,7 @@ describe("ADM-35 legacy and Google session credentials", () => {
     for (const end of [() => closeDatabaseClient(), () => isolated?.destroy()]) {
       try { await end(); } catch (error) { errors.push(error); }
     }
-    for (const [key, value] of saved) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
+    for (const [key, value] of saved) writeEnv(key, value);
     if (errors.length) throw new AggregateError(errors, "ADM-35 cleanup failed");
   }, 120_000);
 

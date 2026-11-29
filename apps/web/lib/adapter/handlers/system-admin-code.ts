@@ -25,7 +25,7 @@ const paginationSchema = z.object({
     page: z.number().int().min(1),
     per_page: z.number().int().min(1).max(100),
   }).strict(),
-  additional: z.record(z.unknown()).default({}),
+  additional: z.record(z.string(), z.unknown()).default({}),
 }).strict();
 
 function pagination(body: unknown): { page: number; per_page: number } {

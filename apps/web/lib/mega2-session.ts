@@ -132,7 +132,7 @@ function readRawSession(auth: Auth, headers: Headers): Promise<Mega2RawSession |
   }).then(result => {
     if (!result) return null;
     // ADM-21: an active ban makes the old cookie a null projection. Unban requires a new login.
-    if (result.user.banned === true) return null;
+    if ("banned" in result.user && result.user.banned === true) return null;
     return {
       session: { id: result.session.id, expiresAt: result.session.expiresAt },
       user: {

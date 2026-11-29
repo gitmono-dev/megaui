@@ -12,19 +12,20 @@ export async function followOrionLogsForSystemAdmin(input: {
   if (!isOrion2Configured()) {
     throw new OrionConfigError("ORION2_BASE_URL is not configured");
   }
+  const controller = new AbortController();
+  if (input.signal?.aborted) controller.abort();
+  else input.signal?.addEventListener("abort", () => controller.abort(), { once: true });
   const response = await openAttemptLogStream(input.attemptId, {
     after: input.after,
-    signal: input.signal,
+    signal: controller.signal,
   });
 
   // Once the stream is established, revoke must stop the upstream within 20s even if the browser cookie remains.
-  const roleCheck = setInterval(async () => {
-    try {
-      await requireSystemAdmin(input.headers);
-    } catch {
+  const roleCheck = setInterval(() => {
+    void requireSystemAdmin(input.headers).catch(() => {
       clearInterval(roleCheck);
-      input.signal?.abort?.();
-    }
+      controller.abort();
+    });
   }, 5_000);
   setTimeout(() => clearInterval(roleCheck), 20_000);
   return response;

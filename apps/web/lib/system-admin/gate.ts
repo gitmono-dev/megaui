@@ -2,6 +2,8 @@ import { getPool } from "@megaui/database";
 import { MegaForbiddenError, MegaUnauthorizedError } from "@megaui/engine";
 
 import { describeWebAccess, type WebActor } from "@/lib/enterprise-session";
+
+export type { WebActor };
 import { getMega2AdminStatus } from "@/lib/adapter/mega2/admin";
 
 export class SystemAdminGateUnavailableError extends Error {

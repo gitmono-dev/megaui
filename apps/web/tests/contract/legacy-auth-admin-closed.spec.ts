@@ -29,6 +29,11 @@ const MANAGED = [
 ] as const;
 const saved = new Map(MANAGED.map(key => [key, process.env[key]]));
 
+function writeEnv(key: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
 let isolated: IsolatedPostgres | undefined;
 
 function legacyMode(): void {
@@ -43,7 +48,7 @@ function legacyMode(): void {
 function feishuMode(): void {
   process.env.AUTH_MODE = "enterprise";
   process.env.AUTH_PROVIDER = "feishu";
-  process.env.NODE_ENV = "test";
+  writeEnv("NODE_ENV", "test");
   process.env.FEISHU_APP_ID = "cli_adm18";
   process.env.FEISHU_APP_SECRET = "adm18-app-secret";
   process.env.ENTERPRISE_OTP_HMAC_KEY = randomBytes(32).toString("base64url");
@@ -85,9 +90,7 @@ describe("ADM-18 closed identity writes", () => {
     for (const end of [() => closeDatabaseClient(), () => isolated?.destroy()]) {
       try { await end(); } catch (error) { errors.push(error); }
     }
-    for (const [key, value] of saved) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
+    for (const [key, value] of saved) writeEnv(key, value);
     if (errors.length) throw new AggregateError(errors, "ADM-18 cleanup failed");
   }, 120_000);
 

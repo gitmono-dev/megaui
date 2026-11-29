@@ -1,5 +1,3 @@
-import type { Pool } from "pg";
-
 import { parseSystemAdminEmails } from "./emails";
 
 export const SYSTEM_ADMIN_BOOTSTRAP_LOCK = 814021;
@@ -12,7 +10,22 @@ export class SystemAdminBootstrapListError extends Error {
   }
 }
 
-type Queryable = Pick<Pool, "connect">;
+interface SqlResult<T> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+interface SqlClient {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<SqlResult<T>>;
+  release(): void;
+}
+
+type Queryable = {
+  connect(): Promise<SqlClient>;
+};
 
 /**
  * ADM-31: write or replace the unconsumed bootstrap list and the single seal.

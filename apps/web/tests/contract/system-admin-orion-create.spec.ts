@@ -25,7 +25,8 @@ let posts = 0;
 function handle(req: IncomingMessage, res: ServerResponse): void {
   if (req.url === "/v1/tasks" && req.method === "POST") {
     posts += 1;
-    idempotencyKeys.push(req.headers["idempotency-key"]);
+    const idempotencyKey = req.headers["idempotency-key"];
+    idempotencyKeys.push(Array.isArray(idempotencyKey) ? idempotencyKey[0] : idempotencyKey);
     if (replyStatus >= 500) {
       res.writeHead(replyStatus, { "content-type": "application/json" });
       res.end(JSON.stringify({ req_result: false, data: null, err_message: "failed" }));

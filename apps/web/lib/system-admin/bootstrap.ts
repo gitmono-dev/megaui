@@ -1,12 +1,21 @@
 import { randomBytes } from "node:crypto";
 
-import type { PoolClient } from "pg";
-
 import { SYSTEM_ADMIN_BOOTSTRAP_LOCK } from "./bootstrap-seal";
 
 export type BootstrapConsumeResult = "granted" | "unchanged" | "rejected";
 
-type Client = Pick<PoolClient, "query">;
+interface QueryResult<T> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+interface Client {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<QueryResult<T>>;
+  release?: () => void;
+}
 
 /**
  * ADM-02: consume one pending bootstrap email for a user who already has a
@@ -60,7 +69,7 @@ export async function consumeSystemAdminBootstrap(
 }
 
 /** ADM-36: startup scan consumes existing legacy or Google proofs only. It issues no session credential. */
-export async function scanNonFeishuBootstrap(pool: { connect: () => Promise<PoolClient> }): Promise<void> {
+export async function scanNonFeishuBootstrap(pool: { connect: () => Promise<Client & { release(): void }> }): Promise<void> {
   const listed = await pool.connect();
   let rows: Array<{ user_id: string; email_normalized: string }> = [];
   try {
