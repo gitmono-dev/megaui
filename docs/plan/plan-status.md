@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **最后快照：** `2026-11-29 06:03:44 UTC`（仓库基线 `megaui` `main` 见本次 `RN-35` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
+> **最后快照：** `2026-11-29 08:16:12 UTC`（仓库基线 `megaui` `main` 见本次 `RN-35` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
 > **本文件是 `megaui` 全仓计划的单一执行状况视图**，按任务卡粒度汇总每一份计划的执行状态，并登记计划内的延后决策/实施项（`DEFER-*`）与跨计划/外部依赖（`DEP-*`）。**任何执行计划的 Agent 在完成或推进一张任务卡时，必须在同一精确提交中同步更新本文件**；新建计划时必须在「一、计划一览」与 [`README.md`](README.md) 各登记一行，并把本文件的更新义务写入新计划的「使用规则」或修订历史。
 >
@@ -21,6 +21,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
+| [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) | 系统管理员后台 | 未启动 | **草稿 · 评审通过 · 未开工**。`ADM-01` 至 `ADM-36` 共 36 张活动卡全部 `pending` / 空，另有 `DEFER-ADM-01..06`。Codex 与 Claude R13 均为 `PASS`（0 P0 / 0 P1）。本提交是计划入库提交。不与 `plan-20261126` 的发布窗口重叠（`DEP-ADM-06` 仍待书面裁定）。最近更新：`2026-11-29 08:16:12 UTC`。 |
 | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版）**RN-45、RN-25、RN-02、RN-33、RN-03、RN-40、RN-34 与 RN-35 均为 `in-progress` / `locally-accepted`，其余活动卡仍 `pending` / 空，当前卡 `RN-35`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除 `RN-45`、`RN-25`、`RN-02`、`RN-33`、`RN-03`、`RN-40`、`RN-34` 与 `RN-35` 外仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-29 02:15:17 UTC`。`RN-45` 推送门 `run 46212650230 / attempt 1 / success`。 |
 | [`plan-20261118.md`](plan-20261118.md) | 认证与企业登录（飞书邮箱验证码最小登录） | 已收口 | **65 / 65 张非延后卡全部 `done` / `complete`**（含 2026-11-22 新增 `FSL-181..184`）。全计划完成 3 次双仓协同发布：`v0.43.1`（`FSL-66`，`REL-01`）、`v0.43.2`（`FSL-39`）、最终版本 **`v0.44.0`**（`FSL-144`，`REL-02` 唯一末尾发布点，megaui `7adb75d` / mega2 `c8b49fc`；[megaui Release](https://github.com/gitmono-dev/megaui/releases/tag/v0.44.0)、[mega2 Release](https://github.com/gitmono-dev/mega2/releases/tag/v0.44.0)；megaui `docker.yml` run `45077896393` 与 mega2 `docker.yml` run `45077919909` 全 `success`；终态状态提交 `d5513a9`）。旧企业模式代码与表已清零并经真实租户手工验证（`FSL-143`）。 |
 | [`plan-20261117.md`](plan-20261117.md) | 认证与企业登录（飞书真实租户端到端登录） | 已取代 | **已被 [`plan-20261118.md`](plan-20261118.md) 取代**；门禁引导卡 `FSL-38`、`FSL-22`、`FSL-29`、`FSL-71`、`FSL-72`、`FSL-43`、`FSL-66`、`FSL-39`（8 张）迁入新计划沿用编号并全部完成，其余卡作废、不执行；原文保留作历史记录。 |
@@ -28,6 +29,12 @@
 ---
 
 ## 二、未启动的计划与卡
+
+### `plan-20261128-system-admin.md`（系统管理员后台，36 张活动卡全串行）
+
+执行顺序：`ADM-18 → ADM-01 → ADM-17 → ADM-19 → ADM-33 → ADM-35 → ADM-31 → ADM-02 → ADM-36 → ADM-03 → ADM-34 → ADM-20 → ADM-04 → ADM-21 → ADM-05 → ADM-06 → ADM-07 → ADM-32 → ADM-08 → ADM-09 → ADM-22 → ADM-10 → ADM-23 → ADM-11 → ADM-24 → ADM-25 → ADM-12 → ADM-13 → ADM-26 → ADM-27 → ADM-14 → ADM-15 → ADM-28 → ADM-16 → ADM-29 → ADM-30`。
+
+全部活动卡仍为 `pending` / 空。`DEP-ADM-01` 的评审半已于 `2026-11-29 08:16:12 UTC` 满足：Codex 与 Claude R13 均为 `PASS`（0 P0 / 0 P1）。路径半由本入库提交满足，暂存路径只能是本计划、`plan-status.md`、`docs/plan/README.md`。远端 SHA 留待开工核验。没有 `DEP-ADM-06` 的书面裁定前，不进入发布窗口。计划正文里的 `DEP-ADM-04` 仍按原开工门保留，本轮没有改它的判据。
 
 ### `plan-20261126-docs-editor-input-backlinks.md`（文档模块编辑器基础输入与反向链接，23 卡全串行；原 `RN-01` 已因 `2e2100716e12` 作废）
 
@@ -89,6 +96,17 @@
 
 ## 五、延后决策或实施项（`DEFER-*` 汇总）
 
+### 5.0 [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（草稿 · 未开工）
+
+| ID | 延后内容 | 原因 | 重启条件 | 承接位置 |
+|---|---|---|---|---|
+| `DEFER-ADM-01` | Orion 列表、取消、targets、worker 状态和 WebSocket 管理页 | pin 的 `router()` 没有这些 JSON 路由 | 新 revision 注册路径并更新 pin | 新日期计划 |
+| `DEFER-ADM-02` | bot 安装和 token | 一次性明文不进本期 | 用户明确要求并规定展示方式 | 新日期计划 |
+| `DEFER-ADM-03` | image、presign、VM、terminal、scheduler | 没有已发布的管理契约 | orion2 对应契约发布 | 新日期计划 |
+| `DEFER-ADM-04` | 第三种系统角色 | 用户要求暂时只有两种角色 | 用户要求新增 | 新日期计划 |
+| `DEFER-ADM-05` | 回填升级前的历史登录证明 | 旧会话不能证明邮箱所有权 | 不回填。用户重新合格登录 | 无 |
+| `DEFER-ADM-06` | 禁用时撤销 mega2 SSH key、access token 和已发出的 collab ticket | 删除 megaui session 不能撤销这些凭据 | 用户要求禁用同时切断 git 与协作连接 | 新日期计划 |
+
 ### 5.1 [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（已评审 `PASS` · 待开工）
 
 **已移出第一期、待后续计划承接（经 `DEP-04` 向外移交）：**
@@ -132,6 +150,8 @@
 | `DEP-03` | `incoming` | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（上游 revision） | 唯一现行判据：`../mega2/docs/plan/plan-template.md` v2.6 进入 `mega2` `origin/main` 且 SHA-256 等于 `361cde966151a46273c7477b6664495bc01d0d5923bf3569816fc910cf8ae7cd`（若改迁本仓 v1.0 须先规范性修订并复审 `PASS` 后再替换） | **未解除**（2026-11-28 核对：`../mega2` 工作区模板摘要匹配但尚未提交） |
 | `DEP-04` | `outgoing` | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（跨计划移交） | 向后续计划移交 `DEFER-RN-21..26`（文档删除、Markdown 导出导入、每日页、块选择、入向未链接提及与并发块移动方案验证）；不阻塞第一期 | **待认领**（尚无后续承接计划） |
 | `DEP-05` | `incoming` | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（审批 / 兼容凭据） | `megaui` `main` 相对 `v0.44.0` 删除 `/{lang}/workspace/agent` 及 `[threadId]` 两条路由的发布凭据（三选一可核验凭据：恢复兼容入口并实测旧深链 / 新双仓发布更新审计基线 / 用户书面裁定）；只阻断 `RN-23` 兼容审计，不阻断前置卡 | **未解除**（2026-11-28 14:43:05 UTC 复核 `8ca228f1bf8d` 路由仍缺席且 `home.ts:202-207` 仍引用旧路径，尚无凭据） |
+| `DEP-ADM-01` | `incoming` | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（审批） | Codex 与 Claude 都对同一份计划 `PASS`，且入库提交只含该计划、`plan-status.md`、`docs/plan/README.md` | **评审已满足**（R13 双 `PASS`，0 P0 / 0 P1）。路径条件由本提交满足；远端 SHA 未核验 |
+| `DEP-ADM-06` | `incoming` | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（跨计划发布窗口） | 本计划任一双仓发布窗口不得与 `plan-20261126` 的 `REL-01` 排他期重叠；开工前由用户书面裁定先后 | **未解除**（无书面裁定；本计划未开工，不阻断对方当前卡） |
 | `DEP-08` | `incoming` | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（跨计划审批 / 排他期串行） | 若并行草稿 `plan-20261128-system-admin.md` 入库并拟与本计划同时进入发布期，进入前须由用户书面裁定双方窗口先后顺序（默认本计划自链首 `RN-45` 推送起进入 `REL-01` 跨计划排他期至 `RN-23` 版本发布点完成止），`RN-45` 与 `RN-23` 开工时只读核对，共写记账文件逐 hunk 暂存 | **当前无冲突**（对方尚在草稿阶段未入库，不阻断 `RN-45` 开工；即将并行发版时升级由用户裁定） |
 
 > 已关闭的历史依赖：`plan-20261118.md` 的 `DEP-FSL-01`（真实飞书测试应用与测试账号）与 `DEP-FSL-05`（ER-08 修订确认）均已随计划收口满足；`plan-20261126-docs-editor-input-backlinks.md` 原 `DEP-01`（发布方式待定）与 `DEP-06`（分支保护）已撤销；原 `DEP-07`（向 `plan-20261128-system-admin.md` 交付 `RN-01` 断链修复）已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 而关闭（原 `RN-01` 作废，不复用编号）。
