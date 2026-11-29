@@ -31,6 +31,7 @@ import {
 
 import { WorkspaceSessionLoading } from "./components/workspace-loading";
 import { accountAvatarName } from "@/app/[lang]/workspace/account-avatar-name";
+import { showSystemAdminEntry } from "@/app/[lang]/workspace/admin/entry";
 import { AccountMenu } from "@/app/[lang]/workspace/account-menu";
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
@@ -216,6 +217,14 @@ export function WorkspaceShellClient({ children }: { children: ReactNode }) {
   const sessionReady = !userLoading;
   const isAuthenticated = Boolean(session?.user);
   const railQueriesEnabled = sessionReady && isAuthenticated;
+  const adminMeQuery = useQuery({
+    queryKey: ["system-admin-me"],
+    queryFn: () => megaGet<{
+      systemAdmin: boolean;
+      mega2CodeAdminStatus?: "unavailable";
+    }>("/system-admin/me"),
+    enabled: railQueriesEnabled,
+  });
 
   const inboxQuery = useQuery({
     queryKey: megaQueryKeys.notificationUnreadCount(),
@@ -325,6 +334,7 @@ export function WorkspaceShellClient({ children }: { children: ReactNode }) {
         imageUrl={session?.user?.image}
         initials={accountAvatarName(displayName)}
         settingsHref={`${workspaceBase}/settings`}
+        adminHref={showSystemAdminEntry(adminMeQuery.data) ? `${workspaceBase}/admin` : undefined}
       />
     ),
   };

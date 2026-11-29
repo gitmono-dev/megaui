@@ -83,3 +83,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 上游错误映射（ADM-34）
 
 `MEGA_ERROR_CODES` 增加本计划使用的稳定 code：`LAST_SYSTEM_ADMIN`、`OPERATION_MISMATCH`、`IN_PROGRESS`、`UNKNOWN_OUTCOME`、`UPSTREAM_NO_CHANGE`、`UPSTREAM_UNKNOWN`、`MEGA2_CODE_ADMIN_REQUIRED`、`CODE_ADMIN_API_UNAVAILABLE`、`MEGA2_CODE_ADMIN_UNAVAILABLE`。超时、网络失败和上游 5xx 抛 `MegaUpstreamUnknownError`，统一映射为 HTTP 504，而不是 500。中英文 `messageKey` 成对。
+
+## 后台入口（ADM-20）
+
+工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。

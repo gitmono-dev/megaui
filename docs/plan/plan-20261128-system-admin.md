@@ -859,7 +859,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-03` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 壳层只给系统管理员显示入口，直接打开后台布局时非管理员得到 403。唯一行为轴：后台入口页面。
 
@@ -869,15 +869,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 壳层用 `me.systemAdmin` 决定链接。探测不可用不隐藏系统入口。
-- [ ] 非管理员直接请求 `/{lang}/workspace/admin` 得到 403，子页面数据请求数为 0。
-- [ ] 系统管理员看到空的概览壳，不在本卡加载队列或 Orion。
-- [ ] 中英文键成对。隔离 Playwright 不读取仓库 `.env`。
+- [x] 壳层用 `me.systemAdmin` 决定链接。探测不可用不隐藏系统入口。
+- [x] 非管理员直接请求 `/{lang}/workspace/admin` 得到 403，子页面数据请求数为 0。
+- [x] 系统管理员看到空的概览壳，不在本卡加载队列或 Orion。
+- [x] 中英文键成对。隔离 Playwright 不读取仓库 `.env`。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-entry.spec.ts`（config 与 spec `(new)`）
-- [ ] `pnpm vitest run apps/web/tests/unit/system-admin-entry.test.tsx --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-entry.spec.ts`（config 与 spec `(new)`）
+- [x] `pnpm vitest run apps/web/tests/unit/system-admin-entry.test.tsx --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `T-4: playwright.system-admin.config.ts 是新的共享 E2E 运行配置`
 
@@ -2286,7 +2286,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-02 | 2026-11-29 09:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap.spec.ts` 1 passed | `system-admin.md` 补了消费与补偿脚本 | `055f77f` | 推送 `8666fb6..055f77f`；`quality` 由后续卡补记 | 未发布 |
 | ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | `a0df6b7` | 推送 `055f77f..a0df6b7`；`quality` 由后续卡补记 | 未发布 |
 | ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | `fba8ff1` | 推送 `a0df6b7..fba8ff1`；`quality` 由后续卡补记 | 未发布 |
-| ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | 本提交 | 推送后由 ADM-20 补记 | 未发布 |
+| ADM-34 | 2026-11-29 09:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `adapter-errors.test.ts` 2 passed；`errors.test.ts` 2 passed | `system-admin.md` 补了错误码 | `2dda9b8` | 推送 `fba8ff1..2dda9b8`；`quality` 由后续卡补记 | 未发布 |
+| ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | 本提交 | 推送后由 ADM-04 补记 | 未发布 |
 
 ## Review log
 

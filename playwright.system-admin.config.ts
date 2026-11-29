@@ -1,0 +1,21 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "apps/web/tests/e2e",
+  testMatch: "system-admin-entry.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  timeout: 60_000,
+  use: { baseURL: "http://127.0.0.1:3310" },
+  webServer: {
+    command: "pnpm exec tsx --tsconfig apps/web/tsconfig.json apps/web/tests/e2e/system-admin-entry-server.ts",
+    url: "http://127.0.0.1:3310/health",
+    timeout: 120_000,
+    reuseExistingServer: false,
+    env: {
+      PATH: process.env.PATH ?? "",
+      HOME: process.env.HOME ?? "",
+    },
+  },
+});

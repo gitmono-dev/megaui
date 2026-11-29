@@ -301,6 +301,11 @@ export const en = {
     },
     title: "Workspace",
     description: "Your Mega workspace is ready.",
+    admin: {
+      entry: "System admin",
+      overview: "System overview",
+      forbidden: "You do not have access to system administration.",
+    },
     images: { title: "Images", description: "Browse container image repositories in Mega2.", search: "Search repositories", searchTags: "Search tags", empty: "No image repositories found.", unavailable: "The image registry is unavailable or access is not enabled.", retry: "Retry", loading: "Loading images…", more: "Load more", back: "All repositories", tags: "Tags", noTags: "No tags found." },
     nav: {
       ariaLabel: "Mega workspace navigation",

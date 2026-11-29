@@ -43,11 +43,13 @@ export function AccountMenu({
   imageUrl,
   initials,
   settingsHref,
+  adminHref,
 }: {
   displayName: string;
   imageUrl?: string | null;
   initials: string;
   settingsHref: string;
+  adminHref?: string;
 }) {
   const router = useRouter();
   const { locale, t } = useTranslation();
@@ -88,6 +90,13 @@ export function AccountMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" data-mega-shell="account-menu" side="top">
+        {adminHref ? (
+          <DropdownMenuItem asChild>
+            <Link data-mega-shell="account-menu-admin" href={adminHref}>
+              {t.workspace.admin.entry}
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem asChild>
           <Link data-mega-shell="account-menu-settings" href={settingsHref}>
             {t.common.settings}

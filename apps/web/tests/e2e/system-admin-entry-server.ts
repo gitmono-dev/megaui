@@ -1,0 +1,105 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+import { createAuth } from "@megaui/auth";
+import { createDatabaseClient } from "@megaui/database";
+import { createIsolatedPostgres } from "@megaui/database/test-support";
+import { MegaUnauthorizedError } from "@megaui/engine";
+
+delete process.env.MEGAUI_SYSTEM_ADMIN_EMAILS;
+
+async function main(): Promise<void> {
+const isolated = await createIsolatedPostgres();
+await isolated.migrate();
+process.env.DATABASE_URL = isolated.databaseUrl;
+process.env.AUTH_MODE = "legacy";
+process.env.NODE_ENV = "test";
+process.env.BETTER_AUTH_SECRET = "adm20-e2e-secret-at-least-32-characters";
+process.env.BETTER_AUTH_URL = "http://127.0.0.1:3310";
+process.env.APP_BASE_URL = "http://127.0.0.1:3310";
+process.env.BETTER_AUTH_TRUSTED_ORIGINS = "http://127.0.0.1:3310";
+process.env.EMAIL_PROVIDER = "test";
+process.env.EMAIL_DEFAULT_FROM = "noreply@example.com";
+process.env.MEGAUI_APP_NAME = "megaui";
+delete process.env.AUTH_PROVIDER;
+delete process.env.MEGA2_PUBLIC_BASE_URL;
+
+const database = createDatabaseClient({ connectionString: isolated.databaseUrl });
+const auth = createAuth({
+  appName: "megaui",
+  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL,
+  db: database.db,
+  email: {
+    sendVerificationEmail: async () => ({ success: true }),
+    sendResetPasswordEmail: async () => ({ success: true }),
+  } as never,
+  nodeEnv: "test",
+});
+
+async function signUp(email: string): Promise<string> {
+  const response = await auth.handler(new Request(`${process.env.BETTER_AUTH_URL}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: process.env.BETTER_AUTH_URL },
+    body: JSON.stringify({ email, password: "adm20-password-long-enough", name: email }),
+  }));
+  if (response.status !== 200) throw new Error(`sign-up failed: ${response.status}`);
+  const cookie = response.headers.getSetCookie().find(entry => entry.startsWith("better-auth.session_token="));
+  if (!cookie) throw new Error("sign-up issued no cookie");
+  return cookie.split(";", 1)[0]!;
+}
+
+const userCookie = await signUp("user@example.com");
+const adminCookie = await signUp("admin@example.com");
+const admin = await database.pool.query<{ id: string }>(`select id from "user" where email = 'admin@example.com'`);
+const adminId = admin.rows[0]!.id;
+const adminSession = await database.pool.query<{ id: string }>(`select id from "session" where user_id = $1`, [adminId]);
+await database.pool.query(`update "user" set role = 'system_admin' where id = $1`, [adminId]);
+await database.pool.query(
+  `insert into system_admin_session (session_id, user_id) values ($1, $2)`,
+  [adminSession.rows[0]!.id, adminId],
+);
+
+let dataRequests = 0;
+const { requireSystemAdmin } = await import("../../lib/system-admin/gate");
+
+function send(response: ServerResponse, status: number, body: string, type = "text/html; charset=utf-8"): void {
+  response.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+  response.end(body);
+}
+
+const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
+  const url = new URL(request.url ?? "/", "http://127.0.0.1:3310");
+  if (url.pathname === "/health") {
+    send(response, 200, JSON.stringify({ userCookie, adminCookie, dataRequests }), "application/json");
+    return;
+  }
+  if (url.pathname.includes("/api/mega/") && !url.pathname.endsWith("/system-admin/me")) {
+    dataRequests += 1;
+    send(response, 500, "data", "text/plain");
+    return;
+  }
+  if (url.pathname.endsWith("/workspace/admin")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>System overview</h1></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
+  send(response, 404, "missing", "text/plain");
+});
+
+server.listen(3310, "127.0.0.1");
+const shutdown = async () => {
+  server.close();
+  await database.close();
+  await isolated.destroy();
+  process.exit(0);
+};
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
+}
+
+void main();
