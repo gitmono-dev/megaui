@@ -15,6 +15,7 @@
  */
 
 import type {
+  EditorConfig,
   Klass,
   KlassConstructor,
   LexicalEditor,
@@ -416,6 +417,20 @@ export class MegaCodeBlockNode extends CodeNode {
 
   append(...nodesToAppend: LexicalNode[]): this {
     return super.append(...filterNestedBlockChildren(nodesToAppend))
+  }
+
+  createDOM(config: EditorConfig): HTMLElement {
+    const element = super.createDOM(config)
+    element.setAttribute('data-mega-leaf-block', 'code')
+    element.removeAttribute('data-block-id')
+    return element
+  }
+
+  updateDOM(prevNode: this, dom: HTMLElement, config: EditorConfig): boolean {
+    const replaced = super.updateDOM(prevNode, dom, config)
+    dom.setAttribute('data-mega-leaf-block', 'code')
+    dom.removeAttribute('data-block-id')
+    return replaced
   }
 }
 

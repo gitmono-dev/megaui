@@ -399,7 +399,7 @@
   width: var(--mega-outliner-bullet-size);
 }
 
-[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"]:has(> [data-mega-block]):not([data-mega-content="reader"] *)::before {
+[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"]:has(> [data-mega-block], > [data-mega-leaf-block="code"], > hr[data-block-id]):not([data-mega-content="reader"] *)::before {
   box-shadow: 0 0 0 4px #d8e1e7;
 }
 
@@ -442,12 +442,28 @@
   top: 0;
 }
 
-[data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *)[data-collapsed="true"] > [data-mega-block] {
+[data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *)[data-collapsed="true"] > [data-mega-block],
+[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"] > [data-mega-leaf-block="code"],
+[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"] > hr[data-block-id] {
   display: none;
 }
 
 /* A copied block URL keeps its ancestor path and subtree, without duplicating document state. */
-[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block]:not([data-mega-content="reader"] *):not([data-mega-block-focus]) {
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block]:not([data-mega-content="reader"] *):not([data-mega-block-focus]),
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-leaf-block="code"]:not([data-mega-block-focus]),
+[data-mega-content="outliner"][data-mega-block-focus] hr[data-block-id]:not([data-mega-block-focus]) {
+  display: none;
+}
+
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="target"] [data-mega-leaf-block="code"],
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="descendant"] [data-mega-leaf-block="code"],
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="target"] hr[data-block-id],
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="descendant"] hr[data-block-id] {
+  display: revert;
+}
+
+[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"] > [data-mega-leaf-block="code"],
+[data-mega-content="outliner"] [data-mega-block][data-collapsed="true"] > hr[data-block-id] {
   display: none;
 }
 

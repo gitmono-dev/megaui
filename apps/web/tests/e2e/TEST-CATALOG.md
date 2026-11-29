@@ -89,3 +89,5 @@ That command starts a private Compose stack for this invocation, checks that the
 - 飞书会话的自身显示名：[feishu-login-display-name](catalog/feishu-login-display-name.md)（Mock 成员登录后侧栏显示名、头像首字母、首页问候与资料表单姓名初始值取 `get-session` 投影的 `displayName`，覆盖 FSL-153 规则的用户 ID 与保留姓名两种结果；专用配置 `playwright.feishu-login.config.ts`）
 
 - FS-92既有Roam回归：[workspace-docs-roam.spec.ts](workspace-docs-roam.spec.ts)；[catalog](catalog/workspace-docs-roam.md)登记实际剪贴板origin、块引用编辑/阅读态转换、平台行首键与行尾键及owned对象存储。`RN-03-08` 在 en 与 zh-CN 用精确可访问名称选择标题和引用，`RN-03-09` 只比对前六项快捷提示。原业务断言保持，现为 23 例。
+
+- 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。

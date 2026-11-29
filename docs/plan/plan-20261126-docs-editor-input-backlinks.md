@@ -945,7 +945,7 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空（尚未推进；每次推进时在此追加状态与 UTC 时钟时间）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（2026-11-29 04:41:40 UTC 本地 Verification 两条整文件命令全部通过、0 跳过。前态 `pending` / 空）
 
 **Description:** 代码块与分割线的 DOM 没有普通大纲块的标记，现有的折叠与聚焦样式选择器会漏掉它们。本卡让已保存的代码块与分割线在父块折叠时隐藏、在聚焦其它子树时不显示，为随后开放分割线与代码块入口做准备。折叠在编辑视图与阅读视图都生效，父块的直接子块只有代码块或分割线时两种视图也给出折叠按钮（编辑视图中指针移到父块圆点上时按钮照常显示）；聚焦可见性只涉及编辑视图：聚焦子树之外的叶子不显示，聚焦子树之内的叶子（含聚焦目标自身及已展开后代块之下的叶子）照常显示，子树内已折叠父块之下的叶子仍然隐藏。代码块本身仍然不能成为聚焦目标——它的 DOM 不带 `data-block-id`，聚焦 ID 指向代码块时聚焦不生效、照常显示全文，右键命中代码时取到的是外层块；这是既有表现，本卡不改。实现约束：由于 Lexical 的代码块节点与带 `code` 格式位的普通行内文本均渲染为 `<code>` 元素（`LexicalTextNode.ts:163`），**不得以裸 `> code` 选择器识别代码块**（否则含行内代码的普通行会被误判为有子块或在折叠时误隐藏自身行内代码）；本卡须在既有写集 `packages/content/src/nodes/nodes-core.ts` 中为 `MegaCodeBlockNode` 的 DOM 元素增加专用的叶子块标记属性（例如 `data-mega-leaf-block="code"`，绝不写 `data-block-id`），由 `block-collapse.tsx`、`reader-core.tsx` 与 `mega-outliner.css` 统一凭该专用标记及分割线元素识别叶子块，并在聚焦子树内放行叶子块（分割线 DOM 自身已带 `data-block-id` 并直接获得 `block-focus.tsx` 写入的 `descendant` 标记，代码块不带 `data-block-id` 则借助外层父块的 `target` 与 `descendant` 两种聚焦标记放行）。本卡不改两种节点的序列化格式。唯一行为轴：叶子块的折叠与聚焦可见性。
 
@@ -967,23 +967,23 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 
 **Acceptance criteria（门族判据规范，EX-05）:** 下列每条判据对应一个名称以其编号开头的具名用例；单独运行一条时，Vitest 加 `-t '<编号>'`，Playwright 经联调脚本透传 `bash scripts/e2e-live-stack.sh <spec> -g '<编号>'`。验收以「Verification」中的整文件运行为准，任何一条不通过即整卡不达标。
 
-- [ ] **RN-40-01** 编辑视图（三个夹具逐一验证）：父块唯一的直接子块是代码块、或是分割线时，把指针移到父块的圆点上，该父块的折叠按钮显示出来（计算样式的 `opacity` 为 `1`，2 项），且在同一夹具中已定位到的代码块 DOM 元素上断言不带 `data-block-id` 属性（`!el.hasAttribute("data-block-id")`，守住代码块不成为聚焦目标与右键回落外层块，1 项）；负向对照——父块自身正文包含带行内代码格式位的 `<code>` 文本但没有任何子块时，指针移到圆点上不显示折叠按钮（1 项）。〔`workspace-docs-code-block.spec.ts` (new)；4 项谓词〕
-- [ ] **RN-40-02** 前述两个带叶子子块的夹具中，父块自身正文同时包含一段带行内代码格式位的 `<code>` 文本：点击该父块的折叠按钮后，代码块或分割线由可见变为不可见（2 项），且父块自身正文中的行内代码 `<code>` 文本仍保持可见（2 项，2 夹具 × 2 断言）。〔`workspace-docs-code-block.spec.ts`；4 项谓词〕
-- [ ] **RN-40-03** 再次点击该折叠按钮后，代码块与分割线重新可见。〔`workspace-docs-code-block.spec.ts`；2 项谓词〕
-- [ ] **RN-40-04** 编辑视图的聚焦夹具：根下有 A、一个代码块与一条分割线；A 之下有 B、一个代码块与一条分割线；B 之下也有一个代码块与一条分割线（这六个叶子所在各级都已展开，聚焦前都可见；代码块按各不相同的文本定位，分割线按固定块 ID 定位）；B 之下另有一个已折叠的块 D，D 之下还有一个代码块与一条分割线（聚焦前不可见）。聚焦到 B 时，B 之外的四个叶子与 D 之下的两个叶子（共 6 个叶子逐一断言）都不可见。〔`workspace-docs-code-block.spec.ts`；6 项谓词〕
-- [ ] **RN-40-05** 同一聚焦下：B 之内、不在 D 之下的代码块与分割线都可见（2 项）；随后在保持聚焦于 B 的状态下展开后代块 D，断言 D 之下的代码块与分割线变为可见（覆盖 `descendant` 聚焦标记分支，2 项）；再重新折叠 D，断言 D 之下的代码块与分割线重新变为不可见（2 项）。〔`workspace-docs-code-block.spec.ts`；6 项谓词〕
-- [ ] **RN-40-06** 退出聚焦后，B 之外的四个叶子（逐一断言）重新可见。〔`workspace-docs-code-block.spec.ts`；4 项谓词〕
-- [ ] **RN-40-07** 同一夹具（主视图不聚焦）在侧栏中打开 B：侧栏的编辑区与 B 自身的行已经显示出来（1 项）；侧栏内 B 之内、不在 D 之下的代码块与分割线可见（2 项），B 之外的四个叶子不可见（4 项）；在侧栏内展开后代块 D 后 D 之下的代码块与分割线可见（2 项），再重新折叠 D 后该两个叶子不可见（2 项）；主视图中聚焦前可见的六个叶子都仍可见（6 项）。〔`workspace-docs-code-block.spec.ts`；17 项谓词〕
-- [ ] **RN-40-08** 阅读视图（复用 RN-40-01/02 的含行内代码夹具，3 个夹具逐一验证）：① 前述两个带叶子子块（代码块或分割线作为父块唯一直接子块）且父块自身正文包含带行内代码格式位的 `<code>` 文本的夹具，点击阅读视图中该父块的折叠按钮后，代码块或分割线由可见变为不可见（2 项），且父块自身正文中的行内代码 `<code>` 文本仍保持可见（2 项，防止阅读器折叠 CSS 误用裸 `> code` 隐藏父行行内代码）；② 负向对照——父块自身正文包含行内代码 `<code>` 但没有任何子块时，阅读视图不为该父块渲染折叠按钮（1 项）。〔`workspace-docs-code-block.spec.ts`；5 项谓词〕
-- [ ] **RN-40-09** 再次点击后，它在阅读视图中重新可见。〔`workspace-docs-code-block.spec.ts`；2 项谓词〕
-- [ ] **RN-40-10** 读入两份入库夹具（经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取）再导出，各自与夹具逐字段相等：`packages/content/src/nodes/__fixtures__/leaf-code-block.json` (new) 是一个固定块 ID 的代码块正文，`packages/content/src/nodes/__fixtures__/leaf-hr-block.json` (new) 是一个固定块 ID 的分割线正文。两份夹具在修改生产代码之前基于本卡开工基线导出并随本卡同提交入库，录制所基于的开工基线 SHA 登记到「实施证据汇总」（不另增录制提交）。〔`nodes-core.test.ts`；2 项谓词〕
-- [ ] **RN-40-11** 接 RN-40-03：折叠后再次展开的代码块，其文本内容与折叠前逐字相等。〔`workspace-docs-code-block.spec.ts`；1 项谓词〕
-- [ ] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
+- [x] **RN-40-01** 编辑视图（三个夹具逐一验证）：父块唯一的直接子块是代码块、或是分割线时，把指针移到父块的圆点上，该父块的折叠按钮显示出来（计算样式的 `opacity` 为 `1`，2 项），且在同一夹具中已定位到的代码块 DOM 元素上断言不带 `data-block-id` 属性（`!el.hasAttribute("data-block-id")`，守住代码块不成为聚焦目标与右键回落外层块，1 项）；负向对照——父块自身正文包含带行内代码格式位的 `<code>` 文本但没有任何子块时，指针移到圆点上不显示折叠按钮（1 项）。〔`workspace-docs-code-block.spec.ts` (new)；4 项谓词〕
+- [x] **RN-40-02** 前述两个带叶子子块的夹具中，父块自身正文同时包含一段带行内代码格式位的 `<code>` 文本：点击该父块的折叠按钮后，代码块或分割线由可见变为不可见（2 项），且父块自身正文中的行内代码 `<code>` 文本仍保持可见（2 项，2 夹具 × 2 断言）。〔`workspace-docs-code-block.spec.ts`；4 项谓词〕
+- [x] **RN-40-03** 再次点击该折叠按钮后，代码块与分割线重新可见。〔`workspace-docs-code-block.spec.ts`；2 项谓词〕
+- [x] **RN-40-04** 编辑视图的聚焦夹具：根下有 A、一个代码块与一条分割线；A 之下有 B、一个代码块与一条分割线；B 之下也有一个代码块与一条分割线（这六个叶子所在各级都已展开，聚焦前都可见；代码块按各不相同的文本定位，分割线按固定块 ID 定位）；B 之下另有一个已折叠的块 D，D 之下还有一个代码块与一条分割线（聚焦前不可见）。聚焦到 B 时，B 之外的四个叶子与 D 之下的两个叶子（共 6 个叶子逐一断言）都不可见。〔`workspace-docs-code-block.spec.ts`；6 项谓词〕
+- [x] **RN-40-05** 同一聚焦下：B 之内、不在 D 之下的代码块与分割线都可见（2 项）；随后在保持聚焦于 B 的状态下展开后代块 D，断言 D 之下的代码块与分割线变为可见（覆盖 `descendant` 聚焦标记分支，2 项）；再重新折叠 D，断言 D 之下的代码块与分割线重新变为不可见（2 项）。〔`workspace-docs-code-block.spec.ts`；6 项谓词〕
+- [x] **RN-40-06** 退出聚焦后，B 之外的四个叶子（逐一断言）重新可见。〔`workspace-docs-code-block.spec.ts`；4 项谓词〕
+- [x] **RN-40-07** 同一夹具（主视图不聚焦）在侧栏中打开 B：侧栏的编辑区与 B 自身的行已经显示出来（1 项）；侧栏内 B 之内、不在 D 之下的代码块与分割线可见（2 项），B 之外的四个叶子不可见（4 项）；在侧栏内展开后代块 D 后 D 之下的代码块与分割线可见（2 项），再重新折叠 D 后该两个叶子不可见（2 项）；主视图中聚焦前可见的六个叶子都仍可见（6 项）。〔`workspace-docs-code-block.spec.ts`；17 项谓词〕
+- [x] **RN-40-08** 阅读视图（复用 RN-40-01/02 的含行内代码夹具，3 个夹具逐一验证）：① 前述两个带叶子子块（代码块或分割线作为父块唯一直接子块）且父块自身正文包含带行内代码格式位的 `<code>` 文本的夹具，点击阅读视图中该父块的折叠按钮后，代码块或分割线由可见变为不可见（2 项），且父块自身正文中的行内代码 `<code>` 文本仍保持可见（2 项，防止阅读器折叠 CSS 误用裸 `> code` 隐藏父行行内代码）；② 负向对照——父块自身正文包含行内代码 `<code>` 但没有任何子块时，阅读视图不为该父块渲染折叠按钮（1 项）。〔`workspace-docs-code-block.spec.ts`；5 项谓词〕
+- [x] **RN-40-09** 再次点击后，它在阅读视图中重新可见。〔`workspace-docs-code-block.spec.ts`；2 项谓词〕
+- [x] **RN-40-10** 读入两份入库夹具（经 `readFileSync(new URL(..., import.meta.url), "utf8")` 读取）再导出，各自与夹具逐字段相等：`packages/content/src/nodes/__fixtures__/leaf-code-block.json` (new) 是一个固定块 ID 的代码块正文，`packages/content/src/nodes/__fixtures__/leaf-hr-block.json` (new) 是一个固定块 ID 的分割线正文。两份夹具在修改生产代码之前基于本卡开工基线导出并随本卡同提交入库，录制所基于的开工基线 SHA 登记到「实施证据汇总」（不另增录制提交）。〔`nodes-core.test.ts`；2 项谓词〕
+- [x] **RN-40-11** 接 RN-40-03：折叠后再次展开的代码块，其文本内容与折叠前逐字相等。〔`workspace-docs-code-block.spec.ts`；1 项谓词〕
+- [x] `Docs and compatibility impact` 所列文件均已更新，并在「实施证据汇总」逐文件登记路径与核对结果（ER-06 同卡强制门，不计入 AC 上限）。
 
 **Verification:**
 
-- [ ] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-code-block.spec.ts` (new)（E2E 门）：用例 RN-40-01 等 10 个（01、02、03、04、05、06、07、08、09、11） 全部出现、通过且未被跳过
-- [ ] `pnpm vitest run packages/content/src/nodes/nodes-core.test.ts --reporter=verbose`：用例 RN-40-10 全部出现、通过且未被跳过
+- [x] `bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-code-block.spec.ts` (new)（E2E 门）：用例 RN-40-01 等 10 个（01、02、03、04、05、06、07、08、09、11） 全部出现、通过且未被跳过
+- [x] `pnpm vitest run packages/content/src/nodes/nodes-core.test.ts --reporter=verbose`：用例 RN-40-10 全部出现、通过且未被跳过
 
 **Dependencies:** RN-03（前一张卡；只为串行化共写的计划与索引文件，不消费其产物）；RN-45（消费：E2E 门的运行脚本 `scripts/e2e-live-stack.sh`）
 
@@ -2522,8 +2522,9 @@ RN-24 是 RN-23 之后的终态仅证据收口卡，在 REL-01 之外：只推�
 | RN-25 | 2026-11-29 02:12:00 UTC |  | `block-structure.test.tsx` 8 命中 / 8 通过 / 0 跳过；`commands.test.ts` 37 命中 / 37 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过。RN-25-01 至 RN-25-28 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已同步文档 Enter 保持行内内容；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `e5c511439d4a686651e9f43e54ec3aafa2776b82` | run 46215120007 / attempt 1 / failure | `quality` 在 Lint 失败：`block-focus.test.tsx` 的 `no-useless-assignment`。由 `RN-25（修复）` 承接 |
 | RN-25（修复） | 2026-11-29 02:24:17 UTC |  | `eslint` 对 `editor.test.tsx` 与 `block-focus.test.tsx` 退出码 0；`block-focus.test.tsx` 13 命中 / 13 通过 / 0 跳过；`editor.test.tsx` 18 命中 / 18 通过 / 0 跳过 | 本修复不改 `docs/` | `c4e1d7b6534ef2cce0e3b8c11a1ad28adb8ce7c1` | run 46215695792 / attempt 1 / cancelled | 去掉未使用的赋值与未使用的测试参数。同 SHA 的 `quality` 被后继推送取消，不是 Lint 失败 |
 | RN-02 | 2026-11-29 03:20:45 UTC |  | `inline-format.test.tsx` 26 命中 / 26 通过 / 0 跳过；`editor-mirror.test.tsx` 8 命中 / 8 通过 / 0 跳过；`editor.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 3 命中 / 3 通过 / 0 跳过。RN-02-01 至 RN-02-27 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入行内标记说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `fe3ba834b7d6537f53763989e3fc903a5205712e` | run 46220341357 / attempt 1 / cancelled | 容器内 Postgres 探针改为连接 5432，联调栈才能跑通本卡 E2E。同 SHA 的 `quality` 被后继推送取消，不是代码失败 |
-| RN-33 | 2026-11-29 03:42:33 UTC |  | `docs.test.ts` 25 命中 / 25 通过 / 0 跳过；`validation.test.ts` 43 命中 / 43 通过 / 0 跳过；`reader.test.tsx` 17 命中 / 17 通过 / 0 跳过；`blocks.test.ts` 8 命中 / 8 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 9 命中 / 9 通过 / 0 跳过。RN-33-01 至 RN-33-18 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入阅读视图格式说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 已补阅读视图；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `ad4b86f92c643e141a5b507dc6ba13d7c90321a1` |  | `quality` `run 46221725510` 仍在运行 |
-| RN-03 | 2026-11-29 04:17:10 UTC |  | `quick-commands.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-roam.spec.ts` 23 命中 / 23 通过 / 0 跳过。RN-03-01 至 RN-03-10 均出现且未被跳过。TODO 用例的行首键在 darwin 上为 `Meta+ArrowLeft`，其它平台为 `Home` | `docs/implementation/document-page-features.md` 已写入标题与引用菜单说明；`apps/web/tests/e2e/catalog/workspace-docs-roam.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记 RN-03-08 与 RN-03-09；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  |  |
+| RN-33 | 2026-11-29 03:42:33 UTC |  | `docs.test.ts` 25 命中 / 25 通过 / 0 跳过；`validation.test.ts` 43 命中 / 43 通过 / 0 跳过；`reader.test.tsx` 17 命中 / 17 通过 / 0 跳过；`blocks.test.ts` 8 命中 / 8 通过 / 0 跳过；`workspace-docs-inline-format.spec.ts` 9 命中 / 9 通过 / 0 跳过。RN-33-01 至 RN-33-18 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入阅读视图格式说明；`apps/web/tests/e2e/catalog/workspace-docs-inline-format.md` 已补阅读视图；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `ad4b86f92c643e141a5b507dc6ba13d7c90321a1` | run 46221725510 / attempt 1 / cancelled | 同 SHA 的 `quality` 被后继推送取消，不是代码失败 |
+| RN-03 | 2026-11-29 04:17:10 UTC |  | `quick-commands.test.tsx` 20 命中 / 20 通过 / 0 跳过；`workspace-docs-roam.spec.ts` 23 命中 / 23 通过 / 0 跳过。RN-03-01 至 RN-03-10 均出现且未被跳过。TODO 用例的行首键在 darwin 上为 `Meta+ArrowLeft`，其它平台为 `Home` | `docs/implementation/document-page-features.md` 已写入标题与引用菜单说明；`apps/web/tests/e2e/catalog/workspace-docs-roam.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记 RN-03-08 与 RN-03-09；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） | `c8867d51ace7874d06fa36cabc9b5fbd49ca6910` |  | `quality` `run 46224195610` 仍在运行 |
+| RN-40 | 2026-11-29 04:41:40 UTC |  | `nodes-core.test.ts` 7 命中 / 7 通过 / 0 跳过；`workspace-docs-code-block.spec.ts` 10 命中 / 10 通过 / 0 跳过。RN-40-01 至 RN-40-11 均出现且未被跳过 | `docs/implementation/document-page-features.md` 已写入代码块与分割线的折叠说明；`apps/web/tests/e2e/catalog/workspace-docs-code-block.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md` 已登记该 spec；`bash scripts/check-docs-links.sh` 退出码 0（79 relative links） |  |  | 夹具 `leaf-code-block.json` 与 `leaf-hr-block.json` 录制基线 `c8867d51ace7874d06fa36cabc9b5fbd49ca6910` |
 
 ## Review log
 

@@ -1,0 +1,23 @@
+# workspace-docs-code-block e2e catalog
+
+## Purpose
+
+Code blocks and dividers follow their parent block when it is folded, in both the editor and the reader. Focusing a block hides those leaves outside the focused subtree. A code block is marked with `data-mega-leaf-block="code"` and never receives `data-block-id`.
+
+## Scenario
+
+| ID | Name | Acceptance criteria |
+|---|---|---|
+| S-01 | Fold button for a code or divider child | RN-40-01 |
+| S-02 | Fold hides the leaf and keeps inline code | RN-40-02, RN-40-03, RN-40-11 |
+| S-03 | Focus hides leaves outside the subtree | RN-40-04, RN-40-05, RN-40-06 |
+| S-04 | Sidebar focus leaves the main outline unchanged | RN-40-07 |
+| S-05 | Reader fold and expand | RN-40-08, RN-40-09 |
+
+## Assertions
+
+- Hovering the parent bullet shows the fold button when the only child block is a code block or a divider. A parent whose own text contains inline code and has no child block does not get a button. The code block element has no `data-block-id`.
+- Folding hides the code block or divider and leaves the parent's inline code visible. Expanding restores the leaf, and the code text is unchanged.
+- Focusing block B hides the four leaves outside B and the two leaves under its folded descendant. Leaves directly under B stay visible. Expanding and folding that descendant shows and hides its leaves without leaving the focus.
+- Escape restores the four outside leaves.
+- Opening B in the sidebar shows B and its visible leaves there, hides the outside leaves in the sidebar, and leaves the six previously visible leaves on the main outline.

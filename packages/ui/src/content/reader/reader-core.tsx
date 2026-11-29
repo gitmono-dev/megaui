@@ -100,7 +100,9 @@ const READER_BLOCK_STYLES = `
 }
 [data-mega-content="reader"] [data-list-kind="bullet"]::before { content: '• '; color: var(--mega-muted); }
 [data-mega-content="reader"] [data-list-kind="ordered"]::before { content: attr(data-list-index) '. '; color: var(--mega-muted); }
-[data-mega-content="reader"] [data-collapsed="true"] > [data-mega-block] { display: none; }
+[data-mega-content="reader"] [data-collapsed="true"] > [data-mega-block],
+[data-mega-content="reader"] [data-collapsed="true"] > [data-mega-leaf-block="code"],
+[data-mega-content="reader"] [data-collapsed="true"] > hr[data-block-id] { display: none; }
 [data-mega-content="reader"] [data-mega-table-source="true"][data-collapsed="true"] > [data-mega-block] { display: none; }
 [data-mega-content="reader-overlay"] [data-mega-content="collapse-toggle"] {
   background: transparent; border: none; color: var(--mega-muted); cursor: pointer; font: inherit; padding: 0;
@@ -258,7 +260,9 @@ function syncInteractiveOverlay(
   rootElement.querySelectorAll('[data-block-id]').forEach((element) => {
     const blockEl = element as HTMLElement
     const blockId = blockEl.getAttribute('data-block-id')
-    const hasNestedBlocks = [...blockEl.children].some((child) => child.hasAttribute('data-mega-block'))
+    const hasNestedBlocks = [...blockEl.children].some((child) => child.hasAttribute('data-mega-block')
+      || child.getAttribute('data-mega-leaf-block') === 'code'
+      || (child.tagName === 'HR' && child.hasAttribute('data-block-id')))
     if (!blockId || !hasNestedBlocks || blockEl.parentElement?.closest('[data-collapsed="true"]')) {
       blockEl.removeAttribute('data-has-collapse-toggle')
       return

@@ -1,0 +1,31 @@
+{
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "leaf code",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "language": "",
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-code-block",
+        "version": 1,
+        "blockId": "codeleaf0001"
+      }
+    ],
+    "direction": null,
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}

@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { createHeadlessEditor } from '@lexical/headless'
 import { $getRoot } from 'lexical'
 import { describe, expect, it } from 'vitest'
@@ -83,6 +85,18 @@ describe('MegaBlockNode (headless editor round-trip)', () => {
   it('$isMegaBlockNode returns false for null/undefined', () => {
     expect($isMegaBlockNode(null)).toBe(false)
     expect($isMegaBlockNode(undefined)).toBe(false)
+  })
+})
+
+describe('RN-40 leaf block fixtures', () => {
+  it('RN-40-10 round-trips the recorded code block and divider bodies', () => {
+    const codeFixture = readFileSync(new URL('./__fixtures__/leaf-code-block.json', import.meta.url), 'utf8')
+    const hrFixture = readFileSync(new URL('./__fixtures__/leaf-hr-block.json', import.meta.url), 'utf8')
+    const editor = makeEditor()
+    const codeState = editor.parseEditorState(codeFixture)
+    const hrState = editor.parseEditorState(hrFixture)
+    expect(codeState.toJSON()).toEqual(JSON.parse(codeFixture))
+    expect(hrState.toJSON()).toEqual(JSON.parse(hrFixture))
   })
 })
 

@@ -19,13 +19,19 @@ type CollapseControl = Readonly<{
   top: number;
 }>;
 
+function isOutlineChild(child: Element): boolean {
+  return child.hasAttribute("data-mega-block")
+    || child.getAttribute("data-mega-leaf-block") === "code"
+    || (child.tagName === "HR" && child.hasAttribute("data-block-id"));
+}
+
 function collectCollapseControls(root: HTMLElement, overlay: HTMLElement): readonly CollapseControl[] {
   const overlayRect = overlay.getBoundingClientRect();
   const focusedOutline = root.closest('[data-mega-content="outliner"]');
   const tables = [...root.querySelectorAll<HTMLElement>('[data-mega-outline-table][data-source-block-id]')];
   return [...root.querySelectorAll<HTMLElement>('[data-mega-block][data-block-id]')].flatMap((block) => {
     const blockId = block.dataset.blockId;
-    if (!blockId || ![...block.children].some((child) => child.hasAttribute("data-mega-block"))) return [];
+    if (!blockId || ![...block.children].some(isOutlineChild)) return [];
     if (block.closest('[data-mega-content="reader"]')) return [];
     if (block.parentElement?.closest('[data-mega-block][data-collapsed="true"]')) return [];
     if (focusedOutline?.hasAttribute("data-mega-block-focus") && !block.hasAttribute("data-mega-block-focus")) return [];
@@ -114,7 +120,7 @@ export function BlockCollapsePlugin({ labels }: { readonly labels: BlockCollapse
       const rect = block.getBoundingClientRect();
       const nearBullet = event.clientX >= rect.left - 12 && event.clientX <= rect.left + 23
         && event.clientY >= rect.top && event.clientY <= rect.top + 28;
-      const hasChildren = [...block.children].some((child) => child.hasAttribute("data-mega-block"));
+      const hasChildren = [...block.children].some(isOutlineChild);
       setHoveredBlockId(nearBullet && hasChildren ? block.dataset.blockId ?? null : null);
     };
     const onPointerLeave = () => setHoveredBlockId(null);
