@@ -18,6 +18,7 @@ import { createAclService } from "../acl";
 import { createBlocksRepo, listBlocksForDoc } from "./blocks";
 import { createDocsService } from "./docs";
 import { createLinksRepo } from "./links";
+import { validateDocBodyJson } from "./validation";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsFolder = path.resolve(dirname, "../../../../database/drizzle");
@@ -668,6 +669,42 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       expect(JSON.parse(saved.loaded.body)).toEqual(JSON.parse(saved.serializedC));
     } finally {
       await saved.client.close();
+    }
+  });
+
+  it("RN-34-11 saves the divider fixture after a plain block document", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const docs = service(client);
+      const plain = JSON.stringify({
+        root: {
+          children: [{
+            type: "mega-block",
+            version: 1,
+            blockId: "plainblock01",
+            variant: "text",
+            collapsed: false,
+            children: [{ detail: 0, format: 0, mode: "normal", style: "", text: "普通", type: "text", version: 1 }],
+            direction: null,
+            format: "",
+            indent: 0,
+          }],
+          direction: null,
+          format: "",
+          indent: 0,
+          type: "root",
+          version: 1,
+        },
+      });
+      const created = await docs.createDoc({ title: `Divider save ${randomUUID()}`, body: plain }, USERS.tianjing.id);
+      const divider = fixture("divider-doc.json");
+      expect(JSON.parse(created.body)).not.toEqual(JSON.parse(divider));
+      expect(() => validateDocBodyJson(divider)).not.toThrow();
+      await docs.saveDoc(created.id, { body: divider }, USERS.tianjing.id);
+      const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
+      expect(JSON.parse(loaded.body)).toEqual(JSON.parse(divider));
+    } finally {
+      await client.close();
     }
   });
 

@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
 import * as React from "react";
 import { useEffect } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_ENTER_COMMAND, type LexicalEditor, type TextNode } from "lexical";
+import { $applyNodeReplacement, $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_ENTER_COMMAND, type LexicalEditor, type LexicalNode, type TextNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createMegaCodeBlock, $createMegaTableBlockWithEmptyGrid, $createOutlineTable, $createRoamMacro, $findMegaBlockById, $isMegaBlockNode, $setTableCellText, createEmptyMegaDocumentEditorStateJSON, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $createMegaCodeBlock, $createMegaHrBlock, $createMegaTableBlockWithEmptyGrid, $createOutlineTable, $createRoamMacro, $createRoamTable, $findMegaBlockById, $isMegaBlockNode, $setTableCellText, createEmptyMegaDocumentEditorStateJSON, type MegaBlockNode } from "@megaui/content";
 import { isBlockId } from "@megaui/core";
 import { MegaContentEditor } from "../editor";
 import { $createEditorRefNode } from "../nodes";
 import { EditorOutlineTableNode } from "../outline-table-node";
+import { BlockFocusPlugin } from "./block-focus";
 import { QuickCommandsPlugin, type QuickCommandsPluginLabels } from "./quick-commands";
 import { ImagePlugin } from "./images";
 
@@ -651,5 +655,358 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
       query.insertAfter($createTextNode("ghijkl))"));
     });
     refuse((query) => { query.insertAfter($createTextNode("https://example.com")); });
+  });
+
+  const DIVIDER_LABELS: QuickCommandsPluginLabels = { ...FULL_SLASH, divider: "分割线" };
+
+  function readDividerFixture(): unknown {
+    const relative = "../../../../../content/src/nodes/__fixtures__/divider-doc.json";
+    const viaMeta = new URL(/* @vite-ignore */ relative, import.meta.url);
+    const file = viaMeta.protocol === "file:"
+      ? viaMeta
+      : pathToFileURL(resolve(dirname(resolve(process.cwd(), decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\//, ""))), relative));
+    return JSON.parse(readFileSync(file, "utf8")) as unknown;
+  }
+
+  function rootChildren(editor: LexicalEditor): unknown[] {
+    return (editor.getEditorState().toJSON() as { root: { children: unknown[] } }).root.children;
+  }
+
+  function typeChar(editor: LexicalEditor, value: string): void {
+    act(() => editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error("Expected a collapsed caret");
+      selection.insertText(value);
+    }, { discrete: true }));
+  }
+
+  function mountFocused(blockId: string): LexicalEditor {
+    let editor!: LexicalEditor;
+    render(
+      <div data-mega-content="outliner">
+        <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+          <BlockFocusPlugin blockId={blockId} onExit={() => {}} />
+          <QuickCommandsPlugin labels={DIVIDER_LABELS} />
+          <EditorCapture onReady={(ready) => { editor = ready; }} />
+        </MegaContentEditor>
+      </div>,
+    );
+    return editor;
+  }
+
+  function blockIdsIn(value: unknown): string[] {
+    const ids: string[] = [];
+    const visit = (node: unknown) => {
+      if (Array.isArray(node)) {
+        node.forEach(visit);
+        return;
+      }
+      if (!node || typeof node !== "object") return;
+      const record = node as Record<string, unknown>;
+      if (typeof record.blockId === "string") ids.push(record.blockId);
+      Object.values(record).forEach(visit);
+    };
+    visit(value);
+    return ids;
+  }
+
+  it("RN-34-01 places the divider after quote only when its label is provided", async () => {
+    const dividerOnly: QuickCommandsPluginLabels = { ...LABELS, divider: "分割线" };
+    const fixtures = [
+      { labels: FULL_SLASH, labelsInOrder: [...ORIGINAL_LABELS, "Heading 1", "Heading 2", "Heading 3", "Quote"] },
+      { labels: dividerOnly, labelsInOrder: [...ORIGINAL_LABELS, "分割线"] },
+      { labels: DIVIDER_LABELS, labelsInOrder: [...ORIGINAL_LABELS, "Heading 1", "Heading 2", "Heading 3", "Quote", "分割线"] },
+    ];
+    const seen: string[][] = [];
+    for (const fixture of fixtures) {
+      const editor = mountSlash(fixture.labels);
+      seedText(editor, "/");
+      await screen.findByRole("listbox", { name: "Quick commands" });
+      seen.push(optionLabels());
+      cleanup();
+    }
+    const hidden = seen[0];
+    const onlyDivider = seen[1];
+    const afterQuote = seen[2];
+    const hiddenExpected = fixtures[0];
+    const onlyExpected = fixtures[1];
+    const afterExpected = fixtures[2];
+    if (!hidden || !onlyDivider || !afterQuote || !hiddenExpected || !onlyExpected || !afterExpected) throw new Error("Expected three divider menus");
+    expect(hidden).toEqual(hiddenExpected.labelsInOrder);
+    expect(hidden.includes("分割线")).toBe(false);
+    expect(onlyDivider).toEqual(onlyExpected.labelsInOrder);
+    expect(afterQuote).toEqual(afterExpected.labelsInOrder);
+    expect(afterQuote.at(-2)).toBe("Quote");
+    expect(afterQuote.at(-1)).toBe("分割线");
+  });
+
+  it("RN-34-02 keeps the trigger block and inserts the divider after it", async () => {
+    const cases = [
+      { text: "已有文字 /分割", child: false, expectedText: "已有文字 " },
+      { text: "/分割", child: false, expectedText: "" },
+      { text: "/分割", child: true, expectedText: "" },
+    ];
+    const results: Array<{ id: string; text: string; previousIsTrigger: boolean; childId: string | null }> = [];
+    for (const item of cases) {
+      const editor = mountSlash(DIVIDER_LABELS);
+      act(() => editor.update(() => {
+        const block = $createMegaBlock("text", "parent000001");
+        const query = $createTextNode(item.text);
+        block.append(query);
+        if (item.child) {
+          const child = $createMegaBlock("text", "childC000001");
+          child.append($createTextNode("丙"));
+          block.append(child);
+        }
+        $getRoot().clear().append(block);
+        query.selectEnd();
+      }, { discrete: true }));
+      await choose("分割线");
+      editor.getEditorState().read(() => {
+        const trigger = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(trigger)) throw new Error("Expected the trigger block");
+        const hr = trigger.getNextSibling();
+        const child = trigger.getChildren().find($isMegaBlockNode) ?? null;
+        results.push({
+          id: trigger.getBlockId(),
+          text: ownText(trigger),
+          previousIsTrigger: hr?.getType() === "mega-hr-block" && hr.getPreviousSibling() === trigger,
+          childId: child?.getBlockId() ?? null,
+        });
+      });
+      cleanup();
+    }
+    const withText = results[0];
+    const empty = results[1];
+    const nested = results[2];
+    if (!withText || !empty || !nested) throw new Error("Expected three divider results");
+    expect(withText).toEqual({ id: "parent000001", text: "已有文字 ", previousIsTrigger: true, childId: null });
+    expect(empty).toEqual({ id: "parent000001", text: "", previousIsTrigger: true, childId: null });
+    expect(nested).toEqual({ id: "parent000001", text: "", previousIsTrigger: true, childId: "childC000001" });
+  });
+
+  it("RN-34-03 types into the following plain text block", async () => {
+    const results: Array<{ sequence: string[]; text: string; childId: string; collapsed: boolean }> = [];
+    for (const folded of [false, true]) {
+      const editor = mountSlash(DIVIDER_LABELS);
+      act(() => editor.update(() => {
+        const trigger = $createMegaBlock("text", "trigger00001");
+        const query = $createTextNode("/分割");
+        trigger.append(query);
+        const next = $createMegaBlock("text", "nextblock0001");
+        if (!folded) next.append($createTextNode("后缀"));
+        const child = $createMegaBlock("text", "child0000001", folded);
+        child.append($createTextNode("子"));
+        next.append(child);
+        $getRoot().clear().append(trigger, next);
+        query.selectEnd();
+      }, { discrete: true }));
+      await choose("分割线");
+      typeChar(editor, "X");
+      editor.getEditorState().read(() => {
+        const children = $getRoot().getChildren();
+        const next = children[2];
+        if (!$isMegaBlockNode(next)) throw new Error("Expected the original successor");
+        const child = next.getChildren().find($isMegaBlockNode);
+        results.push({
+          sequence: children.map((child) => child.getType()),
+          text: ownText(next),
+          childId: child?.getBlockId() ?? "",
+          collapsed: child?.getCollapsed() ?? false,
+        });
+      });
+      cleanup();
+    }
+    const written = results[0];
+    const empty = results[1];
+    if (!written || !empty) throw new Error("Expected both successor fixtures");
+    expect(written).toEqual({ sequence: ["mega-block", "mega-hr-block", "mega-block"], text: "X后缀", childId: "child0000001", collapsed: false });
+    expect(empty).toEqual({ sequence: ["mega-block", "mega-hr-block", "mega-block"], text: "X", childId: "child0000001", collapsed: true });
+  });
+
+  it("RN-34-04 creates a text block when the successor cannot hold the caret", async () => {
+    const successors: Array<() => LexicalNode | null> = [
+      () => null,
+      () => $createRoamTable(2, 2).source,
+      () => $applyNodeReplacement(new EditorOutlineTableNode("outlinelea01", "sourcesourc1")),
+      () => {
+        const code = $createMegaCodeBlock("codeleaf0001");
+        code.append($createTextNode("code"));
+        return code;
+      },
+      () => $createMegaHrBlock("hrleaf000001"),
+    ];
+    const preserved: unknown[][] = [];
+    const inserted: string[] = [];
+    for (const build of successors) {
+      const editor = mountSlash(DIVIDER_LABELS);
+      act(() => editor.update(() => {
+        const trigger = $createMegaBlock("text", "trigger00001");
+        const query = $createTextNode("/分割");
+        trigger.append(query);
+        const successor = build();
+        $getRoot().clear().append(trigger);
+        if (successor) trigger.insertAfter(successor);
+        query.selectEnd();
+      }, { discrete: true }));
+      const beforeTail = rootChildren(editor).slice(1);
+      await choose("分割线");
+      typeChar(editor, "Z");
+      const after = rootChildren(editor);
+      preserved.push(after.slice(after.length - beforeTail.length));
+      const created = after[2] as { type?: string; children?: Array<{ text?: string }> } | undefined;
+      inserted.push(`${after.map((child) => (child as { type?: string }).type).join(",")}|${created?.type ?? ""}|${created?.children?.map((child) => child.text ?? "").join("") ?? ""}|${JSON.stringify(beforeTail) === JSON.stringify(after.slice(after.length - beforeTail.length))}`);
+      expect(after.slice(after.length - beforeTail.length)).toEqual(beforeTail);
+      cleanup();
+    }
+    expect(inserted).toEqual([
+      "mega-block,mega-hr-block,mega-block|mega-block|Z|true",
+      "mega-block,mega-hr-block,mega-block,mega-block|mega-block|Z|true",
+      "mega-block,mega-hr-block,mega-block,mega-outline-table|mega-block|Z|true",
+      "mega-block,mega-hr-block,mega-block,mega-code-block|mega-block|Z|true",
+      "mega-block,mega-hr-block,mega-block,mega-hr-block|mega-block|Z|true",
+    ]);
+    expect(preserved).toHaveLength(5);
+  });
+
+  it("RN-34-05 promotes every root paragraph before inserting the divider", async () => {
+    const editor = mountSlash(DIVIDER_LABELS);
+    act(() => editor.update(() => {
+      const trigger = $createParagraphNode().append($createTextNode("/分割"));
+      const other = $createParagraphNode().append($createTextNode("其它"));
+      $getRoot().clear().append(trigger, other);
+      const query = trigger.getFirstChild();
+      if (!$isTextNode(query)) throw new Error("Expected the query");
+      query.selectEnd();
+    }, { discrete: true }));
+    await choose("分割线");
+    const children = rootChildren(editor) as Array<{ type?: string }>;
+    expect(children.every((child) => child.type !== "paragraph")).toBe(true);
+    expect(children.map((child) => child.type)).toEqual(["mega-block", "mega-hr-block", "mega-block"]);
+  });
+
+  it("RN-34-06 leaves code blocks and nested table cells unchanged", () => {
+    const selectDivider = (editor: LexicalEditor) => {
+      const before = editor.getEditorState().toJSON();
+      act(() => editor.update(() => {
+        const query = $getRoot().getAllTextNodes().find((node) => node.getTextContent().includes("/分割"));
+        if (!query || !captured.onSelect) throw new Error("Expected the production select callback");
+        captured.onSelect({ definition: { action: "divider" } }, query, () => {}, "分割");
+      }, { discrete: true }));
+      expect(editor.getEditorState().toJSON()).toEqual(before);
+    };
+    const codeEditor = mountSlash(DIVIDER_LABELS);
+    act(() => codeEditor.update(() => {
+      const code = $createMegaCodeBlock("codeblock001");
+      code.append($createTextNode("保持 /分割"));
+      const outer = $createMegaBlock("text", "outerblock01");
+      outer.append(code);
+      $getRoot().clear().append($createParagraphNode().append($createTextNode("外面")), outer);
+    }, { discrete: true }));
+    selectDivider(codeEditor);
+    cleanup();
+
+    const tableEditor = mountSlash(DIVIDER_LABELS);
+    act(() => tableEditor.update(() => {
+      const table = $createMegaTableBlockWithEmptyGrid("tableblock01");
+      const cell = table.getFirstDescendant();
+      if (!$isElementNode(cell)) throw new Error("Expected the table cell paragraph");
+      cell.append($createTextNode("格子 /分割"));
+      const outer = $createMegaBlock("text", "outerblock01");
+      outer.append(table);
+      $getRoot().clear().append($createParagraphNode().append($createTextNode("粗体").setFormat("bold")), outer);
+    }, { discrete: true }));
+    selectDivider(tableEditor);
+  });
+
+  it("RN-34-07 hides the divider on the focused block and on its ancestor", async () => {
+    const seen: string[][] = [];
+    for (const focusId of ["blockA000001", "blockB000001"]) {
+      const editor = mountFocused(focusId);
+      act(() => editor.update(() => {
+        const parent = $createMegaBlock("text", "blockA000001");
+        const child = $createMegaBlock("text", "blockB000001");
+        child.append($createTextNode("乙"));
+        parent.append($createTextNode("甲 /"), child);
+        $getRoot().clear().append(parent);
+      }, { discrete: true }));
+      act(() => editor.update(() => {
+        const parent = $getRoot().getFirstChild();
+        const text = $isMegaBlockNode(parent) ? parent.getFirstChild() : null;
+        if (!$isTextNode(text)) throw new Error("Expected the ancestor row");
+        text.selectEnd();
+      }, { discrete: true }));
+      await screen.findByRole("option", { name: "TODO" });
+      seen.push(optionLabels());
+      cleanup();
+    }
+    const target = seen[0];
+    const ancestor = seen[1];
+    if (!target || !ancestor) throw new Error("Expected both focused menus");
+    expect(target.includes("TODO")).toBe(true);
+    expect(target.includes("分割线")).toBe(false);
+    expect(ancestor.includes("TODO")).toBe(true);
+    expect(ancestor.includes("分割线")).toBe(false);
+  });
+
+  it("RN-34-08 inserts the divider inside the focused subtree", async () => {
+    const editor = mountFocused("blockA000001");
+    act(() => editor.update(() => {
+      const parent = $createMegaBlock("text", "blockA000001");
+      parent.append($createTextNode("甲"));
+      const child = $createMegaBlock("text", "blockB000001");
+      const query = $createTextNode("/分割");
+      child.append(query);
+      parent.append(child);
+      $getRoot().clear().append(parent);
+      query.selectEnd();
+    }, { discrete: true }));
+    await screen.findByRole("option", { name: "分割线" });
+    await choose("分割线");
+    typeChar(editor, "X");
+    editor.getEditorState().read(() => {
+      const parent = $getRoot().getFirstChild();
+      if (!$isMegaBlockNode(parent) || parent.getBlockId() !== "blockA000001") throw new Error("Expected the focus target");
+      expect(parent.getChildren().some((child) => child.getType() === "mega-hr-block")).toBe(true);
+      const holder = parent.getChildren().find((child) => $isMegaBlockNode(child) && ownText(child).includes("X"));
+      expect($isMegaBlockNode(holder)).toBe(true);
+      expect(holder?.getParent()).toBe(parent);
+    });
+  });
+
+  it("RN-34-09 offers the divider when the focus id is missing", async () => {
+    const editor = mountFocused("missing00001");
+    act(() => editor.update(() => {
+      const block = $createMegaBlock("text", "blockP000001");
+      const query = $createTextNode("/分割");
+      block.append(query);
+      $getRoot().clear().append(block);
+      query.selectEnd();
+    }, { discrete: true }));
+    await screen.findByRole("option", { name: "分割线" });
+    await choose("分割线");
+    const children = rootChildren(editor) as Array<{ type?: string; blockId?: string }>;
+    expect(children[0]?.blockId).toBe("blockP000001");
+    expect(children[1]?.type).toBe("mega-hr-block");
+  });
+
+  it("RN-34-10 matches the handwritten divider document", async () => {
+    const fixture = readDividerFixture();
+    const editor = mountSlash(DIVIDER_LABELS);
+    act(() => editor.update(() => {
+      const block = $createMegaBlock("text", "blockP000001");
+      const query = $createTextNode("甲 /分割");
+      block.append(query);
+      const bold = $createTextNode("粗");
+      bold.setFormat("bold");
+      $getRoot().clear().append(block, $createParagraphNode().append(bold));
+      query.selectEnd();
+    }, { discrete: true }));
+    captured.blockIds.push("blockQ000001", "blockH000001");
+    await choose("分割线");
+    expect(editor.getEditorState().toJSON()).toEqual(fixture);
+    const ids = blockIdsIn(fixture);
+    expect(ids.every((id) => isBlockId(id))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

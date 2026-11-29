@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { e2eBaseURL } from "./helpers/base-url";
 import { mintSessionCookies } from "./helpers/session";
@@ -691,4 +691,171 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(readerTags.first()).toHaveCSS("color", "rgb(167, 182, 194)");
     expect(errors).toEqual([]);
   });
+
+  test("RN-34-13 slash menu hides the divider on a focused row", async ({ page }) => {
+    const { main, panel } = await openDividerFocus(page);
+    const rows = [
+      main.locator('[data-mega-block][data-block-id="blockA000001"]'),
+      panel.locator('[data-mega-block][data-block-id="blockB000001"]'),
+    ];
+    for (const row of rows) {
+      await placeCaretOnOwnText(row);
+      await page.keyboard.type("/");
+      const menu = page.locator('[data-mega-content="quick-command-menu"]');
+      await expect(menu.getByRole("option", { name: "TODO", exact: true })).toBeVisible();
+      await expect(menu.getByRole("option", { name: "Divider", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Backspace");
+      await expect(menu).toBeHidden();
+    }
+  });
+
+  test("RN-34-14 slash divider stays inside the focused subtree", async ({ page }) => {
+    const { main, panel } = await openDividerFocus(page);
+    const views = [
+      {
+        row: main.locator('[data-mega-block][data-block-id="blockB000001"]'),
+        subtree: main.locator('[data-mega-block][data-block-id="blockA000001"]'),
+      },
+      {
+        row: panel.locator('[data-mega-block][data-block-id="blockC000001"]'),
+        subtree: panel.locator('[data-mega-block][data-block-id="blockB000001"]'),
+      },
+    ];
+    for (const view of views) {
+      await placeCaretOnOwnText(view.row);
+      await page.keyboard.type("/");
+      await page.getByRole("option", { name: "Divider", exact: true }).click();
+      const hr = view.subtree.locator("hr[data-block-id]").last();
+      await expect(hr).toBeVisible();
+    }
+  });
+
+  test("RN-34-15 divider follows the trigger block in en and zh-CN", async ({ page }) => {
+    for (const [lang, name] of [["en", "Divider"], ["zh-CN", "分割线"]] as const) {
+      const docId = `doc_rn34_label_${lang}`;
+      await stubWorkspace(page, docId);
+      await page.goto(`/${lang}/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      const block = editor.locator("[data-mega-block][data-block-id]").first();
+      const blockId = await block.getAttribute("data-block-id");
+      await block.click();
+      await page.keyboard.type("/");
+      await page.getByRole("option", { name, exact: true }).click();
+      const order = await editor.locator("[data-mega-block][data-block-id], hr[data-block-id]").evaluateAll((elements) =>
+        elements.map((element) => (element.tagName === "HR" ? "hr" : element.getAttribute("data-block-id"))),
+      );
+      expect(order[0]).toBe(blockId);
+      expect(order[1]).toBe("hr");
+    }
+  });
+
+  test("RN-34-16 types once on the row after the divider", async ({ page }) => {
+    const { main, panel } = await openDividerFocus(page);
+    const cases = [
+      {
+        view: main,
+        row: main.locator('[data-mega-block][data-block-id="blockB000001"]'),
+        other: panel.locator('[data-mega-block][data-block-id="blockB000001"]'),
+        subtree: main.locator('[data-mega-block][data-block-id="blockA000001"]'),
+        mark: "Ω",
+      },
+      {
+        view: panel,
+        row: panel.locator('[data-mega-block][data-block-id="blockC000001"]'),
+        other: main.locator('[data-mega-block][data-block-id="blockA000001"]'),
+        subtree: panel.locator('[data-mega-block][data-block-id="blockB000001"]'),
+        mark: "Ψ",
+      },
+    ];
+    for (const item of cases) {
+      await placeCaretOnOwnText(item.other);
+      const otherText = await ownRowText(item.other);
+      await placeCaretOnOwnText(item.row);
+      await page.keyboard.type("/");
+      await page.getByRole("option", { name: "Divider", exact: true }).click();
+      const editable = item.view.locator('[contenteditable="true"]');
+      await expect.poll(() => editable.evaluate((root) => {
+        const active = document.activeElement;
+        const anchor = document.getSelection()?.anchorNode ?? null;
+        return Boolean(active && (active === root || root.contains(active)) && anchor && (anchor === root || root.contains(anchor)));
+      })).toBe(true);
+      await page.keyboard.type(item.mark);
+      await expect.poll(() => main.locator('[contenteditable="true"]').evaluate((root, mark) => {
+        const pattern = new RegExp(mark, "g");
+        return (root.textContent?.match(pattern) ?? []).length;
+      }, item.mark)).toBe(1);
+      const landed = item.subtree.locator("hr[data-block-id]").last().locator("xpath=following-sibling::*[@data-mega-block][1]");
+      await expect(landed).toBeVisible();
+      await expect(landed).toContainText(item.mark);
+      expect(await ownRowText(item.other)).toBe(otherText);
+    }
+  });
 });
+
+function nestedDividerBody(): string {
+  const text = (value: string) => ({ detail: 0, format: 0, mode: "normal", style: "", text: value, type: "text", version: 1 });
+  const block = (blockId: string, value: string, children: readonly object[] = []) => ({
+    type: "mega-block",
+    version: 1,
+    blockId,
+    variant: "text",
+    collapsed: false,
+    todoChecked: false,
+    children: [text(value), ...children],
+    direction: null,
+    format: "",
+    indent: 0,
+  });
+  return JSON.stringify({
+    root: {
+      type: "root",
+      version: 1,
+      direction: null,
+      format: "",
+      indent: 0,
+      children: [block("blockA000001", "Alpha", [block("blockB000001", "Bravo", [block("blockC000001", "Charlie")])])],
+    },
+  });
+}
+
+async function openDividerFocus(page: Page): Promise<{ main: Locator; panel: Locator }> {
+  const docId = `doc_rn34_focus_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  await stubWorkspace(page, docId, nestedDividerBody());
+  await page.goto(`/en/workspace/docs/${docId}?block=blockA000001`);
+  const main = page.locator('[data-mega-docs="editor"]');
+  await expect(main).toHaveAttribute("data-mega-block-focus", "blockA000001");
+  await main.locator('[data-mega-block][data-block-id="blockB000001"] > [data-lexical-text="true"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in sidebar" }).click();
+  const panel = page.getByRole("complementary", { name: "Block sidebar" });
+  await expect(panel.locator('[data-mega-content="outliner"]')).toHaveAttribute("data-mega-block-focus", "blockB000001");
+  return { main, panel };
+}
+
+async function placeCaretOnOwnText(row: Locator): Promise<void> {
+  await row.evaluate((element) => {
+    const own = [...element.children].find((child) => child instanceof HTMLElement && child.dataset.lexicalText === "true");
+    const text = own?.firstChild;
+    if (!own || !text) throw new Error("missing own text");
+    const editable = element.closest("[contenteditable='true']");
+    if (editable instanceof HTMLElement) editable.focus();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.collapse(true);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await expect.poll(() => row.evaluate((element) => {
+    const selection = document.getSelection();
+    const own = [...element.children].find((child) => child instanceof HTMLElement && child.dataset.lexicalText === "true");
+    return Boolean(selection?.isCollapsed && own && selection.anchorNode && own.contains(selection.anchorNode));
+  })).toBe(true);
+}
+
+async function ownRowText(row: Locator): Promise<string> {
+  return row.evaluate((element) => [...element.children]
+    .filter((child) => child instanceof HTMLElement && !child.hasAttribute("data-mega-block") && child.tagName !== "HR")
+    .map((child) => child.textContent ?? "")
+    .join(""));
+}

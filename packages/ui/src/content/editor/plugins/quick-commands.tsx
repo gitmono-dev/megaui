@@ -7,9 +7,11 @@ import { createPortal } from "react-dom";
 import {
   $createTextNode,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isLineBreakNode,
   $isParagraphNode,
+  $isRangeSelection,
   $isRootNode,
   $isTextNode,
   COMMAND_PRIORITY_CRITICAL,
@@ -17,13 +19,14 @@ import {
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  type LexicalEditor,
   type LexicalNode,
   type TextNode,
 } from "lexical";
 import { autoLinkEmailMatcher, autoLinkUrlMatcher } from "@lexical/link";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
+import { $createMegaBlock, $createMegaHrBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, parseRoamImageSource, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 import { requestNewTableFocus } from "./outline-table";
@@ -41,9 +44,10 @@ export interface QuickCommandsPluginLabels {
   heading2?: string;
   heading3?: string;
   quote?: string;
+  divider?: string;
 }
 
-type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote";
+type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote" | "divider";
 
 interface QuickCommandDefinition {
   readonly action: QuickCommandAction;
@@ -290,6 +294,79 @@ function applyBlockVariant(node: TextNode, variant: Extract<MegaBlockVariant, "h
   return true;
 }
 
+const ROAM_STATUS_PREFIX = /^\{\{\[\[(?:TODO|DONE)\]\]\}\}(?: ?)/;
+
+function $textTriggersRoam(text: string): boolean {
+  return parseRoamImageSource(text.trim()) !== null || text === "{{[[table]]}}" || ROAM_STATUS_PREFIX.test(text);
+}
+
+function $remainderTriggersRoam(query: TextNode): boolean {
+  const nearest = $nearestMegaBlock(query);
+  const parent = query.getParent();
+  const owner = nearest ?? ($isParagraphNode(parent) && $isRootNode(parent.getParent()) ? parent : null);
+  if (!owner) return false;
+  if ($isMegaBlockNode(owner) && (owner.getVariant() !== "text" || owner.getTableSource())) return false;
+  const children = owner.getChildren();
+  const index = children.indexOf(query);
+  if (index < 0) return false;
+  const previous = children[index - 1];
+  const next = children[index + 1];
+  const remaining = children.filter((child) => child !== query);
+  const first = remaining[0];
+  const start = $isTextNode(previous) && $isTextNode(next) && $textsWouldMerge(previous, next) && first === previous
+    ? previous.getTextContent() + next.getTextContent()
+    : $isTextNode(first) ? first.getTextContent() : null;
+  return start !== null && $textTriggersRoam(start);
+}
+
+function $isLandableTextBlock(node: LexicalNode | null): node is MegaBlockNode {
+  return $isMegaBlockNode(node) && node.getVariant() === "text" && !node.getTableSource();
+}
+
+function $selectOwnTextStart(block: MegaBlockNode): void {
+  const first = block.getFirstChild();
+  if ($isTextNode(first)) {
+    first.select(0, 0);
+    return;
+  }
+  block.select(0, 0);
+}
+
+function applyDivider(query: TextNode): boolean {
+  if (!$variantAnchorAllowed(query) || $removalWouldConvert(query) || $remainderTriggersRoam(query)) return false;
+  $promoteRootParagraphs();
+  const block = $nearestMegaBlock(query);
+  if (!block) return false;
+  query.remove();
+  const hr = $createMegaHrBlock(generateBlockId());
+  block.insertAfter(hr);
+  const next = hr.getNextSibling();
+  if ($isLandableTextBlock(next)) {
+    $selectOwnTextStart(next);
+    return true;
+  }
+  const fresh = $createMegaBlock("text", generateBlockId());
+  hr.insertAfter(fresh);
+  fresh.select(0, 0);
+  return true;
+}
+
+function dividerVisible(editor: LexicalEditor): boolean {
+  const root = editor.getRootElement();
+  if (!root) return true;
+  const outliner = root.closest<HTMLElement>('[data-mega-content="outliner"]');
+  if (!outliner?.hasAttribute("data-mega-block-focus")) return true;
+  let blockId: string | null = null;
+  editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) return;
+    blockId = $nearestMegaBlock(selection.anchor.getNode())?.getBlockId() ?? null;
+  });
+  if (!blockId) return false;
+  const block = [...root.querySelectorAll<HTMLElement>("[data-mega-block][data-block-id]")].find((element) => element.dataset.blockId === blockId);
+  return block?.dataset.megaBlockFocus === "descendant";
+}
+
 function triggerForAction(action: QuickCommandAction): string | null {
   switch (action) {
     case "page-reference":
@@ -305,6 +382,7 @@ function triggerForAction(action: QuickCommandAction): string | null {
     case "heading2":
     case "heading3":
     case "quote":
+    case "divider":
       return null;
     default: {
       const _exhaustive: never = action;
@@ -321,6 +399,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
   const keyboardSelectedIndexRef = useRef(0);
   const selectOptionAndCleanUpRef = useRef<((option: QuickCommandOption) => void) | null>(null);
 
+  const offerDivider = Boolean(labels.divider) && dividerVisible(editor);
   const definitions = useMemo<readonly QuickCommandDefinition[]>(() => {
     const commands: QuickCommandDefinition[] = [
       { action: "todo", label: labels.todo, shortcut: "⌘↵" },
@@ -339,8 +418,9 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     for (const [action, label, shortcut] of extras) {
       if (label) commands.push({ action, label, shortcut });
     }
+    if (labels.divider && offerDivider) commands.push({ action: "divider", label: labels.divider, shortcut: "---" });
     return commands;
-  }, [labels.blockReference, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo]);
+  }, [labels.blockReference, labels.divider, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo, offerDivider]);
 
   const options = useMemo(() => {
     const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
@@ -365,6 +445,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
   }, [query, setKeyboardHighlight]);
 
   const applyCommandToTextNode = useCallback((node: TextNode, action: QuickCommandAction): boolean => {
+    if (action === "divider") return applyDivider(node);
     const variant = variantForAction(action);
     if (variant) return applyBlockVariant(node, variant);
     if (action === "image") {
@@ -413,9 +494,10 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     (option: QuickCommandOption, nodeToRemove: TextNode | null, closeMenu: () => void) => {
       closeMenu();
       if (!nodeToRemove) return;
-      applyCommandToTextNode(nodeToRemove, option.definition.action);
+      const applied = applyCommandToTextNode(nodeToRemove, option.definition.action);
+      if (applied && option.definition.action === "divider") queueMicrotask(() => editor.focus());
     },
-    [applyCommandToTextNode],
+    [applyCommandToTextNode, editor],
   );
 
   const setSelectOptionAndCleanUp = useCallback(

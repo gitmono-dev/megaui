@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
 import React, { useEffect } from 'react'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -136,6 +139,17 @@ describe('MegaContentReader block types (AC1)', () => {
     const { container } = render(<MegaContentReader stateJSON={stateJSON} />)
     const hr = container.querySelector('hr[data-block-id="hr-1"]')
     expect(hr).not.toBeNull()
+  })
+
+  it('RN-34-12 renders the saved divider by its block id', () => {
+    const relative = '../../../../content/src/nodes/__fixtures__/divider-doc.json'
+    const viaMeta = new URL(/* @vite-ignore */ relative, import.meta.url)
+    const file = viaMeta.protocol === 'file:'
+      ? viaMeta
+      : pathToFileURL(resolve(dirname(resolve(process.cwd(), decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\//, ''))), relative))
+    const stateJSON = readFileSync(file, 'utf8')
+    const { container } = render(<MegaContentReader stateJSON={stateJSON} />)
+    expect(container.querySelector('hr[data-block-id="blockH000001"]')).not.toBeNull()
   })
 
   it('renders a table block (@lexical/table) inside a mega-table-block container', () => {

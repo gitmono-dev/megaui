@@ -217,6 +217,7 @@ function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverr
         heading2: t.workspace.docEdit.slashMenu.heading2,
         heading3: t.workspace.docEdit.slashMenu.heading3,
         quote: t.workspace.docEdit.slashMenu.quote,
+        divider: t.workspace.docEdit.slashMenu.divider,
       }} />
       <ImagePlugin labels={t.workspace.docEdit.images} onError={onReferenceCreateError} upload={uploadImage} />
       <TableControlsPlugin labels={t.workspace.docEdit.tableControls} />
