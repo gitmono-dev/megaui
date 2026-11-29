@@ -151,3 +151,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 查看 push queue（ADM-13）
 
 `GET /api/v1/push-queue/snapshot` 与 `/metrics` 只读。成功时 1 次探测加 2 次业务 GET。任一业务读取失败时不保留另一个的旧页面状态。代码门失败时业务 GET 数为 0。页面没有 pause、resume、clear 或 cancel。
+
+## 暂停和恢复 push queue（ADM-26）
+
+`POST /api/v1/push-queue/pause` 与 `/resume`。操作前读取队列是否已经暂停。原本已暂停时，pause 不发反向 resume。原本在运行时，pause 的补偿才是 resume。resume 只在操作前确实是暂停时才把补偿定为 pause。确认文案写明这是全局动作，服务端不信任确认字段。非代码管理员业务 POST 数为 0。未知结果不自动再发。

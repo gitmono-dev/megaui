@@ -1784,7 +1784,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Split:** 自 `ADM-14` 拆出。
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `POST /api/v1/push-queue/pause` 与 `/resume`。唯一行为轴：切换队列运行状态。
 
@@ -1794,15 +1794,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 操作前读取队列是否已经暂停。原本已暂停时，pause 不发反向 resume。原本在运行时，pause 的补偿才是 resume。resume 只在操作前确实是暂停时才把补偿定为 pause。
-- [ ] 确认文案写明这是全局动作。服务端不信任确认字段。
-- [ ] 非代码管理员业务 POST 数为 0。
-- [ ] 未知结果不自动再发。
+- [x] 操作前读取队列是否已经暂停。原本已暂停时，pause 不发反向 resume。原本在运行时，pause 的补偿才是 resume。resume 只在操作前确实是暂停时才把补偿定为 pause。
+- [x] 确认文案写明这是全局动作。服务端不信任确认字段。
+- [x] 非代码管理员业务 POST 数为 0。
+- [x] 未知结果不自动再发。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-push-queue-run.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-push-queue-run.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-push-queue-run.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-push-queue-run.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2303,7 +2303,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-24 | 2026-11-29 12:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-member-remove.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了移除成员 | `aa1d467` | 推送 `cc8d88c..aa1d467`；`quality` 由后续卡补记 | 未发布 |
 | ADM-25 | 2026-11-29 12:47:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-list.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了通知事件类型 | `c7cffab` | 推送 `aa1d467..c7cffab`；`quality` 由后续卡补记 | 未发布 |
 | ADM-12 | 2026-11-29 13:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了通知更新 | `2f8c54e` | 推送 `c7cffab..2f8c54e`；`quality` 由后续卡补记 | 未发布 |
-| ADM-13 | 2026-11-29 13:59:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了 push queue 读取 | 本提交 | 推送后由 ADM-26 补记 | 未发布 |
+| ADM-13 | 2026-11-29 13:59:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-read.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了 push queue 读取 | `f0fb591` | 推送 `2f8c54e..f0fb591`；`quality` 由后续卡补记 | 未发布 |
+| ADM-26 | 2026-11-29 14:08:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-push-queue-run.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了暂停和恢复 | 本提交 | 推送后由 ADM-27 补记 | 未发布 |
 
 ## Review log
 
