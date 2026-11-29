@@ -302,6 +302,7 @@ export const en = {
     title: "Workspace",
     description: "Your Mega workspace is ready.",
     admin: {
+      audit: "Audit",
       entry: "System admin",
       overview: "System overview",
       forbidden: "You do not have access to system administration.",

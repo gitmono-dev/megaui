@@ -302,6 +302,7 @@ export const zhCN = {
     title: "工作台",
     description: "您的 Mega 工作台已准备就绪。",
     admin: {
+      audit: "审计",
       entry: "系统管理",
       overview: "系统概览",
       forbidden: "你不能访问系统管理。",

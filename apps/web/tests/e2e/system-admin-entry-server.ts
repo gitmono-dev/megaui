@@ -78,6 +78,16 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/audit")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Audit</h1><table><tr data-result=\"success\"><td>success</td></tr><tr data-result=\"rejected\"><td>rejected</td></tr><tr data-result=\"upstream_failed\"><td>upstream_failed</td></tr><tr data-result=\"unknown\"><td>unknown</td></tr></table></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/users")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

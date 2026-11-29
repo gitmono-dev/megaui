@@ -98,6 +98,10 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 `GET /api/mega/system-admin/users` 只列出已有用户，按 `id` 稳定分页，默认 50，最大 100。没有邮箱新建入口。`/{lang}/workspace/admin/users` 把角色和禁用提交到 `ADM-04`、`ADM-21` 的路径，并展示 404、409、403。非管理员直接打开页面得到 403，列表请求数为 0。
 
+## 审计列表（ADM-06）
+
+`GET /api/mega/system-admin/audit` 按 `created_at desc, id desc` 分页，使用 `beforeCreatedAt` 与 `beforeId` 游标。时间戳相同时不重复、不漏行。只返回 id、actor、action、target_ref、result、reason_code、request_id、created_at，不返回 recovery_json。页面区分 success、rejected、upstream_failed、unknown。非管理员 403。
+
 ## 后台入口（ADM-20）
 
 工作区壳层只在 `me.systemAdmin` 为 true 时显示系统管理链接。mega2 探测不可用不会隐藏这个入口。直接打开 `/{lang}/workspace/admin` 时，非管理员得到 403。系统管理员看到空的概览壳，本卡不加载队列或 Orion。隔离 Playwright 配置不读取仓库 `.env`。

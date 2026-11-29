@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
+import { readSystemAdminAudit } from "@/lib/system-admin/audit-read";
 import { readSystemAdminMe, requireSystemAdmin } from "@/lib/system-admin/gate";
 import { setSystemAdminBanned } from "@/lib/system-admin/ban";
 import { changeSystemAdminRole } from "@/lib/system-admin/role";
@@ -18,6 +19,23 @@ const banSchema = z.object({
 const usersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   after: z.string().optional(),
+});
+const auditQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  beforeCreatedAt: z.string().datetime().optional(),
+  beforeId: z.string().optional(),
+}).refine(value => Boolean(value.beforeCreatedAt) === Boolean(value.beforeId));
+
+registerMegaRoute({
+  match: (method, segments) => method === "GET" && only(segments, ["system-admin", "audit"]),
+  handle: async (context) => {
+    await requireSystemAdmin(context.headers);
+    const query = auditQuerySchema.parse(Object.fromEntries(context.searchParams));
+    return readSystemAdminAudit({
+      limit: query.limit,
+      before: query.beforeCreatedAt && query.beforeId ? { createdAt: query.beforeCreatedAt, id: query.beforeId } : undefined,
+    });
+  },
 });
 
 registerMegaRoute({

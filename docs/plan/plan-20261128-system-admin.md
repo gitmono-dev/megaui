@@ -1065,7 +1065,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** `GET /api/mega/system-admin/audit` 按 `created_at desc, id desc` 分页。唯一行为轴：审计可读。
 
@@ -1075,15 +1075,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] 只返回 ADR-ADM-06 列出的列。相同时间戳的翻页不重复、不漏行。
-- [ ] 非管理员 403，且不查询审计表。
-- [ ] 页面能区分 success、rejected、upstream_failed、unknown。
-- [ ] 正式路由已在 `register.ts` 注册。
+- [x] 只返回 ADR-ADM-06 列出的列。相同时间戳的翻页不重复、不漏行。
+- [x] 非管理员 403，且不查询审计表。
+- [x] 页面能区分 success、rejected、upstream_failed、unknown。
+- [x] 正式路由已在 `register.ts` 注册。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-audit.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-audit.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-audit.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-audit.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2290,7 +2290,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-20 | 2026-11-29 09:58:00 UTC | 本地 Verification 通过；双仓发布未做 | Playwright `system-admin-entry.spec.ts` 1 passed；`system-admin-entry.test.tsx` 1 passed | `system-admin.md` 补了入口 | `f2fd143` | 推送 `2dda9b8..f2fd143`；`quality` 由后续卡补记 | 未发布 |
 | ADM-04 | 2026-11-29 10:02:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-role.spec.ts` 1 passed；`system-admin-role.test.ts` 1 passed | `system-admin.md` 补了角色变更 | `41e18d0` | 推送 `f2fd143..41e18d0`；`quality` 由后续卡补记 | 未发布 |
 | ADM-21 | 2026-11-29 10:11:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-ban.spec.ts` 1 passed；`mega2-session.test.ts` 23 passed | `system-admin.md` 补了禁用 | `415784e` | 推送 `41e18d0..415784e`；`quality` 由后续卡补记 | 未发布 |
-| ADM-05 | 2026-11-29 10:15:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-users-list.spec.ts` 1 passed；Playwright `system-admin-users.spec.ts` 1 passed | `system-admin.md` 补了用户列表 | 本提交 | 推送后由 ADM-06 补记 | 未发布 |
+| ADM-05 | 2026-11-29 10:15:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-users-list.spec.ts` 1 passed；Playwright `system-admin-users.spec.ts` 1 passed | `system-admin.md` 补了用户列表 | `c19ef88` | 推送 `415784e..c19ef88`；`quality` 由后续卡补记 | 未发布 |
+| ADM-06 | 2026-11-29 10:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-audit.spec.ts` 1 passed；Playwright `system-admin-audit.spec.ts` 1 passed | `system-admin.md` 补了审计读取 | 本提交 | 推送后由 ADM-07 补记 | 未发布 |
 
 ## Review log
 

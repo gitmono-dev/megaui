@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "apps/web/tests/e2e",
-  testMatch: ["system-admin-entry.spec.ts", "system-admin-users.spec.ts"],
+  testMatch: ["system-admin-entry.spec.ts", "system-admin-users.spec.ts", "system-admin-audit.spec.ts"],
   fullyParallel: false,
   workers: 1,
   reporter: "list",
