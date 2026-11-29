@@ -145,6 +145,11 @@ export interface CreateAuthConfig {
    * FSL-133: the old enterprise options (pairing, operation policy, session projection) are gone.
    */
   feishuLogin?: FeishuLoginPluginOptions;
+  /**
+   * ADM-35: called after a Better Auth session row is created. The web app uses it for Google
+   * proofs and credentials. A throw fails session creation.
+   */
+  onSessionCreated?: (session: { readonly id: string; readonly userId: string }) => Promise<void>;
 }
 
 function requireNonEmpty(value: string | undefined, name: string): string {
@@ -240,6 +245,16 @@ export function createAuth(config: CreateAuthConfig) {
                     : normalizePersistedUserImage(userRecord.image),
               },
             };
+          },
+        },
+      },
+      session: {
+        create: {
+          after: async (created) => {
+            if (!config.onSessionCreated) return;
+            const userId = "userId" in created && typeof created.userId === "string" ? created.userId : "";
+            if (!created.id || userId === "") return;
+            await config.onSessionCreated({ id: created.id, userId });
           },
         },
       },

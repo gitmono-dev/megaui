@@ -18,7 +18,7 @@ import {
 import { resolveAuthMailRuntime } from "./email-runtime";
 import { getRuntimeSecrets } from "./env";
 import { readFeishuLoginConfig } from "./feishu-login-config";
-import { recordFeishuLoginProof } from "./system-admin/login-proof";
+import { recordFeishuLoginProof, recordOAuthSessionProof } from "./system-admin/login-proof";
 
 // megaui-only (WA-01): app-local better-auth singleton via PK-06 `createAuth`.
 // FSL-132: only two constructions remain, legacy (email and password, social
@@ -183,6 +183,7 @@ export function prepareWebAuth() {
       db,
       email: createEmailSender({ defaultFrom, provider }),
       socialProviders,
+      onSessionCreated: session => recordOAuthSessionProof(session),
       trustedOrigins: {
         appBaseUrl: secrets.appBaseUrl,
         betterAuthUrl: secrets.betterAuthUrl,

@@ -45,6 +45,11 @@ function isImpersonated(snapshot: WebSessionSnapshot): boolean {
   return validText(snapshot.session.impersonatedBy);
 }
 
+/** ADM-35: impersonated sessions do not receive a system-admin credential. */
+export function systemAdminCredentialAllowed(session: { readonly impersonatedBy?: string | null }): boolean {
+  return !validText(session.impersonatedBy);
+}
+
 /** Pure legacy decision layer: any valid Better Auth session is the actor. */
 export function createLegacyWebActorResolver(ports: LegacyWebActorResolverPorts) {
   return async (headers: Headers): Promise<WebActor | null> => {

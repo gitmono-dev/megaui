@@ -51,3 +51,9 @@ HTTP 回答 `404`，响应体 `{ "error": "NOT_FOUND" }`，`Cache-Control: no-st
 ## 拦住未证明的邮箱关联（ADM-33）
 
 `trustedProviders` 为空。GitHub 不再把每个资料都标成邮箱已验证；只有资料明确给出 `email_verified` 或 `emailVerified` 为 true 时才这样标记。Google 和 GitHub 都不会因为在可信列表里而关联到已有用户。
+
+## legacy 与 Google 会话凭证（ADM-35）
+
+`POST /api/mega/system-admin/verify-email/request` 只给当前会话用户自己的邮箱发信，每分钟最多一次。`consume` 只接受服务端保存的 token hash，15 分钟内有效，并用 `consumed_at` 防止重放。消费成功时写入 `legacy_verified` 并创建新会话；只有当时 `role = system_admin` 才给这个新会话写凭证。旧会话不会补发凭证。
+
+Google 登录在会话创建后写入 `oauth_verified`，并且只在资料对应的本地邮箱已验证、且当时已是系统管理员时签发凭证。GitHub 不写证明、不签发凭证。首次升权后的签发仍由 `ADM-36` 负责。

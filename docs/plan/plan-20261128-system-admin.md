@@ -579,7 +579,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Split:** 自 `ADM-33` 拆出。
 
@@ -591,16 +591,16 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] `POST /api/mega/system-admin/verify-email/request` 只允许当前会话用户请求自己的邮箱，使用现有邮件 provider，限流每分钟 1 次。
-- [ ] `POST /api/mega/system-admin/verify-email/consume` 只接受服务端保存的 token hash，15 分钟内有效，原子标记 `consumed_at`，不可重放。
-- [ ] 消费成功时写 `legacy_verified`，创建新会话。只有此时 `role=system_admin` 才给新会话签发凭证；普通用户不签发。尚不是 `system_admin` 的首次引导不在本卡签发，消费成功后的签发由 `ADM-36` 在同一请求内完成。
-- [ ] 只有 Google 明确验证同一邮箱时才写 `oauth_verified`。GitHub 不写 proof、不消费 pending、不签发凭证。Google 只有在此时 `role=system_admin` 才给新会话签发凭证。首次升权后的签发由 `ADM-36` 负责。
-- [ ] 普通用户先验证、之后被授管理员，旧会话没有 `system_admin_session` 行；重新合格登录的新会话才有该行。正式 403 验收由 `ADM-03` 与 `ADM-04` 负责。
+- [x] `POST /api/mega/system-admin/verify-email/request` 只允许当前会话用户请求自己的邮箱，使用现有邮件 provider，限流每分钟 1 次。
+- [x] `POST /api/mega/system-admin/verify-email/consume` 只接受服务端保存的 token hash，15 分钟内有效，原子标记 `consumed_at`，不可重放。
+- [x] 消费成功时写 `legacy_verified`，创建新会话。只有此时 `role=system_admin` 才给新会话签发凭证；普通用户不签发。尚不是 `system_admin` 的首次引导不在本卡签发，消费成功后的签发由 `ADM-36` 在同一请求内完成。
+- [x] 只有 Google 明确验证同一邮箱时才写 `oauth_verified`。GitHub 不写 proof、不消费 pending、不签发凭证。Google 只有在此时 `role=system_admin` 才给新会话签发凭证。首次升权后的签发由 `ADM-36` 负责。
+- [x] 普通用户先验证、之后被授管理员，旧会话没有 `system_admin_session` 行；重新合格登录的新会话才有该行。正式 403 验收由 `ADM-03` 与 `ADM-04` 负责。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/auth/src/social-providers.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-login-proof.spec.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/auth/src/social-providers.test.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`
 
@@ -2280,7 +2280,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-01 | 2026-11-29 08:46:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 14 passed；`role-scope.test.ts` 70 passed | `system-admin.md` 补了表说明 | `f312105b43ea915a2c4927ef95e63e8dad15224c` | 推送 `77888a8..f312105`；`quality` 由后续卡补记 | 未发布 |
 | ADM-17 | 2026-11-29 08:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `migrate.test.ts` 与 `schema.test.ts` 共 17 passed | `system-admin.md` 补了审计表 | `0234f93` | 推送 `f312105..0234f93`；`quality` 由后续卡补记 | 未发布 |
 | ADM-19 | 2026-11-29 08:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 1 passed；`signup.test.ts` 32 passed | `system-admin.md` 补了飞书证明 | `dcc063a` | 推送 `0234f93..dcc063a`；`quality` 由后续卡补记 | 未发布 |
-| ADM-33 | 2026-11-29 08:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `social-providers.test.ts` 3 passed；`system-admin-login-proof.spec.ts` 1 passed | `system-admin.md` 补了关联边界 | 本提交 | 推送后由 ADM-35 补记 | 未发布 |
+| ADM-33 | 2026-11-29 08:54:00 UTC | 本地 Verification 通过；双仓发布未做 | `social-providers.test.ts` 3 passed；`system-admin-login-proof.spec.ts` 1 passed | `system-admin.md` 补了关联边界 | `1dd4fa1` | 推送 `dcc063a..1dd4fa1`；`quality` 由后续卡补记 | 未发布 |
+| ADM-35 | 2026-11-29 08:58:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 2 passed；`social-providers.test.ts` 3 passed | `system-admin.md` 补了 legacy/Google 凭证 | 本提交 | 推送后由 ADM-31 补记 | 未发布 |
 
 ## Review log
 

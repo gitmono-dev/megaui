@@ -1,7 +1,18 @@
 // ADM-19: a successful Feishu login records the verification email and, only for an
 // existing system_admin, a session credential. It never changes user.role.
 import { createHash, randomBytes } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+const sentVerificationUrls: string[] = [];
+vi.mock("@megaui/email", () => ({
+  createEmailSender: () => ({
+    sendVerificationEmail: async (_to: string, params: { verificationUrl: string }) => {
+      sentVerificationUrls.push(params.verificationUrl);
+      return { success: true };
+    },
+    sendResetPasswordEmail: async () => ({ success: true }),
+  }),
+}));
 
 import { FEISHU_LOGIN_FLOW_COOKIE } from "@megaui/auth";
 import {
@@ -13,8 +24,9 @@ import {
 } from "@megaui/database";
 import { createIsolatedPostgres, isDockerAvailable, type IsolatedPostgres } from "@megaui/database/test-support";
 
+import { POST as megaPost } from "@/app/api/mega/[...segments]/route";
 import { getAuth } from "@/lib/auth";
-import { recordFeishuLoginProof } from "@/lib/system-admin/login-proof";
+import { recordFeishuLoginProof, recordOAuthSessionProof } from "@/lib/system-admin/login-proof";
 
 const dockerAvailable = await isDockerAvailable();
 if (!dockerAvailable) {
@@ -168,5 +180,129 @@ describe("ADM-19 Feishu login proof", () => {
     expect(blocked.status).toBe(503);
     expect((await getPool().query(`select id from "session"`)).rowCount).toBe(sessionsBefore);
     expect(await roleOf(userId)).toBe("system_admin");
+  }, 180_000);
+});
+
+describe("ADM-35 legacy and Google session credentials", () => {
+  afterAll(async () => {
+    const errors: unknown[] = [];
+    for (const end of [() => closeDatabaseClient(), () => isolated?.destroy()]) {
+      try { await end(); } catch (error) { errors.push(error); }
+    }
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    if (errors.length) throw new AggregateError(errors, "ADM-35 cleanup failed");
+  }, 120_000);
+
+  it("issues a credential only when the user is already a system admin", async () => {
+    isolated = await createIsolatedPostgres();
+    await isolated.migrate();
+    Object.assign(process.env, {
+      AUTH_MODE: "legacy",
+      NODE_ENV: "test",
+      DATABASE_URL: isolated.databaseUrl,
+      BETTER_AUTH_SECRET: "adm35-contract-secret-at-least-32-characters",
+      BETTER_AUTH_URL: ORIGIN,
+      APP_BASE_URL: ORIGIN,
+      BETTER_AUTH_TRUSTED_ORIGINS: ORIGIN,
+      EMAIL_PROVIDER: "test",
+      EMAIL_DEFAULT_FROM: "noreply@example.com",
+      MEGAUI_APP_NAME: "megaui",
+    });
+    delete process.env.AUTH_PROVIDER;
+    sentVerificationUrls.length = 0;
+
+    const signedUp = await getAuth().handler(new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ email: EMAIL, password: "adm35-password-long-enough", name: "Ada" }),
+    }));
+    expect(signedUp.status).toBe(200);
+    const cookie = signedUp.headers.getSetCookie().find(entry => entry.startsWith("better-auth.session_token="))?.split(";", 1)[0];
+    if (!cookie) throw new Error("sign-up issued no session cookie");
+    const userId = (await getPool().query<{ id: string }>(`select id from "user"`)).rows[0]!.id;
+    const oldSession = (await getPool().query<{ id: string }>(`select id from "session" where user_id = $1`, [userId])).rows[0]!.id;
+
+    const request = async (email?: string) => megaPost(new Request(`${ORIGIN}/api/mega/system-admin/verify-email/request`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+      body: JSON.stringify(email === undefined ? {} : { email }),
+    }), { params: Promise.resolve({ segments: ["system-admin", "verify-email", "request"] }) });
+
+    expect((await request("other@example.com")).status).toBe(403);
+    expect((await request()).status).toBe(200);
+    expect((await request()).status).toBe(409);
+    const token = new URL(sentVerificationUrls[0]!).searchParams.get("token");
+    if (!token) throw new Error("verification email had no token");
+
+    const consume = () => megaPost(new Request(`${ORIGIN}/api/mega/system-admin/verify-email/consume`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+      body: JSON.stringify({ token }),
+    }), { params: Promise.resolve({ segments: ["system-admin", "verify-email", "consume"] }) });
+    expect((await consume()).status).toBe(200);
+    expect((await consume()).status).not.toBe(200);
+    const proofs = await getPool().query<{ method: string }>(
+      `select method from system_admin_login_proof where user_id = $1`,
+      [userId],
+    );
+    expect(proofs.rows).toEqual([{ method: "legacy_verified" }]);
+    expect((await getPool().query(`select session_id from system_admin_session`)).rowCount).toBe(0);
+    expect((await getPool().query(`select id from "session" where id = $1`, [oldSession])).rowCount).toBe(1);
+
+    await getPool().query(`update "user" set role = 'system_admin' where id = $1`, [userId]);
+    expect((await getPool().query(`select session_id from system_admin_session where session_id = $1`, [oldSession])).rowCount).toBe(0);
+
+    await getPool().query(`delete from system_admin_email_token where user_id = $1`, [userId]);
+    sentVerificationUrls.length = 0;
+    expect((await request()).status).toBe(200);
+    const adminToken = new URL(sentVerificationUrls.at(-1)!).searchParams.get("token");
+    if (!adminToken) throw new Error("second verification email had no token");
+    const issued = await megaPost(new Request(`${ORIGIN}/api/mega/system-admin/verify-email/consume`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+      body: JSON.stringify({ token: adminToken }),
+    }), { params: Promise.resolve({ segments: ["system-admin", "verify-email", "consume"] }) });
+    expect(issued.status).toBe(200);
+    const body = await issued.json() as { data: { sessionId: string } };
+    const credential = await getPool().query<{ session_id: string }>(`select session_id from system_admin_session`);
+    expect(credential.rows.map(row => row.session_id)).toEqual([body.data.sessionId]);
+    expect(credential.rows[0]!.session_id).not.toBe(oldSession);
+
+    const googleSession = randomBytes(16).toString("hex");
+    await getPool().query(
+      `insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
+       values ('acct-google', 'google-subject', 'google', $1, now(), now())`,
+      [userId],
+    );
+    await getPool().query(
+      `insert into "session" (id, expires_at, token, created_at, updated_at, user_id)
+       values ($1, now() + interval '1 hour', 'google-token', now(), now(), $2)`,
+      [googleSession, userId],
+    );
+    await getPool().query(`update "user" set email_verified = true where id = $1`, [userId]);
+    await recordOAuthSessionProof({ id: googleSession, userId });
+    expect((await getPool().query(
+      `select method from system_admin_login_proof where user_id = $1 and method = 'oauth_verified'`,
+      [userId],
+    )).rowCount).toBe(1);
+    expect((await getPool().query(`select session_id from system_admin_session where session_id = $1`, [googleSession])).rowCount).toBe(1);
+
+    const githubSession = randomBytes(16).toString("hex");
+    await getPool().query(
+      `insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
+       values ('acct-github', 'github-subject', 'github', $1, now(), now())`,
+      [userId],
+    );
+    await getPool().query(
+      `insert into "session" (id, expires_at, token, created_at, updated_at, user_id)
+       values ($1, now() + interval '1 hour', 'github-token', now(), now(), $2)`,
+      [githubSession, userId],
+    );
+    const oauthProofs = (await getPool().query(`select id from system_admin_login_proof where method = 'oauth_verified'`)).rowCount;
+    await recordOAuthSessionProof({ id: githubSession, userId });
+    expect((await getPool().query(`select id from system_admin_login_proof where method = 'oauth_verified'`)).rowCount).toBe(oauthProofs);
+    expect((await getPool().query(`select session_id from system_admin_session where session_id = $1`, [githubSession])).rowCount).toBe(0);
   }, 180_000);
 });
