@@ -8,7 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { ProseBlock, TreeNode, Workspace } from "@megaui/core";
+import type { TreeNode, Workspace } from "@megaui/core";
 import { sortTreeNodesByKindThenName } from "@megaui/core";
 import type { FileTreeNode } from "@megaui/ui/file-tree";
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
@@ -21,6 +21,7 @@ import { CodePathTree } from "./components/code-path-tree";
 import { CodePathLoading, CodePathTreeError } from "./components/code-path-tree-state";
 import { ancestorPaths, findNode, mergeTreeNodes, readRememberedDirectories, rememberDirectory } from "./lib/code-path-tree";
 import { shouldForcePlainText, type SourceFilePayload } from "./lib/code-path-source";
+import { isPreviewableImage } from "../components/image-path";
 
 // megaui-only (FS-92): wait for navigation before mounting actionable content.
 export default function CodePathPage() {
@@ -81,6 +82,7 @@ function ReadyCodePathPage({ params, searchParams }: {
   );
   const activeNode = findNode(mergedTree, fullPath);
   const isDirectory = activeNode?.kind === "directory";
+  const isImage = activeNode?.kind === "file" && isPreviewableImage(fullPath);
 
   useEffect(() => {
     if (!isDirectory || !fullPath) return;
@@ -90,7 +92,7 @@ function ReadyCodePathPage({ params, searchParams }: {
   const sourceQuery = useQuery({
     queryKey: megaQueryKeys.sourceFile(fullPath),
     queryFn: () => megaGet<SourceFilePayload>("source-file", { path: fullPath }),
-    enabled: Boolean(fullPath) && activeNode?.kind === "file",
+    enabled: Boolean(fullPath) && activeNode?.kind === "file" && !isImage,
     retry: false,
   });
   const previewAvailable =
@@ -104,12 +106,6 @@ function ReadyCodePathPage({ params, searchParams }: {
         : previewAvailable
           ? "preview"
           : "code";
-  const readmeQuery = useQuery({
-    queryKey: [...megaQueryKeys.readme(), fullPath] as const,
-    queryFn: () => megaGet<ProseBlock[]>("readme", { path: fullPath }),
-    enabled: Boolean(fullPath) && tab === "preview" && previewAvailable,
-    retry: false,
-  });
   const requiredTreePaths = new Set(["", ...ancestorPaths(fullPath)]);
   if (isDirectory && fullPath) requiredTreePaths.add(fullPath);
   const treePending = dirPaths.some(
@@ -126,6 +122,13 @@ function ReadyCodePathPage({ params, searchParams }: {
     ? sortTreeNodesByKindThenName(childrenByPath.get(fullPath) ?? activeNode?.children ?? [])
     : [];
   const dirChildrenPending = isDirectory && Boolean(fullPath) && !childrenByPath.has(fullPath);
+  const dirReadme = dirChildren.find((child) => child.kind === "file" && child.name.toLowerCase() === "readme.md");
+  const directoryReadmeQuery = useQuery({
+    queryKey: megaQueryKeys.sourceFile(dirReadme?.path ?? ""),
+    queryFn: () => megaGet<SourceFilePayload>("source-file", { path: dirReadme!.path }),
+    enabled: isDirectory && Boolean(dirReadme),
+    retry: false,
+  });
   const rootTreeReady =
     childrenByPath.has("") ||
     treeQueries.some((query, index) => dirPaths[index] === "" && query.isError);
@@ -164,16 +167,17 @@ function ReadyCodePathPage({ params, searchParams }: {
 
   const contentState: CodePathContentState = (() => {
     if (isDirectory)
-      return { children: dirChildren, kind: "directory", pending: dirChildrenPending };
+      return { children: dirChildren, kind: "directory", pending: dirChildrenPending,
+        readmeName: dirReadme?.name, readme: directoryReadmeQuery.data,
+        readmePending: Boolean(dirReadme) && directoryReadmeQuery.isPending,
+        readmeError: directoryReadmeQuery.isError, retryReadme: () => void directoryReadmeQuery.refetch() };
     if (pathUnresolved || sourceNotFound) return { kind: "not-found" };
+    if (isImage) return { kind: "image" };
     if (sourceQuery.isError)
       return { kind: "source-error", onRetry: () => void sourceQuery.refetch() };
     if (sourceQuery.isPending || activeNode?.kind !== "file") return { kind: "file-loading" };
-    if (tab === "preview" && readmeQuery.isPending) return { kind: "preview-loading" };
-    if (tab === "preview" && readmeQuery.isError)
-      return { kind: "preview-error", onRetry: () => void readmeQuery.refetch() };
-    if (tab === "preview") return { blocks: readmeQuery.data ?? [], kind: "preview" };
     if (!sourceQuery.data) return { kind: "file-loading" };
+    if (tab === "preview") return { markdown: sourceQuery.data.content, kind: "preview" };
     return {
       forcePlainText: shouldForcePlainText(sourceQuery.data),
       kind: "blob",
@@ -184,7 +188,7 @@ function ReadyCodePathPage({ params, searchParams }: {
   return (
     <main
       data-mega-code="page"
-      style={{ display: "grid", gridTemplateColumns: "240px 1fr", minHeight: "100%" }}
+      style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", minHeight: "100%" }}
     >
       <CodePathTree
         activePath={fullPath}
@@ -205,6 +209,7 @@ function ReadyCodePathPage({ params, searchParams }: {
           pathSegments={pathSegments}
           previewAvailable={previewAvailable}
           previewLabel={code.file.header.tabs.preview}
+          selectedTab={tab}
           tabsAriaLabel={code.file.header.tabsAriaLabel}
           workspaceBase={workspaceBase}
           workspaceName={workspaceQuery.data?.name ?? "code"}

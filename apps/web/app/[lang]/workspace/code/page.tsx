@@ -7,9 +7,7 @@
 //   it is optional decoration, so a load failure hides it instead of the page.
 "use client";
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { File as FileGlyph, Folder } from "lucide-react";
 import { useMemo, type CSSProperties } from "react";
 
 import type { ProseBlock, RootEntry } from "@megaui/core";
@@ -20,6 +18,7 @@ import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui
 
 import { useTranslation } from "@/hooks/use-translation";
 import { MarkdownContent } from "@/components/markdown-content";
+import { CodeEntryList } from "./components/code-entry-list";
 
 const sectionStyle: CSSProperties = {
   background: MEGA_TOKENS.bg,
@@ -135,21 +134,7 @@ export default function CodeRootPage() {
             {code.table.empty}
           </p>
         ) : (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {entries.map((entry) => {
-              const href = `${workspaceBase}/code/${entry.path.split("/").map(encodeURIComponent).join("/")}`;
-              const isDirectory = entry.kind === "directory";
-              const Icon = isDirectory ? Folder : FileGlyph;
-              return (
-                <li key={entry.path} data-kind={entry.kind} data-mega-code="root-row" style={{ borderBottom: `1px solid ${MEGA_TOKENS.border}`, padding: `${MEGA_SPACING_TOKENS[6]} 0` }}>
-                  <Link href={href} style={{ alignItems: "center", color: MEGA_TOKENS.text, display: "inline-flex", fontSize: "var(--mega-density-font-size)", fontWeight: isDirectory ? 600 : 400, gap: MEGA_SPACING_TOKENS[6], textDecoration: "none" }}>
-                    <Icon aria-hidden color={isDirectory ? MEGA_TOKENS.accent : MEGA_TOKENS.muted} size={16} />
-                    <span>{entry.name}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <CodeEntryList entries={entries} workspaceBase={workspaceBase} rowType="root-row" />
         )}
       </section>
 

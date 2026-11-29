@@ -12,6 +12,7 @@ interface CodePathHeaderProps {
   readonly tabsAriaLabel: string;
   readonly workspaceBase: string;
   readonly workspaceName: string;
+  readonly selectedTab: "code" | "preview";
   readonly onTabChange: (tab: "code" | "preview") => void;
 }
 
@@ -30,6 +31,7 @@ export function CodePathHeader({
   tabsAriaLabel,
   workspaceBase,
   workspaceName,
+  selectedTab,
   onTabChange,
 }: CodePathHeaderProps) {
   return (
@@ -69,10 +71,10 @@ export function CodePathHeader({
             marginTop: MEGA_SPACING_TOKENS[8],
           }}
         >
-          <button data-mega-code="tab-preview" onClick={() => onTabChange("preview")} type="button">
+          <button role="tab" aria-selected={selectedTab === "preview"} data-mega-code="tab-preview" onClick={() => onTabChange("preview")} type="button">
             {previewLabel}
           </button>
-          <button data-mega-code="tab-code" onClick={() => onTabChange("code")} type="button">
+          <button role="tab" aria-selected={selectedTab === "code"} data-mega-code="tab-code" onClick={() => onTabChange("code")} type="button">
             {codeLabel}
           </button>
         </div>

@@ -1,12 +1,14 @@
 import Link from "next/link";
 
-import type { ProseBlock, TreeNode } from "@megaui/core";
+import type { TreeNode } from "@megaui/core";
 import { MegaBlobView } from "@megaui/ui/code-view";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 
-import { ReadmeProse } from "../../components/readme-prose";
+import { CodeEntryList } from "../../components/code-entry-list";
+import { DirectoryReadme } from "../../components/directory-readme";
+import { codeImageUrl } from "../../components/image-path";
 import type { SourceFilePayload } from "../lib/code-path-source";
 
 export type CodePathContentState =
@@ -14,13 +16,17 @@ export type CodePathContentState =
       readonly children: readonly TreeNode[];
       readonly kind: "directory";
       readonly pending: boolean;
+      readonly readmeName?: string;
+      readonly readme?: SourceFilePayload;
+      readonly readmePending: boolean;
+      readonly readmeError: boolean;
+      readonly retryReadme: () => void;
     }
   | { readonly kind: "not-found" }
+  | { readonly kind: "image" }
   | { readonly kind: "source-error"; readonly onRetry: () => void }
   | { readonly kind: "file-loading" }
-  | { readonly kind: "preview-loading" }
-  | { readonly kind: "preview-error"; readonly onRetry: () => void }
-  | { readonly blocks: readonly ProseBlock[]; readonly kind: "preview" }
+  | { readonly markdown: string; readonly kind: "preview" }
   | {
       readonly forcePlainText: boolean;
       readonly kind: "blob";
@@ -47,7 +53,7 @@ export function CodePathContent({ fullPath, state, workspaceBase }: CodePathCont
   switch (state.kind) {
     case "directory":
       return (
-        <div data-mega-code="dir-table" style={contentPadding}>
+        <div data-mega-code="dir-table" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} * 2.25) calc(${MEGA_SPACING_TOKENS[8]} * 3.5) calc(${MEGA_SPACING_TOKENS[8]} * 5)` }}>
           {state.pending ? (
             <p aria-busy="true" data-mega-code="dir-loading">
               {code.loading}
@@ -57,19 +63,14 @@ export function CodePathContent({ fullPath, state, workspaceBase }: CodePathCont
             <p data-mega-code="empty">{code.file.dir.empty}</p>
           ) : null}
           {!state.pending && state.children.length > 0 ? (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {state.children.map((child) => (
-                <li data-mega-code="dir-row" key={child.path}>
-                  <Link
-                    href={`${workspaceBase}/code/${child.path.split("/").map(encodeURIComponent).join("/")}`}
-                    style={{ color: MEGA_TOKENS.text, textDecoration: "none" }}
-                  >
-                    {child.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <CodeEntryList entries={state.children} workspaceBase={workspaceBase} rowType="dir-row" />
           ) : null}
+          {state.readmeName && <section data-mega-code="directory-readme" aria-label={state.readmeName} style={{ marginTop: 24, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-radius-md)" }}>
+            <h2 style={{ borderBottom: `1px solid ${MEGA_TOKENS.border}`, fontSize: "var(--mega-density-font-size)", margin: 0, padding: MEGA_SPACING_TOKENS[8] }}>{state.readmeName}</h2>
+            {state.readmePending && <p aria-busy="true" style={contentPadding}>{code.loading}</p>}
+            {state.readmeError && <ContentError onRetry={state.retryReadme} />}
+            {state.readme && <DirectoryReadme markdown={state.readme.content} path={fullPath} workspaceBase={workspaceBase} />}
+          </section>}
         </div>
       );
     case "not-found":
@@ -82,18 +83,19 @@ export function CodePathContent({ fullPath, state, workspaceBase }: CodePathCont
       );
     case "source-error":
       return <ContentError onRetry={state.onRetry} />;
+    case "image":
+      return <div data-mega-code="image" style={{ ...contentPadding, overflow: "auto", textAlign: "center" }}>
+        {/* Images are served by the authenticated, bounded image endpoint. */}
+        <img src={codeImageUrl(fullPath)} alt={fullPath.split("/").at(-1) ?? fullPath} style={{ maxWidth: "100%", height: "auto" }} />
+      </div>;
     case "file-loading":
       return (
         <div aria-busy="true" data-mega-code="file-loading" style={sectionStyle}>
           {code.loading}
         </div>
       );
-    case "preview-loading":
-      return <div aria-busy="true">{code.loading}</div>;
-    case "preview-error":
-      return <ContentError onRetry={state.onRetry} />;
     case "preview":
-      return <ReadmeProse blocks={[...state.blocks]} />;
+      return <DirectoryReadme markdown={state.markdown} path={fullPath.split("/").slice(0, -1).join("/")} workspaceBase={workspaceBase} />;
     case "blob":
       return (
         <div data-mega-code="blob">
