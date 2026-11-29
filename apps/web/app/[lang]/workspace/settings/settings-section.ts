@@ -9,11 +9,11 @@ export const ENABLED_SETTINGS_SECTIONS = [
 ] as const;
 
 /** Workspace-wide settings; the section itself checks mega2 admin status (no nav fetch, FS-92). */
-export const ADMIN_SETTINGS_SECTIONS = ["code-readme"] as const;
+export const ADMIN_SETTINGS_SECTIONS = [] as const;
 
 export type SettingsSection =
   | (typeof ENABLED_SETTINGS_SECTIONS)[number]
-  | (typeof ADMIN_SETTINGS_SECTIONS)[number];
+  | "code-readme";
 
 const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
   ...ENABLED_SETTINGS_SECTIONS,

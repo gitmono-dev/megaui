@@ -21,7 +21,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
-| [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) | 系统管理员后台 | 实施中 | **实施中**。已完成 `ADM-18`、`ADM-01`、`ADM-17`、`ADM-19`、`ADM-33`、`ADM-35`、`ADM-31`、`ADM-02`、`ADM-36`、`ADM-03`、`ADM-34`、`ADM-20`、`ADM-04`、`ADM-21`、`ADM-05`、`ADM-06`、`ADM-07`。其余 19 张活动卡 `pending` / 空。双仓发布未做（`DEP-ADM-06`）。最近更新：`2026-11-29 10:26:00 UTC`。 |
+| [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) | 系统管理员后台 | 实施中 | **实施中**。已完成 `ADM-18`、`ADM-01`、`ADM-17`、`ADM-19`、`ADM-33`、`ADM-35`、`ADM-31`、`ADM-02`、`ADM-36`、`ADM-03`、`ADM-34`、`ADM-20`、`ADM-04`、`ADM-21`、`ADM-05`、`ADM-06`、`ADM-07`、`ADM-32`。其余 18 张活动卡 `pending` / 空。双仓发布未做（`DEP-ADM-06`）。最近更新：`2026-11-29 10:31:00 UTC`。 |
 | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版）**RN-45、RN-25、RN-02、RN-33、RN-03、RN-40、RN-34 与 RN-35 均为 `in-progress` / `locally-accepted`，其余活动卡仍 `pending` / 空，当前卡 `RN-35`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除 `RN-45`、`RN-25`、`RN-02`、`RN-33`、`RN-03`、`RN-40`、`RN-34` 与 `RN-35` 外仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-29 02:15:17 UTC`。`RN-45` 推送门 `run 46212650230 / attempt 1 / success`。 |
 | [`plan-20261118.md`](plan-20261118.md) | 认证与企业登录（飞书邮箱验证码最小登录） | 已收口 | **65 / 65 张非延后卡全部 `done` / `complete`**（含 2026-11-22 新增 `FSL-181..184`）。全计划完成 3 次双仓协同发布：`v0.43.1`（`FSL-66`，`REL-01`）、`v0.43.2`（`FSL-39`）、最终版本 **`v0.44.0`**（`FSL-144`，`REL-02` 唯一末尾发布点，megaui `7adb75d` / mega2 `c8b49fc`；[megaui Release](https://github.com/gitmono-dev/megaui/releases/tag/v0.44.0)、[mega2 Release](https://github.com/gitmono-dev/mega2/releases/tag/v0.44.0)；megaui `docker.yml` run `45077896393` 与 mega2 `docker.yml` run `45077919909` 全 `success`；终态状态提交 `d5513a9`）。旧企业模式代码与表已清零并经真实租户手工验证（`FSL-143`）。 |
 | [`plan-20261117.md`](plan-20261117.md) | 认证与企业登录（飞书真实租户端到端登录） | 已取代 | **已被 [`plan-20261118.md`](plan-20261118.md) 取代**；门禁引导卡 `FSL-38`、`FSL-22`、`FSL-29`、`FSL-71`、`FSL-72`、`FSL-43`、`FSL-66`、`FSL-39`（8 张）迁入新计划沿用编号并全部完成，其余卡作废、不执行；原文保留作历史记录。 |
@@ -34,7 +34,7 @@
 
 执行顺序：`ADM-18 → ADM-01 → ADM-17 → ADM-19 → ADM-33 → ADM-35 → ADM-31 → ADM-02 → ADM-36 → ADM-03 → ADM-34 → ADM-20 → ADM-04 → ADM-21 → ADM-05 → ADM-06 → ADM-07 → ADM-32 → ADM-08 → ADM-09 → ADM-22 → ADM-10 → ADM-23 → ADM-11 → ADM-24 → ADM-25 → ADM-12 → ADM-13 → ADM-26 → ADM-27 → ADM-14 → ADM-15 → ADM-28 → ADM-16 → ADM-29 → ADM-30`。
 
-`ADM-06` 提交 `f2c2b01` 已推送。`ADM-07` 把 Code README 写入改为系统管理员，并与审计同事务提交。没有 `DEP-ADM-06` 的书面裁定前，不进入双仓发布窗口。下一张卡是 `ADM-32`。
+`ADM-07` 提交 `9b531ba` 已推送。`ADM-32` 把 Code README 编辑页移入系统后台。没有 `DEP-ADM-06` 的书面裁定前，不进入双仓发布窗口。下一张卡是 `ADM-08`。
 
 ### `plan-20261126-docs-editor-input-backlinks.md`（文档模块编辑器基础输入与反向链接，23 卡全串行；原 `RN-01` 已因 `2e2100716e12` 作废）
 

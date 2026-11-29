@@ -38,7 +38,7 @@ function ReadySettingsNav({ active }: { active: ReturnType<typeof parseSettingsS
     appearance: t.workspace.settings.nav.appearance,
     notifications: t.workspace.settings.nav.notifications,
     shortcuts: t.workspace.settings.nav.shortcuts,
-    "code-readme": t.workspace.settings.nav.codeReadme,
+    "code-readme": "",
   } satisfies Record<SettingsSection, string>;
   const renderSection = (section: SettingsSection) => (
     <button

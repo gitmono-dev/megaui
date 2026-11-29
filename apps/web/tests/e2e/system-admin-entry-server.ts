@@ -78,6 +78,16 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
     send(response, 500, "data", "text/plain");
     return;
   }
+  if (url.pathname.endsWith("/workspace/admin/code-readme")) {
+    try {
+      await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
+      send(response, 200, "<main><h1>Code README</h1><textarea aria-label=\"Editor\"></textarea></main>");
+    } catch (error) {
+      const status = error instanceof MegaUnauthorizedError ? 401 : 403;
+      send(response, status, "forbidden");
+    }
+    return;
+  }
   if (url.pathname.endsWith("/workspace/admin/audit")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));

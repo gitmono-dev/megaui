@@ -9,7 +9,7 @@ Code 根页面（`/<lang>/workspace/code`）在根目录文件列表下方显示
 - PUT 的授权改为 megaui 系统管理员：只有 `role=system_admin` 且当前会话有 `system_admin_session` 凭证可以保存或清空。只有代码角色、两者都没有得到 403，未登录得到 401。
 - 403 不调用 mega2，不写 `mega_site_settings`，只提交 rejected 审计。保存或清空与 success 审计在同一事务提交，审计失败时内容回滚。审计不保存 markdown。
 - `GET /api/mega/admin/me` 仍按 mega2 返回代码管理员身份。`GET /api/mega/code-readme` 对普通登录用户仍可用。
-- `ADM-32` 发布前，旧编辑页仍可能按 mega2 `admin/me` 显示表单，代码管理员保存会得到 403。这个窗口已接受。
+- 编辑页已移入 `/{lang}/workspace/admin/code-readme`（ADM-32）。设置页不再有 Code README 分区，`?section=code-readme` 转到后台页。编辑页只看 `system-admin/me` 的 `systemAdmin`。
 
 ## BFF 接口
 

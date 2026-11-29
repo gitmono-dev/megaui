@@ -1,8 +1,7 @@
 "use client";
 
-// megaui-only: admin settings for the Markdown shown under the Code root list.
-// mega2's admin group decides who may edit (BFF `admin/me`, fail-closed); the
-// server re-checks on save, so this page only hides the editor from others.
+// megaui-only: the Code README editor moved into the system admin area.
+// Only me.systemAdmin shows the form; the server re-checks on save.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -14,7 +13,7 @@ import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui
 import { useTranslation } from "@/hooks/use-translation";
 import { MarkdownContent } from "@/components/markdown-content";
 import { MarkdownComposer } from "@/components/markdown-composer";
-import { SettingsCard, SettingsToast } from "./settings-primitives";
+import { SettingsCard, SettingsToast } from "@/app/[lang]/workspace/settings/components/settings-primitives";
 
 interface CodeReadmeView {
   markdown: string;
@@ -24,17 +23,17 @@ interface CodeReadmeView {
 }
 
 interface AdminStatus {
-  isAdmin: boolean;
+  systemAdmin: boolean;
 }
 
-export function CodeReadmeSection() {
+export function CodeReadmeEditor() {
   const { t } = useTranslation();
   const text = t.workspace.settings.codeReadmePage;
   const client = useQueryClient();
 
   const adminQuery = useQuery({
-    queryKey: megaQueryKeys.adminMe(),
-    queryFn: () => megaGet<AdminStatus>(["admin", "me"]),
+    queryKey: ["system-admin-me"],
+    queryFn: () => megaGet<AdminStatus>("/system-admin/me"),
   });
   const readmeQuery = useQuery({
     queryKey: megaQueryKeys.codeReadme(),
@@ -82,7 +81,7 @@ export function CodeReadmeSection() {
     return <p aria-busy="true">{text.loading}</p>;
   }
 
-  if (!adminQuery.data.isAdmin) {
+  if (!adminQuery.data.systemAdmin) {
     return (
       <SettingsCard>
         <h1 style={{ marginTop: 0 }}>{text.pageTitle}</h1>
