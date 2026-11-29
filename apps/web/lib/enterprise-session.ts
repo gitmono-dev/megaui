@@ -171,20 +171,37 @@ function readSessionSnapshot(auth: Auth, headers: Headers): Promise<WebSessionSn
 
 /** Resolve a request into an actor (legacy or Feishu), or null for every failure. */
 export async function resolveWebActor(headers: Headers): Promise<WebActor | null> {
+  const access = await describeWebAccess(headers);
+  return access.status === "actor" ? access.actor : null;
+}
+
+export type WebAccess =
+  | { readonly status: "anonymous" }
+  | { readonly status: "impersonated" }
+  | { readonly status: "unavailable" }
+  | { readonly status: "actor"; readonly actor: WebActor };
+
+/** ADM-03: distinguish a missing session, an impersonated session, and a database failure. */
+export async function describeWebAccess(headers: Headers): Promise<WebAccess> {
   try {
     const entry = resolveWebSessionEntry();
-    if (entry === "invalid") return null;
+    if (entry === "invalid") return { status: "anonymous" };
+    const snapshot = await readSessionSnapshot(getAuth(), headers);
+    if (!snapshot) return { status: "anonymous" };
+    if (isImpersonated(snapshot)) return { status: "impersonated" };
     if (entry === "feishu") {
       const pool = getPool();
-      return await createFeishuWebActorResolver({
-        readSession: input => readSessionSnapshot(getAuth(), input),
+      const actor = await createFeishuWebActorResolver({
+        readSession: async () => snapshot,
         readFeishuSessionAgeMs: session => readFeishuLoginSessionAgeMs(pool, session),
       })(headers);
+      return actor ? { status: "actor", actor } : { status: "anonymous" };
     }
-    return await createLegacyWebActorResolver({
-      readSession: input => readSessionSnapshot(getAuth(), input),
+    const actor = await createLegacyWebActorResolver({
+      readSession: async () => snapshot,
     })(headers);
+    return actor ? { status: "actor", actor } : { status: "anonymous" };
   } catch {
-    return null;
+    return { status: "unavailable" };
   }
 }

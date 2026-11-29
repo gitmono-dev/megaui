@@ -27,10 +27,18 @@ interface MegaRouteContext {
   params: Promise<{ segments: string[] }>;
 }
 
+function isSystemAdminMe(request: Request): boolean {
+  return new URL(request.url).pathname.endsWith("/system-admin/me");
+}
+
 async function requireMegaSession(
   request: Request,
 ): Promise<NextResponse | undefined> {
-  if (await resolveWebActor(request.headers)) return undefined;
+  if (isSystemAdminMe(request)) {
+    if (request.headers.get("cookie")) return undefined;
+  } else if (await resolveWebActor(request.headers)) {
+    return undefined;
+  }
   const { status, body } = unauthorizedMegaResponse(request);
   return megaFailureResponse(body, status);
 }

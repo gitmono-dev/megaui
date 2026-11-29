@@ -806,7 +806,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 提供 `requireSystemAdmin` 和任何已登录用户都可调用的 `GET /api/mega/system-admin/me`。唯一行为轴：系统门与身份读接口。
 
@@ -816,16 +816,16 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] `me` 对已登录非管理员返回 200：`systemAdmin=false`。角色是系统管理员但当前会话无凭证时返回 `systemAdminCredential=missing`。mega2 探测明确否定时 `mega2CodeAdmin=false`。探测不可用时该字段省略且 `mega2CodeAdminStatus=unavailable`，HTTP 仍是 200。
-- [ ] `requireSystemAdmin` 先 `resolveWebActor`，再要求当前 `session.id` 有 `system_admin_session` 凭证，并重读角色和禁用状态。升权前旧会话被拒绝。缺会话 401；角色不符、无凭证、有效禁用或代登录为 403；会话读取或数据库失败为 503，不授予。正式 URL 分别验收无 cookie 为 401、会话库故障为 503。
-- [ ] 正式 catch-all `apps/web/app/api/mega/[...segments]/route.ts` 能分发该 GET。契约不直接调用未注册的 handler。
-- [ ] `role=admin`、`user` 和 `null` 的 `systemAdmin` 都是 false。
-- [ ] 响应不含 cookie 或上游 secret。
+- [x] `me` 对已登录非管理员返回 200：`systemAdmin=false`。角色是系统管理员但当前会话无凭证时返回 `systemAdminCredential=missing`。mega2 探测明确否定时 `mega2CodeAdmin=false`。探测不可用时该字段省略且 `mega2CodeAdminStatus=unavailable`，HTTP 仍是 200。
+- [x] `requireSystemAdmin` 先 `resolveWebActor`，再要求当前 `session.id` 有 `system_admin_session` 凭证，并重读角色和禁用状态。升权前旧会话被拒绝。缺会话 401；角色不符、无凭证、有效禁用或代登录为 403；会话读取或数据库失败为 503，不授予。正式 URL 分别验收无 cookie 为 401、会话库故障为 503。
+- [x] 正式 catch-all `apps/web/app/api/mega/[...segments]/route.ts` 能分发该 GET。契约不直接调用未注册的 handler。
+- [x] `role=admin`、`user` 和 `null` 的 `systemAdmin` 都是 false。
+- [x] 响应不含 cookie 或上游 secret。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-me.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm vitest run apps/web/tests/unit/system-admin-gate.test.ts --reporter=verbose`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-me.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm vitest run apps/web/tests/unit/system-admin-gate.test.ts --reporter=verbose`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2284,7 +2284,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-35 | 2026-11-29 08:58:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-login-proof.spec.ts` 2 passed；`social-providers.test.ts` 3 passed | `system-admin.md` 补了 legacy/Google 凭证 | `3a9e515` | 推送 `1dd4fa1..3a9e515`；`quality` 由后续卡补记 | 未发布 |
 | ADM-31 | 2026-11-29 09:01:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-seal.spec.ts` 1 passed | `system-admin.md` 与 `configuration.md` 补了引导名单 | `8666fb6` | 推送 `3a9e515..8666fb6`；`quality` 由后续卡补记 | 未发布 |
 | ADM-02 | 2026-11-29 09:44:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap.spec.ts` 1 passed | `system-admin.md` 补了消费与补偿脚本 | `055f77f` | 推送 `8666fb6..055f77f`；`quality` 由后续卡补记 | 未发布 |
-| ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | 本提交 | 推送后由 ADM-03 补记 | 未发布 |
+| ADM-36 | 2026-11-29 09:48:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-bootstrap-wire.spec.ts` 1 passed | `system-admin.md` 补了 legacy/Google 接线 | `a0df6b7` | 推送 `055f77f..a0df6b7`；`quality` 由后续卡补记 | 未发布 |
+| ADM-03 | 2026-11-29 09:52:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-me.spec.ts` 1 passed；`system-admin-gate.test.ts` 3 passed | `system-admin.md` 补了系统门 | 本提交 | 推送后由 ADM-34 补记 | 未发布 |
 
 ## Review log
 

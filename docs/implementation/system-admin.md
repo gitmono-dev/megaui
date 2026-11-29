@@ -73,3 +73,9 @@ Google 登录在会话创建后写入 `oauth_verified`，并且只在资料对�
 legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 重读角色 → 本次新会话凭证」执行。Google 登录回调做同样的事。GitHub 不调用消费。已经是 `system_admin` 的凭证仍由 `ADM-35` 在消费前签发，不重复插入。消费没有授予角色时不插入凭证。凭证写入失败会回滚这次消费和角色变更，并删除本次新会话，HTTP 503。
 
 启动扫描只消费已有的 `legacy_verified` 和 `oauth_verified` 证明，不消费飞书历史证明，也不签发凭证。
+
+## 系统门与 me（ADM-03）
+
+`GET /api/mega/system-admin/me` 由正式 catch-all 分发。已登录非管理员得到 200 和 `systemAdmin=false`。角色是 `system_admin` 但当前会话没有凭证时返回 `systemAdminCredential=missing`。`role` 为 `admin`、`user` 或 `null` 都不是系统管理员。mega2 明确否定时 `mega2CodeAdmin=false`；探测不可用时省略该字段并返回 `mega2CodeAdminStatus=unavailable`，HTTP 仍是 200。响应不含 cookie 或上游 secret。
+
+`requireSystemAdmin` 先分辨会话：没有 cookie 是 401，代登录、角色不符、无凭证或有效禁用是 403，会话库或数据库失败是 503，并且不会授予。升权前的旧会话没有凭证，因此被拒绝。

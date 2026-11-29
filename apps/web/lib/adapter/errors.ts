@@ -178,7 +178,7 @@ export function mapMegaErrorToHttpResponse(
     return { status: 503, body };
   }
 
-  if (error instanceof Error && error.name === "SystemAdminCredentialError") {
+  if (error instanceof Error && (error.name === "SystemAdminCredentialError" || error.name === "SystemAdminGateUnavailableError")) {
     return {
       status: 503,
       body: {
