@@ -5,6 +5,7 @@ import { only } from "./shared";
 import { readCodeAdmins } from "../mega2/code-gate";
 import { createMega2Group } from "../mega2/groups-create";
 import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
+import { restoreNotificationEventType, updateNotificationEventType } from "../mega2/notification-event-types-update";
 import { removeMega2GroupMember } from "../mega2/group-member-remove";
 import { addMega2GroupMembers } from "../mega2/group-members-add";
 import { deleteMega2Group } from "../mega2/groups-delete";
@@ -69,6 +70,31 @@ registerMegaRoute({
       operationId: z.string().uuid(),
     }).strict().parse(context.body);
     return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "PUT"
+    && segments.length === 4
+    && segments[0] === "system-admin"
+    && segments[1] === "notification-event-types",
+  handle: async (context) => {
+    const body = z.object({
+      category: z.string(),
+      description: z.string(),
+      systemRequired: z.boolean(),
+      defaultEnabled: z.boolean(),
+      operationId: z.string().uuid(),
+    }).strict().parse(context.body);
+    return updateNotificationEventType({ headers: context.headers, code: context.segments[2] ?? "", ...body });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "notification-event-types", "restore"]),
+  handle: async (context) => {
+    const body = z.object({ operationId: z.string().uuid(), newOperationId: z.string().uuid() }).strict().parse(context.body);
+    return restoreNotificationEventType({ headers: context.headers, ...body });
   },
 });
 

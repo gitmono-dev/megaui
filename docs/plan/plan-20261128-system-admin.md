@@ -1682,7 +1682,7 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `locally-accepted`
 
 **Description:** 只更新列表里已经存在的 code。唯一行为轴：更新已有通知事件类型。
 
@@ -1692,15 +1692,15 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 
 **Acceptance criteria:**
 
-- [ ] code 不在刚刚读到的列表中时 BFF 返回 404，PUT 数为 0。
-- [ ] category 和 description trim 后为空则 400，不打 mega2。
-- [ ] 成功前保存旧的四个字段。补偿用新 operationId PUT 回去。审计只存 code 和两个布尔值，不存 description。
-- [ ] 未知结果不自动重放。
+- [x] code 不在刚刚读到的列表中时 BFF 返回 404，PUT 数为 0。
+- [x] category 和 description trim 后为空则 400，不打 mega2。
+- [x] 成功前保存旧的四个字段。补偿用新 operationId PUT 回去。审计只存 code 和两个布尔值，不存 description。
+- [x] 未知结果不自动重放。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-notification-update.spec.ts --reporter=verbose`（`(new)`）
-- [ ] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-notification-update.spec.ts`（`(new)`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-notification-update.spec.ts --reporter=verbose`（`(new)`）
+- [x] `pnpm exec playwright test --config playwright.system-admin.config.ts apps/web/tests/e2e/system-admin-notification-update.spec.ts`（`(new)`）
 
 **Full-suite trigger:** `none`
 
@@ -2301,7 +2301,8 @@ ADM-31 的替换和 ADM-02 的消费共用 `pg_advisory_xact_lock(814021)`，锁
 | ADM-23 | 2026-11-29 11:24:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-delete.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了删除组 | `108073a` | 推送 `04b07a9..108073a`；`quality` 由后续卡补记 | 未发布 |
 | ADM-11 | 2026-11-29 11:50:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-members-add.spec.ts` 3 passed；Playwright 1 passed | `system-admin.md` 补了添加成员 | `cc8d88c` | 推送 `108073a..cc8d88c`；`quality` 由后续卡补记 | 未发布 |
 | ADM-24 | 2026-11-29 12:12:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-group-member-remove.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了移除成员 | `aa1d467` | 推送 `cc8d88c..aa1d467`；`quality` 由后续卡补记 | 未发布 |
-| ADM-25 | 2026-11-29 12:47:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-list.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了通知事件类型 | 本提交 | 推送后由 ADM-12 补记 | 未发布 |
+| ADM-25 | 2026-11-29 12:47:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-list.spec.ts` 2 passed；Playwright 1 passed | `system-admin.md` 补了通知事件类型 | `c7cffab` | 推送 `aa1d467..c7cffab`；`quality` 由后续卡补记 | 未发布 |
+| ADM-12 | 2026-11-29 13:18:00 UTC | 本地 Verification 通过；双仓发布未做 | `system-admin-notification-update.spec.ts` 4 passed；Playwright 1 passed | `system-admin.md` 补了通知更新 | 本提交 | 推送后由 ADM-13 补记 | 未发布 |
 
 ## Review log
 

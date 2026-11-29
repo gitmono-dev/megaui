@@ -143,3 +143,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 ## 列出通知事件类型（ADM-25）
 
 `GET /api/v1/admin/notification-event-types` 只读列出。系统门失败时请求数为 0，代码门失败时业务 GET 数为 0。渲染 code、category、description、system_required、default_enabled。页面没有保存按钮。
+
+## 更新已有通知事件类型（ADM-12）
+
+`PUT /api/v1/admin/notification-event-types/{code}` 只更新已存在的 code。code 不在列表中时 404，PUT 数为 0。category 和 description trim 后为空则 400，不打 mega2。成功前保存旧的四个字段到 recovery_json，补偿用新 operationId PUT 回去。审计只存 code 和两个布尔值，不存 description。未知结果不自动重放。
