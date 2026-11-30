@@ -16,6 +16,7 @@ Code blocks and dividers follow their parent block when it is folded, in both th
 | S-06 | Code-block keys | RN-35-08, RN-35-09, RN-35-10 |
 | S-07 | Code-block literal preservation on save | RN-26-03 |
 | S-08 | Space in or across code contexts stays literal | RN-26-13 |
+| S-09 | Typeahead menus and search requests suppressed inside code blocks | RN-36-05 |
 
 ## Assertions
 
@@ -27,3 +28,4 @@ Code blocks and dividers follow their parent block when it is folded, in both th
 - Inside a code block, one Enter inserts one newline, one Mod+Enter adds one following text block, and Backspace removes only an empty code block. Tab and Shift+Tab edit the current line and leave focus in the code block. Delete, a middle Backspace, a selected deletion, and Backspace at the start of a later line keep the ordinary editing result.
 - Saving a document after editing another block preserves a `[[标题]]` text node inside a code block unchanged in both the saved payload and the visible code block.
 - Pressing Space inside a nested code block under `#`, after inline-code `#`, inside inline-code `ab` after plain `# `, or after three adjacent `#` characters where the middle `#` is inline code inserts a literal space without changing block variant or character formatting.
+- On the document page, typing `[[`, `((`, `{{`, and `/` opens the four typeahead menus in an ordinary block (with `((` and `{{` calling `/api/mega/search`), while typing those triggers inside code blocks persists the exact typed text in the serialized code block, opens zero menus, sends zero search requests, and lets Enter after standalone `/` add a newline inside the code block without altering the outer block.

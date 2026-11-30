@@ -31,6 +31,7 @@ import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 import { requestNewTableFocus } from "./outline-table";
 import { parseRoamEmbedInput } from "./block-embed-paste";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 export interface QuickCommandsPluginLabels {
   ariaLabel: string;
@@ -391,13 +392,42 @@ function triggerForAction(action: QuickCommandAction): string | null {
   }
 }
 
+function $inDocumentCodeBlock(editor: LexicalEditor): boolean {
+  if (editor.getRootElement()?.closest("[data-mega-content-preset]")?.getAttribute("data-mega-content-preset") !== "document") {
+    return false;
+  }
+  const selection = $getSelection();
+  return (
+    $isRangeSelection(selection) &&
+    ($megaCodeBlockFromNode(selection.anchor.getNode()) !== null ||
+      $megaCodeBlockFromNode(selection.focus.getNode()) !== null)
+  );
+}
+
 /** Roam-like `/` commands for TODO and the three reference entry points. */
 export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLabels }) {
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState<string | null>(null);
+  const queryRef = useRef<string | null>(null);
   const [keyboardSelectedIndex, setKeyboardSelectedIndex] = useState(0);
   const keyboardSelectedIndexRef = useRef(0);
   const selectOptionAndCleanUpRef = useRef<((option: QuickCommandOption) => void) | null>(null);
+
+  const clearMenuState = useCallback(() => {
+    queryRef.current = null;
+    selectOptionAndCleanUpRef.current = null;
+    setQuery(null);
+  }, []);
+
+  useEffect(
+    () =>
+      editor.registerUpdateListener(({ editorState }) => {
+        if (editor.isComposing() || queryRef.current === null) return;
+        const inCode = editorState.read(() => $inDocumentCodeBlock(editor));
+        if (inCode) clearMenuState();
+      }),
+    [clearMenuState, editor],
+  );
 
   const offerDivider = Boolean(labels.divider) && dividerVisible(editor);
   const definitions = useMemo<readonly QuickCommandDefinition[]>(() => {
@@ -441,6 +471,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
   );
 
   useEffect(() => {
+    if (query === null) return;
     setKeyboardHighlight(0);
   }, [query, setKeyboardHighlight]);
 
@@ -511,7 +542,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     const selectKeyboardOption = (event: KeyboardEvent | null): boolean => {
       const option = options[keyboardSelectedIndexRef.current];
       const selectOptionAndCleanUp = selectOptionAndCleanUpRef.current;
-      if (query === null || !option || !selectOptionAndCleanUp) return false;
+      if (queryRef.current === null || query === null || !option || !selectOptionAndCleanUp) return false;
 
       // Use Lexical's own selection path here. It owns splitting the complete
       // slash query node, so multi-character follow-up triggers such as "(("
@@ -527,7 +558,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
 
   useEffect(() => {
     const moveKeyboardSelection = (step: 1 | -1) => (event: KeyboardEvent | null): boolean => {
-      if (query === null || options.length === 0) return false;
+      if (queryRef.current === null || query === null || options.length === 0) return false;
       setKeyboardHighlight(keyboardSelectedIndexRef.current + step);
       event?.preventDefault();
       event?.stopImmediatePropagation();
@@ -550,6 +581,36 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     };
   }, [editor, options.length, query, setKeyboardHighlight]);
 
+  const handleQueryChange = useCallback(
+    (nextQuery: string | null) => {
+      if (nextQuery === null) clearMenuState();
+    },
+    [clearMenuState],
+  );
+
+  const handleTrigger = useCallback(
+    (text: string, activeEditor: LexicalEditor) => {
+      if ($inDocumentCodeBlock(activeEditor)) {
+        clearMenuState();
+        return null;
+      }
+      const found = TRIGGER_PATTERN.exec(text);
+      if (!found) {
+        clearMenuState();
+        return null;
+      }
+      const slashQuery = found[1] ?? "";
+      queryRef.current = slashQuery;
+      setQuery(slashQuery);
+      return {
+        leadOffset: found.index + found[0].length - slashQuery.length - 1,
+        matchingString: slashQuery,
+        replaceableString: `/${slashQuery}`,
+      };
+    },
+    [clearMenuState],
+  );
+
   return (
     <LexicalTypeaheadMenuPlugin<QuickCommandOption>
       commandPriority={COMMAND_PRIORITY_HIGH}
@@ -569,23 +630,11 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
             )
           : null
       }
-      onQueryChange={() => {}}
+      onClose={clearMenuState}
+      onQueryChange={handleQueryChange}
       onSelectOption={onSelectOption}
       options={options}
-      triggerFn={(text) => {
-        const found = TRIGGER_PATTERN.exec(text);
-        if (!found) {
-          setQuery(null);
-          return null;
-        }
-        const slashQuery = found[1] ?? "";
-        setQuery(slashQuery);
-        return {
-          leadOffset: found.index + found[0].length - slashQuery.length - 1,
-          matchingString: slashQuery,
-          replaceableString: `/${slashQuery}`,
-        };
-      }}
+      triggerFn={handleTrigger}
     />
   );
 }

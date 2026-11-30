@@ -7,12 +7,19 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { COMMAND_PRIORITY_HIGH, type TextNode } from "lexical";
+import {
+  COMMAND_PRIORITY_HIGH,
+  $getSelection,
+  $isRangeSelection,
+  type LexicalEditor,
+  type TextNode,
+} from "lexical";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createEditorBlockRefNode } from "../nodes";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 export interface BlockRefCandidate {
   targetDocId: string;
@@ -44,34 +51,76 @@ class BlockRefOption extends MenuOption {
 
 const TRIGGER_PATTERN = /\(\(([^)]{0,80})$/;
 
+function $inDocumentCodeBlock(editor: LexicalEditor): boolean {
+  if (editor.getRootElement()?.closest("[data-mega-content-preset]")?.getAttribute("data-mega-content-preset") !== "document") {
+    return false;
+  }
+  const selection = $getSelection();
+  return (
+    $isRangeSelection(selection) &&
+    ($megaCodeBlockFromNode(selection.anchor.getNode()) !== null ||
+      $megaCodeBlockFromNode(selection.focus.getNode()) !== null)
+  );
+}
+
 /** CE-51: `((` typeahead inserting BlockRefNodes from blocks/search. */
 export function BlockRefsPlugin({ labels, search }: BlockRefsPluginProps) {
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<readonly BlockRefCandidate[]>([]);
+  const [sessionId, setSessionId] = useState(0);
+  const queryRef = useRef<string | null>(null);
+  const requestIdRef = useRef(0);
+
+  const clearMenuState = useCallback(() => {
+    requestIdRef.current += 1;
+    if (queryRef.current !== null) {
+      queryRef.current = null;
+      setSessionId((current) => current + 1);
+    }
+    setQuery(null);
+    setCandidates((current) => (current.length === 0 ? current : []));
+  }, []);
+
+  useEffect(
+    () =>
+      editor.registerUpdateListener(({ editorState }) => {
+        if (editor.isComposing() || queryRef.current === null) return;
+        const inCode = editorState.read(() => $inDocumentCodeBlock(editor));
+        if (inCode) clearMenuState();
+      }),
+    [clearMenuState, editor],
+  );
 
   useEffect(() => {
     if (query === null) {
-      setCandidates([]);
+      requestIdRef.current += 1;
+      setCandidates((current) => (current.length === 0 ? current : []));
       return;
     }
     const trimmed = query.trim();
     if (!trimmed) {
-      setCandidates([]);
+      requestIdRef.current += 1;
+      setCandidates((current) => (current.length === 0 ? current : []));
       return;
     }
     let cancelled = false;
+    const requestId = ++requestIdRef.current;
     void search(trimmed)
       .then((results) => {
-        if (!cancelled) setCandidates(results.slice(0, 8));
+        if (!cancelled && requestIdRef.current === requestId) {
+          setCandidates(results.slice(0, 8));
+        }
       })
       .catch(() => {
-        if (!cancelled) setCandidates([]);
+        if (!cancelled && requestIdRef.current === requestId) {
+          setCandidates((current) => (current.length === 0 ? current : []));
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [query, search]);
+  }, [query, search, sessionId]);
 
   const options = useMemo(() => candidates.map((candidate) => new BlockRefOption(candidate)), [candidates]);
 
@@ -93,6 +142,36 @@ export function BlockRefsPlugin({ labels, search }: BlockRefsPluginProps) {
       closeMenu();
     },
     [editor],
+  );
+
+  const handleQueryChange = useCallback(
+    (nextQuery: string | null) => {
+      if (nextQuery === null) clearMenuState();
+    },
+    [clearMenuState],
+  );
+
+  const handleTrigger = useCallback(
+    (text: string, activeEditor: LexicalEditor) => {
+      if ($inDocumentCodeBlock(activeEditor)) {
+        clearMenuState();
+        return null;
+      }
+      const found = TRIGGER_PATTERN.exec(text);
+      if (!found) {
+        clearMenuState();
+        return null;
+      }
+      const nextQuery = found[1] ?? "";
+      queryRef.current = nextQuery;
+      setQuery(nextQuery);
+      return {
+        leadOffset: found.index,
+        matchingString: nextQuery,
+        replaceableString: found[0],
+      };
+    },
+    [clearMenuState],
   );
 
   return (
@@ -132,22 +211,11 @@ export function BlockRefsPlugin({ labels, search }: BlockRefsPluginProps) {
             )
           : null
       }
-      onQueryChange={() => {}}
+      onClose={clearMenuState}
+      onQueryChange={handleQueryChange}
       onSelectOption={onSelectOption}
       options={options}
-      triggerFn={(text) => {
-        const found = TRIGGER_PATTERN.exec(text);
-        if (!found) {
-          setQuery(null);
-          return null;
-        }
-        setQuery(found[1] ?? "");
-        return {
-          leadOffset: found.index,
-          matchingString: found[1] ?? "",
-          replaceableString: found[0],
-        };
-      }}
+      triggerFn={handleTrigger}
     />
   );
 }

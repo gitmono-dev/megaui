@@ -518,6 +518,185 @@ test.describe("workspace docs code and divider leaves", () => {
       ]);
     }
   });
+
+  test("RN-36-05 suppresses all four typeahead menus and search requests inside code blocks on the document page", async ({ page }) => {
+    test.setTimeout(60_000);
+    const suffix = Math.random().toString(36).slice(2);
+    const docId = `doc_rn36_menus_${suffix}`;
+
+    type SavedNode = {
+      blockId?: string;
+      type?: string;
+      variant?: string;
+      text?: string;
+      format?: number;
+      children?: SavedNode[];
+    };
+
+    const searchQueries: string[] = [];
+    let inFlightSearch = 0;
+    const savedBodies: string[] = [];
+
+    // Mount one shared network listener BEFORE any ordinary-block typing.
+    page.on("request", (request) => {
+      const url = request.url();
+      if (url.includes("/api/mega/search")) {
+        inFlightSearch += 1;
+        searchQueries.push(new URL(url).searchParams.get("q") ?? "");
+      }
+      if (request.method() === "POST" && url.includes(`/api/mega/docs/${docId}/save`)) {
+        try {
+          const parsed = JSON.parse(request.postData() ?? "{}") as { body?: string };
+          if (typeof parsed.body === "string") savedBodies.push(parsed.body);
+        } catch {
+          // ignore non-JSON payloads
+        }
+      }
+    });
+    const finishSearch = (request: { url(): string }) => {
+      if (request.url().includes("/api/mega/search")) {
+        inFlightSearch = Math.max(0, inFlightSearch - 1);
+      }
+    };
+    page.on("requestfinished", finishSearch);
+    page.on("requestfailed", finishSearch);
+
+    const findNodeById = (nodes: readonly SavedNode[] | undefined, blockId: string): SavedNode | null => {
+      for (const node of nodes ?? []) {
+        if (node.blockId === blockId) return node;
+        const nested = findNodeById(node.children, blockId);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    const nodeText = (node: SavedNode | null | undefined): string => {
+      if (!node) return "";
+      if (node.type === "text") return node.text ?? "";
+      if (node.type === "linebreak") return "\n";
+      return (node.children ?? []).map(nodeText).join("");
+    };
+    const latestSavedNode = (blockId: string): SavedNode | null => {
+      for (let i = savedBodies.length - 1; i >= 0; i -= 1) {
+        const parsed = JSON.parse(savedBodies[i]!) as { root?: { children?: SavedNode[] } };
+        const found = findNodeById(parsed.root?.children, blockId);
+        if (found) return found;
+      }
+      return null;
+    };
+
+    const allMenus = page.locator(
+      '[data-mega-content="wikilink-menu"], [data-mega-content="block-ref-menu"], [data-mega-content="embed-menu"], [data-mega-content="quick-command-menu"]',
+    );
+
+    await openEditor(
+      page,
+      docId,
+      documentBody([
+        block("plainblk0001", [text("ordinary ")]),
+        block("outerwiki001", [text("outer wiki"), code("codewiki0001", "seed ")]),
+        block("outerbref001", [text("outer bref"), code("codebref0001", "seed ")]),
+        block("outeremb0001", [text("outer emb"), code("codeemb00001", "seed ")]),
+        block("outerslsh001", [text("outer slash"), code("codeslsh0001", "seed ")]),
+        block("slashouter01", [
+          text("outer keep"),
+          code("slashcode001", "x"),
+          block("slashchild01", [text("child keep")]),
+        ]),
+      ]),
+    );
+    await expect(page.locator('[data-mega-docs="collab-mode"]')).toHaveAttribute("data-mode", "collab", { timeout: 15_000 });
+
+    // Phase 1: ordinary block opens all four menus and fires block/embed search requests on the shared listener.
+    const ordinaryCases = [
+      { input: "[[", menu: "wikilink-menu", expectedSearch: null },
+      { input: "((alpha", menu: "block-ref-menu", expectedSearch: "alpha" },
+      { input: "{{beta", menu: "embed-menu", expectedSearch: "beta" },
+      { input: "/", menu: "quick-command-menu", expectedSearch: null },
+    ] as const;
+
+    for (const item of ordinaryCases) {
+      await placeCaret(outlineBlock(page, "plainblk0001"), 0, "ordinary ".length);
+      await page.keyboard.type(item.input, { delay: 30 });
+      await expect(page.locator(`[data-mega-content="${item.menu}"]`)).toBeVisible();
+      if (item.expectedSearch !== null) {
+        await expect.poll(() => searchQueries.some((q) => q.includes(item.expectedSearch))).toBe(true);
+      }
+      for (let i = 0; i < item.input.length; i += 1) {
+        await page.keyboard.press("Backspace");
+      }
+      await expect(allMenus).toHaveCount(0);
+    }
+
+    // Wait for ordinary-block search requests to settle, then clear listener before first code-block keystroke.
+    await expect.poll(() => inFlightSearch).toBe(0);
+    await page.waitForTimeout(300);
+    await expect.poll(() => inFlightSearch).toBe(0);
+    searchQueries.length = 0;
+
+    // Phase 2: inside code blocks, type triggers + distinct queries key-by-key.
+    const codeCases = [
+      { outerId: "outerwiki001", codeId: "codewiki0001", input: "[[gamma", checkSearch: false },
+      { outerId: "outerbref001", codeId: "codebref0001", input: "((delta", checkSearch: true },
+      { outerId: "outeremb0001", codeId: "codeemb00001", input: "{{epsilon", checkSearch: true },
+      { outerId: "outerslsh001", codeId: "codeslsh0001", input: "/cmd", checkSearch: false },
+    ] as const;
+
+    for (const item of codeCases) {
+      const targetCode = outlineBlock(page, item.outerId).locator('code[data-mega-leaf-block="code"]');
+      await placeCaret(targetCode, 0, "seed ".length);
+      await page.keyboard.type(item.input, { delay: 40 });
+      await expect(allMenus).toHaveCount(0);
+      await expect
+        .poll(() => nodeText(latestSavedNode(item.codeId)), { timeout: 15_000 })
+        .toBe(`seed ${item.input}`);
+      await expect(allMenus).toHaveCount(0);
+      if (item.checkSearch) {
+        expect(searchQueries).toEqual([]);
+      }
+    }
+    expect(searchQueries).toEqual([]);
+
+    // Phase 3: standalone `/` inside a code block followed by Enter adds one newline and leaves the outer block untouched.
+    const slashCode = outlineBlock(page, "slashouter01").locator('code[data-mega-leaf-block="code"]');
+    await selectRange(page, slashCode, 0, 1);
+    await page.keyboard.type("/");
+    await expect(allMenus).toHaveCount(0);
+    await expect
+      .poll(() => nodeText(latestSavedNode("slashcode001")), { timeout: 15_000 })
+      .toBe("/");
+    const beforeOuter = structuredClone(latestSavedNode("slashouter01")!);
+    const beforeSlashCode = findNodeById([beforeOuter], "slashcode001")!;
+    const beforeLinebreaks = (beforeSlashCode.children ?? []).filter((c) => c.type === "linebreak").length;
+
+    await page.keyboard.press("Enter");
+    await expect(allMenus).toHaveCount(0);
+    await expect
+      .poll(() => {
+        const current = latestSavedNode("slashcode001");
+        const breaks = (current?.children ?? []).filter((c) => c.type === "linebreak").length;
+        return breaks;
+      }, { timeout: 15_000 })
+      .toBe(beforeLinebreaks + 1);
+
+    const afterOuter = structuredClone(latestSavedNode("slashouter01")!);
+    const afterSlashCode = findNodeById([afterOuter], "slashcode001")!;
+    const afterLinebreaks = (afterSlashCode.children ?? []).filter((c) => c.type === "linebreak").length;
+    expect(afterLinebreaks).toBe(beforeLinebreaks + 1);
+    expect(
+      (afterSlashCode.children ?? [])
+        .filter((c) => c.type !== "linebreak")
+        .map(nodeText)
+        .join(""),
+    ).toBe("/");
+
+    // Strip the single added linebreak and verify the entire outer block JSON is otherwise identical.
+    const normalizedOuter = structuredClone(afterOuter);
+    const normalizedCode = findNodeById([normalizedOuter], "slashcode001")!;
+    const firstBreakIdx = (normalizedCode.children ?? []).findIndex((c) => c.type === "linebreak");
+    expect(firstBreakIdx).toBeGreaterThanOrEqual(0);
+    normalizedCode.children?.splice(firstBreakIdx, 1);
+    expect(normalizedOuter).toEqual(beforeOuter);
+  });
 });
 
 function emptyCode(blockId: string) {

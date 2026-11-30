@@ -99,4 +99,4 @@ That command starts a private Compose stack for this invocation, checks that the
 
 - FS-92既有Roam回归：[workspace-docs-roam.spec.ts](workspace-docs-roam.spec.ts)；[catalog](catalog/workspace-docs-roam.md)登记实际剪贴板origin、块引用编辑/阅读态转换、平台行首键与行尾键及owned对象存储。`RN-03-08` 在 en 与 zh-CN 用精确可访问名称选择标题和引用，`RN-03-09` 只比对前六项快捷提示。`RN-34-13` 至 `RN-34-16` 覆盖聚焦行隐藏分割线、后代行插入可见分割线，以及 en / zh-CN 的可访问名称。原业务断言保持，现为 27 例。
 
-- 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为，以及代码块保存字面量保留与代码上下文空格免前缀转换。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10` 与 `RN-26-03`、`RN-26-13` 均在该文件，现为 15 例。
+- 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为、代码块保存字面量保留与代码上下文空格免前缀转换，以及代码块内候选菜单与搜索请求抑制。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10`、`RN-26-03`、`RN-26-13` 与 `RN-36-05` 均在该文件，现为 16 例。

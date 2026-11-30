@@ -10,7 +10,12 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
-import { $isEditorRefNode, EditorEmbedNode, EditorRefNode } from "../nodes";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { $createMegaCodeBlock, MegaBlockNode, MegaCodeBlockNode } from "@megaui/content";
+import { $isEditorRefNode, EditorBlockRefNode, EditorEmbedNode, EditorRefNode } from "../nodes";
+import { BlockRefsPlugin } from "./block-refs";
+import { EmbedsPlugin } from "./embeds";
+import { QuickCommandsPlugin } from "./quick-commands";
 import { WikilinksPlugin, type WikilinkCandidate } from "./wikilinks";
 
 afterEach(cleanup);
@@ -238,5 +243,85 @@ describe("WikilinksPlugin ([[ typeahead)", () => {
         expect(refNode.getRef()).toMatchObject({ kind: "doc", targetTitle: "Brand New Page", targetId: "doc-created" });
       });
     });
+  });
+
+  it("RN-36-04 keeps all four typeahead menus open inside code blocks in a bare LexicalComposer without preset markers", async () => {
+    const wikilinkSearch = vi.fn().mockResolvedValue([{ kind: "doc", targetTitle: "Roadmap", targetId: "doc-1" }]);
+    const blockRefSearch = vi.fn().mockResolvedValue([
+      { targetDocId: "doc-1", targetBlockId: "block-1", label: "Target block", detail: "Doc › Target block" },
+    ]);
+    const embedSearch = vi.fn().mockResolvedValue([
+      { kind: "page", targetDocId: "doc-1", label: "Embed doc", detail: "Embed doc" },
+    ]);
+    let editor!: LexicalEditor;
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <LexicalComposer
+          initialConfig={{
+            namespace: "legacy-bare-menus",
+            nodes: [MegaBlockNode, MegaCodeBlockNode, EditorRefNode, EditorBlockRefNode, EditorEmbedNode],
+            onError: (error) => {
+              throw error;
+            },
+          }}
+        >
+          <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+          <EditorCapture onReady={(e) => (editor = e)} />
+          <WikilinksPlugin labels={LABELS} search={wikilinkSearch} />
+          <BlockRefsPlugin labels={{ ariaLabel: "Block refs", empty: "No matches" }} search={blockRefSearch} />
+          <EmbedsPlugin
+            labels={{ ariaLabel: "Embeds", empty: "No matches", pagesGroup: "Pages", blocksGroup: "Blocks" }}
+            search={embedSearch}
+          />
+          <QuickCommandsPlugin
+            labels={{
+              ariaLabel: "Quick commands",
+              blockReference: "Block reference",
+              pageReference: "Page reference",
+              tagPage: "Tag page",
+              todo: "TODO",
+              table: "Table",
+              image: "Image",
+            }}
+          />
+        </LexicalComposer>
+      </QueryClientProvider>,
+    );
+
+    expect(editor.getRootElement()?.closest("[data-mega-content-preset]")).toBeNull();
+
+    const typeInCodeBlock = (text: string) => {
+      act(() => {
+        editor.update(
+          () => {
+            const root = $getRoot();
+            root.clear();
+            const code = $createMegaCodeBlock("legacycode01");
+            const textNode = $createTextNode(text);
+            code.append(textNode);
+            root.append(code);
+            textNode.select(text.length, text.length);
+          },
+          { discrete: true },
+        );
+      });
+    };
+
+    typeInCodeBlock("code [[Road");
+    await waitFor(() => expect(document.querySelector('[data-mega-content="wikilink-menu"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("Roadmap")).toBeInTheDocument());
+
+    typeInCodeBlock("code ((Target");
+    await waitFor(() => expect(document.querySelector('[data-mega-content="block-ref-menu"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("Target block")).toBeInTheDocument());
+
+    typeInCodeBlock("code {{Embed");
+    await waitFor(() => expect(document.querySelector('[data-mega-content="embed-menu"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("Embed doc")).toBeInTheDocument());
+
+    typeInCodeBlock("code /");
+    await waitFor(() => expect(document.querySelector('[data-mega-content="quick-command-menu"]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("TODO")).toBeInTheDocument());
   });
 });

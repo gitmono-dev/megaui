@@ -21,16 +21,18 @@ vi.mock("@megaui/core", async () => {
     generateBlockId: () => recordedBlockIds.queue.shift() ?? actual.generateBlockId(),
   };
 });
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createAutoLinkNode, $createLinkNode, $isAutoLinkNode } from "@lexical/link";
-import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_TAB_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_TAB_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
 import { $createEditorBlockRefNode, $createEditorRefNode } from "./nodes";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createMegaBlock, $createMegaCodeBlock, $createRoamMacro, $isMegaBlockNode, $isMegaCodeBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
 import { $getMegaBlockInlineText } from "./commands";
 import { MegaContentEditor } from "./editor";
+import { QuickCommandsPlugin } from "./plugins/quick-commands";
 import { getContentPresetConfig } from "./preset";
 
 type SerializedNode = { type: string; children: SerializedNode[]; [key: string]: unknown };
@@ -699,6 +701,622 @@ describe("RN-35 code keys stay off comment and chat", () => {
         if (key === "backspace") await pressKey(editor, "Backspace");
         expect(editor.getEditorState().toJSON()).toEqual(expected[preset][key].body);
         expect(caret(editor)).toEqual(expected[preset][key].caret);
+        cleanup();
+      }
+    }
+  });
+});
+
+describe("RN-36 code block typeahead suppression", () => {
+  const WIKILINK_LABELS = { ariaLabel: "Wikilinks", createPage: 'Create "{title}"', empty: "No matches" };
+  const BLOCK_REF_LABELS = { ariaLabel: "Block refs", empty: "No matches" };
+  const EMBED_LABELS = { ariaLabel: "Embeds", empty: "No matches", pagesGroup: "Pages", blocksGroup: "Blocks" };
+  const QUICK_COMMAND_LABELS = {
+    ariaLabel: "Quick commands",
+    blockReference: "Block reference",
+    pageReference: "Page reference",
+    tagPage: "Tag page",
+    todo: "TODO",
+    table: "Table",
+    image: "Image",
+  };
+
+  function makeDeferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  function findSerializedBlock(json: EditorJson, blockId: string): SerializedNode {
+    const visit = (nodes: readonly SerializedNode[]): SerializedNode | null => {
+      for (const node of nodes) {
+        if (node.blockId === blockId) return node;
+        if (Array.isArray(node.children)) {
+          const found = visit(node.children);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const match = visit(json.root.children);
+    if (!match) throw new Error(`missing serialized block ${blockId}`);
+    return match;
+  }
+
+  function serializedText(node: SerializedNode): string {
+    if (node.type === "text" && typeof node.text === "string") return node.text;
+    if (node.type === "linebreak") return "\n";
+    return Array.isArray(node.children) ? node.children.map(serializedText).join("") : "";
+  }
+
+  function allSerializedNodes(json: EditorJson): SerializedNode[] {
+    const out: SerializedNode[] = [];
+    const visit = (nodes: readonly SerializedNode[]) => {
+      for (const node of nodes) {
+        out.push(node);
+        if (Array.isArray(node.children)) visit(node.children);
+      }
+    };
+    visit(json.root.children);
+    return out;
+  }
+
+  async function typeCharByChar(editor: LexicalEditor, value: string): Promise<void> {
+    for (const ch of value) {
+      await act(async () => {
+        editor.update(() => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) throw new Error("expected range selection");
+          selection.insertText(ch);
+        }, { discrete: true });
+        await Promise.resolve();
+      });
+    }
+  }
+
+  async function pressArrowDown(editor: LexicalEditor): Promise<{ handled: boolean; defaultPrevented: boolean }> {
+    const event = new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true, bubbles: true });
+    let handled = false;
+    await act(async () => {
+      handled = editor.dispatchCommand(KEY_ARROW_DOWN_COMMAND, event);
+      await Promise.resolve();
+    });
+    return { handled, defaultPrevented: event.defaultPrevented };
+  }
+
+  it("RN-36-01 suppresses all eight triggers and their async searches inside document code blocks", async () => {
+    const wikilinkSearch = vi.fn().mockResolvedValue([
+      { kind: "doc", targetTitle: "Planning", targetId: "doc-1" },
+      { kind: "issue", targetTitle: "Issue 42", targetId: "42" },
+      { kind: "cl", targetTitle: "CL 42", targetId: "42" },
+      { kind: "user", targetTitle: "alice", targetId: "user-1" },
+    ]);
+    const blockRefSearch = vi.fn().mockResolvedValue([
+      { targetDocId: "doc-1", targetBlockId: "targetblk001", label: "Target block", detail: "Doc › Target block" },
+    ]);
+    const embedSearch = vi.fn().mockResolvedValue([
+      { kind: "page", targetDocId: "doc-1", label: "Roadmap", detail: "Roadmap" },
+    ]);
+    const json = seedDocument(() => {
+      const plain = $createMegaBlock("text", "plainblk0001");
+      plain.append($createTextNode("seed "));
+      const code = $createMegaCodeBlock("codeblk00001");
+      code.append($createTextNode("seed "));
+      $getRoot().append(plain, code);
+    });
+    let editor!: LexicalEditor;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MegaContentEditor
+          blockRefs={{ labels: BLOCK_REF_LABELS, search: blockRefSearch }}
+          embeds={{ labels: EMBED_LABELS, search: embedSearch }}
+          initialStateJSON={json}
+          placeholder=""
+          preset="document"
+          wikilinks={{ labels: WIKILINK_LABELS, search: wikilinkSearch }}
+        >
+          <QuickCommandsPlugin labels={QUICK_COMMAND_LABELS} />
+          <EditorCapture onReady={(ready) => { editor = ready; }} />
+        </MegaContentEditor>
+      </QueryClientProvider>,
+    );
+
+    const triggers = [
+      { input: "[[", menu: "wikilink-menu", spy: wikilinkSearch, expectedQuery: "" },
+      { input: "#Plan", menu: "wikilink-menu", spy: wikilinkSearch, expectedQuery: "Plan" },
+      { input: "#42", menu: "wikilink-menu", spy: wikilinkSearch, expectedQuery: "42" },
+      { input: "!42", menu: "wikilink-menu", spy: wikilinkSearch, expectedQuery: "42" },
+      { input: "@alice", menu: "wikilink-menu", spy: wikilinkSearch, expectedQuery: "alice" },
+      { input: "((Target", menu: "block-ref-menu", spy: blockRefSearch, expectedQuery: "Target" },
+      { input: "{{Road", menu: "embed-menu", spy: embedSearch, expectedQuery: "Road" },
+      { input: "/", menu: "quick-command-menu", spy: null, expectedQuery: null },
+    ] as const;
+
+    const resetBlocks = async (focusTarget: "plain" | "code") => {
+      await act(async () => {
+        editor.update(() => {
+          const [plain, code] = $getRoot().getChildren();
+          if (!$isMegaBlockNode(plain) || !$isMegaCodeBlockNode(code)) throw new Error("expected plain and code blocks");
+          plain.clear();
+          const plainText = $createTextNode("seed ");
+          plain.append(plainText);
+          code.clear();
+          const codeText = $createTextNode("seed ");
+          code.append(codeText);
+          if (focusTarget === "plain") plainText.select(5, 5);
+          else codeText.select(5, 5);
+        }, { discrete: true });
+        await Promise.resolve();
+      });
+    };
+
+    const anyMenuOpen = () =>
+      document.querySelector(
+        '[data-mega-content="wikilink-menu"], [data-mega-content="block-ref-menu"], [data-mega-content="embed-menu"], [data-mega-content="quick-command-menu"]',
+      );
+
+    for (const item of triggers) {
+      await resetBlocks("plain");
+      await waitFor(() => expect(anyMenuOpen()).toBeNull());
+      wikilinkSearch.mockClear();
+      blockRefSearch.mockClear();
+      embedSearch.mockClear();
+
+      await typeCharByChar(editor, item.input);
+      await waitFor(() => expect(document.querySelector(`[data-mega-content="${item.menu}"]`)).not.toBeNull());
+      if (item.spy !== null) {
+        await waitFor(() => expect(item.spy).toHaveBeenCalledWith(item.expectedQuery));
+      }
+
+      await resetBlocks("code");
+      await waitFor(() => expect(anyMenuOpen()).toBeNull());
+      wikilinkSearch.mockClear();
+      blockRefSearch.mockClear();
+      embedSearch.mockClear();
+
+      const beforeCodeText = serializedText(findSerializedBlock(editorJson(editor), "codeblk00001"));
+      for (const ch of item.input) {
+        await typeCharByChar(editor, ch);
+        expect(anyMenuOpen()).toBeNull();
+      }
+      await act(async () => { await Promise.resolve(); });
+
+      const afterCodeText = serializedText(findSerializedBlock(editorJson(editor), "codeblk00001"));
+      expect(afterCodeText).toBe(beforeCodeText + item.input);
+      expect(document.querySelector(`[data-mega-content="${item.menu}"]`)).toBeNull();
+      expect(anyMenuOpen()).toBeNull();
+      if (item.spy !== null) {
+        expect(item.spy).toHaveBeenCalledTimes(0);
+      }
+      expect(wikilinkSearch).toHaveBeenCalledTimes(0);
+      expect(blockRefSearch).toHaveBeenCalledTimes(0);
+      expect(embedSearch).toHaveBeenCalledTimes(0);
+    }
+  });
+
+  it("RN-36-02 closes menus on entering an empty code block and discards stale cached or in-flight candidates", async () => {
+    // Part ①: all four menus close immediately on entering an empty (0-child) code block,
+    // and neither ArrowDown nor Enter is intercepted by the closed menu.
+    {
+      const part1Menus = [
+        {
+          kind: "wikilinks" as const,
+          seedA: "[[Alpha",
+          menu: "wikilink-menu",
+          optionText: "Alpha Doc",
+        },
+        {
+          kind: "blockRefs" as const,
+          seedA: "((Alpha",
+          menu: "block-ref-menu",
+          optionText: "Alpha Block",
+        },
+        {
+          kind: "embeds" as const,
+          seedA: "{{Alpha",
+          menu: "embed-menu",
+          optionText: "Alpha Embed",
+        },
+        {
+          kind: "quickCommands" as const,
+          seedA: "/",
+          menu: "quick-command-menu",
+          optionText: "TODO",
+        },
+      ] as const;
+
+      for (const spec of part1Menus) {
+        const wikilinkSearch = vi.fn().mockResolvedValue([{ kind: "doc", targetTitle: "Alpha Doc", targetId: "doc-a" }]);
+        const blockRefSearch = vi.fn().mockResolvedValue([
+          { targetDocId: "doc-a", targetBlockId: "block-a", label: "Alpha Block", detail: "Doc A › Alpha Block" },
+        ]);
+        const embedSearch = vi.fn().mockResolvedValue([
+          { kind: "page", targetDocId: "doc-a", label: "Alpha Embed", detail: "Alpha Embed" },
+        ]);
+        const json = seedDocument(() => {
+          const plain = $createMegaBlock("text", "plaina000001");
+          plain.append($createTextNode(spec.seedA));
+          const emptyCode = $createMegaCodeBlock("emptycode001");
+          $getRoot().append(plain, emptyCode);
+        });
+        let editor!: LexicalEditor;
+        render(
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <MegaContentEditor
+              blockRefs={spec.kind === "blockRefs" ? { labels: BLOCK_REF_LABELS, search: blockRefSearch } : undefined}
+              embeds={spec.kind === "embeds" ? { labels: EMBED_LABELS, search: embedSearch } : undefined}
+              initialStateJSON={json}
+              placeholder=""
+              preset="document"
+              wikilinks={spec.kind === "wikilinks" ? { labels: WIKILINK_LABELS, search: wikilinkSearch } : undefined}
+            >
+              {spec.kind === "quickCommands" ? <QuickCommandsPlugin labels={QUICK_COMMAND_LABELS} /> : null}
+              <EditorCapture onReady={(ready) => { editor = ready; }} />
+            </MegaContentEditor>
+          </QueryClientProvider>,
+        );
+
+        choose(editor, () => {
+          const plain = $getRoot().getFirstChild();
+          const text = $isMegaBlockNode(plain) ? plain.getFirstChild() : null;
+          if ($isTextNode(text)) text.select(text.getTextContentSize(), text.getTextContentSize());
+        });
+        await waitFor(() => expect(document.querySelector(`[data-mega-content="${spec.menu}"]`)).not.toBeNull());
+        await waitFor(() => expect(screen.getByText(spec.optionText)).toBeInTheDocument());
+
+        // Move caret into the 0-child empty code block.
+        choose(editor, () => {
+          const emptyCode = $getRoot().getLastChild();
+          if (!$isMegaCodeBlockNode(emptyCode)) throw new Error("expected empty code block");
+          expect(emptyCode.getChildrenSize()).toBe(0);
+          emptyCode.select(0, 0);
+        });
+
+        expect(document.querySelector(`[data-mega-content="${spec.menu}"]`)).toBeNull();
+        const arrow = await pressArrowDown(editor);
+        expect(arrow.handled).toBe(false);
+        expect(arrow.defaultPrevented).toBe(false);
+
+        await pressEnter(editor);
+        const afterEnter = editorJson(editor);
+        const savedPlain = findSerializedBlock(afterEnter, "plaina000001");
+        const savedCode = findSerializedBlock(afterEnter, "emptycode001");
+        expect(savedPlain.variant).toBe("text");
+        expect(serializedText(savedPlain)).toBe(spec.seedA);
+        expect(savedCode.children.some((child) => child.type === "linebreak")).toBe(true);
+        expect(
+          allSerializedNodes(afterEnter).some(
+            (node) => node.type === "mega-ref" || node.type === "mega-block-ref" || node.type === "mega-embed",
+          ),
+        ).toBe(false);
+        cleanup();
+      }
+    }
+
+    // Part ②: three async menus × three isolated fixtures (sub-flows ①, ②, ③).
+    type AsyncKind = "wikilinks" | "blockRefs" | "embeds";
+    const asyncSpecs: ReadonlyArray<{
+      kind: AsyncKind;
+      nodeType: "mega-ref" | "mega-block-ref" | "mega-embed";
+      prefix: string;
+      menu: string;
+      candidateA: unknown;
+      candidateB: unknown;
+      labelA: string;
+      labelB: string;
+      hasNodeForA: (json: EditorJson) => boolean;
+      hasNodeForB: (json: EditorJson) => boolean;
+    }> = [
+      {
+        kind: "wikilinks",
+        nodeType: "mega-ref",
+        prefix: "[[",
+        menu: "wikilink-menu",
+        candidateA: { kind: "doc", targetTitle: "Alpha", targetId: "doc-a" },
+        candidateB: { kind: "doc", targetTitle: "Beta", targetId: "doc-b" },
+        labelA: "Alpha",
+        labelB: "Beta",
+        hasNodeForA: (json) =>
+          allSerializedNodes(json).some((node) => {
+            if (node.type !== "mega-ref") return false;
+            const ref = node.ref as { targetId?: string; targetTitle?: string } | undefined;
+            return ref?.targetId === "doc-a" || ref?.targetTitle === "Alpha";
+          }),
+        hasNodeForB: (json) =>
+          allSerializedNodes(json).some((node) => {
+            if (node.type !== "mega-ref") return false;
+            const ref = node.ref as { targetId?: string; targetTitle?: string } | undefined;
+            return ref?.targetId === "doc-b" && ref?.targetTitle === "Beta";
+          }),
+      },
+      {
+        kind: "blockRefs",
+        nodeType: "mega-block-ref",
+        prefix: "((",
+        menu: "block-ref-menu",
+        candidateA: { targetDocId: "doc-a", targetBlockId: "block-a", label: "Alpha Block", detail: "Doc A › Alpha Block" },
+        candidateB: { targetDocId: "doc-b", targetBlockId: "block-b", label: "Beta Block", detail: "Doc B › Beta Block" },
+        labelA: "Alpha Block",
+        labelB: "Beta Block",
+        hasNodeForA: (json) =>
+          allSerializedNodes(json).some(
+            (node) =>
+              node.type === "mega-block-ref" &&
+              (node.blockRef as { targetBlockId?: string } | undefined)?.targetBlockId === "block-a",
+          ),
+        hasNodeForB: (json) =>
+          allSerializedNodes(json).some(
+            (node) =>
+              node.type === "mega-block-ref" &&
+              (node.blockRef as { targetBlockId?: string } | undefined)?.targetBlockId === "block-b",
+          ),
+      },
+      {
+        kind: "embeds",
+        nodeType: "mega-embed",
+        prefix: "{{",
+        menu: "embed-menu",
+        candidateA: { kind: "page", targetDocId: "doc-a", label: "Alpha Embed", detail: "Alpha Embed" },
+        candidateB: { kind: "page", targetDocId: "doc-b", label: "Beta Embed", detail: "Beta Embed" },
+        labelA: "Alpha Embed",
+        labelB: "Beta Embed",
+        hasNodeForA: (json) =>
+          allSerializedNodes(json).some(
+            (node) => node.type === "mega-embed" && node.targetDocId === "doc-a",
+          ),
+        hasNodeForB: (json) =>
+          allSerializedNodes(json).some(
+            (node) => node.type === "mega-embed" && node.targetDocId === "doc-b",
+          ),
+      },
+    ];
+
+    const mountAsyncFixture = (spec: (typeof asyncSpecs)[number], search: ReturnType<typeof vi.fn>) => {
+      const json = seedDocument(() => {
+        const plainA = $createMegaBlock("text", "plaina000001");
+        plainA.append($createTextNode(`${spec.prefix}Alpha`));
+        const emptyCode = $createMegaCodeBlock("emptycode001");
+        const plainB = $createMegaBlock("text", "plainb000001");
+        plainB.append($createTextNode(`${spec.prefix}Beta`));
+        $getRoot().append(plainA, emptyCode, plainB);
+      });
+      let editor!: LexicalEditor;
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MegaContentEditor
+            blockRefs={spec.kind === "blockRefs" ? { labels: BLOCK_REF_LABELS, search: search as never } : undefined}
+            embeds={spec.kind === "embeds" ? { labels: EMBED_LABELS, search: search as never } : undefined}
+            initialStateJSON={json}
+            placeholder=""
+            preset="document"
+            wikilinks={spec.kind === "wikilinks" ? { labels: WIKILINK_LABELS, search: search as never } : undefined}
+          >
+            <EditorCapture onReady={(ready) => { editor = ready; }} />
+          </MegaContentEditor>
+        </QueryClientProvider>,
+      );
+      const selectEndOf = (index: 0 | 2) => {
+        choose(editor, () => {
+          const block = $getRoot().getChildren()[index];
+          const text = $isMegaBlockNode(block) ? block.getFirstChild() : null;
+          if (!$isTextNode(text)) throw new Error(`expected text node in block ${index}`);
+          text.select(text.getTextContentSize(), text.getTextContentSize());
+        });
+      };
+      const selectEmptyCode = () => {
+        choose(editor, () => {
+          const code = $getRoot().getChildren()[1];
+          if (!$isMegaCodeBlockNode(code)) throw new Error("expected empty code block");
+          code.select(0, 0);
+        });
+      };
+      return { editor, selectEndOf, selectEmptyCode };
+    };
+
+    for (const spec of asyncSpecs) {
+      // Sub-flow ①: A resolved before moving into empty code block; during B pending window, A is not rendered and Enter inserts no A.
+      {
+        const deferredB = makeDeferred<readonly unknown[]>();
+        const search = vi.fn((q: string) => (q === "Alpha" ? Promise.resolve([spec.candidateA]) : deferredB.promise));
+        const { editor, selectEndOf, selectEmptyCode } = mountAsyncFixture(spec, search);
+
+        selectEndOf(0);
+        await waitFor(() => expect(screen.getByText(spec.labelA)).toBeInTheDocument());
+
+        selectEmptyCode();
+        expect(document.querySelector(`[data-mega-content="${spec.menu}"]`)).toBeNull();
+
+        selectEndOf(2);
+        await waitFor(() => expect(search).toHaveBeenCalledWith("Beta"));
+        const menuEl = document.querySelector(`[data-mega-content="${spec.menu}"]`);
+        expect(menuEl).not.toBeNull();
+        expect(menuEl?.textContent).not.toContain(spec.labelA);
+        const highlighted = menuEl?.querySelector('[aria-selected="true"]');
+        expect(highlighted?.textContent ?? "").not.toContain(spec.labelA);
+
+        await pressEnter(editor);
+        expect(spec.hasNodeForA(editorJson(editor))).toBe(false);
+        cleanup();
+      }
+
+      // Sub-flow ②: independent fixture; during B pending no key pressed; resolve B → only B listed, selecting inserts only B.
+      {
+        const deferredB = makeDeferred<readonly unknown[]>();
+        const search = vi.fn((q: string) => (q === "Alpha" ? Promise.resolve([spec.candidateA]) : deferredB.promise));
+        const { editor, selectEndOf, selectEmptyCode } = mountAsyncFixture(spec, search);
+
+        selectEndOf(0);
+        await waitFor(() => expect(screen.getByText(spec.labelA)).toBeInTheDocument());
+
+        selectEmptyCode();
+        expect(document.querySelector(`[data-mega-content="${spec.menu}"]`)).toBeNull();
+
+        selectEndOf(2);
+        await waitFor(() => expect(search).toHaveBeenCalledWith("Beta"));
+
+        await act(async () => {
+          deferredB.resolve([spec.candidateB]);
+          await Promise.resolve();
+        });
+        const optionB = await screen.findByText(spec.labelB);
+        expect(optionB).toBeInTheDocument();
+        const menuEl = document.querySelector(`[data-mega-content="${spec.menu}"]`);
+        const renderedOptions = [...(menuEl?.querySelectorAll('[role="option"]') ?? [])].map((el) => el.textContent);
+        expect(renderedOptions).toEqual([spec.labelB]);
+        expect(menuEl?.textContent).not.toContain(spec.labelA);
+
+        // Select B via Enter (proving Enter genuinely selects the highlighted option for all three menus).
+        await pressEnter(editor);
+        const afterSelect = editorJson(editor);
+        expect(allSerializedNodes(afterSelect).filter((node) => node.type === spec.nodeType)).toHaveLength(1);
+        expect(spec.hasNodeForB(afterSelect)).toBe(true);
+        expect(spec.hasNodeForA(afterSelect)).toBe(false);
+        cleanup();
+      }
+
+      // Sub-flow ③: independent fixture; A stays pending when moving into empty code block → move to B (pending) → resolve A while B pending → A is never rendered and Enter inserts no A.
+      {
+        const deferredA = makeDeferred<readonly unknown[]>();
+        const deferredB = makeDeferred<readonly unknown[]>();
+        const search = vi.fn((q: string) => (q === "Alpha" ? deferredA.promise : deferredB.promise));
+        const { editor, selectEndOf, selectEmptyCode } = mountAsyncFixture(spec, search);
+
+        selectEndOf(0);
+        await waitFor(() => expect(search).toHaveBeenCalledWith("Alpha"));
+
+        selectEmptyCode();
+        expect(document.querySelector(`[data-mega-content="${spec.menu}"]`)).toBeNull();
+
+        selectEndOf(2);
+        await waitFor(() => expect(search).toHaveBeenCalledWith("Beta"));
+
+        await act(async () => {
+          deferredA.resolve([spec.candidateA]);
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        const menuEl = document.querySelector(`[data-mega-content="${spec.menu}"]`);
+        expect(menuEl).not.toBeNull();
+        expect(menuEl?.textContent).not.toContain(spec.labelA);
+        const highlighted = menuEl?.querySelector('[aria-selected="true"]');
+        expect(highlighted?.textContent ?? "").not.toContain(spec.labelA);
+
+        await pressEnter(editor);
+        expect(spec.hasNodeForA(editorJson(editor))).toBe(false);
+        cleanup();
+      }
+    }
+  });
+
+  it("RN-36-03 keeps comment and chat wikilink and block-ref menus working inside code blocks", async () => {
+    const wikilinkBaseline = {
+      root: {
+        children: [
+          {
+            blockId: "codeblock001",
+            children: [
+              { detail: 0, format: 0, mode: "normal", style: "", text: "prefix ", type: "text", version: 1 },
+              {
+                ref: { kind: "doc", notation: "wikilink", targetId: "doc-1", targetTitle: "Roadmap" },
+                type: "mega-ref",
+                version: 1,
+              },
+            ],
+            direction: null,
+            format: "",
+            indent: 0,
+            language: "",
+            type: "mega-code-block",
+            version: 1,
+          },
+        ],
+        direction: null,
+        format: "",
+        indent: 0,
+        type: "root",
+        version: 1,
+      },
+    };
+    const blockRefBaseline = {
+      root: {
+        children: [
+          {
+            blockId: "codeblock001",
+            children: [
+              { detail: 0, format: 0, mode: "normal", style: "", text: "prefix ", type: "text", version: 1 },
+              {
+                blockRef: { label: "Target block", status: "ok", targetBlockId: "targetblk001", targetDocId: "doc-1" },
+                type: "mega-block-ref",
+                version: 1,
+              },
+            ],
+            direction: null,
+            format: "",
+            indent: 0,
+            language: "",
+            type: "mega-code-block",
+            version: 1,
+          },
+        ],
+        direction: null,
+        format: "",
+        indent: 0,
+        type: "root",
+        version: 1,
+      },
+    };
+    const expected = {
+      comment: { wikilinks: wikilinkBaseline, blockRefs: blockRefBaseline },
+      chat: { wikilinks: wikilinkBaseline, blockRefs: blockRefBaseline },
+    } as const;
+
+    for (const preset of ["comment", "chat"] as const) {
+      for (const kind of ["wikilinks", "blockRefs"] as const) {
+        const json = seedDocument(() => {
+          const code = $createMegaCodeBlock("codeblock001");
+          code.append($createTextNode("prefix "));
+          $getRoot().append(code);
+        });
+        let editor!: LexicalEditor;
+        const wikilinkSearch = vi.fn().mockResolvedValue([{ kind: "doc", targetTitle: "Roadmap", targetId: "doc-1" }]);
+        const blockRefSearch = vi.fn().mockResolvedValue([
+          { targetDocId: "doc-1", targetBlockId: "targetblk001", label: "Target block", detail: "Doc › Target block" },
+        ]);
+        render(
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <MegaContentEditor
+              blockRefs={{ labels: BLOCK_REF_LABELS, search: blockRefSearch }}
+              initialStateJSON={json}
+              placeholder=""
+              preset={preset}
+              wikilinks={{ allowCreate: preset !== "chat", labels: WIKILINK_LABELS, search: wikilinkSearch }}
+            >
+              <EditorCapture onReady={(ready) => { editor = ready; }} />
+            </MegaContentEditor>
+          </QueryClientProvider>,
+        );
+        act(() => editor.update(() => {
+          const text = $getRoot().getLastDescendant();
+          if ($isTextNode(text)) {
+            text.select(text.getTextContentSize(), text.getTextContentSize());
+            const selection = $getSelection();
+            if ($isRangeSelection(selection)) {
+              selection.insertText(kind === "wikilinks" ? "[[Road" : "((Target");
+            }
+          }
+        }, { discrete: true }));
+        const expectedLabel = kind === "wikilinks" ? "Roadmap" : "Target block";
+        const option = await screen.findByText(expectedLabel);
+        expect(option).toBeInTheDocument();
+        await act(async () => {
+          option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+          option.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          await Promise.resolve();
+        });
+        expect(editor.getEditorState().toJSON()).toEqual(expected[preset][kind]);
         cleanup();
       }
     }
