@@ -152,6 +152,19 @@ describe('MegaContentReader block types (AC1)', () => {
     expect(container.querySelector('hr[data-block-id="blockH000001"]')).not.toBeNull()
   })
 
+  it('RN-04-05 renders the saved code block fixture text verbatim', () => {
+    const relative = '../../../../content/src/nodes/__fixtures__/code-block-doc.json'
+    const viaMeta = new URL(/* @vite-ignore */ relative, import.meta.url)
+    const file = viaMeta.protocol === 'file:'
+      ? viaMeta
+      : pathToFileURL(resolve(dirname(resolve(process.cwd(), decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\//, ''))), relative))
+    const stateJSON = readFileSync(file, 'utf8')
+    const { container } = render(<MegaContentReader stateJSON={stateJSON} />)
+    const code = container.querySelector('[data-mega-leaf-block="code"]')
+    expect(code).not.toBeNull()
+    expect(code?.textContent).toBe('示例代码')
+  })
+
   it('renders a table block (@lexical/table) inside a mega-table-block container', () => {
     const stateJSON = buildStateJSON(() => {
       const table = $createMegaTableBlockWithEmptyGrid('table-1')

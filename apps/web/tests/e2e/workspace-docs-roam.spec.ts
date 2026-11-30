@@ -790,6 +790,125 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
       expect(await ownRowText(item.other)).toBe(otherText);
     }
   });
+
+  test("RN-04-07 slash code block follows per-view focus in main editor and sidebar", async ({ page }) => {
+    const savedBodies: Array<{ root?: { children?: unknown[] } }> = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && /\/api\/mega\/docs\/[^/]+\/save/.test(request.url())) {
+        try {
+          const payload = JSON.parse(request.postData() ?? "{}") as { body?: string };
+          if (payload.body) savedBodies.push(JSON.parse(payload.body) as { root?: { children?: unknown[] } });
+        } catch {
+          // ignore malformed test payload
+        }
+      }
+    });
+
+    const { main, panel } = await openDividerFocus(page);
+    const menu = page.locator('[data-mega-content="quick-command-menu"]');
+
+    // Main view on focus target A: TODO visible, Code block hidden.
+    await placeCaretOnOwnText(main.locator('[data-mega-block][data-block-id="blockA000001"]'));
+    await page.keyboard.type("/");
+    await expect(menu.getByRole("option", { name: "TODO", exact: true })).toBeVisible();
+    await expect(menu.getByRole("option", { name: "Code block", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Backspace");
+    await expect(menu).toBeHidden();
+
+    // Main view on descendant B: Code block inserted immediately after B inside A and visible.
+    const mainB = main.locator('[data-mega-block][data-block-id="blockB000001"]');
+    await placeCaretOnOwnText(mainB);
+    await page.keyboard.type("/");
+    await menu.getByRole("option", { name: "Code block", exact: true }).click();
+    const mainCode = mainB.locator("xpath=following-sibling::*[1]");
+    await expect(mainCode).toHaveAttribute("data-mega-leaf-block", "code");
+    expect(await mainCode.evaluate((element) => element.parentElement?.getAttribute("data-block-id"))).toBe("blockA000001");
+    expect(await mainCode.evaluate((element) => getComputedStyle(element).display)).not.toBe("none");
+    await page.keyboard.type("code_in_a");
+    await expect(mainCode).toBeVisible();
+    await expect(mainCode).toHaveText("code_in_a");
+
+    // Sidebar on focus target B and ancestor A: TODO visible, Code block hidden on both.
+    for (const row of [
+      panel.locator('[data-mega-block][data-block-id="blockB000001"]'),
+      panel.locator('[data-mega-block][data-block-id="blockA000001"]'),
+    ]) {
+      await placeCaretOnOwnText(row);
+      await page.keyboard.type("/");
+      await expect(menu.getByRole("option", { name: "TODO", exact: true })).toBeVisible();
+      await expect(menu.getByRole("option", { name: "Code block", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Backspace");
+      await expect(menu).toBeHidden();
+    }
+
+    // Sidebar on descendant C: Code block inserted immediately after C, saved under B's subtree.
+    const savedCountBefore = savedBodies.length;
+    const panelC = panel.locator('[data-mega-block][data-block-id="blockC000001"]');
+    await placeCaretOnOwnText(panelC);
+    await page.keyboard.type("/");
+    await menu.getByRole("option", { name: "Code block", exact: true }).click();
+    const panelCode = panelC.locator("xpath=following-sibling::*[1]");
+    await expect(panelCode).toHaveAttribute("data-mega-leaf-block", "code");
+
+    type SerializedNode = { blockId?: string; children?: SerializedNode[]; type?: string };
+    const findBlock = (nodes: readonly SerializedNode[], id: string): SerializedNode | null => {
+      for (const node of nodes) {
+        if (node.blockId === id) return node;
+        if (node.children) {
+          const nested = findBlock(node.children, id);
+          if (nested) return nested;
+        }
+      }
+      return null;
+    };
+    await expect.poll(() => {
+      for (let i = savedBodies.length - 1; i >= savedCountBefore; i -= 1) {
+        const rootChildren = (savedBodies[i]?.root?.children ?? []) as SerializedNode[];
+        const blockB = findBlock(rootChildren, "blockB000001");
+        const children = blockB?.children ?? [];
+        const cIndex = children.findIndex((child) => child.blockId === "blockC000001");
+        if (cIndex >= 0 && children[cIndex + 1]?.type === "mega-code-block") return true;
+      }
+      return false;
+    }, { timeout: 15_000 }).toBe(true);
+  });
+
+  test("RN-04-08 code block follows the trigger block and receives the caret in en and zh-CN", async ({ page }) => {
+    for (const [lang, name] of [["en", "Code block"], ["zh-CN", "代码块"]] as const) {
+      const docId = `doc_rn04_label_${lang}`;
+      await stubWorkspace(page, docId);
+      await page.goto(`/${lang}/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      const block = editor.locator("[data-mega-block][data-block-id]").first();
+      const blockId = await block.getAttribute("data-block-id");
+      await block.click();
+      await page.keyboard.type("/");
+      await page.getByRole("option", { name, exact: true }).click();
+      const order = await editor.locator('[data-mega-block][data-block-id], [data-mega-leaf-block="code"]').evaluateAll((elements) =>
+        elements.map((element) => (element.getAttribute("data-mega-leaf-block") === "code" ? "code" : element.getAttribute("data-block-id"))),
+      );
+      expect(order[0]).toBe(blockId);
+      expect(order[1]).toBe("code");
+      const code = editor.locator('[data-mega-leaf-block="code"]').first();
+      await expect.poll(() => code.evaluate((element) => {
+        const selection = document.getSelection();
+        return Boolean(selection?.isCollapsed && selection.anchorNode && (selection.anchorNode === element || element.contains(selection.anchorNode)));
+      })).toBe(true);
+      await page.keyboard.type(`ok_${lang}`);
+      await expect(code).toHaveText(`ok_${lang}`);
+    }
+  });
+
+  test("RN-04-11 slash menu offers code block when the URL block focus id is missing", async ({ page }) => {
+    const docId = "doc_rn04_missing_focus";
+    await stubWorkspace(page, docId, nestedDividerBody());
+    await page.goto(`/en/workspace/docs/${docId}?block=missing00001`);
+    const main = page.locator('[data-mega-docs="editor"]');
+    await placeCaretOnOwnText(main.locator('[data-mega-block][data-block-id="blockA000001"]'));
+    await page.keyboard.type("/");
+    const menu = page.locator('[data-mega-content="quick-command-menu"]');
+    await expect(menu.getByRole("option", { name: "Code block", exact: true })).toBeVisible();
+  });
 });
 
 function nestedDividerBody(): string {

@@ -8,8 +8,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { $applyNodeReplacement, $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_ENTER_COMMAND, type LexicalEditor, type LexicalNode, type TextNode } from "lexical";
+import { LexicalComposer } from "@lexical/react/LexicalComposer";
+import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import { ContentEditable } from "@lexical/react/LexicalContentEditable";
+import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createMegaCodeBlock, $createMegaHrBlock, $createMegaTableBlockWithEmptyGrid, $createOutlineTable, $createRoamMacro, $createRoamTable, $findMegaBlockById, $isMegaBlockNode, $setTableCellText, createEmptyMegaDocumentEditorStateJSON, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $createMegaCodeBlock, $createMegaHrBlock, $createMegaTableBlockWithEmptyGrid, $createOutlineTable, $createRoamMacro, $createRoamTable, $findMegaBlockById, $isMegaBlockNode, $isMegaCodeBlockNode, $setTableCellText, createEmptyMegaDocumentEditorStateJSON, NODES_CORE, type MegaBlockNode } from "@megaui/content";
 import { isBlockId } from "@megaui/core";
 import { MegaContentEditor } from "../editor";
 import { $createEditorRefNode } from "../nodes";
@@ -1008,5 +1012,246 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
     const ids = blockIdsIn(fixture);
     expect(ids.every((id) => isBlockId(id))).toBe(true);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  const CODE_LABELS: QuickCommandsPluginLabels = { ...DIVIDER_LABELS, code: "Code block" };
+
+  function readCodeBlockFixture(): unknown {
+    const relative = "../../../../../content/src/nodes/__fixtures__/code-block-doc.json";
+    const viaMeta = new URL(/* @vite-ignore */ relative, import.meta.url);
+    const file = viaMeta.protocol === "file:"
+      ? viaMeta
+      : pathToFileURL(resolve(dirname(resolve(process.cwd(), decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\//, ""))), relative));
+    return JSON.parse(readFileSync(file, "utf8")) as unknown;
+  }
+
+  function mountBareSlash(labels: QuickCommandsPluginLabels = CODE_LABELS): LexicalEditor {
+    let editor!: LexicalEditor;
+    render(
+      <LexicalComposer
+        initialConfig={{
+          namespace: "rn04-bare-slash",
+          nodes: [...NODES_CORE],
+          onError: (error) => { throw error; },
+        }}
+      >
+        <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+        <QuickCommandsPlugin labels={labels} />
+        <EditorCapture onReady={(ready) => { editor = ready; }} />
+      </LexicalComposer>,
+    );
+    return editor;
+  }
+
+  it("RN-04-01 places code block immediately after divider when both labels are provided", async () => {
+    const editor = mountSlash(CODE_LABELS);
+    seedText(editor, "/");
+    await screen.findByRole("listbox", { name: "Quick commands" });
+    const labels = optionLabels();
+    const dividerIndex = labels.indexOf("分割线");
+    expect(dividerIndex >= 0 && labels[dividerIndex + 1] === "Code block").toBe(true);
+  });
+
+  it("RN-04-02 inserts an empty language-less code block after the trigger and keeps the trigger block intact", async () => {
+    const rootJSON = (children: readonly object[]) => ({
+      root: { children, direction: null, format: "", indent: 0, type: "root", version: 1 },
+    });
+    const codeBlockJSON = (blockId: string) => ({
+      blockId,
+      children: [],
+      direction: null,
+      format: "",
+      indent: 0,
+      language: "",
+      type: "mega-code-block",
+      version: 1,
+    });
+    const refJSON = {
+      ref: { kind: "doc", targetId: "doc-guide", targetTitle: "指南" },
+      type: "mega-ref",
+      version: 1,
+    };
+
+    const fixtures = [
+      {
+        existingIds: new Set(["trigger00001", "child0000001"]),
+        seed: (editor: LexicalEditor) => {
+          act(() => editor.update(() => {
+            const trigger = $createMegaBlock("text", "trigger00001");
+            const lead = $createTextNode("前置 ");
+            const ref = $createEditorRefNode({ kind: "doc", targetId: "doc-guide", targetTitle: "指南" });
+            const query = $createTextNode(" /code");
+            const child = $createMegaBlock("text", "child0000001");
+            child.append($createTextNode("子块"));
+            trigger.append(lead, ref, query, child);
+            $getRoot().clear().append(trigger);
+            query.selectEnd();
+          }, { discrete: true }));
+        },
+        expected: (codeId: string) => rootJSON([
+          blockJSON("trigger00001", "text", [textJSON("前置 "), refJSON, textJSON(" "), blockJSON("child0000001", "text", [textJSON("子块")])]),
+          codeBlockJSON(codeId),
+        ]),
+      },
+      {
+        existingIds: new Set(["trigger00001", "siblingB0001"]),
+        seed: (editor: LexicalEditor) => {
+          act(() => editor.update(() => {
+            const trigger = $createMegaBlock("text", "trigger00001");
+            const query = $createTextNode("/code");
+            trigger.append(query);
+            const sibling = $createMegaBlock("text", "siblingB0001");
+            sibling.append($createTextNode("同级"));
+            $getRoot().clear().append(trigger, sibling);
+            query.selectEnd();
+          }, { discrete: true }));
+        },
+        expected: (codeId: string) => rootJSON([
+          blockJSON("trigger00001", "text", []),
+          codeBlockJSON(codeId),
+          blockJSON("siblingB0001", "text", [textJSON("同级")]),
+        ]),
+      },
+      {
+        existingIds: new Set(["trigger00001"]),
+        seed: (editor: LexicalEditor) => {
+          act(() => editor.update(() => {
+            const trigger = $createMegaBlock("text", "trigger00001");
+            const query = $createTextNode("/code");
+            trigger.append(query);
+            $getRoot().clear().append(trigger);
+            query.selectEnd();
+          }, { discrete: true }));
+        },
+        expected: (codeId: string) => rootJSON([
+          blockJSON("trigger00001", "text", []),
+          codeBlockJSON(codeId),
+        ]),
+      },
+    ] as const;
+
+    for (const item of fixtures) {
+      const editor = mountSlash(CODE_LABELS);
+      item.seed(editor);
+      await choose("Code block");
+      const exported = editor.getEditorState().toJSON() as { root: { children: Array<{ blockId?: string; type?: string }> } };
+      const inserted = exported.root.children[1];
+      const codeId = inserted?.blockId ?? "";
+      expect(isBlockId(codeId)).toBe(true);
+      expect(item.existingIds.has(codeId)).toBe(false);
+      expect(exported).toEqual(item.expected(codeId));
+      let caretInNewCode = false;
+      editor.getEditorState().read(() => {
+        const selection = $getSelection();
+        const anchor = $isRangeSelection(selection) && selection.isCollapsed() ? selection.anchor.getNode() : null;
+        caretInNewCode = $isMegaCodeBlockNode(anchor) && anchor.getBlockId() === codeId;
+      });
+      expect(caretInNewCode).toBe(true);
+      cleanup();
+    }
+  });
+
+  it("RN-04-03 promotes every root paragraph and matches the handwritten code block fixture", async () => {
+    const firstEditor = mountSlash(CODE_LABELS);
+    act(() => firstEditor.update(() => {
+      const existing = $createMegaBlock("text", "existing0001");
+      existing.append($createTextNode("已有"));
+      const triggerPara = $createParagraphNode();
+      const query = $createTextNode("Existing /code");
+      triggerPara.append(query);
+      const tailPara = $createParagraphNode();
+      tailPara.append($createTextNode("其它"));
+      $getRoot().clear().append(existing, triggerPara, tailPara);
+      query.selectEnd();
+    }, { discrete: true }));
+    await choose("Code block");
+    const firstChildren = rootChildren(firstEditor) as Array<{
+      blockId?: string;
+      children?: Array<{ text?: string }>;
+      language?: string;
+      type?: string;
+    }>;
+    expect(firstChildren.map((child) => child.type)).toEqual(["mega-block", "mega-block", "mega-code-block", "mega-block"]);
+    expect(firstChildren[0]?.blockId).toBe("existing0001");
+    expect(firstChildren[1]?.children?.map((child) => child.text ?? "").join("")).toBe("Existing ");
+    expect(firstChildren[2]?.language).toBe("");
+    expect(firstChildren[2]?.children).toEqual([]);
+    expect(firstChildren[3]?.children?.map((child) => child.text ?? "").join("")).toBe("其它");
+    cleanup();
+
+    const fixture = readCodeBlockFixture();
+    const secondEditor = mountSlash(CODE_LABELS);
+    act(() => secondEditor.update(() => {
+      const block = $createMegaBlock("text", "blockP000001");
+      const query = $createTextNode("甲 /code");
+      block.append(query);
+      const bold = $createTextNode("粗");
+      bold.setFormat("bold");
+      const ref = $createEditorRefNode({ kind: "doc", targetId: "doc-guide", targetTitle: "指南" });
+      $getRoot().clear().append(block, $createParagraphNode().append(bold, ref));
+      query.selectEnd();
+    }, { discrete: true }));
+    captured.blockIds.push("blockQ000001", "blockC000001");
+    await choose("Code block");
+    typeChar(secondEditor, "示例代码");
+    expect(secondEditor.getEditorState().toJSON()).toEqual(fixture);
+    const ids = blockIdsIn(fixture);
+    expect(ids.every((id) => isBlockId(id))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("RN-04-06 leaves code blocks and legacy table cells unchanged without promoting root paragraphs", () => {
+    const selectCode = (editor: LexicalEditor) => {
+      const before = editor.getEditorState().toJSON();
+      act(() => editor.update(() => {
+        const query = $getRoot().getAllTextNodes().find((node) => node.getTextContent().includes("/code"));
+        if (!query || !captured.onSelect) throw new Error("Expected the production select callback");
+        captured.onSelect({ definition: { action: "code" } }, query, () => {}, "code");
+      }, { discrete: true }));
+      expect(editor.getEditorState().toJSON()).toEqual(before);
+    };
+
+    const codeEditor = mountBareSlash(CODE_LABELS);
+    act(() => codeEditor.update(() => {
+      const code = $createMegaCodeBlock("codeblock001");
+      code.append($createTextNode("保持 /code"));
+      const outer = $createMegaBlock("text", "outerblock01");
+      outer.append(code);
+      const formattedPara = $createParagraphNode().append($createTextNode("外面").setFormat("bold"));
+      $getRoot().clear().append(formattedPara, outer);
+    }, { discrete: true }));
+    selectCode(codeEditor);
+    cleanup();
+
+    const tableEditor = mountBareSlash(CODE_LABELS);
+    act(() => tableEditor.update(() => {
+      const table = $createMegaTableBlockWithEmptyGrid("tableblock01");
+      const cell = table.getFirstDescendant();
+      if (!$isElementNode(cell)) throw new Error("Expected the table cell paragraph");
+      cell.append($createTextNode("格子 /code"));
+      const outer = $createMegaBlock("text", "outerblock01");
+      outer.append(table);
+      const formattedPara = $createParagraphNode().append($createTextNode("粗体").setFormat("bold"));
+      $getRoot().clear().append(formattedPara, outer);
+    }, { discrete: true }));
+    selectCode(tableEditor);
+  });
+
+  it("RN-04-09 appends code block as the seventh item when added to the original six labels", async () => {
+    const editor = mountSlash({ ...LABELS, code: "Code block" });
+    seedText(editor, "/");
+    await screen.findByRole("listbox", { name: "Quick commands" });
+    expect(optionLabels()).toEqual([...ORIGINAL_LABELS, "Code block"]);
+  });
+
+  it("RN-04-10 opens and filters without error and omits code block when its label is absent", async () => {
+    const editor = mountSlash(LABELS);
+    seedText(editor, "/");
+    await screen.findByRole("listbox", { name: "Quick commands" });
+    const allLabels = optionLabels();
+    expect(allLabels).toEqual([...ORIGINAL_LABELS]);
+    expect(allLabels.includes("Code block")).toBe(false);
+    seedText(editor, "/to");
+    await waitFor(() => expect(optionLabels()).toEqual(["TODO"]));
   });
 });

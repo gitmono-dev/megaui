@@ -26,7 +26,7 @@ import {
 import { autoLinkEmailMatcher, autoLinkUrlMatcher } from "@lexical/link";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createMegaHrBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, parseRoamImageSource, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
+import { $createMegaBlock, $createMegaCodeBlock, $createMegaHrBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, parseRoamImageSource, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 import { requestNewTableFocus } from "./outline-table";
@@ -46,9 +46,10 @@ export interface QuickCommandsPluginLabels {
   heading3?: string;
   quote?: string;
   divider?: string;
+  code?: string;
 }
 
-type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote" | "divider";
+type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote" | "divider" | "code";
 
 interface QuickCommandDefinition {
   readonly action: QuickCommandAction;
@@ -352,6 +353,18 @@ function applyDivider(query: TextNode): boolean {
   return true;
 }
 
+function applyCodeBlock(query: TextNode): boolean {
+  if (!$variantAnchorAllowed(query)) return false;
+  $promoteRootParagraphs();
+  const block = $nearestMegaBlock(query);
+  if (!block) return false;
+  query.remove();
+  const code = $createMegaCodeBlock(generateBlockId());
+  block.insertAfter(code);
+  code.select(0, 0);
+  return true;
+}
+
 function dividerVisible(editor: LexicalEditor): boolean {
   const root = editor.getRootElement();
   if (!root) return true;
@@ -384,6 +397,7 @@ function triggerForAction(action: QuickCommandAction): string | null {
     case "heading3":
     case "quote":
     case "divider":
+    case "code":
       return null;
     default: {
       const _exhaustive: never = action;
@@ -429,7 +443,9 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     [clearMenuState, editor],
   );
 
-  const offerDivider = Boolean(labels.divider) && dividerVisible(editor);
+  const offerSiblingBlock = (Boolean(labels.divider) || Boolean(labels.code)) && dividerVisible(editor);
+  const offerDivider = Boolean(labels.divider) && offerSiblingBlock;
+  const offerCode = Boolean(labels.code) && offerSiblingBlock;
   const definitions = useMemo<readonly QuickCommandDefinition[]>(() => {
     const commands: QuickCommandDefinition[] = [
       { action: "todo", label: labels.todo, shortcut: "⌘↵" },
@@ -449,8 +465,9 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
       if (label) commands.push({ action, label, shortcut });
     }
     if (labels.divider && offerDivider) commands.push({ action: "divider", label: labels.divider, shortcut: "---" });
+    if (labels.code && offerCode) commands.push({ action: "code", label: labels.code, shortcut: "```" });
     return commands;
-  }, [labels.blockReference, labels.divider, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo, offerDivider]);
+  }, [labels.blockReference, labels.code, labels.divider, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo, offerCode, offerDivider]);
 
   const options = useMemo(() => {
     const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
@@ -477,6 +494,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
 
   const applyCommandToTextNode = useCallback((node: TextNode, action: QuickCommandAction): boolean => {
     if (action === "divider") return applyDivider(node);
+    if (action === "code") return applyCodeBlock(node);
     const variant = variantForAction(action);
     if (variant) return applyBlockVariant(node, variant);
     if (action === "image") {
@@ -526,7 +544,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
       closeMenu();
       if (!nodeToRemove) return;
       const applied = applyCommandToTextNode(nodeToRemove, option.definition.action);
-      if (applied && option.definition.action === "divider") queueMicrotask(() => editor.focus());
+      if (applied && (option.definition.action === "divider" || option.definition.action === "code")) queueMicrotask(() => editor.focus());
     },
     [applyCommandToTextNode, editor],
   );

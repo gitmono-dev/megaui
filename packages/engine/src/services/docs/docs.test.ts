@@ -720,4 +720,40 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       await client.close();
     }
   });
+
+  it("RN-04-04 validates and saves the code block fixture over a plain block document", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const docs = service(client);
+      const plain = JSON.stringify({
+        root: {
+          children: [{
+            type: "mega-block",
+            version: 1,
+            blockId: "plaincode001",
+            variant: "text",
+            collapsed: false,
+            children: [{ detail: 0, format: 0, mode: "normal", style: "", text: "普通", type: "text", version: 1 }],
+            direction: null,
+            format: "",
+            indent: 0,
+          }],
+          direction: null,
+          format: "",
+          indent: 0,
+          type: "root",
+          version: 1,
+        },
+      });
+      const created = await docs.createDoc({ title: `Code block save ${randomUUID()}`, body: plain }, USERS.tianjing.id);
+      const codeDoc = fixture("code-block-doc.json");
+      expect(JSON.parse(created.body)).not.toEqual(JSON.parse(codeDoc));
+      expect(() => validateDocBodyJson(codeDoc)).not.toThrow();
+      await docs.saveDoc(created.id, { body: codeDoc }, USERS.tianjing.id);
+      const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
+      expect(JSON.parse(loaded.body)).toEqual(JSON.parse(codeDoc));
+    } finally {
+      await client.close();
+    }
+  });
 });

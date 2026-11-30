@@ -1,0 +1,82 @@
+{
+  "root": {
+    "children": [
+      {
+        "blockId": "blockP000001",
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "甲 ",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "collapsed": false,
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "variant": "text",
+        "version": 1
+      },
+      {
+        "blockId": "blockC000001",
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "示例代码",
+            "type": "text",
+            "version": 1
+          }
+        ],
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "language": "",
+        "type": "mega-code-block",
+        "version": 1
+      },
+      {
+        "blockId": "blockQ000001",
+        "children": [
+          {
+            "detail": 0,
+            "format": 1,
+            "mode": "normal",
+            "style": "",
+            "text": "粗",
+            "type": "text",
+            "version": 1
+          },
+          {
+            "ref": {
+              "kind": "doc",
+              "targetId": "doc-guide",
+              "targetTitle": "指南"
+            },
+            "type": "mega-ref",
+            "version": 1
+          }
+        ],
+        "collapsed": false,
+        "direction": null,
+        "format": "",
+        "indent": 0,
+        "type": "mega-block",
+        "variant": "text",
+        "version": 1
+      }
+    ],
+    "direction": null,
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}
