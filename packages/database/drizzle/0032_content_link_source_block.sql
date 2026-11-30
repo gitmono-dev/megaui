@@ -1,0 +1,1 @@
+ALTER TABLE "mega_content_links" ADD COLUMN "source_block_id" text;

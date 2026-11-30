@@ -69,6 +69,7 @@ export const megaContentLinks = pgTable(
     id: text("id").primaryKey(),
     sourceType: text("source_type").notNull(),
     sourceId: text("source_id").notNull(),
+    sourceBlockId: text("source_block_id"),
     targetKind: text("target_kind").notNull(),
     targetId: text("target_id").notNull(),
     contextSummary: text("context_summary"),
@@ -124,7 +125,12 @@ void megaContentLinkTargetKinds;
 
 export type MegaContent = InferSelectModel<typeof megaContent>;
 export type NewMegaContent = InferInsertModel<typeof megaContent>;
-export type MegaContentLink = InferSelectModel<typeof megaContentLinks>;
+export type MegaContentLink = Omit<
+  InferSelectModel<typeof megaContentLinks>,
+  "sourceBlockId"
+> & {
+  sourceBlockId?: string | null | undefined;
+};
 export type NewMegaContentLink = InferInsertModel<typeof megaContentLinks>;
 export type MegaContentBlock = InferSelectModel<typeof megaContentBlocks>;
 export type NewMegaContentBlock = InferInsertModel<typeof megaContentBlocks>;

@@ -6,4 +6,6 @@
 
 `0003_embed_block_references.sql` 回填升级前保存的块嵌入。迁移递归读取现有文档正文，比较每个来源与目标的应有引用次数和已建立的索引行数，仅补缺少的行；新保存的文档仍由原有原子索引重建流程维护。部署时应先执行数据库迁移，再切换 Web 应用版本。
 
+`0032_content_link_source_block.sql` 为 `mega_content_links` 新增可空且无默认值的文本列 `source_block_id`（前向只滚，不新增索引），用于后续记录文档引用的来源大纲块 ID；升级前既有链接行与未提供 `source_block_id` 的旧写入路径保持 `NULL`。包根导出的具名行类型 `MegaContentLink` 将 `sourceBlockId` 设为可选（`string | null | undefined`），兼容不携带该键的旧形状对象（插入类型 `NewMegaContentLink` 亦为可选）；直接从表对象推导的行类型（`typeof megaContentLinks.$inferSelect`）则按实际表结构包含该列。
+
 编辑器中的嵌入预览可通过悬停出现的“删除嵌入”按钮移除；点选预览后也可按 Backspace 或 Delete。若整个大纲块只含该嵌入，则一并删除该块；若还含文字或子块，则只删除嵌入节点。删除沿用文档自动保存，并在保存成功后刷新引用次数。

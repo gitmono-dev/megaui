@@ -9,12 +9,22 @@
 //
 // The suite needs a docker daemon. Without one it is skipped locally with a
 // warning, and in CI it is a hard failure.
+import { createHash } from "node:crypto";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isBlockId } from "@megaui/core";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate as drizzleMigrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import {
+  megaContentLinks,
+  type MegaContentLink,
+  type NewMegaContentLink,
+} from "./index";
 import {
   createIsolatedPostgres,
   isDockerAvailable,
@@ -366,5 +376,459 @@ describe.skipIf(!dockerAvailable)(
         expect(file).not.toMatch(/down/i);
       }
     });
+
+    it("RN-07-01: mega_content_links.source_block_id is text, nullable, without default", async () => {
+      const result = await pool.query<{
+        data_type: string;
+        is_nullable: string;
+        column_default: string | null;
+      }>(
+        `select data_type, is_nullable, column_default
+           from information_schema.columns
+          where table_schema = 'public'
+            and table_name = 'mega_content_links'
+            and column_name = 'source_block_id'`,
+      );
+      expect(result.rows).toHaveLength(1);
+      const column = result.rows[0]!;
+      expect(column.data_type).toBe("text");
+      expect(column.is_nullable).toBe("YES");
+      expect(column.column_default).toBeNull();
+    });
+
+    it("RN-07-06: migrating forward from 0031 preserves existing link rows and initializes source_block_id to NULL", async () => {
+      await withPriorRn07Database(async ({ pool: priorPool, dir, journal, position }) => {
+        await priorPool.query(
+          `insert into mega_content_links
+             (id, source_type, source_id, target_kind, target_id, context_summary, created_at)
+           values
+             ('rn07-link-1', 'doc', 'doc-src-1', 'doc', 'doc-tgt-1', 'Alpha context', '2026-11-30T00:00:00.000Z'),
+             ('rn07-link-2', 'issue', 'issue-42', 'block', 'doc-tgt-1:blk123456789', null, '2026-11-30T00:01:00.000Z')`,
+        );
+
+        const before = (
+          await priorPool.query<{
+            id: string;
+            source_type: string;
+            source_id: string;
+            target_kind: string;
+            target_id: string;
+            context_summary: string | null;
+            created_at: Date;
+          }>(
+            `select id, source_type, source_id, target_kind, target_id, context_summary, created_at
+               from mega_content_links
+              order by id`,
+          )
+        ).rows;
+        expect(before).toHaveLength(2);
+
+        writeFileSync(
+          join(dir, "meta/_journal.json"),
+          JSON.stringify({ ...journal, entries: journal.entries.slice(0, position + 1) }),
+        );
+        await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir });
+
+        const after = (
+          await priorPool.query<{
+            id: string;
+            source_type: string;
+            source_id: string;
+            source_block_id: string | null;
+            target_kind: string;
+            target_id: string;
+            context_summary: string | null;
+            created_at: Date;
+          }>(
+            `select id, source_type, source_id, source_block_id, target_kind, target_id, context_summary, created_at
+               from mega_content_links
+              order by id`,
+          )
+        ).rows;
+        expect(after).toHaveLength(before.length);
+        expect(
+          after.map(({ source_block_id: _sourceBlockId, ...rest }) => rest),
+        ).toEqual(before);
+        expect(after.map((row) => row.source_block_id)).toEqual([null, null]);
+      });
+    }, 120_000);
+
+    it("RN-07-07: re-running the migrator after 0032 is a no-op for ledger hashes and source_block_id definition", async () => {
+      const readColumnDef = async () =>
+        (
+          await pool.query<{
+            data_type: string;
+            is_nullable: string;
+            column_default: string | null;
+          }>(
+            `select data_type, is_nullable, column_default
+               from information_schema.columns
+              where table_schema = 'public'
+                and table_name = 'mega_content_links'
+                and column_name = 'source_block_id'`,
+          )
+        ).rows;
+
+      const hashesBefore = (
+        await pool.query<{ hash: string }>(
+          `select hash from drizzle.__drizzle_migrations order by id`,
+        )
+      ).rows;
+      const columnBefore = await readColumnDef();
+
+      await isolated.migrate();
+
+      const hashesAfter = (
+        await pool.query<{ hash: string }>(
+          `select hash from drizzle.__drizzle_migrations order by id`,
+        )
+      ).rows;
+      const columnAfter = await readColumnDef();
+
+      expect(hashesAfter).toEqual(hashesBefore);
+      expect(columnAfter).toEqual(columnBefore);
+    });
+
+    it("RN-07-08: injected fault after ADD COLUMN fails with SQLSTATE 22012 and rolls back column and ledger", async () => {
+      await withPriorRn07Database(
+        async ({ pool: priorPool, dir, journal, position, migrationTag, originalSql }) => {
+          await priorPool.query(
+            `insert into mega_content_links
+               (id, source_type, source_id, target_kind, target_id, context_summary)
+             values
+               ('rn07-fault-row', 'doc', 'doc-fault-1', 'doc', 'doc-fault-2', 'Fault test')`,
+          );
+          const ledgerBefore = (
+            await priorPool.query<{ hash: string }>(
+              `select hash from drizzle.__drizzle_migrations order by id`,
+            )
+          ).rows;
+
+          writeFileSync(
+            join(dir, "meta/_journal.json"),
+            JSON.stringify({ ...journal, entries: journal.entries.slice(0, position + 1) }),
+          );
+          writeFileSync(
+            join(dir, `${migrationTag}.sql`),
+            `${originalSql}\n--> statement-breakpoint\nSELECT 1 / 0;`,
+          );
+
+          const fault = await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir }).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          const codes = collectErrorCodes(fault);
+          expect(codes).toContain("22012");
+
+          const columnsAfter = await priorPool.query(
+            `select column_name
+               from information_schema.columns
+              where table_schema = 'public'
+                and table_name = 'mega_content_links'
+                and column_name = 'source_block_id'`,
+          );
+          expect(columnsAfter.rows).toHaveLength(0);
+
+          const ledgerAfter = (
+            await priorPool.query<{ hash: string }>(
+              `select hash from drizzle.__drizzle_migrations order by id`,
+            )
+          ).rows;
+          expect(ledgerAfter).toEqual(ledgerBefore);
+        },
+      );
+    }, 120_000);
+
+    it("RN-07-09: recovering after 22012 fault rollback yields exact three-column diagnostic text/YES/true|1|1", async () => {
+      await withPriorRn07Database(
+        async ({
+          pool: priorPool,
+          dir,
+          journal,
+          position,
+          migrationTag,
+          originalSql,
+          migrationHash,
+          migrationWhen,
+        }) => {
+          await priorPool.query(
+            `insert into mega_content_links
+               (id, source_type, source_id, target_kind, target_id, context_summary)
+             values
+               ('rn07-recover-row', 'doc', 'doc-rec-1', 'doc', 'doc-rec-2', 'Recover test')`,
+          );
+
+          // Step 1: replay the same 22012 fault injection and verify rollback
+          writeFileSync(
+            join(dir, "meta/_journal.json"),
+            JSON.stringify({ ...journal, entries: journal.entries.slice(0, position + 1) }),
+          );
+          writeFileSync(
+            join(dir, `${migrationTag}.sql`),
+            `${originalSql}\n--> statement-breakpoint\nSELECT 1 / 0;`,
+          );
+          const fault = await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir }).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          expect(collectErrorCodes(fault)).toContain("22012");
+
+          // Step 2: restore unmodified SQL and re-run migrator on the same instance
+          writeFileSync(join(dir, `${migrationTag}.sql`), originalSql);
+          await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir });
+
+          // Step 3: run the exact three-column recovery diagnostic query
+          const diagnostic = await priorPool.query<{
+            col_def: string;
+            hash_count: string;
+            matched_count: string;
+          }>(
+            `select
+               coalesce(
+                 (select data_type||'/'||is_nullable||'/'||(column_default is null)
+                    from information_schema.columns
+                   where table_schema='public'
+                     and table_name='mega_content_links'
+                     and column_name='source_block_id'),
+                 'absent'
+               ) as col_def,
+               (select count(*) from drizzle.__drizzle_migrations where hash=$1) as hash_count,
+               (select count(*) from drizzle.__drizzle_migrations where hash=$1 and created_at=$2) as matched_count`,
+            [migrationHash, migrationWhen],
+          );
+          expect(diagnostic.rows).toHaveLength(1);
+          const row = diagnostic.rows[0]!;
+          expect(row.col_def).toBe("text/YES/true");
+          expect(row.hash_count).toBe("1");
+          expect(row.matched_count).toBe("1");
+          expect([row.col_def, row.hash_count, row.matched_count].join("|")).toBe(
+            "text/YES/true|1|1",
+          );
+        },
+      );
+    }, 120_000);
+
+    it("RN-07-10: legacy insert omitting source_block_id succeeds with NULL", async () => {
+      await pool.query(
+        `insert into mega_content_links
+           (id, source_type, source_id, target_kind, target_id, context_summary)
+         values
+           ('rn07-legacy-insert', 'doc', 'doc-legacy-src', 'doc', 'doc-legacy-tgt', 'Legacy writer')`,
+      );
+      const inserted = await pool.query<{ id: string; source_block_id: string | null }>(
+        `select id, source_block_id from mega_content_links where id = 'rn07-legacy-insert'`,
+      );
+      expect(inserted.rows).toHaveLength(1);
+      expect(inserted.rows[0]!.source_block_id).toBeNull();
+    });
+
+    it("RN-07-11: pg_indexes on mega_content_links is unchanged before and after 0032", async () => {
+      await withPriorRn07Database(async ({ pool: priorPool, dir, journal, position }) => {
+        const readIndexes = async () =>
+          (
+            await priorPool.query<{ indexname: string; indexdef: string }>(
+              `select indexname, indexdef
+                 from pg_indexes
+                where schemaname = 'public'
+                  and tablename = 'mega_content_links'
+                order by indexname`,
+            )
+          ).rows;
+
+        const before = await readIndexes();
+        expect(before.length).toBeGreaterThan(0);
+
+        writeFileSync(
+          join(dir, "meta/_journal.json"),
+          JSON.stringify({ ...journal, entries: journal.entries.slice(0, position + 1) }),
+        );
+        await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir });
+
+        const after = await readIndexes();
+        expect(after).toEqual(before);
+      });
+    }, 120_000);
   },
 );
+
+type Rn07Journal = {
+  entries: { idx: number; version: string; when: number; tag: string; breakpoints: boolean }[];
+};
+
+const RN07_MIGRATION_TAG = "0032_content_link_source_block";
+const RN07_PRIOR_TAG = "0031_system_admin_audit";
+
+function collectErrorCodes(error: unknown): unknown[] {
+  const codes: unknown[] = [];
+  for (
+    let cause: unknown = error;
+    cause && typeof cause === "object";
+    cause = (cause as { cause?: unknown }).cause
+  ) {
+    codes.push((cause as { code?: unknown }).code);
+  }
+  return codes;
+}
+
+async function withPriorRn07Database<T>(
+  run: (ctx: {
+    pool: Pool;
+    dir: string;
+    journal: Rn07Journal;
+    position: number;
+    migrationTag: string;
+    originalSql: string;
+    migrationHash: string;
+    migrationWhen: number;
+  }) => Promise<T>,
+): Promise<T> {
+  const source = resolveMigrationsFolder();
+  const journal = JSON.parse(readFileSync(join(source, "meta/_journal.json"), "utf8")) as Rn07Journal;
+  const position = journal.entries.findIndex((entry) => entry.tag === RN07_MIGRATION_TAG);
+  expect(position).toBeGreaterThan(0);
+  const entry = journal.entries[position]!;
+  expect(journal.entries[position - 1]!.tag).toBe(RN07_PRIOR_TAG);
+  const originalSql = readFileSync(join(source, `${entry.tag}.sql`), "utf8");
+  const migrationHash = createHash("sha256").update(originalSql).digest("hex");
+
+  const dir = mkdtempSync(join(tmpdir(), "megaui-rn07-migrations-"));
+  cpSync(source, dir, { recursive: true });
+  writeFileSync(
+    join(dir, "meta/_journal.json"),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, position) }),
+  );
+
+  let isolated: IsolatedPostgres | undefined;
+  let priorPool: Pool | undefined;
+  let result!: T;
+  let runError: unknown;
+  let hasRunError = false;
+  const cleanupErrors: unknown[] = [];
+
+  try {
+    isolated = await createIsolatedPostgres();
+    priorPool = new Pool({ connectionString: isolated.databaseUrl });
+    priorPool.on("error", () => {});
+    await drizzleMigrate(drizzle(priorPool), { migrationsFolder: dir });
+    result = await run({
+      pool: priorPool,
+      dir,
+      journal,
+      position,
+      migrationTag: entry.tag,
+      originalSql,
+      migrationHash,
+      migrationWhen: entry.when,
+    });
+  } catch (error) {
+    hasRunError = true;
+    runError = error;
+  } finally {
+    try { await priorPool?.end(); } catch (error) { cleanupErrors.push(error); }
+    try { await isolated?.destroy(); } catch (error) { cleanupErrors.push(error); }
+    try { rmSync(dir, { recursive: true, force: true }); } catch (error) { cleanupErrors.push(error); }
+  }
+
+  if (hasRunError) {
+    if (cleanupErrors.length > 0) {
+      throw new AggregateError(
+        [runError, ...cleanupErrors],
+        "RN-07 test failed and isolated migration fixture cleanup also failed",
+      );
+    }
+    throw runError;
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(cleanupErrors, "RN-07 isolated migration fixture cleanup failed");
+  }
+  return result;
+}
+
+// Compile-time type helpers verified by `tsc --noEmit` (CMD-01)
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+  ? true
+  : false;
+type Expect<T extends true> = T;
+
+describe("RN-07: source_block_id migration files, schema metadata, and exported types", () => {
+  it("RN-07-02: migrations directory has 0032_content_link_source_block.sql and no down files", async () => {
+    const fs = await import("node:fs/promises");
+    const entries = await fs.readdir(resolveMigrationsFolder());
+    const sqlFiles = entries.filter((entry) => entry.endsWith(".sql"));
+    expect(sqlFiles).toContain(`${RN07_MIGRATION_TAG}.sql`);
+    expect(entries.filter((file) => /down/i.test(file))).toEqual([]);
+  });
+
+  it("RN-07-03: Drizzle megaContentLinks.sourceBlockId metadata matches text, nullable, no default", () => {
+    const column = megaContentLinks.sourceBlockId;
+    expect(column.name).toBe("source_block_id");
+    expect(column.getSQLType()).toBe("text");
+    expect(column.notNull).toBe(false);
+    expect(column.hasDefault).toBe(false);
+  });
+
+  it("RN-07-04: 0032_snapshot.json prevId equals 0031_snapshot.json id", () => {
+    const folder = resolveMigrationsFolder();
+    const prev = JSON.parse(readFileSync(join(folder, "meta/0031_snapshot.json"), "utf8")) as {
+      id: string;
+    };
+    const curr = JSON.parse(readFileSync(join(folder, "meta/0032_snapshot.json"), "utf8")) as {
+      prevId: string;
+    };
+    expect(curr.prevId).toBe(prev.id);
+  });
+
+  it("RN-07-05: 0032_snapshot.json differs from 0031_snapshot.json solely by source_block_id column (plus id/prevId)", () => {
+    const folder = resolveMigrationsFolder();
+    const prev = JSON.parse(readFileSync(join(folder, "meta/0031_snapshot.json"), "utf8")) as {
+      id: string;
+      prevId: string;
+      tables: Record<string, { columns: Record<string, unknown> }>;
+    };
+    const curr = JSON.parse(readFileSync(join(folder, "meta/0032_snapshot.json"), "utf8")) as {
+      id: string;
+      prevId: string;
+      tables: Record<string, { columns: Record<string, unknown> }>;
+    };
+    prev.tables["public.mega_content_links"]!.columns.source_block_id = {
+      name: "source_block_id",
+      type: "text",
+      primaryKey: false,
+      notNull: false,
+    };
+    expect(curr).toEqual({ ...prev, id: curr.id, prevId: prev.id });
+  });
+
+  it("RN-07-12: legacy select row without sourceBlockId is assignable to exported MegaContentLink", () => {
+    const legacyRow: MegaContentLink = {
+      id: "link-legacy-1",
+      sourceType: "doc",
+      sourceId: "doc-1",
+      targetKind: "doc",
+      targetId: "doc-2",
+      contextSummary: "legacy summary",
+      createdAt: new Date("2026-11-30T00:00:00.000Z"),
+    };
+    expect(legacyRow.sourceBlockId).toBeUndefined();
+  });
+
+  it("RN-07-13: legacy insert row without sourceBlockId is assignable to exported NewMegaContentLink", () => {
+    const legacyInsert: NewMegaContentLink = {
+      id: "link-legacy-insert-1",
+      sourceType: "doc",
+      sourceId: "doc-1",
+      targetKind: "doc",
+      targetId: "doc-2",
+      contextSummary: null,
+    };
+    expect(legacyInsert.sourceBlockId).toBeUndefined();
+  });
+
+  it("RN-07-14: MegaContentLink['sourceBlockId'] is strictly string | null | undefined", () => {
+    type SourceBlockIdTypeCheck = Expect<
+      Equal<MegaContentLink["sourceBlockId"], string | null | undefined>
+    >;
+    const typeCheck: SourceBlockIdTypeCheck = true;
+    expect(typeCheck).toBe(true);
+  });
+});
