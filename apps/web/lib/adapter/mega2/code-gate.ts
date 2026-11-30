@@ -1,11 +1,11 @@
-import { MEGA_ERROR_CODES, MegaError } from "@megaui/engine";
+import { MEGA_ERROR_CODES, MegaForbiddenError } from "@megaui/engine";
 import { z } from "zod";
 
 import { requireSystemAdmin, type WebActor } from "@/lib/system-admin/gate";
 import { getMega2AdminStatus } from "./admin";
 import { getCommonResultJson } from "./write-client";
 
-export class Mega2CodeAdminRequiredError extends MegaError {
+export class Mega2CodeAdminRequiredError extends MegaForbiddenError {
   readonly code = MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_REQUIRED;
   readonly status = 403;
   constructor() { super(MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_REQUIRED); }
@@ -16,7 +16,7 @@ export class CodeAdminApiUnavailableError extends Error {
   readonly code = "CODE_ADMIN_API_UNAVAILABLE";
 }
 
-export class Mega2CodeAdminUnavailableError extends MegaError {
+export class Mega2CodeAdminUnavailableError extends MegaForbiddenError {
   readonly code = MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_UNAVAILABLE;
   readonly status = 403;
   constructor() { super(MEGA_ERROR_CODES.MEGA2_CODE_ADMIN_UNAVAILABLE); }

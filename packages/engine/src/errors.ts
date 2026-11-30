@@ -79,7 +79,7 @@ export class MegaBadRequestError extends MegaError {
 }
 
 export class MegaForbiddenError extends MegaError {
-  readonly code = MEGA_ERROR_CODES.FORBIDDEN;
+  readonly code: MegaErrorCode = MEGA_ERROR_CODES.FORBIDDEN;
 }
 
 export class MegaUnauthorizedError extends MegaError {
