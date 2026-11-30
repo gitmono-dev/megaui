@@ -10,4 +10,6 @@
 
 重建链接索引（`replaceLinksForSourceOnTx` / `LinksRepo.rebuildForSource`）沿原有单次正文遍历在 `links.ts` 内部追踪包含每条 `mega-ref`、`mega-block-ref` 与 `mega-embed`（含 `embed` 对象与 `text`+`targetDocId` 两种已保存表示）的最近一层 `mega-block` ID：仅当来源类型为 `doc` 时写入 `source_block_id`，无外层 `mega-block` 的根级引用（含根级 `mega-table-block` 单元格内引用）及全部非文档容器类型一律写为 `NULL`。既有排序规则、行 ID 序号及公开导出的 `extractRefsFromEditorState` / `ExtractedContentLink` / `LinksRepo.rebuildForSource` 三键返回形状保持不变；提供 `body` 的保存或因 `body_format_version` 过旧/正文需规范化触发的读取期惰性升级会补齐既有文档的 `source_block_id`，仅改标题等省略 `body` 且无需升级的保存不改写已有链接行。
 
+`blocks.ts` 提供包内函数 `listBlockAncestorPaths(database, keys)`（不加入 `BlocksRepo` 接口，也不从包根导出），用于按复合键 `(source_type, source_id, block_id)` 批量读取块的祖先非空摘要路径（外层到内层顺序）。单次调用最多接受 200 个键（超限抛出 `RangeError`），以单条无显式事务的递归 CTE SQL 仅沿同一 `(source_type, source_id)` 向上追溯至多 64 层祖先（取回结果大小不随无关兄弟块增长）；根块或所有祖先摘要为空的非根块返回空数组 `[]`，块缺失、父链中断、父链成环或祖先超过 64 层时该键返回 `null` 且不影响同批其它键的结果。
+
 编辑器中的嵌入预览可通过悬停出现的“删除嵌入”按钮移除；点选预览后也可按 Backspace 或 Delete。若整个大纲块只含该嵌入，则一并删除该块；若还含文字或子块，则只删除嵌入节点。删除沿用文档自动保存，并在保存成功后刷新引用次数。

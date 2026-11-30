@@ -9,7 +9,7 @@
 //   and embed-subtree resolution.
 // - Single PG dialect (ADR-ARCH-02): no sqlite/d1 transaction branch.
 // - Explicit `Database` injection; no process-wide repo singleton / test seam.
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   megaContentBlocks,
   megaContentBlockVariants,
@@ -239,4 +239,116 @@ export async function deleteBlocksForDoc(repo: BlocksRepo, docId: string): Promi
 /** List indexed blocks for a doc (CE-51 backlinks block-context join). */
 export async function listBlocksForDoc(repo: BlocksRepo, docId: string): Promise<BlockIndexRow[]> {
   return repo.listBySource(megaContentContainerTypes.DOC, docId);
+}
+
+const MAX_ANCESTOR_PATH_KEYS = 200;
+const MAX_ANCESTOR_HOPS = 64;
+
+export interface BlockAncestorPathKey {
+  sourceType: string;
+  sourceId: string;
+  blockId: string;
+}
+
+type AncestorWalkRow = {
+  key_idx: number;
+  hops: number;
+  parent_block_id: string | null;
+  text_summary: string | null;
+};
+
+/**
+ * Package-internal batch lookup of ancestor text summaries (outer -> inner)
+ * for up to 200 composite `(sourceType, sourceId, blockId)` keys in a single
+ * recursive CTE query (no explicit transaction, max 64 ancestor hops).
+ *
+ * Returns `null` for any key that is missing, has a broken/cyclic parent chain
+ * within its `(sourceType, sourceId)`, or exceeds 64 ancestor hops.
+ */
+export async function listBlockAncestorPaths(
+  database: Database,
+  keys: readonly BlockAncestorPathKey[],
+): Promise<(string[] | null)[]> {
+  if (keys.length > MAX_ANCESTOR_PATH_KEYS) {
+    throw new RangeError(
+      `listBlockAncestorPaths accepts at most ${MAX_ANCESTOR_PATH_KEYS} keys per call (received ${keys.length})`,
+    );
+  }
+  if (keys.length === 0) return [];
+
+  const valuesList = sql.join(
+    keys.map(
+      (key, index) =>
+        sql`(${index}::int, ${key.sourceType}::text, ${key.sourceId}::text, ${key.blockId}::text)`,
+    ),
+    sql`, `,
+  );
+
+  const result = await database.execute<AncestorWalkRow>(sql`
+    WITH RECURSIVE req(key_idx, source_type, source_id, block_id) AS (
+      VALUES ${valuesList}
+    ),
+    walk(key_idx, source_type, source_id, current_block_id, parent_block_id, text_summary, hops, visited) AS (
+      SELECT
+        r.key_idx,
+        b.source_type,
+        b.source_id,
+        b.block_id,
+        b.parent_block_id,
+        b.text_summary,
+        0,
+        ARRAY[b.block_id]
+      FROM req r
+      INNER JOIN mega_content_blocks b
+        ON b.source_type = r.source_type
+       AND b.source_id = r.source_id
+       AND b.block_id = r.block_id
+
+      UNION ALL
+
+      SELECT
+        w.key_idx,
+        w.source_type,
+        w.source_id,
+        p.block_id,
+        p.parent_block_id,
+        p.text_summary,
+        w.hops + 1,
+        w.visited || p.block_id
+      FROM walk w
+      INNER JOIN mega_content_blocks p
+        ON p.source_type = w.source_type
+       AND p.source_id = w.source_id
+       AND p.block_id = w.parent_block_id
+      WHERE w.parent_block_id IS NOT NULL
+        AND w.hops < ${MAX_ANCESTOR_HOPS}
+        AND NOT (p.block_id = ANY(w.visited))
+    )
+    SELECT key_idx, hops, parent_block_id, text_summary
+    FROM walk
+    ORDER BY key_idx, hops
+  `);
+
+  const chainsByKey = new Map<number, AncestorWalkRow[]>();
+  for (const row of result.rows) {
+    const keyIdx = Number(row.key_idx);
+    const list = chainsByKey.get(keyIdx);
+    if (list) list.push(row);
+    else chainsByKey.set(keyIdx, [row]);
+  }
+
+  return keys.map((_, index) => {
+    const chain = chainsByKey.get(index);
+    if (!chain || chain.length === 0) return null;
+    const top = chain[chain.length - 1]!;
+    if (top.parent_block_id !== null) return null;
+    const path: string[] = [];
+    for (let i = chain.length - 1; i >= 1; i -= 1) {
+      const summary = chain[i]!.text_summary;
+      if (summary && summary.length > 0) {
+        path.push(summary);
+      }
+    }
+    return path;
+  });
 }
