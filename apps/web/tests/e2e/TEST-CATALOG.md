@@ -100,3 +100,5 @@ That command starts a private Compose stack for this invocation, checks that the
 - FS-92既有Roam回归：[workspace-docs-roam.spec.ts](workspace-docs-roam.spec.ts)；[catalog](catalog/workspace-docs-roam.md)登记实际剪贴板origin、块引用编辑/阅读态转换、平台行首键与行尾键及owned对象存储。`RN-03-08` 在 en 与 zh-CN 用精确可访问名称选择标题和引用，`RN-03-09` 只比对前六项快捷提示。`RN-34-13` 至 `RN-34-16` 覆盖聚焦行隐藏分割线、后代行插入可见分割线，以及 en / zh-CN 的可访问名称。`RN-04-07`、`RN-04-08` 与 `RN-04-11` 覆盖 `/` 插入代码块在主视图与侧栏的按视图聚焦显隐、中英文可访问名称及失配聚焦 ID 回退。原业务断言保持，现为 30 例。
 
 - 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为、代码块保存字面量保留与代码上下文空格免前缀转换，以及代码块内候选菜单与搜索请求抑制。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10`、`RN-26-03`、`RN-26-13` 与 `RN-36-05` 均在该文件，现为 16 例。
+
+- 编号列表显示：[workspace-docs-ordered-list.spec.ts](workspace-docs-ordered-list.spec.ts)；[catalog](catalog/workspace-docs-ordered-list.md)登记 `listKind="ordered"` 编号项在编辑视图、阅读视图、版本快照、聚焦视图与可写侧栏中的序号计算与可见展示、六类块容器中断与行内内容不中断、DONE/TODO 复选框并存、动态重排/插删表重算，以及旧版 `$insertNestedMegaListItem("ordered")` 兼容正文与不落库序号。`RN-05-01` 至 `RN-05-06` 与 `RN-05-09` 均在该文件，现为 7 例。

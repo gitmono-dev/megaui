@@ -5,7 +5,9 @@
   --mega-outliner-child-offset: 27px;
   --mega-outliner-guide: #bdcbd4;
   --mega-outliner-leading: 24px;
+  --mega-outliner-ordered-leading: 28px;
   --mega-outliner-todo-leading: 34px;
+  --mega-outliner-todo-ordered-leading: 54px;
   color: #283744;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   font-size: 14px;
@@ -189,6 +191,24 @@
   inset: 0;
   pointer-events: none;
   position: absolute;
+}
+
+[data-mega-content="list-index-overlay"] {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+[data-mega-content="list-index"] {
+  color: var(--mega-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+  min-width: 22px;
+  pointer-events: none;
+  position: absolute;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
 }
 
 [data-mega-content="todo-check"] {
@@ -407,6 +427,18 @@
   padding-left: var(--mega-outliner-todo-leading);
 }
 
+[data-mega-content="outliner"] [data-mega-block]:not([data-mega-block="todo"])[data-list-kind="ordered"]:not([data-mega-content="reader"] *) {
+  padding-left: var(--mega-outliner-ordered-leading);
+}
+
+[data-mega-content="outliner"] [data-mega-block]:not([data-mega-block="todo"])[data-list-kind="ordered"]:not([data-mega-content="reader"] *)::before {
+  display: none;
+}
+
+[data-mega-content="outliner"] [data-mega-block="todo"][data-list-kind="ordered"]:not([data-mega-content="reader"] *) {
+  padding-left: var(--mega-outliner-todo-ordered-leading);
+}
+
 /* Roam-style checkbox replaces the bullet as soon as a block becomes a todo. */
 [data-mega-content="outliner"] [data-mega-block="todo"]:not([data-mega-content="reader"] *)::before {
   background: var(--mega-bg);
@@ -427,8 +459,16 @@
   margin-left: calc(var(--mega-outliner-child-offset) - var(--mega-outliner-leading));
 }
 
+[data-mega-content="outliner"] [data-mega-block]:not([data-mega-block="todo"])[data-list-kind="ordered"]:not([data-mega-content="reader"] *) > [data-mega-block] {
+  margin-left: calc(var(--mega-outliner-child-offset) - var(--mega-outliner-ordered-leading));
+}
+
 [data-mega-content="outliner"] [data-mega-block="todo"]:not([data-mega-content="reader"] *) > [data-mega-block] {
   margin-left: calc(var(--mega-outliner-child-offset) - var(--mega-outliner-todo-leading));
+}
+
+[data-mega-content="outliner"] [data-mega-block="todo"][data-list-kind="ordered"]:not([data-mega-content="reader"] *) > [data-mega-block] {
+  margin-left: calc(var(--mega-outliner-child-offset) - var(--mega-outliner-todo-ordered-leading));
 }
 
 /* Each child carries its parent's guide through its full row and subtree. */

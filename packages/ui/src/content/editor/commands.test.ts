@@ -546,6 +546,23 @@ describe("$setSelectedMegaBlockVariant / $insertNestedMegaListItem / sibling ins
     );
   });
 
+  it("RN-05-08 keeps the literal '1. ' prefix on blocks inserted via $insertNestedMegaListItem('ordered')", () => {
+    const editor = makeEditor();
+    const { blockAId } = seedTwoRootBlocks(editor, "a", "b");
+    selectEndOfBlock(editor, blockAId);
+    editor.update(
+      () => {
+        const block = $getSelectedMegaBlock()!;
+        expect($insertNestedMegaListItem("ordered")).toBe(true);
+        const nested = $getNestedMegaBlocks(block);
+        expect(nested).toHaveLength(1);
+        expect(nested[0]!.getListKind()).toBe("ordered");
+        expect($getMegaBlockInlineText(nested[0]!).startsWith("1. ")).toBe(true);
+      },
+      { discrete: true },
+    );
+  });
+
   it("inserts a nested bullet/ordered list child under the selected block", () => {
     const editor = makeEditor();
     const { blockAId } = seedTwoRootBlocks(editor, "a", "b");

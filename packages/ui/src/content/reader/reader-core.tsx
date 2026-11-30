@@ -53,6 +53,7 @@ import { AutoLinkNode, LinkNode } from '@lexical/link'
 import { ReaderImageNode } from './image-node'
 import { TagReferencesPlugin } from '../tag-references'
 import { EditorOutlineTableNode } from '../editor/outline-table-node'
+import { OrderedListIndexPlugin } from '../editor/ordered-list'
 import { RoamTableRenderer } from '../editor/plugins/roam-table-renderer'
 import { MEGA_CONTENT_BLOCK_NODES, MegaCodeBlockNode } from '@megaui/content'
 import { en, zhCN } from '@megaui/i18n'
@@ -455,6 +456,7 @@ export function MegaContentReaderCore({
                 />
                 <CodeShikiPlugin />
                 <RoamTableRenderer />
+                <OrderedListIndexPlugin />
                 <TagReferencesPlugin nodeClass={ReaderRefNode} />
                 <ReaderBlockInteractionPlugin
                   onCollapsedChange={onCollapsedChange}

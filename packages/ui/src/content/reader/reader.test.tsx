@@ -131,6 +131,22 @@ describe('MegaContentReader block types (AC1)', () => {
     expect(container.querySelector('[data-list-kind="bullet"]')).toHaveTextContent('Item one')
   })
 
+  it('computes data-list-index on ordered items in the reader without extra props', async () => {
+    const stateJSON = rootState([
+      megaBlock({ blockId: 'ord000000001', listKind: 'ordered', children: [textChild('First')] }),
+      megaBlock({ blockId: 'ord000000002', listKind: 'ordered', children: [textChild('Second')] }),
+      megaBlock({ blockId: 'brk000000001', children: [textChild('Break')] }),
+      megaBlock({ blockId: 'ord000000003', listKind: 'ordered', children: [textChild('Restart')] }),
+    ])
+    const { container } = render(<MegaContentReader stateJSON={stateJSON} />)
+    await waitFor(() => {
+      expect(container.querySelector('[data-block-id="ord000000001"]')).toHaveAttribute('data-list-index', '1')
+      expect(container.querySelector('[data-block-id="ord000000002"]')).toHaveAttribute('data-list-index', '2')
+      expect(container.querySelector('[data-block-id="brk000000001"]')).not.toHaveAttribute('data-list-index')
+      expect(container.querySelector('[data-block-id="ord000000003"]')).toHaveAttribute('data-list-index', '1')
+    })
+  })
+
   it('renders a horizontal rule block', () => {
     const stateJSON = rootState([
       { type: 'mega-hr-block', version: 1, blockId: 'hr-1', direction: null, format: '', indent: 0, children: [] },

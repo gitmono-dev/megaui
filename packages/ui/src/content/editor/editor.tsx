@@ -41,6 +41,7 @@ import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
 import { TagReferencesPlugin } from "../tag-references";
 import { EditorRefNode } from "./nodes";
+import { OrderedListIndexPlugin } from "./ordered-list";
 import { WikilinksPlugin, type WikilinkCandidate, type WikilinksPluginLabels } from "./plugins/wikilinks";
 import { BlockRefsPlugin, type BlockRefCandidate, type BlockRefsPluginLabels } from "./plugins/block-refs";
 import { EmbedsPlugin, type EmbedCandidate, type EmbedsPluginLabels } from "./plugins/embeds";
@@ -291,6 +292,7 @@ export function MegaContentEditor({
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}
+        {preset === "document" ? <OrderedListIndexPlugin showMarkers /> : null}
         {wikilinks && !readOnly ? <WikilinksPlugin allowCreate={wikilinks.allowCreate} labels={wikilinks.labels} search={wikilinks.search} /> : null}
         {blockRefs && !readOnly ? <BlockRefsPlugin labels={blockRefs.labels} search={blockRefs.search} /> : null}
         {embeds && !readOnly ? <EmbedsPlugin labels={embeds.labels} search={embeds.search} /> : null}
