@@ -13,6 +13,7 @@ import {
   MegaForbiddenError,
   MegaInternalError,
   MegaNotFoundError,
+  MegaStableConflictError,
   MegaUpstreamUnknownError,
   MegaTitleConflictError,
   MegaUnauthorizedError,
@@ -159,7 +160,8 @@ export function mapMegaErrorToHttpResponse(
 
   if (
     error instanceof MegaTitleConflictError ||
-    error instanceof MegaConflictError
+    error instanceof MegaConflictError ||
+    error instanceof MegaStableConflictError
   ) {
     return {
       status: 409,
