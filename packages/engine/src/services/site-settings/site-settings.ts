@@ -65,7 +65,12 @@ export function createSiteSettingsService(database: Database): SiteSettingsServi
       );
     }
 
-    const client = await getPool().connect();
+    type ClientLike = { query: (text: string, values?: unknown[]) => Promise<unknown>; release: () => void };
+    type PoolLike = { connect?: () => Promise<ClientLike> };
+    const injectedPool = (database as unknown as { $client?: PoolLike }).$client;
+    const client: ClientLike = typeof injectedPool?.connect === "function"
+      ? await injectedPool.connect()
+      : await getPool().connect();
     try {
       await client.query("begin");
       if (!input.markdown.trim()) {

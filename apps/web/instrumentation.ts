@@ -15,6 +15,12 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { assertWebAuthMode, isFeishuWebMode, startFeishuWebRuntime } = await import("./lib/auth");
     assertWebAuthMode();
+    const feishuMode = isFeishuWebMode();
+    if (feishuMode) {
+      const { checkRuntimeRoleScope, getPool } = await import("@megaui/database");
+      // The pool is taken inside the query, so a missing DATABASE_URL counts as unreadable.
+      await checkRuntimeRoleScope({ query: text => getPool().query(text) }, { nodeEnv: process.env.NODE_ENV });
+    }
     if (process.env.DATABASE_URL) {
       const { getPool } = await import("@megaui/database");
       const { applySystemAdminBootstrapSeal } = await import("./lib/system-admin/bootstrap-seal");
@@ -24,10 +30,7 @@ export async function register() {
       }
       await scanNonFeishuBootstrap(getPool());
     }
-    if (isFeishuWebMode()) {
-      const { checkRuntimeRoleScope, getPool } = await import("@megaui/database");
-      // The pool is taken inside the query, so a missing DATABASE_URL counts as unreadable.
-      await checkRuntimeRoleScope({ query: text => getPool().query(text) }, { nodeEnv: process.env.NODE_ENV });
+    if (feishuMode) {
       await startFeishuWebRuntime();
     }
   }

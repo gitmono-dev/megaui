@@ -38,7 +38,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth-client", () => ({ authClient: {} }));
 
 const getSession = vi.hoisted(() => vi.fn(async () => null));
-const getPool = vi.hoisted(() => vi.fn(() => ({ query: vi.fn(async () => ({ rows: [] })) })));
+const getPool = vi.hoisted(() => vi.fn(() => ({
+  query: vi.fn(async () => ({ rows: [] })),
+  connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
+})));
 vi.mock("@/lib/auth", async importOriginal => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   getAuth: vi.fn(() => ({ api: { getSession } })),
