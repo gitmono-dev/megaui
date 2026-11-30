@@ -25,7 +25,8 @@ import {
   type TextNode,
 } from "lexical";
 import { generateBlockId } from "@megaui/core";
-import { $createMegaBlock, $isMegaCodeBlockNode } from "@megaui/content";
+import { $createMegaBlock } from "@megaui/content";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 /** Side-bar mirror writes this tag. Typing in the mirror does not. */
 const MIRROR_SYNC_TAG = "mega-mirror-sync";
@@ -116,7 +117,7 @@ function $coalesceClosingMark(anchor: TextNode): TextNode {
 }
 
 function $convertTypedMark(anchor: TextNode, offset: number): boolean {
-  if ($isBlockedParent(anchor)) return false;
+  if (anchor.hasFormat("code") || $isBlockedParent(anchor)) return false;
   const coalesced = $coalesceClosingMark(anchor);
   if (coalesced !== anchor) offset = coalesced.getTextContentSize();
   const found = $findMark(coalesced, offset);
@@ -129,8 +130,7 @@ function $convertTypedMark(anchor: TextNode, offset: number): boolean {
 }
 
 function $isBlockedParent(anchor: TextNode): boolean {
-  const parent = anchor.getParent();
-  return $isMegaCodeBlockNode(parent) || parent?.getType() === "code";
+  return $megaCodeBlockFromNode(anchor) !== null || anchor.getParent()?.getType() === "code";
 }
 
 function $findMark(anchor: TextNode, offset: number): {

@@ -79,22 +79,31 @@ export function $selectFollowingMegaBlock(block: MegaBlockNode): MegaBlockNode {
   return next;
 }
 
-function $replaceInlineText(block: MegaBlockNode, text: string): void {
-  const writable = block.getWritable();
-  for (const child of writable.getChildren()) {
-    if ($isTextNode(child)) {
+/** Removes only the leading prefix characters. Later inline nodes keep their text and format. */
+function $deleteLeadingInlineChars(block: MegaBlockNode, count: number): void {
+  let remaining = count;
+  const selection = $getSelection();
+  for (const child of block.getChildren()) {
+    if (remaining <= 0) return;
+    if ($isRoamMacroNode(child)) continue;
+    if (!$isTextNode(child)) return;
+    const size = child.getTextContentSize();
+    if (size <= remaining) {
+      remaining -= size;
       child.remove();
+    } else {
+      const key = child.getKey();
+      child.spliceText(0, remaining, "");
+      if ($isRangeSelection(selection)) {
+        if (selection.anchor.key === key && selection.anchor.type === "text") {
+          selection.anchor.offset = Math.max(0, selection.anchor.offset - remaining);
+        }
+        if (selection.focus.key === key && selection.focus.type === "text") {
+          selection.focus.offset = Math.max(0, selection.focus.offset - remaining);
+        }
+      }
+      return;
     }
-  }
-  if (text.length === 0) {
-    return;
-  }
-  const textNode = $createTextNode(text);
-  const firstNested = writable.getChildren().find($isMegaBlockNode);
-  if (firstNested) {
-    firstNested.insertBefore(textNode);
-  } else {
-    writable.append(textNode);
   }
 }
 
@@ -441,16 +450,6 @@ function readLinePrefix(text: string, pendingSpace = false): MarkdownMatch | nul
   return null;
 }
 
-function stripMarkdownPrefix(text: string, match: MarkdownMatch, pendingSpace: boolean): string {
-  if (pendingSpace) {
-    if (match.variant === "todo" && /^- \[[ xX]\]$/.test(text)) {
-      return "";
-    }
-    return text.slice(Math.max(0, match.strip - 1));
-  }
-  return text.slice(match.strip);
-}
-
 /** Applies markdown line prefixes (#, ##, >, - [ ]) to the owning mega block variant. */
 export function $applyMegaBlockMarkdownPrefix(pendingSpace = false): boolean {
   const block = $getSelectedMegaBlock();
@@ -462,6 +461,7 @@ export function $applyMegaBlockMarkdownPrefix(pendingSpace = false): boolean {
   if (!match?.variant) {
     return false;
   }
+  const removeCount = pendingSpace ? Math.max(0, match.strip - 1) : match.strip;
   block.setVariant(match.variant);
   if (match.variant === "todo") {
     const probe = pendingSpace ? `${text} ` : text;
@@ -469,7 +469,7 @@ export function $applyMegaBlockMarkdownPrefix(pendingSpace = false): boolean {
   } else {
     block.setTodoChecked(false);
   }
-  $replaceInlineText(block, stripMarkdownPrefix(text, match, pendingSpace));
+  $deleteLeadingInlineChars(block, removeCount);
   return true;
 }
 

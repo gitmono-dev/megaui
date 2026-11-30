@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { $getNodeByKey, $getRoot, TextNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createEditorRefNode, $isEditorRefNode } from "../nodes";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 export interface CompletedPageReference {
   readonly kind: "doc";
@@ -61,7 +62,7 @@ export function CompletedPageReferencesPlugin({
   useEffect(() => {
     const unregisterTransform = editor.registerNodeTransform(TextNode, (node) => {
       const title = completedPageTitle(node.getTextContent());
-      if (title === null) return;
+      if (title === null || node.hasFormat("code") || $megaCodeBlockFromNode(node)) return;
       node.replace($createEditorRefNode({ kind: "doc", targetTitle: title }));
     });
     editor.update(() => {

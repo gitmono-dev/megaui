@@ -9,7 +9,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
-import { type RefNode, type RefNodeValue } from "@megaui/content";
+import { $createMegaCodeBlock, MegaCodeBlockNode, type RefNode, type RefNodeValue } from "@megaui/content";
 import { EditorRefNode } from "./editor/nodes";
 import { ReaderRefNode } from "./reader/nodes";
 import { TagReferencesPlugin } from "./tag-references";
@@ -23,7 +23,7 @@ function Capture({ ready }: { ready: (editor: LexicalEditor) => void }) {
 }
 
 function Harness({ nodeClass, ready }: { nodeClass: Klass<RefNode>; ready: (editor: LexicalEditor) => void }) {
-  return <LexicalComposer initialConfig={{ namespace: "tag-normalization", nodes: [nodeClass], onError: (error) => { throw error; } }}>
+  return <LexicalComposer initialConfig={{ namespace: "tag-normalization", nodes: [nodeClass, MegaCodeBlockNode], onError: (error) => { throw error; } }}>
     <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
     <TagReferencesPlugin nodeClass={nodeClass} />
     <Capture ready={ready} />
@@ -72,5 +72,75 @@ describe("tag references compatibility", () => {
     });
     expect(container.querySelector('[data-ref-notation="tag"]')?.textContent).toBe("#New");
     editor.getEditorState().read(() => expect($getRoot().getTextContent()).toBe("#New [[Wiki]] Issue"));
+  });
+
+  it("RN-26-15 keeps trailing # in inline code and code blocks when normalizing legacy tags", async () => {
+    const legacyTag: RefNodeValue = { kind: "doc", notation: "tag", targetId: "doc-tag", targetTitle: "Planning" };
+    for (const NodeClass of [EditorRefNode, ReaderRefNode]) {
+      for (const prefixText of ["C#", "#"] as const) {
+        for (const context of ["inline-code", "code-block"] as const) {
+          let editor!: LexicalEditor;
+          render(<Harness nodeClass={NodeClass} ready={(value) => { editor = value; }} />);
+          await act(async () => {
+            editor.update(() => {
+              const previous = $createTextNode(prefixText);
+              if (context === "inline-code") previous.toggleFormat("code");
+              const tag = new NodeClass(legacyTag);
+              const parent = context === "code-block"
+                ? $createMegaCodeBlock("codeblock001").append(previous, tag)
+                : $createParagraphNode().append(previous, tag);
+              $getRoot().clear().append(parent);
+            }, { discrete: true, skipTransforms: true });
+          });
+
+          await waitFor(() => {
+            const state = editor.getEditorState().toJSON() as unknown as {
+              root: { children: Array<{ children: Array<{ type: string; text?: string; format?: number; ref?: RefNodeValue }> }> };
+            };
+            expect(state.root.children[0]?.children[1]?.ref?.tagPrefix).toBe("inline");
+          });
+
+          const saved = JSON.stringify(editor.getEditorState().toJSON());
+          const parsed = JSON.parse(saved) as {
+            root: { children: Array<{ children: Array<{ type: string; text?: string; format?: number; ref?: RefNodeValue }> }> };
+          };
+          expect(parsed.root.children[0]?.children[0]).toMatchObject({
+            type: "text",
+            text: prefixText,
+            format: context === "inline-code" ? 16 : 0,
+          });
+          expect(parsed.root.children[0]?.children[1]?.ref?.tagPrefix).toBe("inline");
+
+          await act(async () => {
+            editor.setEditorState(editor.parseEditorState(saved));
+          });
+          expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(saved);
+          cleanup();
+        }
+      }
+    }
+  });
+
+  it("RN-26-17 still strips trailing # from ordinary text before a legacy tag", async () => {
+    let editor!: LexicalEditor;
+    render(<Harness nodeClass={EditorRefNode} ready={(value) => { editor = value; }} />);
+    await act(async () => {
+      editor.update(() => {
+        $getRoot().clear().append(
+          $createParagraphNode().append(
+            $createTextNode("plain #"),
+            new EditorRefNode({ kind: "doc", notation: "tag", targetId: "doc-tag", targetTitle: "Planning" }),
+          ),
+        );
+      }, { discrete: true, skipTransforms: true });
+    });
+
+    await waitFor(() => {
+      const state = editor.getEditorState().toJSON() as unknown as {
+        root: { children: Array<{ children: Array<{ text?: string; ref?: RefNodeValue }> }> };
+      };
+      expect(state.root.children[0]?.children[0]?.text).toBe("plain ");
+      expect(state.root.children[0]?.children[1]?.ref?.tagPrefix).toBe("inline");
+    });
   });
 });

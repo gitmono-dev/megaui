@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import * as React from "react";
 import { useEffect } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -15,6 +15,7 @@ import {
   KEY_BACKSPACE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
+  PASTE_COMMAND,
   type LexicalEditor,
   type LexicalNode,
 } from "lexical";
@@ -26,12 +27,16 @@ import {
   $createRoamMacro,
   $isMegaBlockNode,
   $isMegaCodeBlockNode,
+  createEmptyMegaDocumentEditorStateJSON,
 } from "@megaui/content";
 import { isBlockId } from "@megaui/core";
 import { MegaContentEditor } from "../editor";
 import { $createEditorImageNode } from "../image-node";
+import { BlockEmbedPastePlugin } from "./block-embed-paste";
 import { BlockFocusPlugin } from "./block-focus";
-import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
+import { BlockReferenceSyntaxPlugin } from "./block-reference-syntax";
+import { CompletedPageReferencesPlugin } from "./completed-page-references";
+import { ImagePlugin, type ImagePluginLabels } from "./images";
 
 afterEach(cleanup);
 
@@ -371,5 +376,592 @@ describe("code block keys", () => {
       expect(editor.getEditorState().toJSON()).toEqual(before);
       cleanup();
     }
+  });
+});
+
+const IMAGE_LABELS: ImagePluginLabels = {
+  dialog: "Insert image",
+  url: "URL",
+  alt: "Alt",
+  file: "File",
+  insert: "Insert",
+  cancel: "Cancel",
+  invalid: "Invalid",
+  uploading: "Uploading",
+};
+
+interface SerializedNodeLike {
+  type?: string;
+  text?: string;
+  format?: number | string;
+  blockId?: string;
+  variant?: string;
+  todoChecked?: boolean;
+  children?: SerializedNodeLike[];
+}
+
+function collectNodes(root: SerializedNodeLike): SerializedNodeLike[] {
+  return [root, ...(root.children ?? []).flatMap(collectNodes)];
+}
+
+function findBlockById(root: SerializedNodeLike, blockId: string): SerializedNodeLike | undefined {
+  return collectNodes(root).find((node) => node.blockId === blockId);
+}
+
+function serializedDoc(children: readonly object[]): string {
+  return JSON.stringify({
+    root: { children, direction: null, format: "", indent: 0, type: "root", version: 1 },
+  });
+}
+
+function textJson(text: string, format = 0) {
+  return { detail: 0, format, mode: "normal", style: "", text, type: "text", version: 1 };
+}
+
+function blockJson(blockId: string, children: readonly object[]) {
+  return {
+    blockId,
+    children,
+    collapsed: false,
+    direction: null,
+    format: "",
+    indent: 0,
+    todoChecked: false,
+    type: "mega-block",
+    variant: "text",
+    version: 1,
+  };
+}
+
+function codeBlockJson(blockId: string, children: readonly object[]) {
+  return {
+    blockId,
+    children,
+    direction: null,
+    format: "",
+    indent: 0,
+    language: "",
+    type: "mega-code-block",
+    version: 1,
+  };
+}
+
+function mountDocumentPlugins(options: {
+  initialStateJSON?: string;
+  onAutoSave?: (bodyJSON: string) => void;
+} = {}) {
+  let editor!: LexicalEditor;
+  const view = render(
+    <MegaContentEditor
+      initialStateJSON={options.initialStateJSON ?? createEmptyMegaDocumentEditorStateJSON()}
+      onAutoSave={options.onAutoSave}
+      placeholder="Write"
+      preset="document"
+    >
+      <CompletedPageReferencesPlugin
+        createPage={async (title) => ({ kind: "doc", targetId: `doc_${title}`, targetTitle: title })}
+        onCreateError={() => {}}
+        onNavigate={() => {}}
+      />
+      <BlockReferenceSyntaxPlugin
+        currentDocId="doc-current"
+        resolve={async (blockId, docHint) => ({
+          targetDocId: docHint || "doc-source",
+          targetBlockId: blockId,
+          label: "Resolved block",
+          status: "ok",
+        })}
+      />
+      <BlockEmbedPastePlugin
+        currentDocId="doc-current"
+        resolve={async (target) => ({
+          targetDocId: "doc-source",
+          targetBlockId: target.kind === "block" ? target.blockId : "targetblk001",
+        })}
+      />
+      <ImagePlugin labels={IMAGE_LABELS} onError={() => {}} upload={async () => "https://example.com/u.png"} />
+      <EditorCapture onReady={(ready) => { editor = ready; }} />
+    </MegaContentEditor>,
+  );
+  return { ...view, editor };
+}
+
+function makePasteEvent(data: {
+  plain?: string;
+  html?: string;
+  lexical?: string;
+  files?: File[];
+}): ClipboardEvent {
+  const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+  const files = data.files ?? [];
+  const types: string[] = [];
+  if (data.plain !== undefined) types.push("text/plain");
+  if (data.html !== undefined) types.push("text/html");
+  if (data.lexical !== undefined) types.push("application/x-lexical-editor");
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      files,
+      types,
+      getData: (type: string) => {
+        if (type === "text/plain" || type === "text") return data.plain ?? "";
+        if (type === "text/html") return data.html ?? "";
+        if (type === "application/x-lexical-editor") return data.lexical ?? "";
+        return "";
+      },
+    },
+  });
+  return event;
+}
+
+function sameNamespaceLexicalPayload(text: string): string {
+  return JSON.stringify({
+    namespace: "mega-content-editor-document",
+    nodes: [blockJson("pastedblk001", [textJson(text, 1)])],
+  });
+}
+
+function typeCharsOneByOne(editor: LexicalEditor, value: string): void {
+  for (const ch of value) {
+    edit(editor, () => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error("Expected a caret");
+      selection.insertText(ch);
+    });
+    edit(editor, () => {});
+  }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe("RN-26 code literal protection", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("RN-26-01 keeps saved [[title]] literal in a code block across reload and autosave", async () => {
+    vi.useFakeTimers();
+    const initialCodeText = textJson("[[标题]]", 0);
+    const initial = serializedDoc([
+      codeBlockJson("codeblock001", [initialCodeText]),
+      blockJson("markerblk001", [textJson("note")]),
+    ]);
+    const saves: string[] = [];
+    const { editor, unmount } = mountDocumentPlugins({
+      initialStateJSON: initial,
+      onAutoSave: (body) => saves.push(body),
+    });
+
+    edit(editor, () => {
+      const target = $getRoot().getLastChild();
+      if (!$isMegaBlockNode(target)) throw new Error("expected marker block");
+      const text = target.getFirstChild();
+      if (!$isTextNode(text)) throw new Error("expected marker text");
+      text.select(text.getTextContentSize(), text.getTextContentSize());
+    });
+    typeChar(editor, " MARK_RN2601");
+
+    act(() => {
+      vi.advanceTimersByTime(2_100);
+    });
+    const savesBeforeUnmount = [...saves];
+    const editorSnapshot = editor.getEditorState().toJSON() as { root: SerializedNodeLike };
+    unmount();
+
+    expect(savesBeforeUnmount.length).toBeGreaterThan(0);
+    const parsedSaves = [...saves, JSON.stringify(editorSnapshot)].map((raw) => JSON.parse(raw) as { root: SerializedNodeLike });
+    for (const snapshot of parsedSaves) {
+      const all = collectNodes(snapshot.root);
+      expect(all.some((node) => node.type === "mega-ref")).toBe(false);
+      const code = findBlockById(snapshot.root, "codeblock001");
+      expect(code?.children).toHaveLength(1);
+      const node = code?.children?.[0];
+      expect({ type: node?.type, text: node?.text, format: node?.format }).toEqual({
+        type: initialCodeText.type,
+        text: initialCodeText.text,
+        format: initialCodeText.format,
+      });
+    }
+    expect(
+      savesBeforeUnmount.some((raw) => {
+        const parsed = JSON.parse(raw) as { root: SerializedNodeLike };
+        const markerBlock = findBlockById(parsed.root, "markerblk001");
+        return (markerBlock?.children ?? []).some((child) => child.text?.includes("MARK_RN2601"));
+      }),
+    ).toBe(true);
+  });
+
+  it("RN-26-02 converts ordinary [[title]] to a page reference node", async () => {
+    const initial = serializedDoc([blockJson("plainblk0001", [textJson("[[标题]]", 0)])]);
+    const { editor } = mountDocumentPlugins({ initialStateJSON: initial });
+    await flushMicrotasks();
+    const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+    const refs = collectNodes(root).filter((node) => node.type === "mega-ref");
+    expect(refs).toHaveLength(1);
+  });
+
+  it("RN-26-04 keeps all 10 syntax forms literal inside a code block", async () => {
+    const typedCases = [
+      "((abcdefghijkl))",
+      "{{embed: ((abcdefghijkl))}}",
+      "![alt](https://example.com/pic.png)",
+      "**x**",
+      "__x__",
+      "^^x^^",
+      "~~x~~",
+      "`x`",
+    ];
+    for (const literal of typedCases) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([codeBlockJson("codeblock001", [])]),
+      });
+      edit(editor, () => {
+        const code = $getRoot().getFirstChild();
+        if (!$isMegaCodeBlockNode(code)) throw new Error("expected code block");
+        code.select(0, 0);
+      });
+      typeCharsOneByOne(editor, literal);
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      expect(root.children).toHaveLength(1);
+      const code = findBlockById(root, "codeblock001");
+      expect(code?.children).toHaveLength(1);
+      expect(code?.children?.[0]).toMatchObject({ type: "text", text: literal, format: 0 });
+      cleanup();
+    }
+
+    for (const address of ["https://example.com/path", "user@example.com"]) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([codeBlockJson("codeblock001", [textJson(address, 0)])]),
+      });
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      expect(root.children).toHaveLength(1);
+      const code = findBlockById(root, "codeblock001");
+      expect(code?.children).toHaveLength(1);
+      expect(code?.children?.[0]).toMatchObject({ type: "text", text: address, format: 0 });
+      cleanup();
+    }
+  });
+
+  it("RN-26-05 keeps all 7 syntax forms literal when formatted as inline code", async () => {
+    const cases = [
+      "![alt](https://example.com/pic.png)",
+      "{{[[table]]}}",
+      "{{[[DONE]]}}",
+      "((abcdefghijkl))",
+      "{{embed: ((abcdefghijkl))}}",
+      "https://example.com/path",
+      "user@example.com",
+    ];
+    for (const literal of cases) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([blockJson("inlineblk001", [textJson(literal, 16)])]),
+      });
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      expect(root.children).toHaveLength(1);
+      const block = findBlockById(root, "inlineblk001") as (SerializedNodeLike & { tableSource?: boolean }) | null;
+      expect(block?.variant).toBe("text");
+      expect(Boolean(block?.todoChecked)).toBe(false);
+      expect(Boolean(block?.tableSource)).toBe(false);
+      expect(block?.children).toHaveLength(1);
+      expect(block?.children?.[0]).toMatchObject({ type: "text", text: literal, format: 16 });
+      cleanup();
+    }
+  });
+
+  it("RN-26-06 pastes plain text into a nested code block and blocks rich-only payloads", async () => {
+    const plainCases = [
+      "((abcdefghijkl))",
+      "{{embed: ((abcdefghijkl))}}",
+      "![alt](https://example.com/pic.png)",
+      "  keep  spaces\n  next line  ",
+    ];
+    for (const plain of plainCases) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([
+          blockJson("outerblk0001", [
+            textJson("outer "),
+            codeBlockJson("nestedcode01", [textJson("ab")]),
+          ]),
+        ]),
+      });
+      edit(editor, () => {
+        const outer = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(outer)) throw new Error("expected outer block");
+        const code = outer.getLastChild();
+        if (!$isMegaCodeBlockNode(code)) throw new Error("expected nested code");
+        const text = code.getFirstChild();
+        if (!$isTextNode(text)) throw new Error("expected code text");
+        text.select(1, 1);
+      });
+      const before = editor.getEditorState().toJSON() as { root: SerializedNodeLike };
+      const event = makePasteEvent({
+        plain,
+        html: '<img src="https://example.com/rich.png" alt="rich" /><b>rich</b>',
+        lexical: sameNamespaceLexicalPayload("RICH_LEXICAL"),
+      });
+      act(() => {
+        editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      const after = editor.getEditorState().toJSON() as { root: SerializedNodeLike };
+      expect(codeText(editor)).toBe(`a${plain}b`);
+      const nestedCode = findBlockById(after.root, "nestedcode01");
+      expect((nestedCode?.children ?? []).every((child) => child.type === "text" || child.type === "linebreak" || child.type === "tab")).toBe(true);
+      const normalizedAfter = structuredClone(after);
+      const normalizedBefore = structuredClone(before);
+      const afterCode = findBlockById(normalizedAfter.root, "nestedcode01");
+      const beforeCode = findBlockById(normalizedBefore.root, "nestedcode01");
+      if (afterCode && beforeCode) afterCode.children = beforeCode.children;
+      expect(normalizedAfter).toEqual(normalizedBefore);
+      cleanup();
+    }
+
+    for (const richOnly of [
+      { html: "<b>rich html only</b>" },
+      { lexical: sameNamespaceLexicalPayload("RICH_ONLY") },
+    ]) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([
+          blockJson("outerblk0001", [
+            textJson("outer "),
+            codeBlockJson("nestedcode01", [textJson("ab")]),
+          ]),
+        ]),
+      });
+      edit(editor, () => {
+        const outer = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(outer)) throw new Error("expected outer block");
+        const code = outer.getLastChild();
+        if (!$isMegaCodeBlockNode(code)) throw new Error("expected nested code");
+        const text = code.getFirstChild();
+        if (!$isTextNode(text)) throw new Error("expected code text");
+        text.select(1, 1);
+      });
+      const before = editor.getEditorState().toJSON();
+      const event = makePasteEvent(richOnly);
+      let handled = false;
+      act(() => {
+        handled = editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      expect(handled).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.getEditorState().toJSON()).toEqual(before);
+      cleanup();
+    }
+  });
+
+  it("RN-26-07 follows the DOM caret on immediate paste between ordinary and empty code blocks", async () => {
+    {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([
+          blockJson("plainblk0001", [textJson("plain")]),
+          codeBlockJson("emptycode001", []),
+        ]),
+      });
+      edit(editor, () => {
+        const plain = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(plain)) throw new Error("expected plain block");
+        plain.selectEnd();
+      });
+      const codeEl = editor.getRootElement()!.querySelector('code[data-mega-leaf-block="code"]')!;
+      const range = document.createRange();
+      range.setStart(codeEl, 0);
+      range.collapse(true);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+      const event = makePasteEvent({ plain: "((abcdefghijkl))" });
+      act(() => {
+        editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      expect(codeText(editor)).toBe("((abcdefghijkl))");
+      expect(findBlockById(root, "plainblk0001")?.children).toEqual([textJson("plain")]);
+      expect(collectNodes(root).some((node) => node.type === "mega-block-ref")).toBe(false);
+      cleanup();
+    }
+
+    {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([
+          blockJson("plainblk0001", [textJson("plain")]),
+          codeBlockJson("codeblock001", [textJson("stay")]),
+        ]),
+      });
+      edit(editor, () => {
+        const code = $getRoot().getLastChild();
+        if (!$isMegaCodeBlockNode(code)) throw new Error("expected code block");
+        code.selectEnd();
+      });
+      const plainEl = editor.getRootElement()!.querySelector('[data-block-id="plainblk0001"]')!;
+      const range = document.createRange();
+      range.selectNodeContents(plainEl);
+      range.collapse(false);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+      const event = makePasteEvent({ plain: "((abcdefghijkl))" });
+      act(() => {
+        editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      expect(collectNodes(findBlockById(root, "plainblk0001")!).some((node) => node.type === "mega-block-ref")).toBe(true);
+      expect(findBlockById(root, "codeblock001")?.children).toEqual([textJson("stay")]);
+      cleanup();
+    }
+  });
+
+  it("RN-26-08 pastes plain text into inline code and blocks rich-only payloads", async () => {
+    const plainCases = [
+      "((abcdefghijkl))",
+      "{{embed: ((abcdefghijkl))}}",
+      "![alt](https://example.com/pic.png)",
+      "plain words",
+    ];
+    for (const plain of plainCases) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([blockJson("inlineblk001", [textJson("ab", 16)])]),
+      });
+      edit(editor, () => {
+        const block = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(block)) throw new Error("expected block");
+        const text = block.getFirstChild();
+        if (!$isTextNode(text)) throw new Error("expected inline code text");
+        text.select(1, 1);
+      });
+      const event = makePasteEvent({
+        plain,
+        html: "<em>different html</em>",
+        lexical: sameNamespaceLexicalPayload("DIFFERENT_LEXICAL"),
+      });
+      act(() => {
+        editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      const root = editor.getEditorState().toJSON().root as SerializedNodeLike;
+      const block = findBlockById(root, "inlineblk001");
+      expect(block?.children).toHaveLength(1);
+      expect(block?.children?.[0]).toMatchObject({ type: "text", text: `a${plain}b`, format: 16 });
+      cleanup();
+    }
+
+    for (const richOnly of [
+      { html: "<em>rich html only</em>" },
+      { lexical: sameNamespaceLexicalPayload("RICH_ONLY") },
+    ]) {
+      const { editor } = mountDocumentPlugins({
+        initialStateJSON: serializedDoc([blockJson("inlineblk001", [textJson("ab", 16)])]),
+      });
+      edit(editor, () => {
+        const block = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(block)) throw new Error("expected block");
+        const text = block.getFirstChild();
+        if (!$isTextNode(text)) throw new Error("expected inline code text");
+        text.select(1, 1);
+      });
+      const before = editor.getEditorState().toJSON();
+      const event = makePasteEvent(richOnly);
+      let handled = false;
+      act(() => {
+        handled = editor.dispatchCommand(PASTE_COMMAND, event);
+      });
+      await flushMicrotasks();
+      expect(handled).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.getEditorState().toJSON()).toEqual(before);
+      cleanup();
+    }
+  });
+
+  it("RN-26-16 keeps saved inline-code [[title]] literal across reload and autosave", async () => {
+    vi.useFakeTimers();
+    const initialCodeText = textJson("[[标题]]", 16);
+    const initial = serializedDoc([
+      blockJson("inlineblk001", [initialCodeText]),
+      blockJson("markerblk001", [textJson("note")]),
+    ]);
+    const saves: string[] = [];
+    const { editor, unmount } = mountDocumentPlugins({
+      initialStateJSON: initial,
+      onAutoSave: (body) => saves.push(body),
+    });
+
+    edit(editor, () => {
+      const target = $getRoot().getLastChild();
+      if (!$isMegaBlockNode(target)) throw new Error("expected marker block");
+      const text = target.getFirstChild();
+      if (!$isTextNode(text)) throw new Error("expected marker text");
+      text.select(text.getTextContentSize(), text.getTextContentSize());
+    });
+    typeChar(editor, " MARK_RN2616");
+
+    act(() => {
+      vi.advanceTimersByTime(2_100);
+    });
+    const savesBeforeUnmount = [...saves];
+    const editorSnapshot = editor.getEditorState().toJSON() as { root: SerializedNodeLike };
+    unmount();
+
+    expect(savesBeforeUnmount.length).toBeGreaterThan(0);
+    const parsedSaves = [...saves, JSON.stringify(editorSnapshot)].map((raw) => JSON.parse(raw) as { root: SerializedNodeLike });
+    for (const snapshot of parsedSaves) {
+      const all = collectNodes(snapshot.root);
+      expect(all.some((node) => node.type === "mega-ref")).toBe(false);
+      const inlineBlock = findBlockById(snapshot.root, "inlineblk001");
+      expect(inlineBlock?.children).toHaveLength(1);
+      const node = inlineBlock?.children?.[0];
+      expect({ type: node?.type, text: node?.text, format: node?.format }).toEqual({
+        type: initialCodeText.type,
+        text: initialCodeText.text,
+        format: initialCodeText.format,
+      });
+    }
+    expect(
+      savesBeforeUnmount.some((raw) => {
+        const parsed = JSON.parse(raw) as { root: SerializedNodeLike };
+        const markerBlock = findBlockById(parsed.root, "markerblk001");
+        return (markerBlock?.children ?? []).some((child) => child.text?.includes("MARK_RN2616"));
+      }),
+    ).toBe(true);
+  });
+
+  it("ignores paste events targeting embedded input elements while selection is in a code block", async () => {
+    const { editor } = mountDocumentPlugins({
+      initialStateJSON: serializedDoc([codeBlockJson("codeblock001", [textJson("keep", 0)])]),
+    });
+    edit(editor, () => {
+      const code = $getRoot().getFirstChild();
+      if (!$isMegaCodeBlockNode(code)) throw new Error("expected code block");
+      const text = code.getFirstChild();
+      if (!$isTextNode(text)) throw new Error("expected code text");
+      text.select(4, 4);
+    });
+    const before = editor.getEditorState().toJSON();
+    const host = document.createElement("span");
+    host.setAttribute("contenteditable", "false");
+    const input = document.createElement("input");
+    host.appendChild(input);
+    editor.getRootElement()?.appendChild(host);
+    input.focus();
+    const event = makePasteEvent({ plain: "injected" });
+    Object.defineProperty(event, "target", { value: input });
+    let handled = false;
+    await act(async () => {
+      handled = editor.dispatchCommand(PASTE_COMMAND, event);
+      await Promise.resolve();
+    });
+    expect(handled).toBe(false);
+    expect(event.defaultPrevented).toBe(false);
+    expect(editor.getEditorState().toJSON()).toEqual(before);
+    host.remove();
   });
 });

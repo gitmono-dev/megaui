@@ -8,11 +8,13 @@ import { requestNewTableFocus } from './outline-table'
 import { $createEditorImageNode } from '../image-node'
 import { $selectFollowingMegaBlock } from '../commands'
 import { parseRoamImage } from './images'
+import { $megaCodeBlockFromNode } from './code-block'
 
 /** Convert completed source at the start of an outline block into its live component. */
 export function $convertRoamSyntax(node: TextNode): boolean {
   const parent = node.getParent()
   if (!$isMegaBlockNode(parent) || node.getPreviousSibling() || parent.getVariant() !== 'text') return false
+  if (node.hasFormat('code') || $megaCodeBlockFromNode(node)) return false
   const text = node.getTextContent()
   const image = parseRoamImage(text)
   if (image) {

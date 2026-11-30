@@ -7,6 +7,7 @@ import { $createMegaBlock, $isMegaBlockNode, type EmbedValue } from "@megaui/con
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { $getSelectedMegaBlock, $selectFollowingMegaBlock } from "../commands";
 import { $createEditorEmbedNode, $isEditorEmbedNode, showPastedEmbedMacro } from "../nodes";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 const ROAM_BLOCK_EMBED = new RegExp(`^\\{\\{(?:\\[\\[embed\\]\\]|embed):\\s*\\(\\((${BLOCK_ID_SOURCE})\\)\\)\\}\\}$`);
 const ROAM_PAGE_EMBED = /^\{\{(?:\[\[embed\]\]|embed):\s*\[\[([^\]\r\n]+)\]\]\}\}$/;
@@ -83,7 +84,7 @@ export function BlockEmbedPastePlugin({ currentDocId, resolve }: {
     let disposed = false;
     const pending = new Set<string>();
     const unregisterSource = editor.registerNodeTransform(TextNode, node => {
-      if (!resolve || !node.isSimpleText() || node.hasFormat("code") || node.getParents().some(parent => parent.getType() === "mega-code-block")) return;
+      if (!resolve || !node.isSimpleText() || node.hasFormat("code") || $megaCodeBlockFromNode(node)) return;
       const source = node.getTextContent();
       const target = parseRoamEmbedInput(source);
       if (!target) return;
@@ -96,7 +97,7 @@ export function BlockEmbedPastePlugin({ currentDocId, resolve }: {
           if (!embed || disposed) return;
           editor.update(() => {
             const current = $getNodeByKey(key);
-            if (!$isTextNode(current) || current.getTextContent() !== source) return;
+            if (!$isTextNode(current) || current.getTextContent() !== source || current.hasFormat("code") || $megaCodeBlockFromNode(current)) return;
             const selection = $getSelection();
             const wasSelected = $isRangeSelection(selection) && selection.anchor.key === key;
             const parent = current.getParent();
@@ -110,6 +111,8 @@ export function BlockEmbedPastePlugin({ currentDocId, resolve }: {
       if (!(event instanceof ClipboardEvent) || !event.clipboardData) return false;
       const html = event.clipboardData.getData("text/html");
       const embed = parseBlockEmbedClipboard(event.clipboardData.getData("text/plain"), html, currentDocId);
+      const selection = $getSelection();
+      if ($isRangeSelection(selection) && ($megaCodeBlockFromNode(selection.anchor.getNode()) || selection.getNodes().some((node) => $isTextNode(node) && node.hasFormat("code")))) return false;
       let nodeKey = "";
       if (!embed || !$insertBlockEmbedAtSelection(embed, true, key => { nodeKey = key; })) return false;
       event.preventDefault();

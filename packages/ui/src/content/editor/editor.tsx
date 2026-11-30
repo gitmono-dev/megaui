@@ -28,7 +28,6 @@ import { LexicalComposer, type InitialConfigType } from "@lexical/react/LexicalC
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LinkPlugin } from "@lexical/react/LexicalLinkPlugin";
-import { AutoLinkPlugin } from "@lexical/react/LexicalAutoLinkPlugin";
 import { autoLinkEmailMatcher, autoLinkUrlMatcher } from "@lexical/link";
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
@@ -36,7 +35,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
-import { CodeBlockKeyPlugin } from "./plugins/code-block";
+import { CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
@@ -284,9 +283,9 @@ export function MegaContentEditor({
         ) : null}
         {onTypingChange && !readOnly ? <TypingActivityPlugin onTypingChange={onTypingChange} /> : null}
         {config.features.links ? <LinkPlugin validateUrl={isSafeHref} /> : null}
-        {preset === "document" ? <AutoLinkPlugin matchers={DOCUMENT_AUTO_LINK_MATCHERS} /> : null}
+        {preset === "document" ? <DocumentAutoLinkPlugin matchers={DOCUMENT_AUTO_LINK_MATCHERS} /> : null}
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
-        <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"}>
+        <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"} protectCodeSpace={preset === "document"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
         {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}

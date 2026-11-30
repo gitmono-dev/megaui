@@ -11,6 +11,7 @@ import { createContext, useContext, useEffect, type ReactNode } from "react";
 import {
   $createTextNode,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
   type LexicalEditor,
@@ -27,6 +28,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { $isRoamMacroNode, registerMegaContentInvariants } from "@megaui/content";
 import {
   $applyMegaBlockMarkdownPrefix,
+  $getMegaBlockInlineText,
   $getSelectedMegaBlock,
   $indentMegaBlock,
   $mergeMegaBlockWithPrevious,
@@ -35,13 +37,16 @@ import {
   $outdentMegaBlock,
   $splitMegaBlockAtSelection,
 } from "../commands";
-import { $createMegaBlock, $isMegaBlockNode, generateBlockId } from "@megaui/content";
+import { $createMegaBlock, $isMegaBlockNode, generateBlockId, type MegaBlockNode } from "@megaui/content";
 import { $megaCodeBlockFromNode } from "./code-block";
 
 type SplitAtSelection = (placement?: "sibling" | "child") => boolean;
 
 /** Package-internal. `comment` and `chat` keep the previous split; everything else preserves inline content. */
 export const megaBlockSplitContext = createContext<SplitAtSelection>($splitMegaBlockAtSelection);
+
+/** Package-internal. Document editors type a space inside code instead of applying a line prefix. */
+const documentCodeSpaceContext = createContext(false);
 
 function $splitLegacyMegaBlockAtSelection(placement: "sibling" | "child" = "sibling"): boolean {
   const selection = $getSelection();
@@ -69,12 +74,70 @@ function $splitLegacyMegaBlockAtSelection(placement: "sibling" | "child" = "sibl
   return true;
 }
 
-export function MegaBlockSplitMode({ legacy, children }: { legacy: boolean; children: ReactNode }) {
+export function MegaBlockSplitMode({
+  legacy,
+  protectCodeSpace = false,
+  children,
+}: {
+  legacy: boolean;
+  protectCodeSpace?: boolean;
+  children: ReactNode;
+}) {
   return (
     <megaBlockSplitContext.Provider value={legacy ? $splitLegacyMegaBlockAtSelection : $splitMegaBlockAtSelection}>
-      {children}
+      <documentCodeSpaceContext.Provider value={protectCodeSpace}>
+        {children}
+      </documentCodeSpaceContext.Provider>
     </megaBlockSplitContext.Provider>
   );
+}
+
+function pendingPrefixLength(text: string): number {
+  const probe = `${text} `;
+  if (/^#\s/.test(probe) || text === "#") return 1;
+  if (/^##\s/.test(probe) || text === "##") return 2;
+  if (/^###\s/.test(probe) || text === "###") return 3;
+  if (/^>\s/.test(probe) || text === ">") return 1;
+  if (/^- \[[ xX]\]\s/.test(probe) || /^- \[[ xX]\]$/.test(text)) return 5;
+  return 0;
+}
+
+function $prefixUsesCode(block: MegaBlockNode): boolean {
+  let remaining = pendingPrefixLength($getMegaBlockInlineText(block));
+  if (remaining === 0) return false;
+  for (const child of block.getChildren()) {
+    if (remaining <= 0) return false;
+    if ($isRoamMacroNode(child)) continue;
+    if (!$isTextNode(child)) return true;
+    if (child.hasFormat("code") || $megaCodeBlockFromNode(child)) return true;
+    remaining -= child.getTextContentSize();
+  }
+  return false;
+}
+
+function $spaceStaysInCode(): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return false;
+  const anchor = selection.anchor.getNode();
+  const focus = selection.focus.getNode();
+  if ($megaCodeBlockFromNode(anchor) || $megaCodeBlockFromNode(focus)) return true;
+  if ($isTextNode(anchor) && anchor.hasFormat("code")) return true;
+  if ($isTextNode(focus) && focus.hasFormat("code")) return true;
+  if (selection.getNodes().some((item) => $megaCodeBlockFromNode(item) !== null || ($isTextNode(item) && item.hasFormat("code")))) {
+    return true;
+  }
+  if (selection.isCollapsed()) {
+    if (selection.anchor.offset === 0 && $isTextNode(anchor)) {
+      const previous = anchor.getPreviousSibling();
+      if ($isTextNode(previous) && previous.hasFormat("code")) return true;
+    }
+    if ($isElementNode(anchor) && selection.anchor.offset > 0) {
+      const previous = anchor.getChildAtIndex(selection.anchor.offset - 1);
+      if ($isTextNode(previous) && previous.hasFormat("code")) return true;
+    }
+  }
+  const block = $getSelectedMegaBlock();
+  return block !== null && $prefixUsesCode(block);
 }
 
 function documentCodeSelection(editor: LexicalEditor): boolean {
@@ -112,6 +175,7 @@ export function BlockStructurePlugin({
 } = {}) {
   const [editor] = useLexicalComposerContext();
   const splitAtSelection = useContext(megaBlockSplitContext);
+  const protectCodeSpace = useContext(documentCodeSpaceContext);
 
   useEffect(() => {
     const unregisterInvariants = registerInvariants ? registerMegaContentInvariants(editor) : () => {};
@@ -222,10 +286,8 @@ export function BlockStructurePlugin({
     const unregisterSpace = editor.registerCommand(
       KEY_SPACE_COMMAND,
       (event) => {
-        let handled = false;
-        editor.update(() => {
-          handled = $applyMegaBlockMarkdownPrefix(true);
-        });
+        if (protectCodeSpace && $spaceStaysInCode()) return false;
+        const handled = $applyMegaBlockMarkdownPrefix(true);
         if (handled) {
           event?.preventDefault();
         }
@@ -243,7 +305,7 @@ export function BlockStructurePlugin({
       unregisterArrowDown();
       unregisterSpace();
     };
-  }, [allowNesting, editor, registerInvariants, splitAtSelection]);
+  }, [allowNesting, editor, protectCodeSpace, registerInvariants, splitAtSelection]);
 
   return null;
 }

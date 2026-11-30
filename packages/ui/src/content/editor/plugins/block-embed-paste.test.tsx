@@ -1,11 +1,24 @@
 // @vitest-environment happy-dom
+import * as React from "react";
+import { useEffect } from "react";
+import { act, cleanup, render } from "@testing-library/react";
 import { createHeadlessEditor } from "@lexical/headless";
-import { $createTextNode, $getRoot } from "lexical";
-import { $createMegaBlock, MegaBlockNode } from "@megaui/content";
-import { describe, expect, it } from "vitest";
+import { $createTextNode, $getRoot, $isTextNode, type LexicalEditor } from "lexical";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $createMegaBlock, $createMegaCodeBlock, $isMegaBlockNode, createEmptyMegaDocumentEditorStateJSON, MegaBlockNode, type EmbedValue } from "@megaui/content";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { MegaContentEditor } from "../editor";
 import { $createEditorEmbedNode, EditorEmbedNode } from "../nodes";
-import { $insertBlockEmbedAtSelection, parseBlockEmbedClipboard, wrapRootEmbeds } from "./block-embed-paste";
+import { $insertBlockEmbedAtSelection, BlockEmbedPastePlugin, parseBlockEmbedClipboard, wrapRootEmbeds } from "./block-embed-paste";
+
+afterEach(cleanup);
+
+function Capture({ onReady }: { onReady: (editor: LexicalEditor) => void }): null {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => { onReady(editor); }, [editor, onReady]);
+  return null;
+}
 
 describe("parseBlockEmbedClipboard", () => {
   it("rejects UUID and malformed block identities", () => {
@@ -128,5 +141,53 @@ describe("parseBlockEmbedClipboard", () => {
     expect(children[1]).toMatchObject({
       children: [{ type: "mega-embed", targetDocId: "doc_source", text: "{{[[embed]]: ((source-block))}}" }],
     });
+  });
+
+  it("RN-26-12 aborts pending embed resolution if the text becomes inline code or moves into a code block", async () => {
+    for (const mode of ["inline-code", "code-block"] as const) {
+      let editor!: LexicalEditor;
+      let finish!: (value: EmbedValue | null) => void;
+      render(
+        <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+          <BlockEmbedPastePlugin
+            currentDocId="doc_current"
+            resolve={() => new Promise<EmbedValue | null>((resolve) => { finish = resolve; })}
+          />
+          <Capture onReady={(value) => { editor = value; }} />
+        </MegaContentEditor>,
+      );
+
+      act(() => editor.update(() => {
+        const block = $createMegaBlock("text", "embedblk0001").append($createTextNode("{{embed: ((abcdefghijkl))}}"));
+        $getRoot().clear().append(block);
+      }, { discrete: true }));
+      await act(async () => { await Promise.resolve(); });
+      expect(finish).toBeDefined();
+
+      act(() => editor.update(() => {
+        const block = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(block)) throw new Error("expected block");
+        const text = block.getFirstChild();
+        if (!$isTextNode(text)) throw new Error("expected embed macro text");
+        if (mode === "inline-code") {
+          text.toggleFormat("code");
+        } else {
+          const code = $createMegaCodeBlock("codeblock001");
+          $getRoot().append(code);
+          code.append(text);
+        }
+      }, { discrete: true }));
+
+      await act(async () => {
+        finish({ targetDocId: "doc_source", targetBlockId: "abcdefghijkl" });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const json = JSON.stringify(editor.getEditorState().toJSON());
+      expect(json).not.toContain('"type":"mega-embed"');
+      expect(json).toContain("{{embed: ((abcdefghijkl))}}");
+      cleanup();
+    }
   });
 });

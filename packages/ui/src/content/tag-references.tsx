@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getNodeByKey, $isTextNode, HISTORY_MERGE_TAG, type Klass, type NodeKey } from "lexical";
 import { $isRefNode, type RefNode } from "@megaui/content";
+import { $megaCodeBlockFromNode } from "./editor/plugins/code-block";
 
 function isLegacyTag(node: RefNode): boolean {
   const ref = node.getRef();
@@ -14,7 +15,7 @@ function isLegacyTag(node: RefNode): boolean {
 function $normalizeTag(node: RefNode): void {
   if (!isLegacyTag(node)) return;
   const previous = node.getPreviousSibling();
-  if ($isTextNode(previous) && previous.getTextContent().endsWith("#")) {
+  if ($isTextNode(previous) && previous.getTextContent().endsWith("#") && !previous.hasFormat("code") && !$megaCodeBlockFromNode(previous)) {
     if (previous.getTextContentSize() === 1) previous.remove();
     else previous.spliceText(previous.getTextContentSize() - 1, 1, "");
   }

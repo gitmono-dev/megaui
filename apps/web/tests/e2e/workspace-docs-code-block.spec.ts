@@ -338,6 +338,186 @@ test.describe("workspace docs code and divider leaves", () => {
     await expect(page.locator('code[data-mega-leaf-block="code"]')).toHaveCount(1);
     await expect(outlineBlock(page, "lineabc00001")).toHaveText("abc");
   });
+
+  test("RN-26-03 keeps saved [[title]] literal in a code block during document save", async ({ page }) => {
+    const suffix = Math.random().toString(36).slice(2);
+    const docId = `doc_rn26_save_${suffix}`;
+    const marker = `RN2603_${suffix}`;
+    const initialCodeText = text("[[标题]]", 0);
+    const savedBodies: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().includes(`/api/mega/docs/${docId}/save`)) {
+        try {
+          const parsed = JSON.parse(request.postData() ?? "{}") as { body?: string };
+          if (typeof parsed.body === "string") savedBodies.push(parsed.body);
+        } catch {
+          // ignore non-JSON payloads
+        }
+      }
+    });
+
+    await openEditor(page, docId, documentBody([
+      code("codeblock001", "[[标题]]"),
+      block("markerblk001", [text("note")]),
+    ]));
+    await expect(leafCode(page, "[[标题]]")).toHaveText("[[标题]]");
+    await placeCaret(outlineBlock(page, "markerblk001"), 0, 4);
+    await page.keyboard.type(` ${marker}`);
+
+    await expect.poll(() => savedBodies.find((body) => body.includes(marker)) ?? "", { timeout: 15_000 }).toContain(marker);
+    const matchingBody = savedBodies.find((body) => body.includes(marker))!;
+    const parsed = JSON.parse(matchingBody) as {
+      root: { children: Array<{ blockId?: string; type?: string; children?: Array<{ type?: string; text?: string; format?: number }> }> };
+    };
+    const savedCode = parsed.root.children.find((child) => child.blockId === "codeblock001");
+    expect(savedCode?.type).toBe("mega-code-block");
+    expect(savedCode?.children).toHaveLength(1);
+    expect({
+      type: savedCode?.children?.[0]?.type,
+      text: savedCode?.children?.[0]?.text,
+      format: savedCode?.children?.[0]?.format,
+    }).toEqual({
+      type: initialCodeText.type,
+      text: initialCodeText.text,
+      format: initialCodeText.format,
+    });
+    await expect(leafCode(page, "[[标题]]")).toHaveText("[[标题]]");
+  });
+
+  test("RN-26-13 typing Space inside or across code contexts inserts a literal space without prefix conversion", async ({ page }) => {
+    const suffix = Math.random().toString(36).slice(2);
+
+    type SavedNode = { type?: string; variant?: string; text?: string; format?: number; children?: SavedNode[] };
+    const watchSaves = (docId: string) => {
+      const saves: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().includes(`/api/mega/docs/${docId}/save`)) {
+          try {
+            const parsed = JSON.parse(request.postData() ?? "{}") as { body?: string };
+            if (typeof parsed.body === "string") saves.push(parsed.body);
+          } catch {
+            // ignore non-JSON payloads
+          }
+        }
+      });
+      return saves;
+    };
+    const inlineChars = (blockNode: SavedNode | undefined): Array<{ char: string; format: number }> => {
+      const out: Array<{ char: string; format: number }> = [];
+      for (const child of blockNode?.children ?? []) {
+        if (child.type !== "text") continue;
+        for (const ch of child.text ?? "") out.push({ char: ch, format: child.format ?? 0 });
+      }
+      return out;
+    };
+    const findSavedBlock = (saves: readonly string[], predicate: (blockNode: SavedNode) => boolean): SavedNode | null => {
+      for (let i = saves.length - 1; i >= 0; i -= 1) {
+        const parsed = JSON.parse(saves[i]!) as { root: { children: SavedNode[] } };
+        const first = parsed.root.children[0];
+        if (first && predicate(first)) return first;
+      }
+      return null;
+    };
+    const waitReady = async (docId: string, body: string) => {
+      await openEditor(page, docId, body);
+      await expect(page.locator('[data-mega-docs="collab-mode"]')).toHaveAttribute("data-mode", "collab", { timeout: 15_000 });
+    };
+
+    {
+      const docId = `doc_rn26_space1_${suffix}`;
+      const saves = watchSaves(docId);
+      await waitReady(docId, documentBody([
+        block("outerblk0001", [text("#"), code("nestedcode01", "ab")]),
+      ]));
+      await placeCaret(leafCode(page, "ab"), 0, 1);
+      await page.keyboard.press("Space");
+      await expect(outlineBlock(page, "outerblk0001")).toHaveAttribute("data-mega-block", "text");
+      await expect(leafCode(page, "a b")).toHaveText("a b");
+      await expect.poll(() => Boolean(findSavedBlock(saves, (node) =>
+        node.children?.some((child) => child.type === "mega-code-block" && child.children?.some((t) => t.text === "a b")) ?? false,
+      )), { timeout: 15_000 }).toBe(true);
+      const saved = findSavedBlock(saves, (node) =>
+        node.children?.some((child) => child.type === "mega-code-block" && child.children?.some((t) => t.text === "a b")) ?? false,
+      )!;
+      expect(saved.variant).toBe("text");
+      expect(inlineChars(saved)).toEqual([{ char: "#", format: 0 }]);
+      expect(saved.children?.[1]).toMatchObject({
+        type: "mega-code-block",
+        children: [expect.objectContaining({ text: "a b", format: 0 })],
+      });
+    }
+
+    {
+      const docId = `doc_rn26_space2_${suffix}`;
+      const saves = watchSaves(docId);
+      await waitReady(docId, documentBody([
+        block("codehash0001", [text("#", 16)]),
+      ]));
+      await placeCaret(outlineBlock(page, "codehash0001"), 0, 1);
+      await page.keyboard.press("Space");
+      await expect(outlineBlock(page, "codehash0001")).toHaveAttribute("data-mega-block", "text");
+      await expect.poll(() => Boolean(findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "# ",
+      )), { timeout: 15_000 }).toBe(true);
+      const saved = findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "# ",
+      )!;
+      expect(saved.variant).toBe("text");
+      const chars = inlineChars(saved);
+      expect(chars.map((item) => item.char).join("")).toBe("# ");
+      expect(chars[0]).toEqual({ char: "#", format: 16 });
+    }
+
+    {
+      const docId = `doc_rn26_space3_${suffix}`;
+      const saves = watchSaves(docId);
+      await waitReady(docId, documentBody([
+        block("prefixcode01", [text("# ", 0), text("ab", 16)]),
+      ]));
+      await placeCaret(outlineBlock(page, "prefixcode01"), 1, 1);
+      await page.keyboard.press("Space");
+      await expect(outlineBlock(page, "prefixcode01")).toHaveAttribute("data-mega-block", "text");
+      await expect.poll(() => Boolean(findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "# a b",
+      )), { timeout: 15_000 }).toBe(true);
+      const saved = findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "# a b",
+      )!;
+      expect(saved.variant).toBe("text");
+      expect(inlineChars(saved)).toEqual([
+        { char: "#", format: 0 },
+        { char: " ", format: 0 },
+        { char: "a", format: 16 },
+        { char: " ", format: 16 },
+        { char: "b", format: 16 },
+      ]);
+    }
+
+    {
+      const docId = `doc_rn26_space4_${suffix}`;
+      const saves = watchSaves(docId);
+      await waitReady(docId, documentBody([
+        block("midhash00001", [text("#", 0), text("#", 16), text("#", 0)]),
+      ]));
+      await placeCaret(outlineBlock(page, "midhash00001"), 2, 1);
+      await page.keyboard.press("Space");
+      await expect(outlineBlock(page, "midhash00001")).toHaveAttribute("data-mega-block", "text");
+      await expect.poll(() => Boolean(findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "### ",
+      )), { timeout: 15_000 }).toBe(true);
+      const saved = findSavedBlock(saves, (node) =>
+        inlineChars(node).map((item) => item.char).join("") === "### ",
+      )!;
+      expect(saved.variant).toBe("text");
+      const chars = inlineChars(saved);
+      expect(chars.map((item) => item.char).join("")).toBe("### ");
+      expect(chars.slice(0, 3)).toEqual([
+        { char: "#", format: 0 },
+        { char: "#", format: 16 },
+        { char: "#", format: 0 },
+      ]);
+    }
+  });
 });
 
 function emptyCode(blockId: string) {
@@ -350,7 +530,10 @@ async function placeCaret(code: Locator, textIndex: number, offset: number): Pro
     if (editable instanceof HTMLElement) editable.focus();
     const range = document.createRange();
     const texts = [...element.querySelectorAll("[data-lexical-text='true']")];
-    const target = texts[args.textIndex]?.firstChild;
+    const host = texts[args.textIndex] ?? null;
+    const target = host
+      ? document.createTreeWalker(host, NodeFilter.SHOW_TEXT).nextNode()
+      : null;
     if (target && args.offset >= 0) range.setStart(target, Math.min(args.offset, target.textContent?.length ?? 0));
     else range.setStart(element, 0);
     range.collapse(true);
@@ -361,13 +544,24 @@ async function placeCaret(code: Locator, textIndex: number, offset: number): Pro
   }, { textIndex, offset });
   await apply();
   await expect.poll(async () => {
-    const where = await code.evaluate((element) => {
-      const node = document.getSelection()?.anchorNode ?? null;
+    const where = await code.evaluate((element, args) => {
+      const selection = document.getSelection();
+      const node = selection?.anchorNode ?? null;
       if (!node) return "none";
+      const texts = [...element.querySelectorAll("[data-lexical-text='true']")];
+      const host = texts[args.textIndex] ?? null;
+      const target = host
+        ? document.createTreeWalker(host, NodeFilter.SHOW_TEXT).nextNode()
+        : null;
+      if (target && args.offset >= 0) {
+        const expected = Math.min(args.offset, target.textContent?.length ?? 0);
+        if (node === target && selection?.anchorOffset === expected) return "inside";
+        return `mismatch:${selection?.anchorOffset}/${expected}`;
+      }
       if (node === element || element.contains(node)) return "inside";
       const name = node instanceof Element ? node.tagName : node.nodeName;
       return `outside:${name}:${(node.textContent ?? "").slice(0, 24)}`;
-    });
+    }, { textIndex, offset });
     if (where !== "inside") await apply();
     return where;
   }).toBe("inside");

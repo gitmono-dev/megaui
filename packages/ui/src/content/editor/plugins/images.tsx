@@ -3,11 +3,12 @@
 import * as React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { $getRoot, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, PASTE_COMMAND, type LexicalNode } from "lexical";
+import { $getRoot, $getSelection, $isRangeSelection, $isTextNode, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, PASTE_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, parseRoamImageSource, type MegaBlockNode } from "@megaui/content";
 import { $getSelectedMegaBlock, $selectFollowingMegaBlock } from "../commands";
 import { $createEditorImageNode } from "../image-node";
+import { $megaCodeBlockFromNode } from "./code-block";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 
 export interface ImagePluginLabels {
@@ -97,6 +98,8 @@ export function ImagePlugin({ labels, upload, onError }: {
     const targetId = $getSelectedMegaBlock()?.getBlockId();
     if (!targetId) return false;
     if (!file) {
+      const selection = $getSelection();
+      if ($isRangeSelection(selection) && ($megaCodeBlockFromNode(selection.anchor.getNode()) || selection.getNodes().some((node) => $isTextNode(node) && node.hasFormat("code")))) return false;
       const image = parseRoamImage(event.clipboardData?.getData("text/plain") ?? "");
       if (!image) return false;
       event.preventDefault();

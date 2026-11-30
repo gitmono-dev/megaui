@@ -4,13 +4,13 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { $createTextNode, $getRoot, $isTextNode, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_TAB_COMMAND, type LexicalEditor } from "lexical";
+import { $createTextNode, $getRoot, $isTextNode, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_SPACE_COMMAND, KEY_TAB_COMMAND, type LexicalEditor } from "lexical";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
-import { $createMegaBlock, $isMegaBlockNode, createEmptyMegaDocumentEditorStateJSON, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, $createMegaCodeBlock, $isMegaBlockNode, createEmptyMegaDocumentEditorStateJSON, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
 import { $getMegaBlockInlineText } from "../commands";
 import { MegaContentEditor } from "../editor";
 import { BlockStructurePlugin } from "./block-structure";
@@ -341,5 +341,77 @@ describe("BlockStructurePlugin", () => {
       expect(children).toHaveLength(1);
       expect($isMegaBlockNode(children[0]) && children[0].getTextContent()).toBe("AlphaBeta");
     });
+  });
+
+  it("RN-26-14 converts plain # prefix before inline code while preserving the inline code text and format", async () => {
+    let editor!: LexicalEditor;
+    render(
+      <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+        <EditorCapture onReady={(ready) => { editor = ready; }} />
+      </MegaContentEditor>,
+    );
+    act(() => editor.update(() => {
+      const block = $createMegaBlock("text", "prefixblk001");
+      const prefix = $createTextNode("# ");
+      const code = $createTextNode("x = 1");
+      code.toggleFormat("code");
+      block.append(prefix, code);
+      $getRoot().clear().append(block);
+      prefix.select(2, 2);
+    }, { discrete: true }));
+
+    const event = new KeyboardEvent("keydown", { key: " ", cancelable: true });
+    await act(async () => {
+      editor.dispatchCommand(KEY_SPACE_COMMAND, event);
+      await Promise.resolve();
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    const root = editor.getEditorState().toJSON().root as {
+      children: Array<{ variant?: string; children?: Array<{ type: string; text?: string; format?: number }> }>;
+    };
+    expect(root.children[0]?.variant).toBe("h1");
+    expect(root.children[0]?.children).toEqual([
+      expect.objectContaining({ type: "text", text: " ", format: 0 }),
+      expect.objectContaining({ type: "text", text: "x = 1", format: 16 }),
+    ]);
+  });
+
+  it("does not trigger Space prefix conversion for non-collapsed selections inside code or after a code prefix", async () => {
+    for (const scenario of ["nested-code", "inline-code-prefix"] as const) {
+      let editor!: LexicalEditor;
+      render(
+        <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+          <EditorCapture onReady={(ready) => { editor = ready; }} />
+        </MegaContentEditor>,
+      );
+      act(() => editor.update(() => {
+        const block = $createMegaBlock("text", "nocovblk0001");
+        if (scenario === "nested-code") {
+          const code = $createMegaCodeBlock("nestedcode01");
+          const codeText = $createTextNode("abcd");
+          code.append(codeText);
+          block.append($createTextNode("#"), code);
+          $getRoot().clear().append(block);
+          codeText.select(1, 3);
+        } else {
+          const codeHash = $createTextNode("#");
+          codeHash.toggleFormat("code");
+          const tail = $createTextNode(" foo");
+          block.append(codeHash, tail);
+          $getRoot().clear().append(block);
+          tail.select(1, 4);
+        }
+      }, { discrete: true }));
+      const before = editor.getEditorState().toJSON();
+      const event = new KeyboardEvent("keydown", { key: " ", cancelable: true });
+      await act(async () => {
+        editor.dispatchCommand(KEY_SPACE_COMMAND, event);
+        await Promise.resolve();
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(editor.getEditorState().toJSON()).toEqual(before);
+      cleanup();
+    }
   });
 });

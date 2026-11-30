@@ -2,19 +2,42 @@
 
 import { useEffect } from "react";
 import {
+  $addUpdateTag,
   $createLineBreakNode,
+  $createRangeSelection,
+  $createTextNode,
   $getSelection,
+  $isElementNode,
+  $isEventFromEmbeddedInput,
   $isLineBreakNode,
+  $isNodeSelection,
   $isRangeSelection,
   $isTabNode,
   $isTextNode,
+  $setSelection,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
   KEY_BACKSPACE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
+  PASTE_COMMAND,
+  PASTE_TAG,
+  TextNode,
+  type ElementNode,
+  type LexicalEditor,
   type LexicalNode,
-  type TextNode,
 } from "lexical";
+import {
+  $createAutoLinkNode,
+  $isAutoLinkNode,
+  $isLinkNode,
+  AutoLinkNode,
+  TOGGLE_LINK_COMMAND,
+  type LinkMatcher,
+} from "@lexical/link";
+
+type LinkMatcherResult = NonNullable<ReturnType<LinkMatcher>>;
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
   $createMegaBlock,
@@ -179,6 +202,317 @@ function $insertSpaces(): void {
   selection.insertText("  ");
 }
 
+function $syncDomSelection(editor: LexicalEditor): void {
+  const root = editor.getRootElement();
+  const dom = root?.ownerDocument.getSelection();
+  if (!root || !dom || dom.rangeCount === 0) return;
+  const range = dom.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return;
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) {
+    selection.applyDOMRange(range);
+  } else {
+    const next = $createRangeSelection();
+    next.applyDOMRange(range);
+    $setSelection(next);
+  }
+}
+
+function $pasteIsCode(): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return false;
+  const anchor = selection.anchor.getNode();
+  const focus = selection.focus.getNode();
+  if ($megaCodeBlockFromNode(anchor) || $megaCodeBlockFromNode(focus)) return true;
+  if ($isTextNode(anchor) && anchor.hasFormat("code")) return true;
+  return selection.getNodes().some((item) => $megaCodeBlockFromNode(item) !== null || ($isTextNode(item) && item.hasFormat("code")));
+}
+
+function $sameNamespaceLexical(raw: string, namespace: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as { namespace?: string };
+    return parsed.namespace === namespace;
+  } catch {
+    return false;
+  }
+}
+
+const AUTO_LINK_SEPARATOR = /[.,;\s]/;
+
+function isLinkableText(node: LexicalNode | null): node is TextNode {
+  return $isTextNode(node) && node.isSimpleText() && !node.hasFormat("code");
+}
+
+function findFirstLinkMatch(text: string, matchers: readonly LinkMatcher[]): LinkMatcherResult | null {
+  for (const matcher of matchers) {
+    const match = matcher(text);
+    if (match) return match;
+  }
+  return null;
+}
+
+function startsWithSeparator(text: string): boolean {
+  return text.length > 0 && AUTO_LINK_SEPARATOR.test(text[0]!);
+}
+
+function endsWithSeparator(text: string): boolean {
+  return text.length > 0 && AUTO_LINK_SEPARATOR.test(text[text.length - 1]!);
+}
+
+function startsWithTld(text: string, isEmail: boolean): boolean {
+  return isEmail ? /^\.[a-zA-Z]{2,}/.test(text) : /^\.[a-zA-Z0-9]{1,}/.test(text);
+}
+
+function $isPreviousBoundaryValid(node: LexicalNode): boolean {
+  let previous = node.getPreviousSibling();
+  if ($isElementNode(previous)) previous = previous.getLastDescendant();
+  return previous === null || $isLineBreakNode(previous) || ($isTextNode(previous) && endsWithSeparator(previous.getTextContent()));
+}
+
+function $isNextBoundaryValid(node: LexicalNode): boolean {
+  let next = node.getNextSibling();
+  if ($isElementNode(next)) next = next.getFirstDescendant();
+  return next === null || $isLineBreakNode(next) || ($isTextNode(next) && startsWithSeparator(next.getTextContent()));
+}
+
+function $unwrapElement(node: ElementNode): void {
+  const children = node.getChildren();
+  for (let index = children.length - 1; index >= 0; index -= 1) {
+    node.insertAfter(children[index]!);
+  }
+  node.remove();
+}
+
+function $collectLinkableTextNodes(start: TextNode): TextNode[] {
+  const nodes = [start];
+  let next = start.getNextSibling();
+  while (isLinkableText(next)) {
+    nodes.push(next);
+    if (/\s/.test(next.getTextContent())) break;
+    next = next.getNextSibling();
+  }
+  return nodes;
+}
+
+function $extractMatchingLinkNodes(
+  nodes: readonly TextNode[],
+  startIndex: number,
+  endIndex: number,
+): [number, TextNode[], TextNode[]] {
+  let matchingOffset = 0;
+  const matching: TextNode[] = [];
+  const after: TextNode[] = [];
+  let offset = 0;
+  for (const node of nodes) {
+    const length = node.getTextContentSize();
+    const nodeStart = offset;
+    const nodeEnd = offset + length;
+    if (nodeEnd <= startIndex) matchingOffset += length;
+    else if (nodeStart >= endIndex) after.push(node);
+    else matching.push(node);
+    offset += length;
+  }
+  return [matchingOffset, matching, after];
+}
+
+function $createAutoLinkFromNodes(
+  nodes: readonly TextNode[],
+  startIndex: number,
+  endIndex: number,
+  match: LinkMatcherResult,
+): TextNode | undefined {
+  const linkNode = $createAutoLinkNode(match.url, match.attributes);
+  if (nodes.length === 1) {
+    let remaining: TextNode | undefined = nodes[0]!;
+    let linkText: TextNode;
+    if (startIndex === 0) {
+      [linkText, remaining] = remaining.splitText(endIndex) as [TextNode, TextNode | undefined];
+    } else {
+      [, linkText, remaining] = remaining.splitText(startIndex, endIndex) as [TextNode, TextNode, TextNode | undefined];
+    }
+    const textNode = $createTextNode(match.text);
+    textNode.setFormat(linkText.getFormat());
+    textNode.setDetail(linkText.getDetail());
+    textNode.setStyle(linkText.getStyle());
+    linkNode.append(textNode);
+    linkText.replace(linkNode);
+    return remaining;
+  }
+  const firstTextNode = nodes[0]!;
+  let offset = firstTextNode.getTextContentSize();
+  const firstLinkTextNode = startIndex === 0 ? firstTextNode : firstTextNode.splitText(startIndex)[1]!;
+  const linkNodes: TextNode[] = [];
+  let remainingTextNode: TextNode | undefined;
+  for (let index = 1; index < nodes.length; index += 1) {
+    const current = nodes[index]!;
+    const length = current.getTextContentSize();
+    const currentStart = offset;
+    const currentEnd = offset + length;
+    if (currentStart < endIndex) {
+      if (currentEnd <= endIndex) {
+        linkNodes.push(current);
+      } else {
+        const [matchedPart, tailPart] = current.splitText(endIndex - currentStart);
+        if (matchedPart) linkNodes.push(matchedPart);
+        remainingTextNode = tailPart;
+      }
+    }
+    offset += length;
+  }
+  const selection = $getSelection();
+  const selectedTextNode = selection ? selection.getNodes().find($isTextNode) : undefined;
+  const textNode = $createTextNode(firstLinkTextNode.getTextContent());
+  textNode.setFormat(firstLinkTextNode.getFormat());
+  textNode.setDetail(firstLinkTextNode.getDetail());
+  textNode.setStyle(firstLinkTextNode.getStyle());
+  linkNode.append(textNode, ...linkNodes);
+  if (selectedTextNode && selectedTextNode === firstLinkTextNode) {
+    if ($isRangeSelection(selection)) textNode.select(selection.anchor.offset, selection.focus.offset);
+    else if ($isNodeSelection(selection)) textNode.select(0, textNode.getTextContentSize());
+  }
+  firstLinkTextNode.replace(linkNode);
+  return remainingTextNode;
+}
+
+function $handleDocumentLinkCreation(nodes: readonly TextNode[], matchers: readonly LinkMatcher[]): void {
+  for (const node of nodes) {
+    const parent = node.getParent();
+    if ($isAutoLinkNode(parent) && !parent.getIsUnlinked()) return;
+  }
+  let currentNodes = [...nodes];
+  const initialText = currentNodes.map((node) => node.getTextContent()).join("");
+  let text = initialText;
+  let match: LinkMatcherResult | null;
+  let invalidMatchEnd = 0;
+  while ((match = findFirstLinkMatch(text, matchers)) !== null) {
+    const start = invalidMatchEnd + match.index;
+    const end = start + match.length;
+    const beforeValid = start > 0 ? AUTO_LINK_SEPARATOR.test(initialText[start - 1]!) : $isPreviousBoundaryValid(currentNodes[0]!);
+    const afterValid = end < initialText.length ? AUTO_LINK_SEPARATOR.test(initialText[end]!) : $isNextBoundaryValid(currentNodes[currentNodes.length - 1]!);
+    if (beforeValid && afterValid) {
+      const [matchingOffset, matchingNodes, afterNodes] = $extractMatchingLinkNodes(currentNodes, start, end);
+      const alreadyLinked = matchingNodes.some((node) => {
+        const parent = node.getParent();
+        return $isAutoLinkNode(parent) && !parent.getIsUnlinked();
+      });
+      if (alreadyLinked) {
+        invalidMatchEnd += match.index + match.length;
+        text = text.substring(match.index + match.length);
+        continue;
+      }
+      const remaining = $createAutoLinkFromNodes(matchingNodes, start - matchingOffset, end - matchingOffset, match);
+      currentNodes = remaining ? [remaining, ...afterNodes] : afterNodes;
+      invalidMatchEnd = 0;
+    } else {
+      invalidMatchEnd += match.index + match.length;
+    }
+    text = text.substring(match.index + match.length);
+  }
+}
+
+function $handleDocumentLinkEdit(linkNode: AutoLinkNode, matchers: readonly LinkMatcher[]): void {
+  if ($megaCodeBlockFromNode(linkNode)) {
+    $unwrapElement(linkNode);
+    return;
+  }
+  for (const child of linkNode.getChildren()) {
+    if (!isLinkableText(child)) {
+      $unwrapElement(linkNode);
+      return;
+    }
+  }
+  const text = linkNode.getTextContent();
+  const match = findFirstLinkMatch(text, matchers);
+  if (match === null || match.text !== text || !$isPreviousBoundaryValid(linkNode) || !$isNextBoundaryValid(linkNode)) {
+    $unwrapElement(linkNode);
+    return;
+  }
+  if (linkNode.getURL() !== match.url) linkNode.setURL(match.url);
+  if (match.attributes) {
+    if (linkNode.getRel() !== match.attributes.rel) linkNode.setRel(match.attributes.rel || null);
+    if (linkNode.getTarget() !== match.attributes.target) linkNode.setTarget(match.attributes.target || null);
+    if (linkNode.getTitle() !== match.attributes.title) linkNode.setTitle(match.attributes.title || null);
+  }
+}
+
+function $handleDocumentBadNeighbors(textNode: TextNode, matchers: readonly LinkMatcher[]): void {
+  const parent = textNode.getParent();
+  if ($isAutoLinkNode(parent) && !parent.getIsUnlinked()) return;
+  const previousSibling = textNode.getPreviousSibling();
+  const nextSibling = textNode.getNextSibling();
+  const text = textNode.getTextContent();
+  if ($isAutoLinkNode(previousSibling) && !previousSibling.getIsUnlinked()) {
+    if (previousSibling.is(textNode.getPreviousSibling()) && parent === previousSibling.getParent()) {
+      if (!startsWithSeparator(text)) {
+        $unwrapElement(previousSibling);
+        return;
+      }
+      if (!textNode.hasFormat("code") && textNode.isSimpleText() && startsWithTld(text, previousSibling.isEmailURI())) {
+        const combined = previousSibling.getTextContent() + text;
+        const match = findFirstLinkMatch(combined, matchers);
+        if (match !== null && match.text === combined) {
+          previousSibling.append(textNode);
+          $handleDocumentLinkEdit(previousSibling, matchers);
+        }
+      }
+    }
+  }
+  if ($isAutoLinkNode(nextSibling) && !nextSibling.getIsUnlinked() && !endsWithSeparator(text)) {
+    if (nextSibling.is(textNode.getNextSibling()) && parent === nextSibling.getParent()) {
+      $unwrapElement(nextSibling);
+    }
+  }
+}
+
+/** Package-internal. Document auto-links that exclude code blocks and inline code text. */
+export function DocumentAutoLinkPlugin({ matchers }: { matchers: readonly LinkMatcher[] }): null {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    const unregisterText = editor.registerNodeTransform(TextNode, (textNode) => {
+      const parent = textNode.getParent();
+      if (!parent) return;
+      if ($isAutoLinkNode(parent)) {
+        $handleDocumentLinkEdit(parent, matchers);
+        return;
+      }
+      if ($isLinkNode(parent) || $megaCodeBlockFromNode(parent)) return;
+      const previous = textNode.getPreviousSibling();
+      if (isLinkableText(textNode) && (startsWithSeparator(textNode.getTextContent()) || !$isAutoLinkNode(previous))) {
+        $handleDocumentLinkCreation($collectLinkableTextNodes(textNode), matchers);
+      }
+      $handleDocumentBadNeighbors(textNode, matchers);
+    });
+    const unregisterAutoLink = editor.registerNodeTransform(AutoLinkNode, (linkNode) => {
+      if ($megaCodeBlockFromNode(linkNode) || linkNode.getChildren().some((child) => !isLinkableText(child))) {
+        $unwrapElement(linkNode);
+      }
+    });
+    const unregisterToggle = editor.registerCommand(
+      TOGGLE_LINK_COMMAND,
+      (payload) => {
+        const selection = $getSelection();
+        if (payload !== null || !$isRangeSelection(selection)) return false;
+        for (const node of selection.extract()) {
+          const parent = node.getParent();
+          if ($isAutoLinkNode(parent)) {
+            parent.setIsUnlinked(!parent.getIsUnlinked());
+            parent.markDirty();
+          }
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+    return () => {
+      unregisterText();
+      unregisterAutoLink();
+      unregisterToggle();
+    };
+  }, [editor, matchers]);
+  return null;
+}
+
 /** Document-preset keys inside a code block. Not mounted for comment or chat. */
 export function CodeBlockKeyPlugin(): null {
   const [editor] = useLexicalComposerContext();
@@ -218,10 +552,50 @@ export function CodeBlockKeyPlugin(): null {
       },
       COMMAND_PRIORITY_HIGH,
     );
+    const paste = editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        if ($isEventFromEmbeddedInput(event) || (event.target instanceof Element && event.target.closest("input, textarea"))) return false;
+        if (!("clipboardData" in event) || !event.clipboardData) return false;
+        $syncDomSelection(editor);
+        if (!$pasteIsCode()) return false;
+        const data = event.clipboardData;
+        if ((data.files?.length ?? 0) > 0) return false;
+        const plain = data.getData("text/plain") || data.getData("text");
+        const html = data.getData("text/html");
+        const lexical = data.getData("application/x-lexical-editor");
+        const namespace = (editor as LexicalEditor & { _config?: { namespace?: string } })._config?.namespace ?? "";
+        if (!plain && (html || $sameNamespaceLexical(lexical, namespace))) {
+          event.preventDefault();
+          return true;
+        }
+        if (!plain) return false;
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return false;
+        $addUpdateTag(PASTE_TAG);
+        if ($megaCodeBlockFromNode(selection.anchor.getNode()) || $megaCodeBlockFromNode(selection.focus.getNode())) {
+          selection.insertRawText(plain);
+        } else {
+          const anchor = selection.anchor.getNode();
+          const codeNode =
+            ($isTextNode(anchor) && anchor.hasFormat("code") ? anchor : null) ??
+            selection.getNodes().find((item): item is TextNode => $isTextNode(item) && item.hasFormat("code")) ??
+            null;
+          if (codeNode && !selection.hasFormat("code")) {
+            selection.setFormat(codeNode.getFormat());
+          }
+          selection.insertText(plain);
+        }
+        event.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    );
     return () => {
       enter();
       tab();
       backspace();
+      paste();
     };
   }, [editor]);
   return null;

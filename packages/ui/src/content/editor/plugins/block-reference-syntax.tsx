@@ -6,6 +6,7 @@ import { $getNodeByKey, $getRoot, $getSelection, $isElementNode, $isRangeSelecti
 import { $isMegaBlockNode, type BlockRefValue } from "@megaui/content";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { $createEditorBlockRefNode, $isEditorBlockRefNode } from "../nodes";
+import { $megaCodeBlockFromNode } from "./code-block";
 
 const REFERENCE = new RegExp(`\\(\\((${BLOCK_ID_SOURCE})\\)\\)`);
 
@@ -68,6 +69,7 @@ export function BlockReferenceSyntaxPlugin({ currentDocId, resolve }: {
         const range = domSelection.getRangeAt(0);
         if (root?.contains(range.commonAncestorContainer)) selection.applyDOMRange(range);
       }
+      if ($megaCodeBlockFromNode(selection.anchor.getNode()) || selection.getNodes().some((node) => $isTextNode(node) && node.hasFormat("code"))) return false;
       const marker = new DOMParser().parseFromString(event.clipboardData.getData("text/html"), "text/html")
         .querySelector<HTMLElement>("[data-mega-block-ref-doc][data-mega-block-ref-block]");
       const docHint = marker && marker.dataset.megaBlockRefBlock === match[1] ? marker.dataset.megaBlockRefDoc : undefined;
@@ -78,7 +80,7 @@ export function BlockReferenceSyntaxPlugin({ currentDocId, resolve }: {
       return true;
     }, COMMAND_PRIORITY_HIGH);
     const unregisterTransform = editor.registerNodeTransform(TextNode, node => {
-      if (!node.isSimpleText() || node.hasFormat("code") || node.getParents().some(parent => parent.getType() === "mega-code-block")) return;
+      if (!node.isSimpleText() || node.hasFormat("code") || $megaCodeBlockFromNode(node)) return;
       const text = node.getTextContent();
       if (text.includes("{{")) return;
       const match = REFERENCE.exec(text);
