@@ -414,4 +414,55 @@ describe("BlockStructurePlugin", () => {
       cleanup();
     }
   });
+
+  it("RN-41-06 Backspace at block start clears ordered before DONE, while bullet still merges with previous block", async () => {
+    // 1. Ordered DONE block: first Backspace clears listKind only; DONE status and text stay.
+    let doneEditor!: LexicalEditor;
+    render(<Harness onReady={(ready) => { doneEditor = ready; }} />);
+    act(() => doneEditor.update(() => {
+      const done = $createMegaBlock("todo", "orddone00001", false, true, "ordered");
+      const text = $createTextNode("Completed task");
+      done.append(text);
+      $getRoot().clear().append(done);
+      text.select(0, 0);
+    }, { discrete: true }));
+
+    const doneEvent = await dispatchBackspace(doneEditor);
+    expect(doneEvent.defaultPrevented).toBe(true);
+    doneEditor.getEditorState().read(() => {
+      const children = $getRoot().getChildren();
+      expect(children).toHaveLength(1);
+      const block = children[0];
+      if (!$isMegaBlockNode(block)) throw new Error("Expected DONE block");
+      expect(block.getListKind()).toBeNull();
+      expect(block.getVariant()).toBe("todo");
+      expect(block.getTodoChecked()).toBe(true);
+      expect($getMegaBlockInlineText(block)).toBe("Completed task");
+    });
+    cleanup();
+
+    // 2. Two plain text root blocks where second has listKind="bullet": Backspace merges into first.
+    let bulletEditor!: LexicalEditor;
+    render(<Harness onReady={(ready) => { bulletEditor = ready; }} />);
+    act(() => bulletEditor.update(() => {
+      const first = $createMegaBlock("text", "firstblk0001");
+      first.append($createTextNode("Before "));
+      const bullet = $createMegaBlock("text", "bulletbk0001", false, false, "bullet");
+      const text = $createTextNode("bullet item");
+      bullet.append(text);
+      $getRoot().clear().append(first, bullet);
+      text.select(0, 0);
+    }, { discrete: true }));
+
+    const bulletEvent = await dispatchBackspace(bulletEditor);
+    expect(bulletEvent.defaultPrevented).toBe(true);
+    bulletEditor.getEditorState().read(() => {
+      const children = $getRoot().getChildren();
+      expect(children).toHaveLength(1);
+      const merged = children[0];
+      if (!$isMegaBlockNode(merged)) throw new Error("Expected merged block");
+      expect(merged.getBlockId()).toBe("firstblk0001");
+      expect($getMegaBlockInlineText(merged)).toBe("Before bullet item");
+    });
+  });
 });

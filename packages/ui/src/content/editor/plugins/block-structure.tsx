@@ -16,6 +16,7 @@ import {
   $isTextNode,
   type LexicalEditor,
   type LexicalNode,
+  type TextNode,
   COMMAND_PRIORITY_LOW,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
@@ -48,6 +49,9 @@ export const megaBlockSplitContext = createContext<SplitAtSelection>($splitMegaB
 /** Package-internal. Document editors type a space inside code instead of applying a line prefix. */
 const documentCodeSpaceContext = createContext(false);
 
+/** Package-internal. Document editors (and standalone BlockStructurePlugin) handle ordered-list `1.` Space, Enter inheritance, and block-start Backspace clearing. */
+const orderedListInputContext = createContext(true);
+
 function $splitLegacyMegaBlockAtSelection(placement: "sibling" | "child" = "sibling"): boolean {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
@@ -76,17 +80,21 @@ function $splitLegacyMegaBlockAtSelection(placement: "sibling" | "child" = "sibl
 
 export function MegaBlockSplitMode({
   legacy,
+  orderedListInput = !legacy,
   protectCodeSpace = false,
   children,
 }: {
   legacy: boolean;
+  orderedListInput?: boolean;
   protectCodeSpace?: boolean;
   children: ReactNode;
 }) {
   return (
     <megaBlockSplitContext.Provider value={legacy ? $splitLegacyMegaBlockAtSelection : $splitMegaBlockAtSelection}>
       <documentCodeSpaceContext.Provider value={protectCodeSpace}>
-        {children}
+        <orderedListInputContext.Provider value={orderedListInput}>
+          {children}
+        </orderedListInputContext.Provider>
       </documentCodeSpaceContext.Provider>
     </megaBlockSplitContext.Provider>
   );
@@ -165,6 +173,82 @@ function isAtBlockStart(): boolean {
   return node !== null;
 }
 
+function $applyOrderedListPrefix(): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const anchor = selection.anchor.getNode();
+  if ($megaCodeBlockFromNode(anchor) !== null) return false;
+  const block = $getSelectedMegaBlock();
+  if (!block) return false;
+
+  const anchorOffset = selection.anchor.offset;
+  const children = block.getChildren();
+  const prefixSegments: Array<{ node: TextNode; length: number }> = [];
+  let collected = "";
+  let reachedCaret = false;
+
+  if (anchor.is(block)) {
+    for (let i = 0; i < anchorOffset; i += 1) {
+      const child = children[i];
+      if (!child) break;
+      if ($isRoamMacroNode(child) && collected.length === 0) continue;
+      if (!$isTextNode(child) || child.hasFormat("code")) return false;
+      const value = child.getTextContent();
+      collected += value;
+      prefixSegments.push({ node: child, length: value.length });
+      if (collected.length > 2) return false;
+    }
+    reachedCaret = true;
+  } else {
+    if (!$isTextNode(anchor) || anchor.getParent() !== block) return false;
+    for (const child of children) {
+      if ($isRoamMacroNode(child) && collected.length === 0) continue;
+      if (child.is(anchor)) {
+        if (anchor.hasFormat("code")) return false;
+        const head = anchor.getTextContent().slice(0, anchorOffset);
+        collected += head;
+        if (anchorOffset > 0) prefixSegments.push({ node: anchor, length: anchorOffset });
+        reachedCaret = true;
+        break;
+      }
+      if (!$isTextNode(child) || child.hasFormat("code")) return false;
+      const value = child.getTextContent();
+      collected += value;
+      prefixSegments.push({ node: child, length: value.length });
+      if (collected.length > 2) return false;
+    }
+  }
+
+  if (!reachedCaret || collected !== "1.") return false;
+
+  let landingText: TextNode | null = null;
+  for (const segment of prefixSegments) {
+    const size = segment.node.getTextContentSize();
+    if (segment.length >= size) {
+      segment.node.remove();
+    } else {
+      segment.node.spliceText(0, segment.length, "", false);
+      landingText = segment.node;
+    }
+  }
+
+  block.setListKind("ordered");
+
+  if (landingText && landingText.isAttached()) {
+    landingText.select(0, 0);
+  } else {
+    const firstNonMacroIndex = block.getChildren().findIndex((child) => !$isRoamMacroNode(child));
+    const firstNonMacro = firstNonMacroIndex >= 0 ? block.getChildAtIndex(firstNonMacroIndex) : null;
+    if ($isTextNode(firstNonMacro)) {
+      firstNonMacro.select(0, 0);
+    } else {
+      const index = firstNonMacroIndex >= 0 ? firstNonMacroIndex : block.getChildrenSize();
+      block.select(index, index);
+    }
+  }
+  return true;
+}
+
 /** CE-31: Roam-style block structure keys (Tab/Enter/Backspace/⌥↑↓). */
 export function BlockStructurePlugin({
   allowNesting = true,
@@ -176,6 +260,7 @@ export function BlockStructurePlugin({
   const [editor] = useLexicalComposerContext();
   const splitAtSelection = useContext(megaBlockSplitContext);
   const protectCodeSpace = useContext(documentCodeSpaceContext);
+  const orderedListInput = useContext(orderedListInputContext);
 
   useEffect(() => {
     const unregisterInvariants = registerInvariants ? registerMegaContentInvariants(editor) : () => {};
@@ -226,7 +311,10 @@ export function BlockStructurePlugin({
         const block = $getSelectedMegaBlock();
         if (!block) return false;
         let handled: boolean;
-        if (block.getVariant() === "todo") {
+        if (orderedListInput && block.getListKind() === "ordered") {
+          block.setListKind(null);
+          handled = true;
+        } else if (block.getVariant() === "todo") {
           block.setVariant("text");
           block.setTodoChecked(false);
           handled = true;
@@ -287,7 +375,7 @@ export function BlockStructurePlugin({
       KEY_SPACE_COMMAND,
       (event) => {
         if (protectCodeSpace && $spaceStaysInCode()) return false;
-        const handled = $applyMegaBlockMarkdownPrefix(true);
+        const handled = (orderedListInput && $applyOrderedListPrefix()) || $applyMegaBlockMarkdownPrefix(true);
         if (handled) {
           event?.preventDefault();
         }
@@ -305,7 +393,7 @@ export function BlockStructurePlugin({
       unregisterArrowDown();
       unregisterSpace();
     };
-  }, [allowNesting, editor, protectCodeSpace, registerInvariants, splitAtSelection]);
+  }, [allowNesting, editor, orderedListInput, protectCodeSpace, registerInvariants, splitAtSelection]);
 
   return null;
 }

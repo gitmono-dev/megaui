@@ -356,4 +356,37 @@ describe("RN-25 focused split", () => {
     await act(async () => { editor.dispatchCommand(UNDO_COMMAND, undefined); });
     expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(before);
   });
+
+  it("RN-41-05 focused ordered root with code block first child splits into non-ordered child before the code block", async () => {
+    const editor = setup("Focused ordered", { child: false });
+    act(() => editor.update(() => {
+      const target = $getRoot().getFirstChild();
+      if (!$isMegaBlockNode(target)) throw new Error("Expected focused root");
+      target.setListKind("ordered");
+      const code = $createMegaCodeBlock("codechild001");
+      code.append($createTextNode("let x = 1;"));
+      const existing = $createMegaBlock("text", "aftercode001");
+      existing.append($createTextNode("After code"));
+      target.append(code, existing);
+      const text = target.getFirstChild();
+      if ($isTextNode(text)) text.selectEnd();
+    }, { discrete: true }));
+
+    await enter(editor);
+
+    editor.getEditorState().read(() => {
+      const target = $getRoot().getFirstChild();
+      if (!$isMegaBlockNode(target)) throw new Error("Expected focused root");
+      expect(target.getListKind()).toBe("ordered");
+      const children = target.getChildren();
+      const created = children[1];
+      const code = children[2];
+      const existing = children[3];
+      if (!$isMegaBlockNode(created)) throw new Error("Expected new child block before code block");
+      expect(created.getListKind()).toBeNull();
+      expect(code?.getType()).toBe("mega-code-block");
+      expect((code as { getBlockId?: () => string }).getBlockId?.()).toBe("codechild001");
+      expect($isMegaBlockNode(existing) && existing.getBlockId()).toBe("aftercode001");
+    });
+  });
 });

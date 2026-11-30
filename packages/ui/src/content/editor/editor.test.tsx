@@ -26,7 +26,7 @@ import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createAutoLinkNode, $createLinkNode, $isAutoLinkNode } from "@lexical/link";
-import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_TAB_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, KEY_ARROW_DOWN_COMMAND, KEY_BACKSPACE_COMMAND, KEY_ENTER_COMMAND, KEY_SPACE_COMMAND, KEY_TAB_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
 import { $createEditorBlockRefNode, $createEditorRefNode } from "./nodes";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createMegaBlock, $createMegaCodeBlock, $createRoamMacro, $isMegaBlockNode, $isMegaCodeBlockNode, generateBlockId, MEGA_CONTENT_BLOCK_NODES, type MegaBlockNode } from "@megaui/content";
@@ -1319,6 +1319,198 @@ describe("RN-36 code block typeahead suppression", () => {
         expect(editor.getEditorState().toJSON()).toEqual(expected[preset][kind]);
         cleanup();
       }
+    }
+  });
+});
+
+describe("RN-41 ordered list input and preset gating", () => {
+  const RN41_BASE_TEXT = (value: string) => ({
+    detail: 0, format: 0, mode: "normal", style: "", text: value, type: "text", version: 1,
+  });
+  const RN41_BASE_BLOCK = (blockId: string, children: object[], listKind?: "ordered") => ({
+    blockId,
+    children,
+    collapsed: false,
+    direction: null,
+    format: "",
+    indent: 0,
+    ...(listKind ? { listKind } : {}),
+    type: "mega-block",
+    variant: "text",
+    version: 1,
+  });
+
+  // Recorded on unmodified pre-RN-41 baseline 4bac841585287cc041f10b3ca69619f68a32dc19.
+  const PRESET_ENTER_BASELINE = {
+    root: {
+      children: [
+        RN41_BASE_BLOCK("rn41base0001", [RN41_BASE_TEXT("第一块")]),
+        RN41_BASE_BLOCK("rn41base0002", [RN41_BASE_TEXT("甲乙")], "ordered"),
+        RN41_BASE_BLOCK("rn41new00001", [RN41_BASE_TEXT("丙丁")]),
+      ],
+      direction: null,
+      format: "",
+      indent: 0,
+      type: "root",
+      version: 1,
+    },
+  };
+
+  // Recorded on unmodified pre-RN-41 baseline 4bac841585287cc041f10b3ca69619f68a32dc19.
+  const PRESET_BACKSPACE_BASELINE = {
+    root: {
+      children: [
+        RN41_BASE_BLOCK("rn41base0001", [RN41_BASE_TEXT("第一块甲乙丙丁")]),
+      ],
+      direction: null,
+      format: "",
+      indent: 0,
+      type: "root",
+      version: 1,
+    },
+  };
+
+  it("RN-41-03 keeps Space after 1. unconsumed and listKind null on comment and chat presets", async () => {
+    for (const preset of ["comment", "chat"] as const) {
+      const json = seedDocument(() => {
+        const block = $createMegaBlock("text", "rn41spc00001");
+        block.append($createTextNode("1."));
+        $getRoot().append(block);
+      });
+      const editor = mountEditor(preset, json);
+      act(() => editor.update(() => {
+        const block = $getRoot().getFirstChild();
+        const text = $isMegaBlockNode(block) ? block.getFirstChild() : null;
+        if ($isTextNode(text)) text.select(2, 2);
+      }, { discrete: true }));
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: " " });
+      await act(async () => {
+        editor.dispatchCommand(KEY_SPACE_COMMAND, event);
+        await Promise.resolve();
+      });
+      expect(event.defaultPrevented).toBe(false);
+      editor.getEditorState().read(() => {
+        const block = $getRoot().getFirstChild();
+        if (!$isMegaBlockNode(block)) throw new Error("Expected block");
+        expect($getMegaBlockInlineText(block)).toBe("1.");
+        expect(block.getListKind()).toBeNull();
+      });
+      cleanup();
+    }
+  });
+
+  it("RN-41-04 inherits ordered listKind on document Enter at line end and line middle while preserving sibling B", async () => {
+    for (const position of ["end", "middle"] as const) {
+      recordedBlockIds.queue = ["rn41new00001"];
+      const json = seedDocument(() => {
+        const blockA = $createMegaBlock("text", "rn41ordA0001", false, false, "ordered");
+        blockA.append($createTextNode("abcd"));
+        const blockB = $createMegaBlock("text", "rn41ordB0001");
+        blockB.append($createTextNode("siblingB"));
+        $getRoot().append(blockA, blockB);
+      });
+      const editor = mountEditor("document", json);
+      act(() => editor.update(() => {
+        const blockA = $getRoot().getFirstChild();
+        const text = $isMegaBlockNode(blockA) ? blockA.getFirstChild() : null;
+        if (!$isTextNode(text)) throw new Error("Expected block A text");
+        const offset = position === "end" ? 4 : 2;
+        text.select(offset, offset);
+      }, { discrete: true }));
+
+      await pressEnter(editor);
+
+      if (position === "end") {
+        // Verify structure & order & ordered inheritance before typing
+        editor.getEditorState().read(() => {
+          const children = $getRoot().getChildren();
+          expect(children.map((node) => ($isMegaBlockNode(node) ? [node.getBlockId(), node.getListKind()] : []))).toEqual([
+            ["rn41ordA0001", "ordered"],
+            ["rn41new00001", "ordered"],
+            ["rn41ordB0001", null],
+          ]);
+          const [a, created, b] = children as MegaBlockNode[];
+          expect($getMegaBlockInlineText(a!)).toBe("abcd");
+          expect($getMegaBlockInlineText(created!)).toBe("");
+          expect($getMegaBlockInlineText(b!)).toBe("siblingB");
+        });
+        // Subsequent typing enters the newly created ordered block
+        act(() => editor.update(() => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) throw new Error("Expected caret in new block");
+          selection.insertText("typed");
+        }, { discrete: true }));
+        editor.getEditorState().read(() => {
+          const [a, created, b] = $getRoot().getChildren() as MegaBlockNode[];
+          expect($getMegaBlockInlineText(a!)).toBe("abcd");
+          expect($getMegaBlockInlineText(created!)).toBe("typed");
+          expect(b!.getBlockId()).toBe("rn41ordB0001");
+          expect($getMegaBlockInlineText(b!)).toBe("siblingB");
+        });
+      } else {
+        editor.getEditorState().read(() => {
+          const children = $getRoot().getChildren();
+          expect(children.map((node) => ($isMegaBlockNode(node) ? [node.getBlockId(), node.getListKind()] : []))).toEqual([
+            ["rn41ordA0001", "ordered"],
+            ["rn41new00001", "ordered"],
+            ["rn41ordB0001", null],
+          ]);
+          const [a, created, b] = children as MegaBlockNode[];
+          expect($getMegaBlockInlineText(a!)).toBe("ab");
+          expect($getMegaBlockInlineText(created!)).toBe("cd");
+          expect(b!.getBlockId()).toBe("rn41ordB0001");
+          expect($getMegaBlockInlineText(b!)).toBe("siblingB");
+        });
+      }
+      cleanup();
+    }
+  });
+
+  it("RN-41-10 keeps comment and chat Enter on an ordered second block equal to the pre-RN-41 baseline", async () => {
+    for (const preset of ["comment", "chat"] as const) {
+      recordedBlockIds.queue = ["rn41new00001"];
+      const json = seedDocument(() => {
+        const first = $createMegaBlock("text", "rn41base0001");
+        first.append($createTextNode("第一块"));
+        const second = $createMegaBlock("text", "rn41base0002", false, false, "ordered");
+        second.append($createTextNode("甲乙丙丁"));
+        $getRoot().append(first, second);
+      });
+      const editor = mountEditor(preset, json);
+      act(() => editor.update(() => {
+        const second = $getRoot().getChildren()[1];
+        const text = $isMegaBlockNode(second) ? second.getFirstChild() : null;
+        if ($isTextNode(text)) text.select(2, 2);
+      }, { discrete: true }));
+      await pressEnter(editor);
+      expect(editor.getEditorState().toJSON()).toEqual(PRESET_ENTER_BASELINE);
+      cleanup();
+    }
+  });
+
+  it("RN-41-11 keeps comment and chat Backspace at start of an ordered second block equal to the pre-RN-41 baseline", async () => {
+    for (const preset of ["comment", "chat"] as const) {
+      recordedBlockIds.queue = [];
+      const json = seedDocument(() => {
+        const first = $createMegaBlock("text", "rn41base0001");
+        first.append($createTextNode("第一块"));
+        const second = $createMegaBlock("text", "rn41base0002", false, false, "ordered");
+        second.append($createTextNode("甲乙丙丁"));
+        $getRoot().append(first, second);
+      });
+      const editor = mountEditor(preset, json);
+      act(() => editor.update(() => {
+        const second = $getRoot().getChildren()[1];
+        const text = $isMegaBlockNode(second) ? second.getFirstChild() : null;
+        if ($isTextNode(text)) text.select(0, 0);
+      }, { discrete: true }));
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Backspace" });
+      await act(async () => {
+        editor.dispatchCommand(KEY_BACKSPACE_COMMAND, event);
+        await Promise.resolve();
+      });
+      expect(editor.getEditorState().toJSON()).toEqual(PRESET_BACKSPACE_BASELINE);
+      cleanup();
     }
   });
 });

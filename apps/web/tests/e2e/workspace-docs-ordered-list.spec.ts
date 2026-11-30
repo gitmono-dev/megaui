@@ -545,3 +545,515 @@ test.describe("workspace docs ordered list display (RN-05)", () => {
     }
   });
 });
+
+const pageRef = (targetId: string, targetTitle: string) => ({
+  ref: { kind: "doc", targetId, targetTitle },
+  type: "mega-ref",
+  version: 1,
+});
+
+type SerializedTreeNode = {
+  blockId?: string;
+  children?: SerializedTreeNode[];
+  format?: number | string;
+  listKind?: string;
+  ref?: { kind?: string; targetId?: string; targetTitle?: string };
+  text?: string;
+  type?: string;
+};
+
+function findSerializedBlock(nodes: readonly SerializedTreeNode[], blockId: string): SerializedTreeNode | null {
+  for (const node of nodes) {
+    if (node.blockId === blockId) return node;
+    if (node.children) {
+      const nested = findSerializedBlock(node.children, blockId);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+function attachSaveCollector(page: Page, docId: string): Array<{ root?: { children?: SerializedTreeNode[] } }> {
+  const saved: Array<{ root?: { children?: SerializedTreeNode[] } }> = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes(`/api/mega/docs/${docId}/save`)) {
+      try {
+        const payload = JSON.parse(request.postData() ?? "{}") as { body?: string };
+        if (payload.body) {
+          saved.push(JSON.parse(payload.body) as { root?: { children?: SerializedTreeNode[] } });
+        }
+      } catch {
+        // ignore non-JSON payloads
+      }
+    }
+  });
+  return saved;
+}
+
+async function selectOwnTextRange(
+  block: Locator,
+  startOffset: number,
+  endOffset = startOffset,
+  textMatcher?: string,
+): Promise<void> {
+  await block.evaluate(
+    (element, args) => {
+      const textSpans = [...element.children].filter(
+        (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.lexicalText === "true",
+      );
+      const targetSpan = args.textMatcher !== undefined
+        ? textSpans.find((span) => span.textContent === args.textMatcher)
+        : textSpans[0];
+      const textNode = targetSpan?.firstChild;
+      if (!targetSpan || !textNode) throw new Error(`Missing target text span (${String(args.textMatcher)})`);
+      const editable = element.closest("[contenteditable='true']");
+      if (editable instanceof HTMLElement) editable.focus();
+      const range = document.createRange();
+      range.setStart(textNode, args.startOffset);
+      range.setEnd(textNode, args.endOffset);
+      const selection = document.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    },
+    { startOffset, endOffset, textMatcher },
+  );
+  await expect
+    .poll(() =>
+      block.evaluate(
+        (element, args) => {
+          const selection = document.getSelection();
+          return Boolean(
+            selection &&
+              selection.rangeCount > 0 &&
+              element.contains(selection.anchorNode) &&
+              selection.anchorOffset === args.startOffset &&
+              selection.focusOffset === args.endOffset,
+          );
+        },
+        { startOffset, endOffset },
+      ),
+    )
+    .toBe(true);
+}
+
+function rn41BlockABody(): string {
+  return docBody([
+    megaBlock("rn41blkA0001", [text("abc"), text("粗体", 1), pageRef("doc-guide", "指南")]),
+    megaBlock("rn41blkB0001", [text("第二项")], { listKind: "ordered" }),
+  ]);
+}
+
+test.describe("workspace docs ordered list input and keyboard editing (RN-41)", () => {
+  test("RN-41-01 typing 1. and Space at block start converts block A to ordered, keeps inline content, and updates A/B indices", async ({ page }) => {
+    const docId = await createSeededDoc(page, "RN41-01 prefix", rn41BlockABody());
+    try {
+      const saved = attachSaveCollector(page, docId);
+      await page.goto(`/en/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      await expect(editor).toBeVisible({ timeout: 20_000 });
+      await expectEditorOrderedIndex(editor, "rn41blkB0001", 1);
+
+      const blockA = editor.locator('[data-mega-block][data-block-id="rn41blkA0001"]');
+      await selectOwnTextRange(blockA, 0, 0, "abc");
+      await page.keyboard.type("1.");
+      await page.keyboard.press("Space");
+
+      await expectEditorOrderedIndex(editor, "rn41blkA0001", 1);
+      await expectEditorOrderedIndex(editor, "rn41blkB0001", 2);
+
+      let savedBlockA: SerializedTreeNode | null = null;
+      await expect
+        .poll(
+          () => {
+            for (let i = saved.length - 1; i >= 0; i -= 1) {
+              const candidate = findSerializedBlock(saved[i]?.root?.children ?? [], "rn41blkA0001");
+              if (candidate?.listKind === "ordered") {
+                savedBlockA = candidate;
+                return true;
+              }
+            }
+            return false;
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+
+      expect(savedBlockA).toMatchObject({
+        blockId: "rn41blkA0001",
+        listKind: "ordered",
+        children: [
+          { type: "text", text: "abc", format: 0 },
+          { type: "text", text: "粗体", format: 1 },
+          { type: "mega-ref", ref: { kind: "doc", targetId: "doc-guide", targetTitle: "指南" } },
+        ],
+      });
+    } finally {
+      await deleteDoc(page, docId);
+    }
+  });
+
+  test("RN-41-02 Space does not convert non-start, split, tail, ranged, inline-code, or nested-code 1. cases", async ({ page }) => {
+    const body = docBody([
+      // 1. "1." after a ref node (not true block start)
+      megaBlock("negAftRef001", [pageRef("doc-r1", "R1"), text("1.")]),
+      // 2. "1" and "." separated by a ref node
+      megaBlock("negSplit0001", [text("1"), pageRef("doc-r2", "R2"), text(".")]),
+      // 3. "1.abc" with caret at end
+      megaBlock("negEnd000001", [text("1.abc")]),
+      // 4. "1.abc" selecting "abc" (Space replaces selection)
+      megaBlock("negRange0001", [text("1.abc")]),
+      // 5. "1" has inline code format, "." is plain text
+      megaBlock("negCode10001", [text("1", 16), text(".")]),
+      // 6. "1" is plain text, "." has inline code format
+      megaBlock("negCodeDot01", [text("1"), text(".", 16)]),
+      // 7. Outer block text is "1.", typing "1." + Space inside nested code block
+      megaBlock("negOuter0001", [text("1."), codeBlock("negInnerCd01", "x")]),
+    ]);
+    const docId = await createSeededDoc(page, "RN41-02 negative space cases", body);
+    try {
+      const saved = attachSaveCollector(page, docId);
+      await page.goto(`/en/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      await expect(editor).toBeVisible({ timeout: 20_000 });
+
+      // 1. After ref
+      await selectOwnTextRange(editor.locator('[data-block-id="negAftRef001"]'), 2, 2, "1.");
+      await page.keyboard.press("Space");
+
+      // 2. Split by ref
+      await selectOwnTextRange(editor.locator('[data-block-id="negSplit0001"]'), 1, 1, ".");
+      await page.keyboard.press("Space");
+
+      // 3. "1.abc" at end
+      await selectOwnTextRange(editor.locator('[data-block-id="negEnd000001"]'), 5, 5, "1.abc");
+      await page.keyboard.press("Space");
+
+      // 4. "1.abc" selecting "abc" (offsets 2..5)
+      await selectOwnTextRange(editor.locator('[data-block-id="negRange0001"]'), 2, 5, "1.abc");
+      await page.keyboard.press("Space");
+
+      // 5. code("1") + plain(".")
+      await selectOwnTextRange(editor.locator('[data-block-id="negCode10001"]'), 1, 1, ".");
+      await page.keyboard.press("Space");
+
+      // 6. plain("1") + code(".")
+      await editor.locator('[data-block-id="negCodeDot01"] code').evaluate((codeEl) => {
+        const span = codeEl.querySelector('[data-lexical-text="true"]') ?? codeEl;
+        const textNode = span.firstChild;
+        if (!textNode) throw new Error("Missing inline code dot");
+        const editable = codeEl.closest("[contenteditable='true']");
+        if (editable instanceof HTMLElement) editable.focus();
+        const range = document.createRange();
+        range.setStart(textNode, 1);
+        range.collapse(true);
+        const selection = document.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+      await page.keyboard.press("Space");
+
+      // 7. Nested code block inside outer block whose own text is "1."
+      await editor.locator('[data-block-id="negOuter0001"] > [data-mega-leaf-block="code"]').evaluate((codeEl) => {
+        const span = codeEl.querySelector('[data-lexical-text="true"]') ?? codeEl;
+        const textNode = span.firstChild;
+        if (!textNode) throw new Error("Missing nested code text");
+        const editable = codeEl.closest("[contenteditable='true']");
+        if (editable instanceof HTMLElement) editable.focus();
+        const range = document.createRange();
+        range.setStart(textNode, 0);
+        range.setEnd(textNode, 1);
+        const selection = document.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+      await page.keyboard.type("1.");
+      await page.keyboard.press("Space");
+
+      let latestRoot: SerializedTreeNode[] = [];
+      await expect
+        .poll(
+          () => {
+            const last = saved.at(-1)?.root?.children;
+            if (!last) return false;
+            const nestedCode = findSerializedBlock(last, "negInnerCd01");
+            if (nestedCode?.children?.[0]?.text === "1. ") {
+              latestRoot = last;
+              return true;
+            }
+            return false;
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+
+      const checkCase = (blockId: string) => findSerializedBlock(latestRoot, blockId);
+      // 1
+      expect(checkCase("negAftRef001")?.listKind).toBeUndefined();
+      expect(checkCase("negAftRef001")?.children).toMatchObject([
+        { type: "mega-ref", ref: { kind: "doc", targetId: "doc-r1", targetTitle: "R1" } },
+        { type: "text", text: "1. " },
+      ]);
+      // 2
+      expect(checkCase("negSplit0001")?.listKind).toBeUndefined();
+      expect(checkCase("negSplit0001")?.children).toMatchObject([
+        { type: "text", text: "1" },
+        { type: "mega-ref", ref: { kind: "doc", targetId: "doc-r2", targetTitle: "R2" } },
+        { type: "text", text: ". " },
+      ]);
+      // 3
+      expect(checkCase("negEnd000001")?.listKind).toBeUndefined();
+      expect(checkCase("negEnd000001")?.children).toMatchObject([{ type: "text", text: "1.abc " }]);
+      // 4
+      expect(checkCase("negRange0001")?.listKind).toBeUndefined();
+      expect(checkCase("negRange0001")?.children).toMatchObject([{ type: "text", text: "1. " }]);
+      // 5
+      expect(checkCase("negCode10001")?.listKind).toBeUndefined();
+      expect(checkCase("negCode10001")?.children).toMatchObject([
+        { type: "text", text: "1", format: 16 },
+        { type: "text", text: ". ", format: 0 },
+      ]);
+      // 6
+      expect(checkCase("negCodeDot01")?.listKind).toBeUndefined();
+      expect(checkCase("negCodeDot01")?.children).toMatchObject([
+        { type: "text", text: "1", format: 0 },
+        { type: "text", text: ". ", format: 16 },
+      ]);
+      // 7
+      expect(checkCase("negOuter0001")?.listKind).toBeUndefined();
+      expect(checkCase("negOuter0001")?.children).toMatchObject([
+        { type: "text", text: "1." },
+        { type: "mega-code-block", blockId: "negInnerCd01", children: [{ type: "text", text: "1. " }] },
+      ]);
+    } finally {
+      await deleteDoc(page, docId);
+    }
+  });
+
+  test("RN-41-07 Backspace outside collapsed block start preserves ordered listKind across middle, after-ref, and range fixtures", async ({ page }) => {
+    // 1. Middle of "abc" (after "b"): stays ordered, neighbor intact, text becomes "ac"
+    {
+      const body = docBody([
+        megaBlock("bkMid0000001", [text("abc")], { listKind: "ordered" }),
+        megaBlock("bkMidNb00001", [text("邻居1")], { listKind: "ordered" }),
+      ]);
+      const docId = await createSeededDoc(page, "RN41-07 middle", body);
+      try {
+        const saved = attachSaveCollector(page, docId);
+        await page.goto(`/en/workspace/docs/${docId}`);
+        const editor = page.locator('[data-mega-docs="editor"]');
+        await expect(editor).toBeVisible({ timeout: 20_000 });
+        const target = editor.locator('[data-mega-block][data-block-id="bkMid0000001"]');
+        await selectOwnTextRange(target, 2, 2, "abc");
+        await page.keyboard.press("Backspace");
+
+        await expectEditorOrderedIndex(editor, "bkMid0000001", 1);
+        await expectEditorOrderedIndex(editor, "bkMidNb00001", 2);
+        await expect(target).toHaveText("ac");
+        await expect
+          .poll(
+            () => {
+              const last = saved.at(-1)?.root?.children;
+              if (!last) return false;
+              const cur = findSerializedBlock(last, "bkMid0000001");
+              const nb = findSerializedBlock(last, "bkMidNb00001");
+              return (
+                cur?.listKind === "ordered" &&
+                cur.children?.[0]?.text === "ac" &&
+                nb?.listKind === "ordered" &&
+                nb.children?.[0]?.text === "邻居1"
+              );
+            },
+            { timeout: 15_000 },
+          )
+          .toBe(true);
+      } finally {
+        await deleteDoc(page, docId);
+      }
+    }
+
+    // 2. Offset 0 of suffix text after inline ref: stays ordered, neighbor intact, matches deterministic pre-RN-41 baseline 4bac841585287cc041f10b3ca69619f68a32dc19
+    {
+      const body = docBody([
+        megaBlock("ordRefBk0001", [pageRef("doc-ref", "RefPage"), text("后缀")], { listKind: "ordered" }),
+        megaBlock("ordRefNb0001", [text("邻居")], { listKind: "ordered" }),
+      ]);
+      const expectedAfterRefBackspace = {
+        root: {
+          children: [
+            megaBlock("ordRefBk0001", [text("后缀")], { listKind: "ordered" }),
+            megaBlock("ordRefNb0001", [text("邻居")], { listKind: "ordered" }),
+          ],
+          direction: null,
+          format: "",
+          indent: 0,
+          type: "root",
+          version: 1,
+        },
+      };
+      const docId = await createSeededDoc(page, "RN41-07 after ref", body);
+      try {
+        const saved = attachSaveCollector(page, docId);
+        await page.goto(`/en/workspace/docs/${docId}`);
+        const editor = page.locator('[data-mega-docs="editor"]');
+        await expect(editor).toBeVisible({ timeout: 20_000 });
+        const target = editor.locator('[data-mega-block][data-block-id="ordRefBk0001"]');
+        await selectOwnTextRange(target, 0, 0, "后缀");
+        await page.keyboard.press("Backspace");
+
+        await expectEditorOrderedIndex(editor, "ordRefBk0001", 1);
+        await expectEditorOrderedIndex(editor, "ordRefNb0001", 2);
+        await expect(target).toHaveText("后缀");
+        let matched: unknown = null;
+        await expect
+          .poll(
+            () => {
+              const last = saved.at(-1);
+              const cur = findSerializedBlock(last?.root?.children ?? [], "ordRefBk0001");
+              if (cur && cur.children?.length === 1 && cur.children[0]?.text === "后缀") {
+                matched = last;
+                return true;
+              }
+              return false;
+            },
+            { timeout: 15_000 },
+          )
+          .toBe(true);
+        expect(matched).toEqual(expectedAfterRefBackspace);
+      } finally {
+        await deleteDoc(page, docId);
+      }
+    }
+
+    // 3. Non-collapsed range selecting "ab" in "abc": stays ordered, neighbor intact, text becomes "c"
+    {
+      const body = docBody([
+        megaBlock("bkRng0000001", [text("abc")], { listKind: "ordered" }),
+        megaBlock("bkRngNb00001", [text("邻居3")], { listKind: "ordered" }),
+      ]);
+      const docId = await createSeededDoc(page, "RN41-07 range", body);
+      try {
+        const saved = attachSaveCollector(page, docId);
+        await page.goto(`/en/workspace/docs/${docId}`);
+        const editor = page.locator('[data-mega-docs="editor"]');
+        await expect(editor).toBeVisible({ timeout: 20_000 });
+        const target = editor.locator('[data-mega-block][data-block-id="bkRng0000001"]');
+        await selectOwnTextRange(target, 0, 0, "abc");
+        await page.keyboard.press("Shift+ArrowRight");
+        await page.keyboard.press("Shift+ArrowRight");
+        await expect.poll(() => page.evaluate(() => document.getSelection()?.toString() ?? "")).toBe("ab");
+        await page.keyboard.press("Backspace");
+
+        await expectEditorOrderedIndex(editor, "bkRng0000001", 1);
+        await expectEditorOrderedIndex(editor, "bkRngNb00001", 2);
+        await expect(target).toHaveText("c");
+        await expect
+          .poll(
+            () => {
+              const last = saved.at(-1)?.root?.children;
+              if (!last) return false;
+              const cur = findSerializedBlock(last, "bkRng0000001");
+              const nb = findSerializedBlock(last, "bkRngNb00001");
+              return (
+                cur?.listKind === "ordered" &&
+                cur.children?.[0]?.text === "c" &&
+                nb?.listKind === "ordered" &&
+                nb.children?.[0]?.text === "邻居3"
+              );
+            },
+            { timeout: 15_000 },
+          )
+          .toBe(true);
+      } finally {
+        await deleteDoc(page, docId);
+      }
+    }
+  });
+
+  test("RN-41-08 typing x immediately after 1. + Space conversion prepends x before original text", async ({ page }) => {
+    const docId = await createSeededDoc(page, "RN41-08 caret position", rn41BlockABody());
+    try {
+      const saved = attachSaveCollector(page, docId);
+      await page.goto(`/en/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      await expect(editor).toBeVisible({ timeout: 20_000 });
+
+      const blockA = editor.locator('[data-mega-block][data-block-id="rn41blkA0001"]');
+      await selectOwnTextRange(blockA, 0, 0, "abc");
+      await page.keyboard.type("1.");
+      await page.keyboard.press("Space");
+      await page.keyboard.type("x");
+
+      await expect(blockA).toContainText("xabc");
+      await expect
+        .poll(
+          () => {
+            const cur = findSerializedBlock(saved.at(-1)?.root?.children ?? [], "rn41blkA0001");
+            return cur?.listKind === "ordered" && cur.children?.[0]?.text === "xabc";
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+    } finally {
+      await deleteDoc(page, docId);
+    }
+  });
+
+  test("RN-41-09 Backspace at start of ordered block A clears listKind while keeping content and renumbers B to 1", async ({ page }) => {
+    const docId = await createSeededDoc(page, "RN41-09 start backspace", rn41BlockABody());
+    try {
+      const saved = attachSaveCollector(page, docId);
+      await page.goto(`/en/workspace/docs/${docId}`);
+      const editor = page.locator('[data-mega-docs="editor"]');
+      await expect(editor).toBeVisible({ timeout: 20_000 });
+
+      // Replay RN-41-08 setup
+      const blockA = editor.locator('[data-mega-block][data-block-id="rn41blkA0001"]');
+      await selectOwnTextRange(blockA, 0, 0, "abc");
+      await page.keyboard.type("1.");
+      await page.keyboard.press("Space");
+      await page.keyboard.type("x");
+      await expectEditorOrderedIndex(editor, "rn41blkA0001", 1);
+      await expectEditorOrderedIndex(editor, "rn41blkB0001", 2);
+
+      // Move caret to true start of A and press Backspace
+      await selectOwnTextRange(blockA, 0, 0, "xabc");
+      await page.keyboard.press("Backspace");
+
+      await expect(blockA).not.toHaveAttribute("data-list-kind");
+      await expect(blockA).not.toHaveAttribute("data-list-index");
+      await expect(editor.locator('[data-mega-content="list-index"][data-block-id="rn41blkA0001"]')).toHaveCount(0);
+      await expectEditorOrderedIndex(editor, "rn41blkB0001", 1);
+
+      let clearedA: SerializedTreeNode | null = null;
+      await expect
+        .poll(
+          () => {
+            for (let i = saved.length - 1; i >= 0; i -= 1) {
+              const candidate = findSerializedBlock(saved[i]?.root?.children ?? [], "rn41blkA0001");
+              if (candidate && candidate.listKind === undefined && candidate.children?.[0]?.text === "xabc") {
+                clearedA = candidate;
+                return true;
+              }
+            }
+            return false;
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+
+      expect(clearedA).toMatchObject({
+        blockId: "rn41blkA0001",
+        children: [
+          { type: "text", text: "xabc", format: 0 },
+          { type: "text", text: "粗体", format: 1 },
+          { type: "mega-ref", ref: { kind: "doc", targetId: "doc-guide", targetTitle: "指南" } },
+        ],
+      });
+    } finally {
+      await deleteDoc(page, docId);
+    }
+  });
+});

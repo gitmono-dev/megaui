@@ -284,7 +284,8 @@ export function $splitMegaBlockAtSelection(placement: "sibling" | "child" = "sib
 
   const anchor = selection.anchor.getNode();
   const offset = selection.anchor.offset;
-  const newBlock = $createMegaBlock("text", generateBlockId());
+  const inheritedListKind = placement === "sibling" && block.getListKind() === "ordered" ? "ordered" : null;
+  const newBlock = $createMegaBlock("text", generateBlockId(), false, false, inheritedListKind);
 
   if ($isTextNode(anchor) && $insideParagraph(block, anchor)) {
     const fullText = anchor.getTextContent();

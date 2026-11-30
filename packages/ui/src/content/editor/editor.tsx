@@ -286,7 +286,7 @@ export function MegaContentEditor({
         {config.features.links ? <LinkPlugin validateUrl={isSafeHref} /> : null}
         {preset === "document" ? <DocumentAutoLinkPlugin matchers={DOCUMENT_AUTO_LINK_MATCHERS} /> : null}
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
-        <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"} protectCodeSpace={preset === "document"}>
+        <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"} orderedListInput={preset === "document"} protectCodeSpace={preset === "document"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
         {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
