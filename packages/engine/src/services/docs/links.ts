@@ -32,7 +32,7 @@ import { parseRoamEmbed } from "@megaui/content";
 import { MegaBadRequestError, MegaConflictError, MegaNotFoundError, MegaTitleConflictError } from "../../errors";
 import type { AclService } from "../acl";
 import { matchesCLPublicId } from "../cls/public-id";
-import { listBlocksForDoc, type BlocksRepo } from "./blocks";
+import { listBlockAncestorPaths, listBlocksForDoc, type BlockAncestorPathKey, type BlocksRepo } from "./blocks";
 import type { BacklinkItem, BacklinkTargetKind, ResolveOrCreateResult, UnlinkedItem } from "./types";
 
 const CONTEXT_SUMMARY_MAX = 120;
@@ -273,6 +273,15 @@ export async function replaceLinksForSourceOnTx(
   return extractedWithSourceBlock.map(toPublicExtractedLink);
 }
 
+const ANCESTOR_BATCH_SIZE = 200;
+
+/**
+ * Module-private association between a pure 4-key `LinkTargetRow` returned by
+ * the default `createLinksRepo(database).listByTarget` and its `source_block_id`
+ * column fetched in the same single SQL query (RN-43).
+ */
+const rowSourceBlockIds = new WeakMap<LinkTargetRow, string | null>();
+
 /**
  * GC-08 / ADR-CE-05: delete+insert link rows for one source container from
  * its body_json, run in its own transaction after the owning content write
@@ -285,15 +294,27 @@ export function createLinksRepo(database: Database): LinksRepo {
     },
 
     async listByTarget(targetKind, targetId) {
-      return database
+      const rows = await database
         .select({
           sourceType: megaContentLinks.sourceType,
           sourceId: megaContentLinks.sourceId,
           contextSummary: megaContentLinks.contextSummary,
           createdAt: megaContentLinks.createdAt,
+          sourceBlockId: megaContentLinks.sourceBlockId,
         })
         .from(megaContentLinks)
         .where(and(eq(megaContentLinks.targetKind, targetKind), eq(megaContentLinks.targetId, targetId)));
+
+      return rows.map((row) => {
+        const publicRow: LinkTargetRow = {
+          sourceType: row.sourceType,
+          sourceId: row.sourceId,
+          contextSummary: row.contextSummary,
+          createdAt: row.createdAt,
+        };
+        rowSourceBlockIds.set(publicRow, row.sourceBlockId ?? null);
+        return publicRow;
+      });
     },
 
     async listBySource(sourceType, sourceId) {
@@ -602,10 +623,40 @@ function targetKindFor(kind: BacklinkTargetKind): ExtractedContentLink["targetKi
 }
 
 async function presentBacklinks(database: Database, rows: readonly BacklinkRow[]): Promise<{ items: BacklinkItem[] }> {
+  const uniqueKeys: BlockAncestorPathKey[] = [];
+  const keySet = new Set<string>();
+  const makeCompositeKey = (sourceId: string, sourceBlockId: string): string =>
+    `${sourceId}\0${sourceBlockId}`;
+
+  for (const row of rows) {
+    if (row.sourceType !== megaContentContainerTypes.DOC) continue;
+    const sourceBlockId = rowSourceBlockIds.get(row);
+    if (!sourceBlockId) continue;
+    const composite = makeCompositeKey(row.sourceId, sourceBlockId);
+    if (!keySet.has(composite)) {
+      keySet.add(composite);
+      uniqueKeys.push({
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: row.sourceId,
+        blockId: sourceBlockId,
+      });
+    }
+  }
+
+  const ancestorPathsByKey = new Map<string, string[] | null>();
+  for (let offset = 0; offset < uniqueKeys.length; offset += ANCESTOR_BATCH_SIZE) {
+    const batch = uniqueKeys.slice(offset, offset + ANCESTOR_BATCH_SIZE);
+    const paths = await listBlockAncestorPaths(database, batch);
+    for (let i = 0; i < batch.length; i += 1) {
+      const key = batch[i]!;
+      ancestorPathsByKey.set(makeCompositeKey(key.sourceId, key.blockId), paths[i] ?? null);
+    }
+  }
+
   const items: BacklinkItem[] = [];
   for (const row of rows) {
     const presentation = await resolveSourcePresentation(database, row.sourceType, row.sourceId);
-    items.push({
+    const item: BacklinkItem = {
       sourceType: row.sourceType,
       sourceId: row.sourceId,
       sourceTitle: presentation.sourceTitle,
@@ -614,7 +665,19 @@ async function presentBacklinks(database: Database, rows: readonly BacklinkRow[]
       href: presentation.href,
       targetBlockId: row.targetBlockId,
       targetBlockSummary: row.targetBlockSummary,
-    });
+    };
+    if (row.sourceType === megaContentContainerTypes.DOC) {
+      const sourceBlockId = rowSourceBlockIds.get(row);
+      if (sourceBlockId) {
+        const path = ancestorPathsByKey.get(makeCompositeKey(row.sourceId, sourceBlockId));
+        if (path !== null && path !== undefined) {
+          item.sourceBlockId = sourceBlockId;
+          item.sourcePath = [...path];
+          item.href = `/docs/${encodeURIComponent(row.sourceId)}?block=${encodeURIComponent(sourceBlockId)}`;
+        }
+      }
+    }
+    items.push(item);
   }
   return { items };
 }
@@ -740,11 +803,16 @@ export async function listDocBacklinks(
     // never surfaces here.
     const rows = await linksRepo.listByTarget(megaContentLinkTargetKinds.BLOCK, encodeBlockTargetId(docId, blockId));
     for (const row of rows) {
-      blockLinkRows.push({
+      const blockRow: BacklinkRow = {
         ...row,
         targetBlockId: blockId,
         targetBlockSummary: summaryById.get(blockId),
-      });
+      };
+      const sourceBlockId = rowSourceBlockIds.get(row);
+      if (sourceBlockId !== undefined) {
+        rowSourceBlockIds.set(blockRow, sourceBlockId);
+      }
+      blockLinkRows.push(blockRow);
     }
   }
 

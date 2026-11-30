@@ -12,4 +12,6 @@
 
 `blocks.ts` 提供包内函数 `listBlockAncestorPaths(database, keys)`（不加入 `BlocksRepo` 接口，也不从包根导出），用于按复合键 `(source_type, source_id, block_id)` 批量读取块的祖先非空摘要路径（外层到内层顺序）。单次调用最多接受 200 个键（超限抛出 `RangeError`），以单条无显式事务的递归 CTE SQL 仅沿同一 `(source_type, source_id)` 向上追溯至多 64 层祖先（取回结果大小不随无关兄弟块增长）；根块或所有祖先摘要为空的非根块返回空数组 `[]`，块缺失、父链中断、父链成环或祖先超过 64 层时该键返回 `null` 且不影响同批其它键的结果。
 
+反向链接服务（`listDocBacklinks` 与 `listBacklinks` 的 `doc`/`issue`/`cl` 目标，对应 `/api/mega/docs/:id/backlinks` 与 `/api/mega/links/backlinks`）在 `BacklinkItem` 上增加可选字段 `sourceBlockId?: string` 与 `sourcePath?: string[]`（不改动 `LinksRepo`、`LinkTargetRow` 与 `ExtractedContentLink`）。默认 `createLinksRepo(database).listByTarget` 在同一次 `mega_content_links` SQL 读取中一并取回 `source_block_id`，对外仍返回纯四键对象并经模块私有 `WeakMap` 绑定行对象身份（块引用展开复制时同步传播绑定，全程仅使用调用方传入的 `database` 句柄且不二次查链接表）。在来源资格过滤之后，仅对可读文档来源中非空的 `(doc, sourceId, sourceBlockId)` 键去重并按每批至多 200 键调用 `listBlockAncestorPaths`（全为空时不调用）；可定位条目返回 `sourceBlockId`、`sourcePath` 及 `/docs/<编码后的来源文档 ID>?block=<编码后的来源块 ID>`，否则回落为文档级地址并省略两字段，非文档来源逐字保留既有 `href` 且不含两字段。
+
 编辑器中的嵌入预览可通过悬停出现的“删除嵌入”按钮移除；点选预览后也可按 Backspace 或 Delete。若整个大纲块只含该嵌入，则一并删除该块；若还含文字或子块，则只删除嵌入节点。删除沿用文档自动保存，并在保存成功后刷新引用次数。

@@ -4,12 +4,20 @@
 import { ownedContractFixture } from "../helpers/owned-contract";
 
 import { isCLPublicId } from "@megaui/core";
-import { createDatabaseClient } from "@megaui/database";
+import {
+  createDatabaseClient,
+  megaContentContainerTypes,
+  megaContentLinks,
+} from "@megaui/database";
 import {
   MEGA_ERROR_CODES,
+  createAclService,
+  createBlocksRepo,
+  createDocsService,
   createIssuesService,
+  createLinksRepo,
 } from "@megaui/engine";
-import { SAMPLE_CL, SAMPLE_DOC } from "@megaui/engine/testing";
+import { SAMPLE_CL, SAMPLE_DOC, USERS } from "@megaui/engine/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { GET, POST } from "../../app/api/mega/[...segments]/route";
@@ -165,6 +173,220 @@ describe(
         const secondRecord = secondBody.data as { targetId: string; created: boolean };
         expect(secondRecord.created).toBe(false);
         expect(secondRecord.targetId).toBe(firstRecord.targetId);
+      });
+
+      describe("RN-43 backlinks source block location", () => {
+        let targetDocId: string;
+        let sourceDocId: string;
+        const targetBlockId = "rn4314tgtblk";
+        const sourceNestedBlockId = "rn4314src_a_";
+        const sourceRootBlockId = "rn4314src_rt";
+        const targetTitle = "RN-43-14 Target Doc";
+        const sourceTitle = "RN-43-14 Source Doc";
+
+        beforeAll(async () => {
+          const client = createDatabaseClient({
+            connectionString: process.env.DATABASE_URL!,
+          });
+          try {
+            const acl = createAclService(client.db);
+            const blocksRepo = createBlocksRepo(client.db);
+            const linksRepo = createLinksRepo(client.db);
+            const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+            const target = await docs.createDoc(
+              {
+                title: targetTitle,
+                body: JSON.stringify({
+                  root: {
+                    children: [
+                      {
+                        type: "mega-block",
+                        blockId: targetBlockId,
+                        variant: "text",
+                        children: [{ type: "text", text: "Contract Target B" }],
+                      },
+                    ],
+                  },
+                }),
+              },
+              USERS.tianjing.id,
+            );
+            targetDocId = target.id;
+
+            const source = await docs.createDoc(
+              {
+                title: sourceTitle,
+                body: JSON.stringify({
+                  root: {
+                    children: [
+                      {
+                        type: "mega-block",
+                        blockId: "rn4314par001",
+                        variant: "text",
+                        children: [
+                          { type: "text", text: "Contract Ancestor | " },
+                          {
+                            type: "mega-block",
+                            blockId: sourceNestedBlockId,
+                            variant: "text",
+                            children: [
+                              { type: "text", text: "Block A refs B" },
+                              {
+                                type: "mega-block-ref",
+                                blockRef: {
+                                  targetDocId: target.id,
+                                  targetBlockId,
+                                  label: "Contract Target B",
+                                },
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        type: "mega-block",
+                        blockId: sourceRootBlockId,
+                        variant: "text",
+                        children: [
+                          { type: "text", text: "Root ref " },
+                          {
+                            type: "mega-ref",
+                            ref: { kind: "doc", targetId: target.id, targetTitle },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                }),
+              },
+              USERS.tianjing.id,
+            );
+            sourceDocId = source.id;
+
+            await client.db.insert(megaContentLinks).values({
+              id: "rn43_14_null_source_block",
+              sourceType: megaContentContainerTypes.DOC,
+              sourceId: source.id,
+              sourceBlockId: null,
+              targetKind: "doc",
+              targetId: target.id,
+              contextSummary: "RN-43-14 null source block",
+            });
+          } finally {
+            await client.close();
+          }
+        });
+
+        it("RN-43-14: GET /api/mega/docs/<T>/backlinks returns expected source location multiset and omits undefined keys in JSON", async () => {
+          const response = await GET(
+            authedRequest(`/docs/${encodeURIComponent(targetDocId)}/backlinks`, sessionCookieHeader),
+            { params: Promise.resolve({ segments: ["docs", targetDocId, "backlinks"] }) },
+          );
+          expect(response.status).toBe(200);
+          const body: unknown = await response.json();
+          assertMegaSuccessEnvelope(body);
+
+          const rawItems = (body.data as { items: Array<Record<string, unknown>> }).items;
+          expect(rawItems).toHaveLength(3);
+
+          const normalize = (item: Record<string, unknown>) => {
+            const { createdAt: _createdAt, ...rest } = item;
+            return rest;
+          };
+          const sortJson = (obj: Record<string, unknown>) =>
+            JSON.stringify(
+              Object.keys(obj)
+                .sort()
+                .reduce<Record<string, unknown>>((acc, key) => {
+                  acc[key] = obj[key];
+                  return acc;
+                }, {}),
+            );
+
+          const expected = [
+            {
+              sourceType: "doc",
+              sourceId: sourceDocId,
+              sourceTitle,
+              contextSummary: "Block A refs B",
+              href: `/docs/${encodeURIComponent(sourceDocId)}?block=${encodeURIComponent(sourceNestedBlockId)}`,
+              targetBlockId,
+              targetBlockSummary: "Contract Target B",
+              sourceBlockId: sourceNestedBlockId,
+              sourcePath: ["Contract Ancestor | Block A refs B"],
+            },
+            {
+              sourceType: "doc",
+              sourceId: sourceDocId,
+              sourceTitle,
+              contextSummary: `Root ref ${targetTitle}`,
+              href: `/docs/${encodeURIComponent(sourceDocId)}?block=${encodeURIComponent(sourceRootBlockId)}`,
+              sourceBlockId: sourceRootBlockId,
+              sourcePath: [],
+            },
+            {
+              sourceType: "doc",
+              sourceId: sourceDocId,
+              sourceTitle,
+              contextSummary: "RN-43-14 null source block",
+              href: `/docs/${encodeURIComponent(sourceDocId)}`,
+            },
+          ];
+
+          expect(rawItems.map(normalize).map(sortJson).sort()).toEqual(expected.map(sortJson).sort());
+
+          // Explicit JSON key absence assertions
+          const rootItem = rawItems.find((item) => item.sourceBlockId === sourceRootBlockId);
+          expect(rootItem).toBeDefined();
+          expect("targetBlockId" in rootItem!).toBe(false);
+          expect("targetBlockSummary" in rootItem!).toBe(false);
+
+          const nullItem = rawItems.find((item) => item.contextSummary === "RN-43-14 null source block");
+          expect(nullItem).toBeDefined();
+          expect("sourceBlockId" in nullItem!).toBe(false);
+          expect("sourcePath" in nullItem!).toBe(false);
+          expect("targetBlockId" in nullItem!).toBe(false);
+          expect("targetBlockSummary" in nullItem!).toBe(false);
+        });
+
+        it("RN-43-15: GET /api/mega/links/backlinks?kind=doc&id=<T> matches GET /api/mega/docs/<T>/backlinks as a multiset", async () => {
+          const docRouteRes = await GET(
+            authedRequest(`/docs/${encodeURIComponent(targetDocId)}/backlinks`, sessionCookieHeader),
+            { params: Promise.resolve({ segments: ["docs", targetDocId, "backlinks"] }) },
+          );
+          expect(docRouteRes.status).toBe(200);
+          const docRouteBody: unknown = await docRouteRes.json();
+          assertMegaSuccessEnvelope(docRouteBody);
+
+          const genericRouteRes = await GET(
+            authedRequest(
+              `/links/backlinks?kind=doc&id=${encodeURIComponent(targetDocId)}`,
+              sessionCookieHeader,
+            ),
+            { params: Promise.resolve({ segments: ["links", "backlinks"] }) },
+          );
+          expect(genericRouteRes.status).toBe(200);
+          const genericRouteBody: unknown = await genericRouteRes.json();
+          assertMegaSuccessEnvelope(genericRouteBody);
+
+          const sortJson = (obj: Record<string, unknown>) =>
+            JSON.stringify(
+              Object.keys(obj)
+                .sort()
+                .reduce<Record<string, unknown>>((acc, key) => {
+                  acc[key] = obj[key];
+                  return acc;
+                }, {}),
+            );
+          const docItems = (docRouteBody.data as { items: Array<Record<string, unknown>> }).items
+            .map(sortJson)
+            .sort();
+          const genericItems = (genericRouteBody.data as { items: Array<Record<string, unknown>> }).items
+            .map(sortJson)
+            .sort();
+          expect(genericItems).toEqual(docItems);
+        });
       });
     });
 

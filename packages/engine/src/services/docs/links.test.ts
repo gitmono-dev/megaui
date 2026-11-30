@@ -10,25 +10,32 @@ import {
   megaClCiStatuses,
   megaClMergeStates,
   megaClStates,
+  megaContentBlocks,
+  megaContentBlockVariants,
   megaContentContainerTypes,
   megaContentLinks,
   megaDocCollaborators,
   megaDocComments,
   megaDocs,
   megaDocStatus,
+  megaIssueComments,
   megaIssuePriorities,
   megaIssues,
   megaIssueStates,
+  type Database,
 } from "@megaui/database";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { and, eq, sql } from "drizzle-orm";
+import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
 import { MegaNotFoundError, MegaUnauthorizedError } from "../../errors";
+import type { BacklinkItem as RootBacklinkItem, LinksRepo as RootLinksRepo } from "../../index";
 import { seedMegaDatabase } from "../../seed";
 import { SAMPLE_DOC, USERS } from "../../testing/fixtures";
 import { createAclService } from "../acl";
-import { createBlocksRepo } from "./blocks";
+import { createBlocksRepo, listBlockAncestorPaths } from "./blocks";
 import {
   createLinksRepo,
   countReadableBlockReferences,
@@ -40,8 +47,101 @@ import {
   listDocUnlinked,
   rebuildDocLinks,
   resolveOrCreateDoc,
+  type LinksRepo,
 } from "./links";
 import { createDocsService } from "./docs";
+
+vi.mock("./blocks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./blocks")>();
+  return {
+    ...actual,
+    listBlockAncestorPaths: vi.fn(actual.listBlockAncestorPaths),
+  };
+});
+
+type TypeEqual<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type AssertTrue<T extends true> = T;
+
+const LINKS_SELECT_RE = /\bselect\b[\s\S]*\bmega_content_links\b/i;
+
+function extractSqlText(queryArg: unknown): string {
+  if (typeof queryArg === "string") return queryArg;
+  if (queryArg && typeof queryArg === "object" && "text" in queryArg) {
+    const text = (queryArg as { text?: unknown }).text;
+    if (typeof text === "string") return text;
+  }
+  return "";
+}
+
+function createInstrumentedDb(connectionString: string): {
+  db: Database;
+  queries: string[];
+  linksSelectQueries: () => string[];
+  clearQueries: () => void;
+  close: () => Promise<void>;
+} {
+  const queries: string[] = [];
+  const rawPool = new Pool({ connectionString });
+
+  const wrapClient = (client: PoolClient): PoolClient =>
+    new Proxy(client, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (prop === "query" && typeof value === "function") {
+          return (...args: unknown[]) => {
+            const sqlText = extractSqlText(args[0]);
+            if (sqlText) queries.push(sqlText);
+            return Reflect.apply(value, target, args);
+          };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+  const proxiedPool = new Proxy(rawPool, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver) as unknown;
+      if (prop === "query" && typeof value === "function") {
+        return (...args: unknown[]) => {
+          const sqlText = extractSqlText(args[0]);
+          if (sqlText) queries.push(sqlText);
+          // Bind to raw `target` so Pool.prototype.query's internal `this.connect()`
+          // does not pass through the proxy and double-count the same SQL statement.
+          return Reflect.apply(value, target, args);
+        };
+      }
+      if (prop === "connect" && typeof value === "function") {
+        return (...args: unknown[]) => {
+          if (args.length > 0 && typeof args[0] === "function") {
+            const cb = args[0] as (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void;
+            return Reflect.apply(value, target, [
+              (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => {
+                cb(err, client ? wrapClient(client) : client, done);
+              },
+            ]);
+          }
+          const promise = Reflect.apply(value, target, args) as Promise<PoolClient>;
+          return promise.then((client) => wrapClient(client));
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  const db = drizzle(proxiedPool) as unknown as Database;
+  return {
+    db,
+    queries,
+    linksSelectQueries: () => queries.filter((q) => LINKS_SELECT_RE.test(q)),
+    clearQueries: () => {
+      queries.length = 0;
+    },
+    close: async () => {
+      await rawPool.end();
+    },
+  };
+}
 
 describe("extractRefsFromEditorState (EG-03, pure)", () => {
   it("returns an empty list without resolved refs", () => {
@@ -1387,5 +1487,1664 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
     } finally {
       await client.close();
     }
+  });
+
+  it("RN-43-01: returns sourceBlockId, sourcePath, and ?block= href for locatable doc backlinks including shared block IDs, identical cross-target summaries, and twin blocks", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const targetBlockId = "rn4301tgtblk";
+      const target = await docs.createDoc(
+        {
+          title: "RN-43-01 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: targetBlockId,
+                  variant: "text",
+                  children: [{ type: "text", text: "Target B summary" }],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const sharedP1 = "rn4301sh_p01";
+      const sharedNest1 = "rn4301sh_n01";
+      const sharedP2 = "rn4301sh_p02";
+      const sharedC2 = "rn4301sh_c02";
+      const sharedNest2 = "rn4301sh_n02";
+      const sharedRoot = "rn4301sh_rt0";
+      const sameDocBlk = "rn4301samdoc";
+      const sameBlkBlk = "rn4301samblk";
+      const twin1 = "rn4301twin01";
+      const twin2 = "rn4301twin02";
+
+      const s1 = await docs.createDoc(
+        {
+          title: "RN-43-01 Source 1",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: sharedP1,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Parent One | " },
+                    {
+                      type: "mega-block",
+                      blockId: sharedNest1,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S1 nested A -> B" },
+                        {
+                          type: "mega-block-ref",
+                          blockRef: { targetDocId: target.id, targetBlockId, label: "Target B summary" },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: sharedP2,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Parent Two | " },
+                    {
+                      type: "mega-block",
+                      blockId: sharedC2,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S1 Mid Two | " },
+                        {
+                          type: "mega-block",
+                          blockId: sharedNest2,
+                          variant: "text",
+                          children: [
+                            { type: "text", text: "S1 nested two " },
+                            { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: sharedRoot,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 root ref " },
+                    { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "rn4301smp001",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Same Doc Parent | " },
+                    {
+                      type: "mega-block",
+                      blockId: sameDocBlk,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S1 identical ctx " },
+                        { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "rn4301smp002",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Same Blk Parent | " },
+                    {
+                      type: "mega-block",
+                      blockId: sameBlkBlk,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: `S1 identical ctx ${target.title}` },
+                        {
+                          type: "mega-block-ref",
+                          blockRef: { targetDocId: target.id, targetBlockId, label: "Target B summary" },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "rn4301twp001",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Twin P1 | " },
+                    {
+                      type: "mega-block",
+                      blockId: twin1,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S1 twin ctx " },
+                        { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "rn4301twp002",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S1 Twin P2 | " },
+                    {
+                      type: "mega-block",
+                      blockId: twin2,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S1 twin ctx " },
+                        { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const s2 = await docs.createDoc(
+        {
+          title: "RN-43-01 Source 2",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: sharedP1,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S2 Parent Alpha | " },
+                    {
+                      type: "mega-block",
+                      blockId: sharedNest1,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S2 nested one " },
+                        { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: sharedP2,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S2 Parent Beta | " },
+                    {
+                      type: "mega-block",
+                      blockId: sharedC2,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "S2 Mid Beta | " },
+                        {
+                          type: "mega-block",
+                          blockId: sharedNest2,
+                          variant: "text",
+                          children: [
+                            { type: "text", text: "S2 nested two " },
+                            { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: sharedRoot,
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "S2 root ref " },
+                    { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+
+      const project = (item: RootBacklinkItem) => ({
+        sourceId: item.sourceId,
+        contextSummary: item.contextSummary,
+        sourceBlockId: item.sourceBlockId,
+        sourcePath: item.sourcePath,
+        href: item.href,
+        targetBlockId: item.targetBlockId,
+        targetBlockSummary: item.targetBlockSummary,
+      });
+      const sortKey = (entry: ReturnType<typeof project>) => JSON.stringify(entry);
+
+      const expected = [
+        {
+          sourceId: s1.id,
+          contextSummary: "S1 nested A -> B",
+          sourceBlockId: sharedNest1,
+          sourcePath: ["S1 Parent One | S1 nested A -> B"],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sharedNest1)}`,
+          targetBlockId,
+          targetBlockSummary: "Target B summary",
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 nested two ${target.title}`,
+          sourceBlockId: sharedNest2,
+          sourcePath: ["S1 Parent Two | S1 Mid Two | S1 nested two", "S1 Mid Two | S1 nested two"],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sharedNest2)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 root ref ${target.title}`,
+          sourceBlockId: sharedRoot,
+          sourcePath: [],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sharedRoot)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 identical ctx ${target.title}`,
+          sourceBlockId: sameDocBlk,
+          sourcePath: ["S1 Same Doc Parent | S1 identical ctx"],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sameDocBlk)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 identical ctx ${target.title}`,
+          sourceBlockId: sameBlkBlk,
+          sourcePath: [`S1 Same Blk Parent | S1 identical ctx ${target.title}`],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sameBlkBlk)}`,
+          targetBlockId,
+          targetBlockSummary: "Target B summary",
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 twin ctx ${target.title}`,
+          sourceBlockId: twin1,
+          sourcePath: ["S1 Twin P1 | S1 twin ctx"],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(twin1)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s1.id,
+          contextSummary: `S1 twin ctx ${target.title}`,
+          sourceBlockId: twin2,
+          sourcePath: ["S1 Twin P2 | S1 twin ctx"],
+          href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(twin2)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s2.id,
+          contextSummary: `S2 nested one ${target.title}`,
+          sourceBlockId: sharedNest1,
+          sourcePath: ["S2 Parent Alpha | S2 nested one"],
+          href: `/docs/${encodeURIComponent(s2.id)}?block=${encodeURIComponent(sharedNest1)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s2.id,
+          contextSummary: `S2 nested two ${target.title}`,
+          sourceBlockId: sharedNest2,
+          sourcePath: ["S2 Parent Beta | S2 Mid Beta | S2 nested two", "S2 Mid Beta | S2 nested two"],
+          href: `/docs/${encodeURIComponent(s2.id)}?block=${encodeURIComponent(sharedNest2)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+        {
+          sourceId: s2.id,
+          contextSummary: `S2 root ref ${target.title}`,
+          sourceBlockId: sharedRoot,
+          sourcePath: [],
+          href: `/docs/${encodeURIComponent(s2.id)}?block=${encodeURIComponent(sharedRoot)}`,
+          targetBlockId: undefined,
+          targetBlockSummary: undefined,
+        },
+      ];
+
+      // Predicate 1: exact multiset equality of all 10 expected items
+      expect(result.items.map(project).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))).toEqual(
+        expected.sort((a, b) => sortKey(a).localeCompare(sortKey(b))),
+      );
+
+      // Predicate 2: twin blocks B_twin1 and B_twin2 preserve distinct sourceBlockIds
+      const twinItems = result.items.filter(
+        (item) => item.sourceId === s1.id && item.contextSummary === `S1 twin ctx ${target.title}`,
+      );
+      expect(twinItems.map((item) => item.sourceBlockId).sort()).toEqual([twin1, twin2].sort());
+
+      // Predicates 3 & 4: plain doc-ref items retain own undefined targetBlockId & targetBlockSummary
+      const plainDocRefItems = result.items.filter((item) => item.targetBlockId === undefined);
+      expect(plainDocRefItems).toHaveLength(8);
+      for (const item of plainDocRefItems) {
+        expect(Object.hasOwn(item, "targetBlockId") && item.targetBlockId === undefined).toBe(true);
+        expect(Object.hasOwn(item, "targetBlockSummary") && item.targetBlockSummary === undefined).toBe(true);
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-02: falls back to doc-level href and omits sourceBlockId/sourcePath for NULL, missing block, and broken parent chain", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-43-02 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const source = await docs.createDoc(
+        { title: "RN-43-02 Source", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      // Broken parent chain block in mega_content_blocks
+      await client.db.insert(megaContentBlocks).values({
+        id: "rn43_02_orphan_row",
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        blockId: "rn4302orphan",
+        parentBlockId: "rn4302dnglng",
+        depth: 1,
+        variant: megaContentBlockVariants.PARAGRAPH,
+        textSummary: "Orphan block",
+      });
+
+      await client.db.insert(megaContentLinks).values([
+        {
+          id: "rn43_02_null_src",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "fallback-null",
+        },
+        {
+          id: "rn43_02_missing_blk",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          sourceBlockId: "rn4302absent",
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "fallback-missing",
+        },
+        {
+          id: "rn43_02_broken_chain",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          sourceBlockId: "rn4302orphan",
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "fallback-broken-chain",
+        },
+      ]);
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      const expectedHref = `/docs/${encodeURIComponent(source.id)}`;
+      for (const summary of ["fallback-null", "fallback-missing", "fallback-broken-chain"]) {
+        const item = result.items.find((entry) => entry.contextSummary === summary);
+        expect(item, summary).toBeDefined();
+        expect(item!.href, summary).toBe(expectedHref);
+        expect("sourceBlockId" in item!, summary).toBe(false);
+        expect("sourcePath" in item!, summary).toBe(false);
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-03: URI-encodes special characters in source doc ID and source block ID", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-43-03 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      const specialDocId = "rn43_03 a b/c";
+      const specialBlockId = "x&y#z";
+      const now = new Date();
+      await client.db.insert(megaDocs).values({
+        id: specialDocId,
+        title: "Special chars source doc",
+        authorId: USERS.tianjing.id,
+        status: megaDocStatus.DRAFT,
+        viewCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await client.db.insert(megaContentBlocks).values({
+        id: "rn43_03_special_blk_row",
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: specialDocId,
+        blockId: specialBlockId,
+        parentBlockId: null,
+        depth: 0,
+        variant: megaContentBlockVariants.PARAGRAPH,
+        textSummary: "Special block",
+      });
+      await client.db.insert(megaContentLinks).values({
+        id: "rn43_03_special_link",
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: specialDocId,
+        sourceBlockId: specialBlockId,
+        targetKind: "doc",
+        targetId: target.id,
+        contextSummary: "Special ref",
+      });
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]!.href).toBe(
+        `/docs/${encodeURIComponent(specialDocId)}?block=${encodeURIComponent(specialBlockId)}`,
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-04: preserves exact href and omits sourceBlockId/sourcePath across all 6 non-doc source types", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-43-04 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const commentParentDoc = await docs.createDoc(
+        { title: "RN-43-04 Comment Parent", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      const issueNumber = 4304;
+      await client.db.insert(megaIssues).values({
+        id: "issue_rn43_04",
+        number: issueNumber,
+        title: "RN-43-04 Issue",
+        state: megaIssueStates.OPEN,
+        priority: megaIssuePriorities.P2,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+      });
+
+      const clNumber = 4304;
+      const clPublicId = "Rn43ClPub004";
+      await client.db.insert(megaCls).values({
+        id: "cl_rn43_04",
+        number: clNumber,
+        title: "RN-43-04 CL",
+        state: megaClStates.WIP,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+        ci: megaClCiStatuses.QUEUED,
+        merge: megaClMergeStates.NEEDS_REVIEW,
+      });
+      await client.db.insert(megaClPublicIds).values({
+        number: clNumber,
+        publicId: clPublicId,
+      });
+
+      const clCommentId = "rn43_04/cl cmt";
+      const issueCommentId = "rn43_04/iss cmt";
+      const docCommentId = "rn43_04/doc cmt";
+      const inlineCommentId = "rn43_04_inline";
+
+      await client.db.insert(megaClComments).values({
+        id: clCommentId,
+        clNumber,
+        authorId: USERS.tianjing.id,
+      });
+      await client.db.insert(megaIssueComments).values({
+        id: issueCommentId,
+        issueNumber,
+        authorId: USERS.tianjing.id,
+      });
+      await client.db.insert(megaDocComments).values({
+        id: docCommentId,
+        docId: commentParentDoc.id,
+        authorId: USERS.tianjing.id,
+      });
+
+      await client.db.insert(megaContentLinks).values([
+        {
+          id: "rn43_04_lnk_issue",
+          sourceType: megaContentContainerTypes.ISSUE,
+          sourceId: "issue_rn43_04",
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from issue",
+        },
+        {
+          id: "rn43_04_lnk_cl",
+          sourceType: megaContentContainerTypes.CL,
+          sourceId: clPublicId,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from cl",
+        },
+        {
+          id: "rn43_04_lnk_cl_cmt",
+          sourceType: megaContentContainerTypes.CL_COMMENT,
+          sourceId: clCommentId,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from cl comment",
+        },
+        {
+          id: "rn43_04_lnk_iss_cmt",
+          sourceType: megaContentContainerTypes.ISSUE_COMMENT,
+          sourceId: issueCommentId,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from issue comment",
+        },
+        {
+          id: "rn43_04_lnk_doc_cmt",
+          sourceType: megaContentContainerTypes.DOC_COMMENT,
+          sourceId: docCommentId,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from doc comment",
+        },
+        {
+          id: "rn43_04_lnk_inline",
+          sourceType: megaContentContainerTypes.INLINE_COMMENT,
+          sourceId: inlineCommentId,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "from inline comment",
+        },
+      ]);
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+
+      const expectedByType: ReadonlyArray<[string, string]> = [
+        [megaContentContainerTypes.ISSUE, `/issues/${issueNumber}`],
+        [megaContentContainerTypes.CL, `/cls/${clPublicId}`],
+        [megaContentContainerTypes.CL_COMMENT, `/cls/${clPublicId}#comment-${encodeURIComponent(clCommentId)}`],
+        [megaContentContainerTypes.ISSUE_COMMENT, `/issues/${issueNumber}#comment-${encodeURIComponent(issueCommentId)}`],
+        [
+          megaContentContainerTypes.DOC_COMMENT,
+          `/docs/${encodeURIComponent(commentParentDoc.id)}#comment-${encodeURIComponent(docCommentId)}`,
+        ],
+        [megaContentContainerTypes.INLINE_COMMENT, "/docs"],
+      ];
+
+      for (const [sourceType, expectedHref] of expectedByType) {
+        const item = result.items.find((entry) => entry.sourceType === sourceType);
+        expect(item, sourceType).toBeDefined();
+        expect(item!.href, sourceType).toBe(expectedHref);
+        expect("sourceBlockId" in item!, sourceType).toBe(false);
+        expect("sourcePath" in item!, sourceType).toBe(false);
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
+  const setupClAliasFixture = async (
+    client: ReturnType<typeof createDatabaseClient>,
+    clNumber: number,
+    clPublicId: string,
+    clLegacyPublicId: string,
+    prefix: string,
+  ) => {
+    const acl = createAclService(client.db);
+    const blocksRepo = createBlocksRepo(client.db);
+    const linksRepo = createLinksRepo(client.db);
+    const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+    await client.db.insert(megaCls).values({
+      id: `cl_${prefix}`,
+      number: clNumber,
+      title: `CL ${prefix}`,
+      state: megaClStates.WIP,
+      packageId: "pkg_engine",
+      authorId: USERS.tianjing.id,
+      ci: megaClCiStatuses.QUEUED,
+      merge: megaClMergeStates.NEEDS_REVIEW,
+    });
+    await client.db.insert(megaClPublicIds).values({
+      number: clNumber,
+      publicId: clPublicId,
+      legacyPublicId: clLegacyPublicId,
+    });
+
+    const readableBlockId = `${prefix}rdblk01`;
+    const deletedBlockId = `${prefix}sdblk01`;
+    const readable = await docs.createDoc(
+      {
+        title: `${prefix} Readable Doc`,
+        body: JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: `${prefix}rdpar01`,
+                variant: "text",
+                children: [
+                  { type: "text", text: "CL Ancestor | " },
+                  {
+                    type: "mega-block",
+                    blockId: readableBlockId,
+                    variant: "text",
+                    children: [
+                      { type: "text", text: "See CL " },
+                      { type: "mega-ref", ref: { kind: "cl", targetId: clPublicId, targetTitle: `CL ${prefix}` } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+      USERS.tianjing.id,
+    );
+
+    const softDeleted = await docs.createDoc(
+      {
+        title: `${prefix} Deleted Doc`,
+        body: JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: `${prefix}sdpar01`,
+                variant: "text",
+                children: [
+                  { type: "text", text: "Deleted CL Ancestor | " },
+                  {
+                    type: "mega-block",
+                    blockId: deletedBlockId,
+                    variant: "text",
+                    children: [
+                      { type: "text", text: "Old CL " },
+                      { type: "mega-ref", ref: { kind: "cl", targetId: clLegacyPublicId, targetTitle: `CL ${prefix}` } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+      USERS.tianjing.id,
+    );
+    await client.db
+      .update(megaDocs)
+      .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+      .where(eq(megaDocs.id, softDeleted.id));
+
+    return { acl, blocksRepo, linksRepo, readable, softDeleted, readableBlockId, deletedBlockId };
+  };
+
+  it("RN-43-05: listBacklinks kind=cl returns source block location for readable doc and excludes soft-deleted doc on another alias", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const clPublicId = "Rn43ClPub005";
+      const { acl, blocksRepo, linksRepo, readable, readableBlockId } = await setupClAliasFixture(
+        client,
+        4305,
+        clPublicId,
+        "Rn43ClPub-05",
+        "r4305",
+      );
+
+      const result = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", clPublicId, USERS.rafael.id);
+      const docItems = result.items.filter((item) => item.sourceType === megaContentContainerTypes.DOC);
+      expect(docItems).toHaveLength(1);
+      expect(docItems[0]!.sourceId).toBe(readable.id);
+      expect({
+        sourceBlockId: docItems[0]!.sourceBlockId,
+        sourcePath: docItems[0]!.sourcePath,
+        href: docItems[0]!.href,
+      }).toEqual({
+        sourceBlockId: readableBlockId,
+        sourcePath: ["CL Ancestor | See CL"],
+        href: `/docs/${encodeURIComponent(readable.id)}?block=${encodeURIComponent(readableBlockId)}`,
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-06: filter fixture (doc target) passes only readable source block keys to listBlockAncestorPaths", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const targetBlockId = "rn4306tgtblk";
+      const target = await docs.createDoc(
+        {
+          title: "RN-43-06 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                { type: "mega-block", blockId: targetBlockId, variant: "text", children: [{ type: "text", text: "T6 B" }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const makeSourceBody = (prefix: string) =>
+        JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: `${prefix}blk001`,
+                variant: "text",
+                children: [
+                  { type: "text", text: `${prefix} doc ref ` },
+                  { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                ],
+              },
+              {
+                type: "mega-block",
+                blockId: `${prefix}blk002`,
+                variant: "text",
+                children: [
+                  { type: "mega-block-ref", blockRef: { targetDocId: target.id, targetBlockId, label: `${prefix} blk ref` } },
+                ],
+              },
+            ],
+          },
+        });
+
+      const readable = await docs.createDoc({ title: "RN-43-06 Readable", body: makeSourceBody("r436rd") }, USERS.tianjing.id);
+      const softDeleted = await docs.createDoc({ title: "RN-43-06 Deleted", body: makeSourceBody("r436sd") }, USERS.tianjing.id);
+      const denied = await docs.createDoc({ title: "RN-43-06 Denied", body: makeSourceBody("r436dn") }, USERS.tianjing.id);
+
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, softDeleted.id));
+      await client.db.insert(megaDocCollaborators).values({
+        id: "rn43_06_deny_collab",
+        docId: denied.id,
+        userId: USERS.rafael.id,
+        role: "denied",
+      });
+      await client.db.insert(megaContentLinks).values([
+        {
+          id: "rn43_06_missing_doc",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: "rn43_06_missing_doc_id",
+          sourceBlockId: "r436msblk001",
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "Missing doc ref",
+        },
+        {
+          id: "rn43_06_missing_blk",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: "rn43_06_missing_doc_id",
+          sourceBlockId: "r436msblk002",
+          targetKind: "block",
+          targetId: encodeBlockTargetId(target.id, targetBlockId),
+          contextSummary: "Missing block ref",
+        },
+      ]);
+
+      const spy = vi.mocked(listBlockAncestorPaths);
+      spy.mockClear();
+
+      await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+
+      const passedKeys = spy.mock.calls
+        .flatMap((call) => call[1])
+        .map((k) => `${k.sourceType}:${k.sourceId}:${k.blockId}`)
+        .sort();
+      expect(passedKeys).toEqual(
+        [
+          `doc:${readable.id}:r436rdblk001`,
+          `doc:${readable.id}:r436rdblk002`,
+        ].sort(),
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-07: listBacklinks kind=cl passes only readable source block key to listBlockAncestorPaths", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const clPublicId = "Rn43ClPub007";
+      const { acl, blocksRepo, linksRepo, readable, readableBlockId } = await setupClAliasFixture(
+        client,
+        4307,
+        clPublicId,
+        "Rn43ClPub-07",
+        "r4307",
+      );
+
+      const spy = vi.mocked(listBlockAncestorPaths);
+      spy.mockClear();
+
+      await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", clPublicId, USERS.rafael.id);
+
+      const passedKeys = spy.mock.calls
+        .flatMap((call) => call[1])
+        .map((k) => ({ sourceType: k.sourceType, sourceId: k.sourceId, blockId: k.blockId }));
+      expect(passedKeys).toEqual([
+        { sourceType: megaContentContainerTypes.DOC, sourceId: readable.id, blockId: readableBlockId },
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-08: deduplicates 201 refs across doc and block targets into 200 unique keys and invokes listBlockAncestorPaths once", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const targetBlockId = "rn4308tgtblk";
+      const target = await docs.createDoc(
+        {
+          title: "RN-43-08 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                { type: "mega-block", blockId: targetBlockId, variant: "text", children: [{ type: "text", text: "T8 B" }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+      const source = await docs.createDoc(
+        { title: "RN-43-08 Source", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      const blockIds = Array.from({ length: 200 }, (_, i) => `r4308b${String(i + 1).padStart(6, "0")}`);
+      await client.db.insert(megaContentBlocks).values(
+        blockIds.map((blockId, idx) => ({
+          id: `rn43_08_blk_${idx}`,
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          blockId,
+          parentBlockId: null,
+          depth: 0,
+          variant: megaContentBlockVariants.PARAGRAPH,
+          textSummary: `Block ${idx + 1}`,
+        })),
+      );
+
+      const encodedTarget = encodeBlockTargetId(target.id, targetBlockId);
+      const docGroupLinks = blockIds.slice(0, 100).map((blockId, idx) => ({
+        id: `rn43_08_doc_lnk_${idx}`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        sourceBlockId: blockId,
+        targetKind: "doc",
+        targetId: target.id,
+        contextSummary: `doc ref ${idx}`,
+      }));
+      // Overlap blockIds[99] in both doc-ref and block-ref groups => 100 + 101 = 201 links, 200 unique source blocks
+      const blockGroupLinks = blockIds.slice(99, 200).map((blockId, idx) => ({
+        id: `rn43_08_blk_lnk_${idx}`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        sourceBlockId: blockId,
+        targetKind: "block",
+        targetId: encodedTarget,
+        contextSummary: `blk ref ${idx}`,
+      }));
+      await client.db.insert(megaContentLinks).values([...docGroupLinks, ...blockGroupLinks]);
+
+      const spy = vi.mocked(listBlockAncestorPaths);
+      spy.mockClear();
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(result.items).toHaveLength(201);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const sentKeys = spy.mock.calls[0]![1].map((k) => `${k.sourceType}:${k.sourceId}:${k.blockId}`).sort();
+      expect(sentKeys).toEqual(blockIds.map((blockId) => `doc:${source.id}:${blockId}`).sort());
+    } finally {
+      await client.close();
+    }
+  });
+
+  const setupBatch201Fixture = async (
+    client: ReturnType<typeof createDatabaseClient>,
+    prefix: string,
+  ) => {
+    const acl = createAclService(client.db);
+    const blocksRepo = createBlocksRepo(client.db);
+    const linksRepo = createLinksRepo(client.db);
+    const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+    const target = await docs.createDoc(
+      { title: `${prefix} Target`, body: createEmptyMegaDocumentEditorStateJSON() },
+      USERS.tianjing.id,
+    );
+    const source = await docs.createDoc(
+      { title: `${prefix} Source`, body: createEmptyMegaDocumentEditorStateJSON() },
+      USERS.tianjing.id,
+    );
+
+    const blockIds = Array.from({ length: 201 }, (_, i) => `${prefix}b${String(i + 1).padStart(5, "0")}`);
+    await client.db.insert(megaContentBlocks).values(
+      blockIds.map((blockId, idx) => ({
+        id: `${prefix}_blk_${idx}`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        blockId,
+        parentBlockId: null,
+        depth: 0,
+        variant: megaContentBlockVariants.PARAGRAPH,
+        textSummary: `Batch block ${idx + 1}`,
+      })),
+    );
+
+    const links = [
+      ...blockIds.map((blockId, idx) => ({
+        id: `${prefix}_lnk_${idx}`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        sourceBlockId: blockId,
+        targetKind: "doc",
+        targetId: target.id,
+        contextSummary: `ref ${idx}`,
+      })),
+      {
+        id: `${prefix}_lnk_extra_0`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        sourceBlockId: blockIds[0]!,
+        targetKind: "doc",
+        targetId: target.id,
+        contextSummary: "extra ref 0",
+      },
+      {
+        id: `${prefix}_lnk_extra_1`,
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: source.id,
+        sourceBlockId: blockIds[1]!,
+        targetKind: "doc",
+        targetId: target.id,
+        contextSummary: "extra ref 1",
+      },
+    ];
+    await client.db.insert(megaContentLinks).values(links);
+
+    return { acl, blocksRepo, linksRepo, target, source, blockIds };
+  };
+
+  it("RN-43-09: chunks 201 unique source block keys across 2 listBlockAncestorPaths calls without duplicate keys", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const { acl, blocksRepo, linksRepo, target, source, blockIds } = await setupBatch201Fixture(client, "r4309");
+
+      const spy = vi.mocked(listBlockAncestorPaths);
+      spy.mockClear();
+
+      await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+
+      expect(spy).toHaveBeenCalledTimes(2);
+      const allKeys = spy.mock.calls.flatMap((call) => call[1]).map((k) => `${k.sourceType}:${k.sourceId}:${k.blockId}`);
+      expect(allKeys).toHaveLength(201);
+      expect(new Set(allKeys).size).toBe(201);
+      expect(allKeys.slice().sort()).toEqual(blockIds.map((blockId) => `doc:${source.id}:${blockId}`).sort());
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-10: preserves all 203 backlink items with exact per-block multiplicity after deduplicated ancestor lookup", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const { acl, blocksRepo, linksRepo, target, blockIds } = await setupBatch201Fixture(client, "r4310");
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(result.items).toHaveLength(203);
+
+      const counts = new Map<string, number>();
+      for (const item of result.items) {
+        expect(item.sourceBlockId).toBeDefined();
+        counts.set(item.sourceBlockId!, (counts.get(item.sourceBlockId!) ?? 0) + 1);
+      }
+      const expectedCounts = new Map<string, number>(
+        blockIds.map((blockId, idx) => [blockId, idx < 2 ? 2 : 1]),
+      );
+      expect(counts).toEqual(expectedCounts);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-11: does not call listBlockAncestorPaths when all doc source link rows have NULL source_block_id", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-43-11 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const source = await docs.createDoc(
+        { title: "RN-43-11 Source", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      await client.db.insert(megaContentLinks).values([
+        {
+          id: "rn43_11_null_1",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "null 1",
+        },
+        {
+          id: "rn43_11_null_2",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: source.id,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "null 2",
+        },
+      ]);
+
+      const spy = vi.mocked(listBlockAncestorPaths);
+      spy.mockClear();
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(result.items).toHaveLength(2);
+      expect(spy).toHaveBeenCalledTimes(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-12: honors injected LinksRepo subset and empty repos for doc and issue targets with zero fallback SELECTs on mega_content_links", async () => {
+    const instrumented = createInstrumentedDb(connectionString);
+    try {
+      const acl = createAclService(instrumented.db);
+      const blocksRepo = createBlocksRepo(instrumented.db);
+      const defaultLinksRepo = createLinksRepo(instrumented.db);
+      const docs = createDocsService(instrumented.db, acl, blocksRepo, defaultLinksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-43-12 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const issueNumber = 4312;
+      await instrumented.db.insert(megaIssues).values({
+        id: "issue_rn43_12",
+        number: issueNumber,
+        title: "RN-43-12 Issue",
+        state: megaIssueStates.OPEN,
+        priority: megaIssuePriorities.P2,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+      });
+
+      const sourceA = await docs.createDoc(
+        { title: "RN-43-12 Source A", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const sourceB = await docs.createDoc(
+        { title: "RN-43-12 Source B", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      const ts = new Date("2026-11-30T12:00:00.000Z");
+      await instrumented.db.insert(megaContentLinks).values([
+        {
+          id: "rn43_12_doc_a",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: sourceA.id,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "A -> doc",
+          createdAt: ts,
+        },
+        {
+          id: "rn43_12_doc_b",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: sourceB.id,
+          sourceBlockId: null,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "B -> doc",
+          createdAt: ts,
+        },
+        {
+          id: "rn43_12_iss_a",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: sourceA.id,
+          sourceBlockId: null,
+          targetKind: "issue",
+          targetId: String(issueNumber),
+          contextSummary: "A -> issue",
+          createdAt: ts,
+        },
+        {
+          id: "rn43_12_iss_b",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: sourceB.id,
+          sourceBlockId: null,
+          targetKind: "issue",
+          targetId: String(issueNumber),
+          contextSummary: "B -> issue",
+          createdAt: ts,
+        },
+      ]);
+
+      // (1) Partial custom LinksRepo returning only sourceA
+      const partialRepo: LinksRepo = {
+        rebuildForSource: async () => [],
+        listBySource: async () => [],
+        deleteForSource: async () => {},
+        async listByTarget(targetKind, targetId) {
+          if (targetKind === "doc" && targetId === target.id) {
+            return [{ sourceType: megaContentContainerTypes.DOC, sourceId: sourceA.id, contextSummary: "A -> doc", createdAt: ts }];
+          }
+          if (targetKind === "issue" && targetId === String(issueNumber)) {
+            return [{ sourceType: megaContentContainerTypes.DOC, sourceId: sourceA.id, contextSummary: "A -> issue", createdAt: ts }];
+          }
+          return [];
+        },
+      };
+
+      const partialDocRes = await listDocBacklinks(instrumented.db, partialRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(partialDocRes.items.map((i) => i.sourceId)).toEqual([sourceA.id]);
+
+      const partialIssueRes = await listBacklinks(
+        instrumented.db,
+        partialRepo,
+        blocksRepo,
+        acl,
+        "issue",
+        String(issueNumber),
+        USERS.rafael.id,
+      );
+      expect(partialIssueRes.items.map((i) => i.sourceId)).toEqual([sourceA.id]);
+
+      // (2) Empty custom LinksRepo => empty items AND 0 SELECTs on mega_content_links
+      const emptyRepo: LinksRepo = {
+        rebuildForSource: async () => [],
+        listBySource: async () => [],
+        deleteForSource: async () => {},
+        listByTarget: async () => [],
+      };
+
+      instrumented.clearQueries();
+      const emptyDocRes = await listDocBacklinks(instrumented.db, emptyRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      expect(emptyDocRes.items).toEqual([]);
+      expect(instrumented.linksSelectQueries()).toHaveLength(0);
+
+      instrumented.clearQueries();
+      const emptyIssueRes = await listBacklinks(
+        instrumented.db,
+        emptyRepo,
+        blocksRepo,
+        acl,
+        "issue",
+        String(issueNumber),
+        USERS.rafael.id,
+      );
+      expect(emptyIssueRes.items).toEqual([]);
+      expect(instrumented.linksSelectQueries()).toHaveLength(0);
+    } finally {
+      await instrumented.close();
+    }
+  });
+
+  it("RN-43-18: createLinksRepo(database).listByTarget returns strictly 4-key LinkTargetRow objects without sourceBlockId property", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const targetId = "rn43_18_target";
+      await client.db.insert(megaContentLinks).values({
+        id: "rn43_18_link",
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: "rn43_18_source",
+        sourceBlockId: "rn4318blk001",
+        targetKind: "doc",
+        targetId,
+        contextSummary: "Pure 4-key projection check",
+      });
+
+      const rows = await linksRepo.listByTarget("doc", targetId);
+      expect(rows).toHaveLength(1);
+      const row = rows[0]!;
+      const ownKeys = Reflect.ownKeys(row);
+      expect(ownKeys).toHaveLength(4);
+      expect(ownKeys.map((k) => String(k)).sort()).toEqual(["contextSummary", "createdAt", "sourceId", "sourceType"]);
+      expect("sourceBlockId" in row).toBe(false);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-19: listBacklinks kind=issue with default LinksRepo returns sourceBlockId, sourcePath, and ?block= href", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const issueNumber = 4319;
+      await client.db.insert(megaIssues).values({
+        id: "issue_rn43_19",
+        number: issueNumber,
+        title: "RN-43-19 Issue",
+        state: megaIssueStates.OPEN,
+        priority: megaIssuePriorities.P2,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+      });
+
+      const nestedBlockId = "rn4319nstblk";
+      const source = await docs.createDoc(
+        {
+          title: "RN-43-19 Source Doc",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "rn4319parblk",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "Issue Parent | " },
+                    {
+                      type: "mega-block",
+                      blockId: nestedBlockId,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "Tracks issue " },
+                        { type: "mega-ref", ref: { kind: "issue", targetId: String(issueNumber), targetTitle: "RN-43-19 Issue" } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const result = await listBacklinks(
+        client.db,
+        linksRepo,
+        blocksRepo,
+        acl,
+        "issue",
+        String(issueNumber),
+        USERS.rafael.id,
+      );
+      const docItem = result.items.find((item) => item.sourceId === source.id);
+      expect(docItem).toBeDefined();
+      expect({
+        sourceBlockId: docItem!.sourceBlockId,
+        sourcePath: docItem!.sourcePath,
+        href: docItem!.href,
+      }).toEqual({
+        sourceBlockId: nestedBlockId,
+        sourcePath: ["Issue Parent | Tracks issue"],
+        href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(nestedBlockId)}`,
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-43-20: single-query source_block_id fetch, zero extra mega_content_links SELECTs in listDocBacklinks, and same-ms concurrent rebuild isolation", async () => {
+    const instrumented = createInstrumentedDb(connectionString);
+    try {
+      const acl = createAclService(instrumented.db);
+      const blocksRepo = createBlocksRepo(instrumented.db);
+      const linksRepo = createLinksRepo(instrumented.db);
+      const docs = createDocsService(instrumented.db, acl, blocksRepo, linksRepo);
+
+      // (1) & (2) Target doc T with exactly 1 owned block B; both doc-level and block-level refs non-empty
+      const targetBlockId = "rn4320tgtblk";
+      const target = await docs.createDoc(
+        {
+          title: "RN-43-20 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                { type: "mega-block", blockId: targetBlockId, variant: "text", children: [{ type: "text", text: "Single target B" }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const docSrcBlk = "rn4320docsrc";
+      const blkSrcBlk = "rn4320blksrc";
+      const source = await docs.createDoc(
+        {
+          title: "RN-43-20 Source",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "rn4320par001",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "Doc Ref Parent | " },
+                    {
+                      type: "mega-block",
+                      blockId: docSrcBlk,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "Doc ref " },
+                        { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "rn4320par002",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "Blk Ref Parent | " },
+                    {
+                      type: "mega-block",
+                      blockId: blkSrcBlk,
+                      variant: "text",
+                      children: [
+                        { type: "text", text: "Blk ref" },
+                        {
+                          type: "mega-block-ref",
+                          blockRef: { targetDocId: target.id, targetBlockId, label: "Single target B" },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      // Part (1): single SELECT on mega_content_links including source_block_id
+      instrumented.clearQueries();
+      const listed = await linksRepo.listByTarget("doc", target.id);
+      expect(listed).toHaveLength(1);
+      const listByTargetSelects = instrumented.linksSelectQueries();
+      expect(listByTargetSelects).toHaveLength(1);
+      expect(listByTargetSelects[0]).toMatch(/source_block_id/i);
+
+      // Part (2): full listDocBacklinks with 1 target block => exactly 2 SELECTs on mega_content_links, both with source_block_id
+      instrumented.clearQueries();
+      const fullRes = await listDocBacklinks(instrumented.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      const fullSelects = instrumented.linksSelectQueries();
+      expect(fullSelects).toHaveLength(2);
+      for (const sqlText of fullSelects) {
+        expect(sqlText).toMatch(/source_block_id/i);
+      }
+
+      const docLevelItem = fullRes.items.find((item) => item.targetBlockId === undefined);
+      const blkLevelItem = fullRes.items.find((item) => item.targetBlockId === targetBlockId);
+      expect(
+        {
+          doc: docLevelItem && {
+            sourceBlockId: docLevelItem.sourceBlockId,
+            sourcePath: docLevelItem.sourcePath,
+            href: docLevelItem.href,
+          },
+          block: blkLevelItem && {
+            sourceBlockId: blkLevelItem.sourceBlockId,
+            sourcePath: blkLevelItem.sourcePath,
+            href: blkLevelItem.href,
+          },
+        },
+      ).toEqual({
+        doc: {
+          sourceBlockId: docSrcBlk,
+          sourcePath: ["Doc Ref Parent | Doc ref"],
+          href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(docSrcBlk)}`,
+        },
+        block: {
+          sourceBlockId: blkSrcBlk,
+          sourcePath: ["Blk Ref Parent | Blk ref"],
+          href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(blkSrcBlk)}`,
+        },
+      });
+
+      // Part (3): same-ms concurrent link rebuild moving ref from block A to block B does not misattribute
+      const fixedT0 = new Date("2026-11-30T15:00:00.000Z");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(fixedT0);
+      try {
+        const raceTarget = await docs.createDoc(
+          {
+            title: "RN-43-20 Race Target",
+            body: JSON.stringify({
+              root: {
+                children: [
+                  { type: "mega-block", blockId: "rn4320rcetgt", variant: "text", children: [{ type: "text", text: "Race target block" }] },
+                ],
+              },
+            }),
+          },
+          USERS.tianjing.id,
+        );
+
+        const blockA = "rn4320race_a";
+        const blockB = "rn4320race_b";
+        const initialBody = JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: "rn4320rcepa1",
+                variant: "text",
+                children: [
+                  { type: "text", text: "Path Alpha | " },
+                  {
+                    type: "mega-block",
+                    blockId: blockA,
+                    variant: "text",
+                    children: [
+                      { type: "text", text: "Shared race summary " },
+                      { type: "mega-ref", ref: { kind: "doc", targetId: raceTarget.id, targetTitle: raceTarget.title } },
+                    ],
+                  },
+                ],
+              },
+              {
+                type: "mega-block",
+                blockId: "rn4320rcepb1",
+                variant: "text",
+                children: [
+                  { type: "text", text: "Path Beta | " },
+                  {
+                    type: "mega-block",
+                    blockId: blockB,
+                    variant: "text",
+                    children: [{ type: "text", text: "Block B placeholder" }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const movedBody = JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: "rn4320rcepa1",
+                variant: "text",
+                children: [
+                  { type: "text", text: "Path Alpha | " },
+                  {
+                    type: "mega-block",
+                    blockId: blockA,
+                    variant: "text",
+                    children: [{ type: "text", text: "Block A cleared" }],
+                  },
+                ],
+              },
+              {
+                type: "mega-block",
+                blockId: "rn4320rcepb1",
+                variant: "text",
+                children: [
+                  { type: "text", text: "Path Beta | " },
+                  {
+                    type: "mega-block",
+                    blockId: blockB,
+                    variant: "text",
+                    children: [
+                      { type: "text", text: "Shared race summary " },
+                      { type: "mega-ref", ref: { kind: "doc", targetId: raceTarget.id, targetTitle: raceTarget.title } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+
+        const raceSource = await docs.createDoc({ title: "RN-43-20 Race Source", body: initialBody }, USERS.tianjing.id);
+
+        let rebuiltOnce = false;
+        const racingRepo: LinksRepo = {
+          rebuildForSource: (st, sid, body) => linksRepo.rebuildForSource(st, sid, body),
+          listBySource: (st, sid) => linksRepo.listBySource(st, sid),
+          deleteForSource: (st, sid) => linksRepo.deleteForSource(st, sid),
+          async listByTarget(targetKind, targetId) {
+            const rows = await linksRepo.listByTarget(targetKind, targetId);
+            if (!rebuiltOnce && targetKind === "doc" && targetId === raceTarget.id) {
+              rebuiltOnce = true;
+              await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, raceSource.id, movedBody);
+            }
+            return rows;
+          },
+        };
+
+        const raceRes = await listDocBacklinks(instrumented.db, racingRepo, blocksRepo, acl, raceTarget.id, USERS.rafael.id);
+        expect(rebuiltOnce).toBe(true);
+        expect(raceRes.items).toHaveLength(1);
+        expect({
+          sourceBlockId: raceRes.items[0]!.sourceBlockId,
+          sourcePath: raceRes.items[0]!.sourcePath,
+          href: raceRes.items[0]!.href,
+        }).toEqual({
+          sourceBlockId: blockA,
+          sourcePath: ["Path Alpha | Shared race summary"],
+          href: `/docs/${encodeURIComponent(raceSource.id)}?block=${encodeURIComponent(blockA)}`,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    } finally {
+      await instrumented.close();
+    }
+  });
+});
+
+describe("RN-43 public type contracts (compiled by CMD-01)", () => {
+  it("RN-43-13: legacy BacklinkItem without sourceBlockId/sourcePath stays assignable to root BacklinkItem", () => {
+    const legacy: RootBacklinkItem = {
+      sourceType: "doc",
+      sourceId: "doc_legacy",
+      sourceTitle: "Legacy Doc",
+      contextSummary: "legacy summary",
+      createdAt: "2026-11-30T00:00:00.000Z",
+      href: "/docs/doc_legacy",
+    };
+    expect(legacy.href).toBe("/docs/doc_legacy");
+  });
+
+  it("RN-43-16: root BacklinkItem exposes sourceBlockId as string | undefined and sourcePath as string[] | undefined", () => {
+    type CheckSourceBlockId = AssertTrue<TypeEqual<RootBacklinkItem["sourceBlockId"], string | undefined>>;
+    type CheckSourcePath = AssertTrue<TypeEqual<RootBacklinkItem["sourcePath"], string[] | undefined>>;
+    const typeChecks: [CheckSourceBlockId, CheckSourcePath] = [true, true];
+    expect(typeChecks).toEqual([true, true]);
+  });
+
+  it("RN-43-17: root LinksRepo['listByTarget'] row keys remain strictly the existing 4 keys", () => {
+    type ListedRow = Awaited<ReturnType<RootLinksRepo["listByTarget"]>>[number];
+    type CheckKeys = AssertTrue<
+      TypeEqual<keyof ListedRow, "sourceType" | "sourceId" | "contextSummary" | "createdAt">
+    >;
+    const keyCheck: CheckKeys = true;
+    expect(keyCheck).toBe(true);
   });
 });

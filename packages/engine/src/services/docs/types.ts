@@ -40,6 +40,9 @@ export interface BacklinkItem {
   /** CE-51: set when this backlink targets a block on the current doc. */
   targetBlockId?: string;
   targetBlockSummary?: string;
+  /** RN-43: set when this doc-source backlink resolves to a locatable source block. */
+  sourceBlockId?: string;
+  sourcePath?: string[];
 }
 
 export type UnlinkedTargetKind = "doc" | "issue" | "cl";
