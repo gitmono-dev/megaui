@@ -45,7 +45,7 @@
 | `workspace-docs-short-id.spec.ts` | [workspace-docs-short-id.md](./catalog/workspace-docs-short-id.md) | 12-character block identity | real BFF + collaboration | compose `:17001/:17002` |
 | `workspace-docs-inline-format.spec.ts` | [workspace-docs-inline-format.md](./catalog/workspace-docs-inline-format.md) | RN-02 document inline marks | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
 | `workspace-docs-publish.spec.ts` | [workspace-docs-publish.md](./catalog/workspace-docs-publish.md) | Document publication lifecycle | real BFF + collaboration | compose `:17001/:17002` |
-| `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 | stub | ran |
+| `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 / RN-06 | stub | ran |
 | `workspace-home.spec.ts` | [workspace-home.md](./catalog/workspace-home.md) | Recent CL links and dashboard typography, WA-07 | stub | catalog-ready |
 | `workspace-inbox.spec.ts` | [workspace-inbox.md](./catalog/workspace-inbox.md) | WA-16 inbox and release publish conflict | stub | ran |
 | `workspace-issues.spec.ts` | [workspace-issues.md](./catalog/workspace-issues.md) | WA-11 list loading, Lexical Markdown editing and preview, issue properties, persistence and detail | stub + isolated PostgreSQL | ran |

@@ -27,7 +27,7 @@ import { authClient } from "@/lib/auth-client";
 import { DocArticle } from "../components/doc-article";
 import { DocComments } from "../components/doc-comments";
 import { DocMetaSidebar } from "../components/doc-meta-sidebar";
-import { DocReferences } from "../components/doc-references";
+import { DocReferences, type DocLinkedRefItem } from "../components/doc-references";
 import { readingMinutes, tocFromBody, type TocEntry } from "../components/doc-outline";
 import { DocShareDialog } from "../components/doc-share-dialog";
 import { DocSplitPane } from "../components/doc-split-pane";
@@ -49,15 +49,6 @@ function megaErrorMessage(
   if (error.status === 409) return megaErrors.conflict;
   if (error.status === 400) return megaErrors.badRequest;
   return megaErrors.internal;
-}
-
-interface BacklinkItem {
-  sourceType: string;
-  sourceId: string;
-  sourceTitle: string;
-  contextSummary: string | null;
-  href: string;
-  targetBlockId?: string;
 }
 
 type SidePanelState = { kind: "block" | "references"; blockId: string };
@@ -156,7 +147,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
   const backlinksQuery = useQuery({
     queryKey: megaQueryKeys.docBacklinks(docId),
-    queryFn: () => megaGet<{ items: BacklinkItem[] }>(["docs", docId, "backlinks"]),
+    queryFn: () => megaGet<{ items: DocLinkedRefItem[] }>(["docs", docId, "backlinks"]),
     enabled: Boolean(docId) && docQuery.isSuccess,
   });
 

@@ -500,6 +500,37 @@ test.describe("workspace docs (WA-12)", () => {
     });
   }
 
+  test("RN-06-07: linked references show targetBlockSummary when contextSummary is null", async ({ page }) => {
+    await stubDocsApis(page);
+    await page.route("**/api/mega/docs/doc_welcome/backlinks", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            items: [
+              {
+                sourceType: "doc",
+                sourceId: "doc_target_summary_only",
+                sourceTitle: "Target Summary Source",
+                contextSummary: null,
+                href: "/docs/doc_target_summary_only?block=blk_src_0001",
+                targetBlockId: "b-1",
+                targetBlockSummary: "Only target block summary text RN0607",
+              },
+            ],
+          },
+        }),
+      });
+    });
+    await page.goto("/en/workspace/docs/doc_welcome");
+    const group = page.locator('[data-mega-docs="linked-ref"]').filter({ hasText: "Target Summary Source" });
+    await expect(group).toHaveCount(1);
+    await expect(group.locator('[data-mega-docs="linked-ref-summary"]')).toHaveText([
+      "Only target block summary text RN0607",
+    ]);
+  });
+
   test("writable empty body has no empty-body CTA", async ({ page }) => {
     await stubDocsApis(page, { emptyBody: true });
     await page.goto("/en/workspace/docs/doc_welcome");

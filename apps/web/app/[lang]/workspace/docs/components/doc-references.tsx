@@ -10,6 +10,8 @@ export interface DocLinkedRefItem {
   sourceId: string;
   sourceTitle: string;
   sourceType: string;
+  targetBlockId?: string;
+  targetBlockSummary?: string;
 }
 
 export interface DocUnlinkedRefItem {
@@ -44,13 +46,46 @@ function resolveWorkspaceHref(workspaceBase: string, href: string): string {
   return `${workspaceBase}${path}`;
 }
 
-function groupLinkedReferences(items: readonly DocLinkedRefItem[]) {
-  const sources = new Map<string, DocLinkedRefItem & { count: number }>();
+function resolveSourceTitleHref(
+  workspaceBase: string,
+  sourceType: string,
+  sourceId: string,
+  fallbackHref: string,
+): string {
+  if (sourceType === "doc") {
+    return `${workspaceBase}/docs/${encodeURIComponent(sourceId)}`;
+  }
+  return resolveWorkspaceHref(workspaceBase, fallbackHref);
+}
+
+function nonEmptySummary(value: string | null | undefined): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+interface GroupedLinkedReference {
+  href: string;
+  items: DocLinkedRefItem[];
+  sourceId: string;
+  sourceTitle: string;
+  sourceType: string;
+}
+
+function groupLinkedReferences(items: readonly DocLinkedRefItem[]): GroupedLinkedReference[] {
+  const sources = new Map<string, GroupedLinkedReference>();
   for (const item of items) {
     const key = `${item.sourceType}:${item.sourceId}`;
     const source = sources.get(key);
-    if (source) source.count += 1;
-    else sources.set(key, { ...item, count: 1 });
+    if (source) {
+      source.items.push(item);
+    } else {
+      sources.set(key, {
+        href: item.href,
+        items: [item],
+        sourceId: item.sourceId,
+        sourceTitle: item.sourceTitle,
+        sourceType: item.sourceType,
+      });
+    }
   }
   return [...sources.values()];
 }
@@ -105,6 +140,31 @@ const listStyle = {
   padding: 0,
 } as const;
 
+const itemListStyle = {
+  display: "grid",
+  gap: MEGA_SPACING_TOKENS[3],
+  listStyle: "none",
+  margin: `${MEGA_SPACING_TOKENS[3]} 0 0`,
+  padding: `0 0 0 ${MEGA_SPACING_TOKENS[6]}`,
+} as const;
+
+const itemRowStyle = {
+  display: "grid",
+  gap: MEGA_SPACING_TOKENS[1],
+} as const;
+
+const summaryStyle = {
+  color: MEGA_TOKENS.text,
+  fontSize: "var(--mega-density-font-size)",
+  lineHeight: 1.5,
+} as const;
+
+const targetSummaryStyle = {
+  color: MEGA_TOKENS.muted,
+  fontSize: "calc(var(--mega-density-font-size) - 1px)",
+  lineHeight: 1.5,
+} as const;
+
 /** Linked / Unlinked references below the outliner and above comments. */
 export function DocReferences({
   labels,
@@ -128,21 +188,42 @@ export function DocReferences({
         ) : null}
         {linkedItems.length > 0 ? (
           <ul style={listStyle}>
-            {linkedItems.map((item) => (
-              <li data-mega-docs="linked-ref" key={`${item.sourceType}:${item.sourceId}`}>
+            {linkedItems.map((group) => (
+              <li data-mega-docs="linked-ref" key={`${group.sourceType}:${group.sourceId}`}>
                 <Link
-                  href={resolveWorkspaceHref(workspaceBase, item.href)}
+                  data-mega-docs="linked-ref-title"
+                  href={resolveSourceTitleHref(workspaceBase, group.sourceType, group.sourceId, group.href)}
                   style={{ color: MEGA_TOKENS.accent, textDecoration: "none" }}
                 >
-                  {item.sourceTitle}
-                  {item.count > 1 ? (
+                  {group.sourceTitle}
+                  {group.items.length > 1 ? (
                     <sup
                       style={{ fontSize: "0.75em", lineHeight: 0, marginLeft: MEGA_SPACING_TOKENS[3], verticalAlign: "super" }}
                     >
-                      {item.count}
+                      {group.items.length}
                     </sup>
                   ) : null}
                 </Link>
+                <ul style={itemListStyle}>
+                  {group.items.map((refItem, index) => {
+                    const contextText = nonEmptySummary(refItem.contextSummary);
+                    const targetText = nonEmptySummary(refItem.targetBlockSummary);
+                    return (
+                      <li data-mega-docs="linked-ref-item" key={index} style={itemRowStyle}>
+                        {contextText ? (
+                          <span data-mega-docs="linked-ref-summary" style={summaryStyle}>
+                            {contextText}
+                          </span>
+                        ) : null}
+                        {targetText ? (
+                          <span data-mega-docs="linked-ref-summary" style={targetSummaryStyle}>
+                            {targetText}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
               </li>
             ))}
           </ul>
