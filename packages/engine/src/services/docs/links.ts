@@ -637,6 +637,15 @@ async function filterReadableSources<T extends { sourceType: string; sourceId: s
   const canReadDoc = async (docId: string): Promise<boolean> => {
     const cached = readableDocs.get(docId);
     if (cached !== undefined) return cached;
+    const [liveDoc] = await database
+      .select({ id: megaDocs.id })
+      .from(megaDocs)
+      .where(and(eq(megaDocs.id, docId), isNull(megaDocs.deletedAt)))
+      .limit(1);
+    if (!liveDoc) {
+      readableDocs.set(docId, false);
+      return false;
+    }
     let allowed: boolean;
     try {
       allowed = (await acl.canRead(docId, actorUserId)).allow;

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createDatabaseClient,
+  megaClComments,
   megaCls,
   megaClPublicIds,
   megaClCiStatuses,
@@ -11,6 +12,8 @@ import {
   megaClStates,
   megaContentContainerTypes,
   megaContentLinks,
+  megaDocCollaborators,
+  megaDocComments,
   megaDocs,
   megaDocStatus,
   megaIssuePriorities,
@@ -988,6 +991,399 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
       for (const item of [...fromExtract, ...fromRebuild]) {
         expect(Reflect.ownKeys(item).sort()).toEqual(["contextSummary", "targetId", "targetKind"]);
       }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-44-01: listDocBacklinks keeps only readable non-deleted doc sources across doc and block refs", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const targetBlockId = "rn44tgtblk01";
+      const target = await docs.createDoc(
+        {
+          title: "RN-44-01 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                { type: "mega-block", blockId: targetBlockId, variant: "text", children: [{ type: "text", text: "Target B" }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const makeSourceBody = (prefix: string) =>
+        JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: `${prefix}blk001`,
+                variant: "text",
+                children: [
+                  { type: "text", text: `${prefix} doc ref ` },
+                  { type: "mega-ref", ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                ],
+              },
+              {
+                type: "mega-block",
+                blockId: `${prefix}blk002`,
+                variant: "text",
+                children: [
+                  { type: "mega-block-ref", blockRef: { targetDocId: target.id, targetBlockId, label: `${prefix} block ref` } },
+                ],
+              },
+            ],
+          },
+        });
+
+      const readable = await docs.createDoc({ title: "RN-44-01 Readable", body: makeSourceBody("rd0001") }, USERS.tianjing.id);
+      const softDeleted = await docs.createDoc({ title: "RN-44-01 SoftDeleted", body: makeSourceBody("sd0001") }, USERS.tianjing.id);
+      const denied = await docs.createDoc({ title: "RN-44-01 Denied", body: makeSourceBody("dn0001") }, USERS.tianjing.id);
+
+      // Soft-delete directly in DB leaving mega_content_links intact
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, softDeleted.id));
+
+      // Explicitly deny reader (USERS.rafael.id is not author)
+      await client.db.insert(megaDocCollaborators).values({
+        id: "rn44_01_deny_collab",
+        docId: denied.id,
+        userId: USERS.rafael.id,
+        role: "denied",
+      });
+
+      // Stale links pointing from a nonexistent doc (1 doc ref + 1 block ref)
+      const missingDocId = "rn44_01_missing_doc";
+      await client.db.insert(megaContentLinks).values([
+        {
+          id: "rn44_01_missing_doc_ref",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: missingDocId,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: "Missing doc ref",
+        },
+        {
+          id: "rn44_01_missing_blk_ref",
+          sourceType: megaContentContainerTypes.DOC,
+          sourceId: missingDocId,
+          targetKind: "block",
+          targetId: encodeBlockTargetId(target.id, targetBlockId),
+          contextSummary: "Missing block ref",
+        },
+      ]);
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      const docMultiset = result.items
+        .filter((item) => item.sourceType === megaContentContainerTypes.DOC)
+        .map((item) => [item.sourceId, item.targetBlockId ?? null] as const)
+        .sort((a, b) => a[0].localeCompare(b[0]) || String(a[1]).localeCompare(String(b[1])));
+
+      expect(docMultiset).toEqual([
+        [readable.id, null],
+        [readable.id, targetBlockId],
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-44-02: doc_comment sources inherit parent doc existence, non-deletion, and ACL", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        { title: "RN-44-02 Target", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const parentReadable = await docs.createDoc(
+        { title: "RN-44-02 Parent Readable", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const parentDenied = await docs.createDoc(
+        { title: "RN-44-02 Parent Denied", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+      const parentDeleted = await docs.createDoc(
+        { title: "RN-44-02 Parent Deleted", body: createEmptyMegaDocumentEditorStateJSON() },
+        USERS.tianjing.id,
+      );
+
+      await client.db.insert(megaDocCollaborators).values({
+        id: "rn44_02_deny_collab",
+        docId: parentDenied.id,
+        userId: USERS.rafael.id,
+        role: "denied",
+      });
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, parentDeleted.id));
+
+      const cmtReadable = "rn44_02_cmt_readable";
+      const cmtDenied = "rn44_02_cmt_denied";
+      const cmtDeleted = "rn44_02_cmt_deleted";
+      const cmtMissing = "rn44_02_cmt_missing";
+      await client.db.insert(megaDocComments).values([
+        { id: cmtReadable, docId: parentReadable.id, authorId: USERS.tianjing.id },
+        { id: cmtDenied, docId: parentDenied.id, authorId: USERS.tianjing.id },
+        { id: cmtDeleted, docId: parentDeleted.id, authorId: USERS.tianjing.id },
+      ]);
+      await client.db.insert(megaContentLinks).values(
+        [cmtReadable, cmtDenied, cmtDeleted, cmtMissing].map((commentId) => ({
+          id: `lnk_${commentId}`,
+          sourceType: megaContentContainerTypes.DOC_COMMENT,
+          sourceId: commentId,
+          targetKind: "doc",
+          targetId: target.id,
+          contextSummary: `Comment ${commentId}`,
+        })),
+      );
+
+      const result = await listDocBacklinks(client.db, linksRepo, blocksRepo, acl, target.id, USERS.rafael.id);
+      const commentSourceIds = result.items
+        .filter((item) => item.sourceType === megaContentContainerTypes.DOC_COMMENT)
+        .map((item) => item.sourceId)
+        .sort();
+      expect(commentSourceIds).toEqual([cmtReadable]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-44-03: countReadableBlockReferences excludes explicitly denied and soft-deleted doc sources", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const targetBlockId = "rn44tgtblk03";
+      const target = await docs.createDoc(
+        {
+          title: "RN-44-03 Target",
+          body: JSON.stringify({
+            root: {
+              children: [
+                { type: "mega-block", blockId: targetBlockId, variant: "text", children: [{ type: "text", text: "Count target" }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const makeRefsBody = (blockPrefix: string, count: number) =>
+        JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId: `${blockPrefix}000001`,
+                variant: "text",
+                children: Array.from({ length: count }, (_, i) => ({
+                  type: "mega-block-ref",
+                  blockRef: { targetDocId: target.id, targetBlockId, label: `${blockPrefix}-${i}` },
+                })),
+              },
+            ],
+          },
+        });
+
+      await docs.createDoc({ title: "RN-44-03 Readable", body: makeRefsBody("rd0003", 1) }, USERS.tianjing.id);
+      const denied = await docs.createDoc({ title: "RN-44-03 Denied", body: makeRefsBody("dn0003", 2) }, USERS.tianjing.id);
+      const softDeleted = await docs.createDoc({ title: "RN-44-03 Deleted", body: makeRefsBody("sd0003", 4) }, USERS.tianjing.id);
+
+      await client.db.insert(megaDocCollaborators).values({
+        id: "rn44_03_deny_collab",
+        docId: denied.id,
+        userId: USERS.rafael.id,
+        role: "denied",
+      });
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, softDeleted.id));
+
+      const count = await countReadableBlockReferences(
+        client.db,
+        linksRepo,
+        acl,
+        target.id,
+        targetBlockId,
+        USERS.rafael.id,
+      );
+      expect(count).toBe(1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-44-04: listBacklinks kind=cl drops soft-deleted doc source across aliases while keeping readable doc and cl_comment", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const clNumber = 4404;
+      const clPublicId = "Rn44ClPub004";
+      const clLegacyPublicId = "Rn44ClPub-04";
+      await client.db.insert(megaCls).values({
+        id: "cl_rn44_04",
+        number: clNumber,
+        title: "RN-44-04 CL",
+        state: megaClStates.WIP,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+        ci: megaClCiStatuses.QUEUED,
+        merge: megaClMergeStates.NEEDS_REVIEW,
+      });
+      await client.db.insert(megaClPublicIds).values({
+        number: clNumber,
+        publicId: clPublicId,
+        legacyPublicId: clLegacyPublicId,
+      });
+
+      const readable = await docs.createDoc(
+        {
+          title: "RN-44-04 Readable Doc",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "rn4404rd0001",
+                  variant: "text",
+                  children: [{ type: "mega-ref", ref: { kind: "cl", targetId: clPublicId, targetTitle: "RN-44-04 CL" } }],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+      const softDeleted = await docs.createDoc(
+        {
+          title: "RN-44-04 Deleted Doc",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "rn4404sd0001",
+                  variant: "text",
+                  children: [{ type: "mega-ref", ref: { kind: "cl", targetId: clLegacyPublicId, targetTitle: "RN-44-04 CL" } }],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, softDeleted.id));
+
+      const clCommentId = "rn44_04_cl_cmt";
+      await client.db.insert(megaClComments).values({
+        id: clCommentId,
+        clNumber,
+        authorId: USERS.tianjing.id,
+      });
+      await client.db.insert(megaContentLinks).values({
+        id: "rn44_04_cl_cmt_link",
+        sourceType: megaContentContainerTypes.CL_COMMENT,
+        sourceId: clCommentId,
+        targetKind: "cl",
+        targetId: String(clNumber),
+        contextSummary: "CL comment mention",
+      });
+
+      const result = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", clPublicId, USERS.rafael.id);
+      const multiset = result.items
+        .map((item) => [item.sourceType, item.sourceId] as const)
+        .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+      expect(multiset).toEqual([
+        [megaContentContainerTypes.CL_COMMENT, clCommentId],
+        [megaContentContainerTypes.DOC, readable.id],
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-44-05: listBacklinks kind=issue keeps only the readable non-deleted doc source", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const issueNumber = 4405;
+      await client.db.insert(megaIssues).values({
+        id: "issue_rn44_05",
+        number: issueNumber,
+        title: "RN-44-05 Issue",
+        state: megaIssueStates.OPEN,
+        priority: megaIssuePriorities.P2,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+      });
+
+      const makeIssueRefBody = (blockId: string) =>
+        JSON.stringify({
+          root: {
+            children: [
+              {
+                type: "mega-block",
+                blockId,
+                variant: "text",
+                children: [{ type: "mega-ref", ref: { kind: "issue", targetId: String(issueNumber), targetTitle: "RN-44-05 Issue" } }],
+              },
+            ],
+          },
+        });
+
+      const readable = await docs.createDoc({ title: "RN-44-05 Readable", body: makeIssueRefBody("rn4405rd0001") }, USERS.tianjing.id);
+      const softDeleted = await docs.createDoc({ title: "RN-44-05 Deleted", body: makeIssueRefBody("rn4405sd0001") }, USERS.tianjing.id);
+      const denied = await docs.createDoc({ title: "RN-44-05 Denied", body: makeIssueRefBody("rn4405dn0001") }, USERS.tianjing.id);
+
+      await client.db
+        .update(megaDocs)
+        .set({ deletedAt: new Date("2026-11-30T12:00:00.000Z") })
+        .where(eq(megaDocs.id, softDeleted.id));
+      await client.db.insert(megaDocCollaborators).values({
+        id: "rn44_05_deny_collab",
+        docId: denied.id,
+        userId: USERS.rafael.id,
+        role: "denied",
+      });
+
+      const result = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "issue", String(issueNumber), USERS.rafael.id);
+      const docSourceIds = result.items
+        .filter((item) => item.sourceType === megaContentContainerTypes.DOC)
+        .map((item) => item.sourceId)
+        .sort();
+      expect(docSourceIds).toEqual([readable.id]);
     } finally {
       await client.close();
     }
