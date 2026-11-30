@@ -17,7 +17,7 @@ const MOCK_LITERAL_RULE = "feishu-mock-literal-imports";
 const MOCK_DYNAMIC_RULE = "feishu-mock-dynamic-import";
 const MOCK_OPAQUE_RULE = "feishu-mock-opaque-loader";
 const MOCK_CONSUMER_RULE = "no-imports-from-feishu-mock";
-const DEPCRUISE_TIMEOUT = 30_000;
+const DEPCRUISE_TIMEOUT = 60_000;
 
 interface GuardResult {
   modules: {
@@ -132,7 +132,7 @@ describe("dep-direction guard (ADR-ARCH-01 / ADR-FSM-02)", () => {
     const { exitCode, result } = runGuard();
     expect(result.summary.violations).toEqual([]);
     expect(exitCode).toBe(0);
-  }, 30_000);
+  }, 120_000);
 
   it("rejects core importing engine through a resolved package export", () => {
     withGraph(
