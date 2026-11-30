@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDatabaseClient, megaDocCollaboratorRoles, megaDocCollaborators } from "@megaui/database";
+import {
+  createDatabaseClient,
+  megaContent,
+  megaContentContainerTypes,
+  megaContentLinks,
+  megaDocCollaboratorRoles,
+  megaDocCollaborators,
+} from "@megaui/database";
+import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,6 +24,7 @@ import { seedMegaDatabase } from "../../seed";
 import { SAMPLE_DOC, USERS } from "../../testing/fixtures";
 import { createAclService } from "../acl";
 import { createBlocksRepo, listBlocksForDoc } from "./blocks";
+import { BODY_FORMAT_VERSION_LEGACY } from "./body-format";
 import { createDocsService } from "./docs";
 import { createLinksRepo } from "./links";
 import { validateDocBodyJson } from "./validation";
@@ -752,6 +761,200 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       await docs.saveDoc(created.id, { body: codeDoc }, USERS.tianjing.id);
       const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
       expect(JSON.parse(loaded.body)).toEqual(JSON.parse(codeDoc));
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-10: saveDoc with body writes source_block_id for document links", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const created = await docs.createDoc({ title: "RN-42-10 doc", body: EMPTY_BODY }, USERS.tianjing.id);
+      const bodyWithRef = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            {
+              type: "mega-block",
+              blockId: "rn42blk00010",
+              variant: "text",
+              version: 1,
+              children: [
+                { type: "text", text: "See ", version: 1 },
+                {
+                  type: "mega-ref",
+                  ref: { kind: "doc", targetId: SAMPLE_DOC.id, targetTitle: SAMPLE_DOC.title },
+                  version: 1,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await docs.saveDoc(created.id, { body: bodyWithRef }, USERS.tianjing.id);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.sourceBlockId).toBe("rn42blk00010");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-11: re-saving the same body backfills a NULL source_block_id", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const bodyWithRef = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            {
+              type: "mega-block",
+              blockId: "rn42blk00011",
+              variant: "text",
+              version: 1,
+              children: [
+                { type: "text", text: "Backfill ", version: 1 },
+                {
+                  type: "mega-ref",
+                  ref: { kind: "doc", targetId: SAMPLE_DOC.id, targetTitle: SAMPLE_DOC.title },
+                  version: 1,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const created = await docs.createDoc({ title: "RN-42-11 doc", body: bodyWithRef }, USERS.tianjing.id);
+      await client.db
+        .update(megaContentLinks)
+        .set({ sourceBlockId: null })
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+
+      await docs.saveDoc(created.id, { body: bodyWithRef }, USERS.tianjing.id);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.sourceBlockId).toBe("rn42blk00011");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-12: title-only saveDoc on current-format body leaves existing link rows completely unchanged", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const bodyWithRef = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            {
+              type: "mega-block",
+              blockId: "rn42blk00012",
+              variant: "text",
+              version: 1,
+              children: [
+                { type: "text", text: "Keep null ", version: 1 },
+                {
+                  type: "mega-ref",
+                  ref: { kind: "doc", targetId: SAMPLE_DOC.id, targetTitle: SAMPLE_DOC.title },
+                  version: 1,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const created = await docs.createDoc({ title: "RN-42-12 doc", body: bodyWithRef }, USERS.tianjing.id);
+      await client.db
+        .update(megaContentLinks)
+        .set({ sourceBlockId: null })
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+
+      const before = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(before).toHaveLength(1);
+      expect(before[0]!.sourceBlockId).toBeNull();
+
+      await docs.saveDoc(created.id, { title: "RN-42-12 doc renamed" }, USERS.tianjing.id);
+
+      const after = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(after).toEqual(before);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-13: reading a valid block-tree doc with legacy body_format_version triggers lazy upgrade and populates source_block_id", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const bodyWithRef = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            {
+              type: "mega-block",
+              blockId: "rn42blk00013",
+              variant: "text",
+              version: 1,
+              children: [
+                { type: "text", text: "Lazy upgrade ", version: 1 },
+                {
+                  type: "mega-ref",
+                  ref: { kind: "doc", targetId: SAMPLE_DOC.id, targetTitle: SAMPLE_DOC.title },
+                  version: 1,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const created = await docs.createDoc({ title: "RN-42-13 doc", body: bodyWithRef }, USERS.tianjing.id);
+      await client.db
+        .update(megaContent)
+        .set({ bodyFormatVersion: BODY_FORMAT_VERSION_LEGACY })
+        .where(and(eq(megaContent.containerType, megaContentContainerTypes.DOC), eq(megaContent.containerId, created.id)));
+      await client.db
+        .update(megaContentLinks)
+        .set({ sourceBlockId: null })
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+
+      const beforeRead = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(beforeRead).toHaveLength(1);
+      expect(beforeRead[0]!.sourceBlockId).toBeNull();
+
+      await docs.getDoc(created.id, USERS.tianjing.id);
+
+      const afterRead = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(afterRead).toHaveLength(1);
+      expect(afterRead[0]!.sourceBlockId).toBe("rn42blk00013");
     } finally {
       await client.close();
     }

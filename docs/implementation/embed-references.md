@@ -6,6 +6,8 @@
 
 `0003_embed_block_references.sql` 回填升级前保存的块嵌入。迁移递归读取现有文档正文，比较每个来源与目标的应有引用次数和已建立的索引行数，仅补缺少的行；新保存的文档仍由原有原子索引重建流程维护。部署时应先执行数据库迁移，再切换 Web 应用版本。
 
-`0032_content_link_source_block.sql` 为 `mega_content_links` 新增可空且无默认值的文本列 `source_block_id`（前向只滚，不新增索引），用于后续记录文档引用的来源大纲块 ID；升级前既有链接行与未提供 `source_block_id` 的旧写入路径保持 `NULL`。包根导出的具名行类型 `MegaContentLink` 将 `sourceBlockId` 设为可选（`string | null | undefined`），兼容不携带该键的旧形状对象（插入类型 `NewMegaContentLink` 亦为可选）；直接从表对象推导的行类型（`typeof megaContentLinks.$inferSelect`）则按实际表结构包含该列。
+`0032_content_link_source_block.sql` 为 `mega_content_links` 新增可空且无默认值的文本列 `source_block_id`（前向只滚，不新增索引），用于记录文档引用的来源大纲块 ID；升级前既有链接行与未提供 `source_block_id` 的旧写入路径保持 `NULL`。包根导出的具名行类型 `MegaContentLink` 将 `sourceBlockId` 设为可选（`string | null | undefined`），兼容不携带该键的旧形状对象（插入类型 `NewMegaContentLink` 亦为可选）；直接从表对象推导的行类型（`typeof megaContentLinks.$inferSelect`）则按实际表结构包含该列。
+
+重建链接索引（`replaceLinksForSourceOnTx` / `LinksRepo.rebuildForSource`）沿原有单次正文遍历在 `links.ts` 内部追踪包含每条 `mega-ref`、`mega-block-ref` 与 `mega-embed`（含 `embed` 对象与 `text`+`targetDocId` 两种已保存表示）的最近一层 `mega-block` ID：仅当来源类型为 `doc` 时写入 `source_block_id`，无外层 `mega-block` 的根级引用（含根级 `mega-table-block` 单元格内引用）及全部非文档容器类型一律写为 `NULL`。既有排序规则、行 ID 序号及公开导出的 `extractRefsFromEditorState` / `ExtractedContentLink` / `LinksRepo.rebuildForSource` 三键返回形状保持不变；提供 `body` 的保存或因 `body_format_version` 过旧/正文需规范化触发的读取期惰性升级会补齐既有文档的 `source_block_id`，仅改标题等省略 `body` 且无需升级的保存不改写已有链接行。
 
 编辑器中的嵌入预览可通过悬停出现的“删除嵌入”按钮移除；点选预览后也可按 Backspace 或 Delete。若整个大纲块只含该嵌入，则一并删除该块；若还含文字或子块，则只删除嵌入节点。删除沿用文档自动保存，并在保存成功后刷新引用次数。

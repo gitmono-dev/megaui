@@ -49,6 +49,10 @@ export type ExtractedContentLink = {
   contextSummary: string;
 };
 
+type ExtractedContentLinkWithSourceBlock = ExtractedContentLink & {
+  sourceBlockId: string | null;
+};
+
 type LexicalWalkNode = {
   type?: string;
   text?: string;
@@ -111,12 +115,7 @@ export function decodeBlockTargetId(encoded: string): { targetDocId: string; tar
   return { targetDocId: encoded.slice(0, index), targetBlockId: encoded.slice(index + 1) };
 }
 
-/**
- * Headless walk of Lexical EditorState JSON collecting resolved mega-ref /
- * mega-block-ref nodes. Unresolved refs (missing targetId) are skipped —
- * they are not indexed until `resolveOrCreateDoc`.
- */
-export function extractRefsFromEditorState(editorStateJSON: string): ExtractedContentLink[] {
+function extractRefsWithSourceBlock(editorStateJSON: string): ExtractedContentLinkWithSourceBlock[] {
   let root: LexicalWalkNode;
   try {
     const parsed = JSON.parse(editorStateJSON) as { root?: LexicalWalkNode };
@@ -125,12 +124,20 @@ export function extractRefsFromEditorState(editorStateJSON: string): ExtractedCo
     return [];
   }
 
-  const out: ExtractedContentLink[] = [];
+  const out: ExtractedContentLinkWithSourceBlock[] = [];
 
-  const walk = (node: LexicalWalkNode, blockSummary: string | null): void => {
+  const walk = (
+    node: LexicalWalkNode,
+    blockSummary: string | null,
+    sourceBlockId: string | null,
+  ): void => {
     if (node.type === "mega-block") {
       const summary = truncateSummary(collectPlainText(node));
-      for (const child of node.children ?? []) walk(child, summary || blockSummary);
+      const nextSourceBlockId =
+        typeof node.blockId === "string" && node.blockId.length > 0 ? node.blockId : null;
+      for (const child of node.children ?? []) {
+        walk(child, summary || blockSummary, nextSourceBlockId);
+      }
       return;
     }
 
@@ -143,6 +150,7 @@ export function extractRefsFromEditorState(editorStateJSON: string): ExtractedCo
           targetKind: node.ref.kind,
           targetId: node.ref.targetId,
           contextSummary: blockSummary ?? truncateSummary(node.ref.targetTitle ?? node.ref.targetId),
+          sourceBlockId,
         });
       }
     }
@@ -159,6 +167,7 @@ export function extractRefsFromEditorState(editorStateJSON: string): ExtractedCo
         contextSummary:
           blockSummary ??
           truncateSummary(node.blockRef.label ?? node.blockRef.sourcePath ?? node.blockRef.targetBlockId),
+        sourceBlockId,
       });
     }
 
@@ -169,13 +178,14 @@ export function extractRefsFromEditorState(editorStateJSON: string): ExtractedCo
         targetKind: megaContentLinkTargetKinds.BLOCK,
         targetId: encodeBlockTargetId(embed.targetDocId, embed.targetBlockId),
         contextSummary: blockSummary ?? embed.targetBlockId,
+        sourceBlockId,
       });
     }
 
-    for (const child of node.children ?? []) walk(child, blockSummary);
+    for (const child of node.children ?? []) walk(child, blockSummary, sourceBlockId);
   };
 
-  walk(root, null);
+  walk(root, null, null);
 
   return out
     .slice()
@@ -185,6 +195,23 @@ export function extractRefsFromEditorState(editorStateJSON: string): ExtractedCo
         left.targetId.localeCompare(right.targetId) ||
         left.contextSummary.localeCompare(right.contextSummary),
     );
+}
+
+function toPublicExtractedLink(row: ExtractedContentLinkWithSourceBlock): ExtractedContentLink {
+  return {
+    targetKind: row.targetKind,
+    targetId: row.targetId,
+    contextSummary: row.contextSummary,
+  };
+}
+
+/**
+ * Headless walk of Lexical EditorState JSON collecting resolved mega-ref /
+ * mega-block-ref nodes. Unresolved refs (missing targetId) are skipped —
+ * they are not indexed until `resolveOrCreateDoc`.
+ */
+export function extractRefsFromEditorState(editorStateJSON: string): ExtractedContentLink[] {
+  return extractRefsWithSourceBlock(editorStateJSON).map(toPublicExtractedLink);
 }
 
 function stableLinkId(sourceType: string, sourceId: string, row: ExtractedContentLink, index: number): string {
@@ -222,18 +249,20 @@ export async function replaceLinksForSourceOnTx(
   sourceId: string,
   bodyJson: string,
 ): Promise<ExtractedContentLink[]> {
-  const extracted = extractRefsFromEditorState(bodyJson);
+  const extractedWithSourceBlock = extractRefsWithSourceBlock(bodyJson);
   await tx
     .delete(megaContentLinks)
     .where(and(eq(megaContentLinks.sourceType, sourceType), eq(megaContentLinks.sourceId, sourceId)));
 
-  if (extracted.length > 0) {
+  const isDocSource = sourceType === megaContentContainerTypes.DOC;
+  if (extractedWithSourceBlock.length > 0) {
     const now = new Date();
     await tx.insert(megaContentLinks).values(
-      extracted.map((row, index) => ({
+      extractedWithSourceBlock.map((row, index) => ({
         id: stableLinkId(sourceType, sourceId, row, index),
         sourceType,
         sourceId,
+        sourceBlockId: isDocSource ? row.sourceBlockId : null,
         targetKind: row.targetKind,
         targetId: row.targetId,
         contextSummary: row.contextSummary,
@@ -241,7 +270,7 @@ export async function replaceLinksForSourceOnTx(
       })),
     );
   }
-  return extracted;
+  return extractedWithSourceBlock.map(toPublicExtractedLink);
 }
 
 /**

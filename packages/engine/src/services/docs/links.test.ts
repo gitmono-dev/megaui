@@ -19,7 +19,7 @@ import {
 } from "@megaui/database";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
 import { MegaNotFoundError, MegaUnauthorizedError } from "../../errors";
 import { seedMegaDatabase } from "../../seed";
@@ -521,6 +521,473 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
       });
       const result = await listDocUnlinked(client.db, acl, mentioningBody, "doc_other", USERS.tianjing.id);
       expect(result.items.some((item) => item.kind === "doc" && item.targetId === SAMPLE_DOC.id)).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-01: attributes nested child ref to child block and trailing outer ref to outer block", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const sourceId = "rn42_01_doc";
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "outer0000001",
+              variant: "text",
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "child0000001",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "Child ref " },
+                    { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target X", targetId: "doc_rn42_x" } },
+                  ],
+                },
+                { type: "text", text: " Outer ref " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target Y", targetId: "doc_rn42_y" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, sourceId, body);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, sourceId)));
+      const byTarget = new Map(rows.map((row) => [row.targetId, row.sourceBlockId]));
+      expect(byTarget.get("doc_rn42_x")).toBe("child0000001");
+      expect(byTarget.get("doc_rn42_y")).toBe("outer0000001");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-02: mega-block-ref records enclosing source block ID rather than target block ID", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const sourceId = "rn42_02_doc";
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "srcblk000002",
+              variant: "text",
+              children: [
+                {
+                  type: "mega-block-ref",
+                  blockRef: {
+                    targetDocId: "doc_tgt_02",
+                    targetBlockId: "tgtblk000002",
+                    label: "Referenced block",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, sourceId, body);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, sourceId)));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.sourceBlockId).toBe("srcblk000002");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-03: both serialized mega-embed forms record enclosing source block ID", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const sourceId = "rn42_03_doc";
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "embblk000001",
+              variant: "text",
+              children: [
+                { type: "mega-embed", embed: { targetDocId: "doc_emb_03", targetBlockId: "tgtEmbObj001" } },
+              ],
+            },
+            {
+              type: "mega-block",
+              blockId: "embblk000002",
+              variant: "text",
+              children: [
+                { type: "mega-embed", text: "{{[[embed]]: ((tgtEmbTxt002))}}", targetDocId: "doc_emb_03" },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, sourceId, body);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, sourceId)));
+      const byTarget = new Map(rows.map((row) => [row.targetId, row.sourceBlockId]));
+      expect(byTarget.get(encodeBlockTargetId("doc_emb_03", "tgtEmbObj001"))).toBe("embblk000001");
+      expect(byTarget.get(encodeBlockTargetId("doc_emb_03", "tgtEmbTxt002"))).toBe("embblk000002");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-04: duplicate refs to the same target in one block produce two rows with that block ID", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const sourceId = "rn42_04_doc";
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "dupblk000004",
+              variant: "text",
+              children: [
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Dup Target", targetId: "doc_dup_04" } },
+                { type: "text", text: " and " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Dup Target", targetId: "doc_dup_04" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, sourceId, body);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, sourceId)));
+      expect(rows.map((row) => row.sourceBlockId)).toEqual(["dupblk000004", "dupblk000004"]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-05: refs with no enclosing mega-block (root-level or inside root mega-table-block) stay indexed with NULL source_block_id", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+
+      // Fixture 1: resolved block ref directly under root
+      const rootRefSource = "rn42_05_root";
+      const rootRefBody = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block-ref",
+              blockRef: {
+                targetDocId: "doc_tgt_05",
+                targetBlockId: "tgtblk000005",
+                label: "Root ref",
+              },
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, rootRefSource, rootRefBody);
+      const rootRows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, rootRefSource)));
+      expect(rootRows).toHaveLength(1);
+      expect(rootRows[0]!.targetId).toBe(encodeBlockTargetId("doc_tgt_05", "tgtblk000005"));
+      expect(rootRows[0]!.sourceBlockId).toBeNull();
+
+      // Fixture 2: resolved ref inside a root-level mega-table-block carrying its own blockId
+      const tableRefSource = "rn42_05_table";
+      const tableRefBody = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-table-block",
+              blockId: "tblblk000005",
+              children: [
+                {
+                  type: "table",
+                  children: [
+                    {
+                      type: "tablerow",
+                      children: [
+                        {
+                          type: "tablecell",
+                          children: [
+                            {
+                              type: "paragraph",
+                              children: [
+                                {
+                                  type: "mega-ref",
+                                  ref: { kind: "doc", targetTitle: "Cell Target", targetId: "doc_cell_05" },
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, tableRefSource, tableRefBody);
+      const tableRows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, tableRefSource)));
+      expect(tableRows).toHaveLength(1);
+      expect(tableRows[0]!.targetId).toBe("doc_cell_05");
+      expect(tableRows[0]!.sourceBlockId).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-06: preserves document traversal order for identical target and summary across different source blocks", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const sourceId = "rn42_06_doc";
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "zzzblk000006",
+              variant: "text",
+              children: [
+                { type: "text", text: "Shared " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Same", targetId: "doc_same_06" } },
+              ],
+            },
+            {
+              type: "mega-block",
+              blockId: "aaablk000006",
+              variant: "text",
+              children: [
+                { type: "text", text: "Shared " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Same", targetId: "doc_same_06" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, sourceId, body);
+      const rows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, sourceId)));
+      const byId = new Map(rows.map((row) => [row.id, row.sourceBlockId]));
+      expect([
+        byId.get(`lnk_doc_${sourceId}_0_doc_doc_same_06`),
+        byId.get(`lnk_doc_${sourceId}_1_doc_doc_same_06`),
+      ]).toEqual(["zzzblk000006", "aaablk000006"]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-07: writes NULL source_block_id for all 10 non-doc container types even when enclosing mega-block exists", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const nonDocTypes = Object.values(megaContentContainerTypes).filter(
+        (type) => type !== megaContentContainerTypes.DOC,
+      );
+      expect(nonDocTypes.slice().sort()).toEqual([
+        "agent_message",
+        "chat_message",
+        "cl",
+        "cl_comment",
+        "doc_comment",
+        "inline_comment",
+        "issue",
+        "issue_comment",
+        "release_note",
+        "reply",
+      ]);
+
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "nonDocBlk007",
+              variant: "text",
+              children: [
+                { type: "text", text: "See " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target 07", targetId: "doc_tgt_07" } },
+              ],
+            },
+          ],
+        },
+      });
+
+      for (const containerType of nonDocTypes) {
+        const sourceId = `rn42_07_${containerType}`;
+        await linksRepo.rebuildForSource(containerType, sourceId, body);
+        const rows = await client.db
+          .select()
+          .from(megaContentLinks)
+          .where(and(eq(megaContentLinks.sourceType, containerType), eq(megaContentLinks.sourceId, sourceId)));
+        expect(rows, containerType).toHaveLength(1);
+        expect(rows[0]!.sourceBlockId, containerType).toBeNull();
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("RN-42-08: keeps all non-source_block_id columns identical to existing rules for doc and non-doc sources under fixed Date", async () => {
+    const client = createDatabaseClient({ connectionString });
+    const fixedDate = new Date("2026-11-30T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(fixedDate);
+    try {
+      const linksRepo = createLinksRepo(client.db);
+
+      const docSourceId = "rn42_08_doc";
+      const docBody = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "outer0000008",
+              variant: "text",
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "child0000008",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "Child ref " },
+                    { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target X", targetId: "doc_rn42_08_x" } },
+                  ],
+                },
+                { type: "text", text: " Outer ref " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target Y", targetId: "doc_rn42_08_y" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, docSourceId, docBody);
+      const docRows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, docSourceId)));
+      expect(
+        docRows
+          .map(({ sourceBlockId: _sourceBlockId, ...rest }) => rest)
+          .sort((a, b) => a.id.localeCompare(b.id)),
+      ).toEqual([
+        {
+          id: `lnk_doc_${docSourceId}_0_doc_doc_rn42_08_x`,
+          sourceType: "doc",
+          sourceId: docSourceId,
+          targetKind: "doc",
+          targetId: "doc_rn42_08_x",
+          contextSummary: "Child ref Target X",
+          createdAt: fixedDate,
+        },
+        {
+          id: `lnk_doc_${docSourceId}_1_doc_doc_rn42_08_y`,
+          sourceType: "doc",
+          sourceId: docSourceId,
+          targetKind: "doc",
+          targetId: "doc_rn42_08_y",
+          contextSummary: "Child ref Target X Outer ref Target Y",
+          createdAt: fixedDate,
+        },
+      ]);
+
+      const clSourceId = "rn42_08_cl";
+      const clBody = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "clblk0000008",
+              variant: "text",
+              children: [
+                { type: "text", text: "See " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Target Z", targetId: "doc_rn42_08_z" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.CL, clSourceId, clBody);
+      const clRows = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.CL), eq(megaContentLinks.sourceId, clSourceId)));
+      expect(
+        clRows.map(({ sourceBlockId: _sourceBlockId, ...rest }) => rest),
+      ).toEqual([
+        {
+          id: `lnk_cl_${clSourceId}_0_doc_doc_rn42_08_z`,
+          sourceType: "cl",
+          sourceId: clSourceId,
+          targetKind: "doc",
+          targetId: "doc_rn42_08_z",
+          contextSummary: "See Target Z",
+          createdAt: fixedDate,
+        },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      await client.close();
+    }
+  });
+
+  it("RN-42-09: extractRefsFromEditorState and rebuildForSource return strictly equal 3-key objects", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const linksRepo = createLinksRepo(client.db);
+      const body = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "pubblk000009",
+              variant: "text",
+              children: [
+                { type: "text", text: "Link " },
+                { type: "mega-ref", ref: { kind: "doc", targetTitle: "Public", targetId: "doc_pub_09" } },
+                {
+                  type: "mega-block-ref",
+                  blockRef: { targetDocId: "doc_pub_09", targetBlockId: "tgtpub000009", label: "Block" },
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      const fromExtract = extractRefsFromEditorState(body);
+      const fromRebuild = await linksRepo.rebuildForSource(megaContentContainerTypes.DOC, "rn42_09_doc", body);
+      expect(fromRebuild).toEqual(fromExtract);
+      expect(fromExtract.length).toBe(2);
+      for (const item of [...fromExtract, ...fromRebuild]) {
+        expect(Reflect.ownKeys(item).sort()).toEqual(["contextSummary", "targetId", "targetKind"]);
+      }
     } finally {
       await client.close();
     }
