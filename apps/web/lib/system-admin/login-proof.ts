@@ -4,10 +4,13 @@ import { getPool } from "@megaui/database";
 import { MegaConflictError, MegaForbiddenError, MegaUnauthorizedError } from "@megaui/engine";
 import { createEmailSender } from "@megaui/email";
 
-import { consumeSystemAdminBootstrap } from "@/lib/system-admin/bootstrap";
-import { systemAdminCredentialAllowed } from "@/lib/enterprise-session";
-import { resolveAuthMailRuntime } from "@/lib/email-runtime";
-import { getRuntimeSecrets } from "@/lib/env";
+import { consumeSystemAdminBootstrap } from "./bootstrap";
+import { resolveAuthMailRuntime } from "../email-runtime";
+import { getRuntimeSecrets } from "../env";
+
+function isImpersonatedSession(impersonatedBy: string | null | undefined): boolean {
+  return typeof impersonatedBy === "string" && impersonatedBy.trim() !== "";
+}
 
 const ASCII_EMAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
@@ -31,8 +34,7 @@ export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Prom
       `select impersonated_by from "session" where id = $1`,
       [input.sessionId],
     );
-    const impersonated = session.rows[0]?.impersonated_by;
-    if (typeof impersonated === "string" && impersonated.trim() !== "") {
+    if (isImpersonatedSession(session.rows[0]?.impersonated_by)) {
       await client.query("commit");
       return;
     }
@@ -117,7 +119,7 @@ export async function recordOAuthSessionProof(input: { readonly id: string; read
     `select impersonated_by from "session" where id = $1`,
     [input.id],
   );
-  if (!systemAdminCredentialAllowed({ impersonatedBy: session.rows[0]?.impersonated_by ?? null })) return;
+  if (isImpersonatedSession(session.rows[0]?.impersonated_by)) return;
   const account = await pool.query<{ provider_id: string }>(
     `select provider_id from account where user_id = $1 order by created_at desc limit 1`,
     [input.userId],
