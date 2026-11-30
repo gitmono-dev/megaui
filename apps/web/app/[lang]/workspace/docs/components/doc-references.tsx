@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 export interface DocLinkedRefItem {
   contextSummary: string | null;
   href: string;
+  sourceBlockId?: string;
   sourceId: string;
+  sourcePath?: string[];
   sourceTitle: string;
   sourceType: string;
   targetBlockId?: string;
@@ -153,6 +156,19 @@ const itemRowStyle = {
   gap: MEGA_SPACING_TOKENS[1],
 } as const;
 
+const pathStyle = {
+  color: MEGA_TOKENS.muted,
+  fontSize: "calc(var(--mega-density-font-size) - 2px)",
+  lineHeight: 1.4,
+} as const;
+
+const itemLinkStyle = {
+  color: MEGA_TOKENS.text,
+  display: "grid",
+  gap: MEGA_SPACING_TOKENS[1],
+  textDecoration: "none",
+} as const;
+
 const summaryStyle = {
   color: MEGA_TOKENS.text,
   fontSize: "var(--mega-density-font-size)",
@@ -208,18 +224,43 @@ export function DocReferences({
                   {group.items.map((refItem, index) => {
                     const contextText = nonEmptySummary(refItem.contextSummary);
                     const targetText = nonEmptySummary(refItem.targetBlockSummary);
+                    const hasSummaries = Boolean(contextText || targetText);
+                    const pathSegments = Array.isArray(refItem.sourcePath) ? refItem.sourcePath : [];
                     return (
                       <li data-mega-docs="linked-ref-item" key={index} style={itemRowStyle}>
-                        {contextText ? (
-                          <span data-mega-docs="linked-ref-summary" style={summaryStyle}>
-                            {contextText}
-                          </span>
+                        {pathSegments.length > 0 ? (
+                          <div data-mega-docs="linked-ref-path" style={pathStyle}>
+                            {pathSegments.map((segment, segIndex) => (
+                              <Fragment key={segIndex}>
+                                {segIndex > 0 ? <span aria-hidden="true"> › </span> : null}
+                                <span>{segment}</span>
+                              </Fragment>
+                            ))}
+                          </div>
                         ) : null}
-                        {targetText ? (
-                          <span data-mega-docs="linked-ref-summary" style={targetSummaryStyle}>
-                            {targetText}
-                          </span>
-                        ) : null}
+                        <Link
+                          data-mega-docs="linked-ref-item-link"
+                          href={resolveWorkspaceHref(workspaceBase, refItem.href)}
+                          style={itemLinkStyle}
+                        >
+                          {hasSummaries ? (
+                            <>
+                              {contextText ? (
+                                <span data-mega-docs="linked-ref-summary" style={summaryStyle}>
+                                  {contextText}
+                                </span>
+                              ) : null}
+                              {contextText && targetText ? " " : null}
+                              {targetText ? (
+                                <span data-mega-docs="linked-ref-summary" style={targetSummaryStyle}>
+                                  {targetText}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            refItem.sourceTitle
+                          )}
+                        </Link>
                       </li>
                     );
                   })}

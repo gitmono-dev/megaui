@@ -122,4 +122,119 @@ describe('useBlockDeepLinkHighlight', () => {
     expect(inside).toHaveAttribute('data-mega-block-highlight', 'true')
     expect(outside).not.toHaveAttribute('data-mega-block-highlight')
   })
+
+  it('RN-37-04: removes data-collapsed on target ancestors before scrollIntoView while leaving unrelated collapsed blocks collapsed', () => {
+    let grandparentCollapsedAtScroll: string | null = 'not-called'
+    let parentCollapsedAtScroll: string | null = 'not-called'
+    let unrelatedCollapsedAtScroll: string | null = 'not-called'
+
+    const scrollIntoView = vi
+      .spyOn(HTMLElement.prototype, 'scrollIntoView')
+      .mockClear()
+      .mockImplementation(() => {
+        grandparentCollapsedAtScroll =
+          document.querySelector('[data-block-id="gp"]')?.getAttribute('data-collapsed') ?? null
+        parentCollapsedAtScroll =
+          document.querySelector('[data-block-id="par"]')?.getAttribute('data-collapsed') ?? null
+        unrelatedCollapsedAtScroll =
+          document.querySelector('[data-block-id="other"]')?.getAttribute('data-collapsed') ?? null
+      })
+
+    try {
+      function CollapsedHarness() {
+        const containerRef = useRef<HTMLDivElement | null>(null)
+        useBlockDeepLinkHighlight('deep-target', true, containerRef)
+        return (
+          <div ref={containerRef} data-testid="scope">
+            <div data-block-id="gp" data-collapsed="true">
+              <div data-block-id="par" data-collapsed="true">
+                <div data-block-id="deep-target">Deep target</div>
+              </div>
+            </div>
+            <div data-block-id="other" data-collapsed="true">
+              <div data-block-id="other-child">Unrelated child</div>
+            </div>
+          </div>
+        )
+      }
+
+      render(React.createElement(CollapsedHarness))
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(grandparentCollapsedAtScroll).toBeNull()
+      expect(parentCollapsedAtScroll).toBeNull()
+      expect(unrelatedCollapsedAtScroll).toBe('true')
+      expect(document.querySelector('[data-block-id="other"]')).toHaveAttribute('data-collapsed', 'true')
+    } finally {
+      scrollIntoView.mockRestore()
+    }
+  })
+
+  it('RN-37-05: clears previous target highlight immediately on blockParam transition (A -> B -> empty) and on hook unmount before timer expiry', () => {
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      function TransitionHarness({ blockParam }: { blockParam: string }) {
+        const containerRef = useRef<HTMLDivElement | null>(null)
+        useBlockDeepLinkHighlight(blockParam, true, containerRef)
+        return (
+          <div ref={containerRef} data-testid="transition-scope">
+            <div data-block-id="blk-a">Block A</div>
+            <div data-block-id="blk-b">Block B</div>
+          </div>
+        )
+      }
+
+      const { rerender, unmount } = render(React.createElement(TransitionHarness, { blockParam: 'blk-a' }))
+      const blkA = document.querySelector('[data-block-id="blk-a"]')!
+      const blkB = document.querySelector('[data-block-id="blk-b"]')!
+      expect(blkA).toHaveAttribute('data-mega-block-highlight', 'true')
+
+      act(() => {
+        vi.advanceTimersByTime(100)
+      })
+      rerender(React.createElement(TransitionHarness, { blockParam: 'blk-b' }))
+      expect(blkA).not.toHaveAttribute('data-mega-block-highlight')
+      expect(blkB).toHaveAttribute('data-mega-block-highlight', 'true')
+
+      act(() => {
+        vi.advanceTimersByTime(100)
+      })
+      rerender(React.createElement(TransitionHarness, { blockParam: '' }))
+      expect(blkB).not.toHaveAttribute('data-mega-block-highlight')
+      unmount()
+
+      // Separate unmount case: target element stays in host DOM after hook component unmounts
+      function HookOnly({
+        blockParam,
+        containerRef,
+      }: {
+        blockParam: string
+        containerRef: React.RefObject<HTMLDivElement | null>
+      }) {
+        useBlockDeepLinkHighlight(blockParam, true, containerRef)
+        return null
+      }
+
+      function HostKeepingTarget({ mountHook }: { mountHook: boolean }) {
+        const containerRef = useRef<HTMLDivElement | null>(null)
+        return (
+          <div ref={containerRef} data-testid="host-scope">
+            <div data-block-id="stay">Stay block</div>
+            {mountHook ? React.createElement(HookOnly, { blockParam: 'stay', containerRef }) : null}
+          </div>
+        )
+      }
+
+      const host = render(React.createElement(HostKeepingTarget, { mountHook: true }))
+      const stay = document.querySelector('[data-block-id="stay"]')!
+      expect(stay).toHaveAttribute('data-mega-block-highlight', 'true')
+
+      act(() => {
+        vi.advanceTimersByTime(100)
+      })
+      host.rerender(React.createElement(HostKeepingTarget, { mountHook: false }))
+      expect(stay).not.toHaveAttribute('data-mega-block-highlight')
+    } finally {
+      scrollIntoView.mockRestore()
+    }
+  })
 })

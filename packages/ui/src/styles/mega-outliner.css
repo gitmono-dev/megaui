@@ -507,6 +507,12 @@
   display: none;
 }
 
+/* RN-37: keep the focused target and its ancestor chain visible even under collapsed ancestors, while hiding unrelated siblings. */
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block]:not([data-mega-content="reader"] *)[data-collapsed="true"] > [data-mega-block][data-mega-block-focus="ancestor"],
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block]:not([data-mega-content="reader"] *)[data-collapsed="true"] > [data-mega-block][data-mega-block-focus="target"] {
+  display: revert;
+}
+
 [data-mega-content="outliner"] [data-mega-block="h1"]:not([data-mega-content="reader"] *) {
   font-size: calc(var(--mega-density-font-size, 15px) + 11px);
   font-weight: 800;

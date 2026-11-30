@@ -1,9 +1,10 @@
 "use client";
 
-import { type ReactNode, type RefObject } from "react";
+import { useSearchParams } from "next/navigation";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import type { Doc } from "@megaui/core";
-import { MegaContentReader } from "@megaui/ui/content/reader";
+import { MegaContentReader, useBlockDeepLinkHighlight } from "@megaui/ui/content/reader";
 import { ShellAvatar } from "@megaui/ui/shell";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_SURFACE_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -210,15 +211,7 @@ function articleBody({
               {labels.emptyBody}
             </p>
           ) : null}
-          <div data-mega-docs="reader">
-            <MegaContentReader
-              blockRefLabels={labels.blockRefs}
-              createLabel={labels.createRefPage}
-              embedLabels={labels.embeds}
-              stateJSON={doc.body}
-              workspaceBase={workspaceBase}
-            />
-          </div>
+          <DocArticleReader body={doc.body} labels={labels} workspaceBase={workspaceBase} />
         </>
       );
     default: {
@@ -226,4 +219,31 @@ function articleBody({
       throw new Error(`unhandled DocArticle variant: ${_exhaustive}`);
     }
   }
+}
+
+function DocArticleReader({
+  body,
+  labels,
+  workspaceBase,
+}: {
+  body: string;
+  labels: DocArticleLabels;
+  workspaceBase: string;
+}) {
+  const searchParams = useSearchParams();
+  const readerRef = useRef<HTMLDivElement>(null);
+  const blockParam = searchParams?.get("block") ?? "";
+  useBlockDeepLinkHighlight(blockParam, true, readerRef);
+
+  return (
+    <div data-mega-docs="reader" ref={readerRef}>
+      <MegaContentReader
+        blockRefLabels={labels.blockRefs}
+        createLabel={labels.createRefPage}
+        embedLabels={labels.embeds}
+        stateJSON={body}
+        workspaceBase={workspaceBase}
+      />
+    </div>
+  );
 }

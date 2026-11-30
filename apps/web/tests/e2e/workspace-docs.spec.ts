@@ -483,15 +483,15 @@ test.describe("workspace docs (WA-12)", () => {
       const references = page.locator('[data-mega-docs="linked-ref"]');
       await expect(references).toHaveCount(3);
       const repeated = references.nth(0);
-      await expect(repeated.locator("a")).toHaveText("Mega2");
-      await expect(repeated.locator("a")).toHaveAttribute("href", "/en/workspace/docs/doc_other");
+      await expect(repeated.locator('[data-mega-docs="linked-ref-title"]')).toHaveText("Mega2");
+      await expect(repeated.locator('[data-mega-docs="linked-ref-title"]')).toHaveAttribute("href", "/en/workspace/docs/doc_other");
       await expect(repeated.locator("sup")).toHaveText("2");
-      await expect(references.nth(1).locator("a")).toHaveAttribute("href", "/en/workspace/docs/doc_same_title");
-      await expect(references.nth(2).locator("a")).toHaveAttribute("href", "/en/workspace/issues/doc_other");
+      await expect(references.nth(1).locator('[data-mega-docs="linked-ref-title"]')).toHaveAttribute("href", "/en/workspace/docs/doc_same_title");
+      await expect(references.nth(2).locator('[data-mega-docs="linked-ref-title"]')).toHaveAttribute("href", "/en/workspace/issues/doc_other");
       await expect(references.nth(1).locator("sup")).toHaveCount(0);
       await expect(references.nth(2).locator("sup")).toHaveCount(0);
       const positions = await repeated.evaluate((el) => {
-        const link = el.querySelector("a")!;
+        const link = el.querySelector('[data-mega-docs="linked-ref-title"]')!;
         const title = document.createRange();
         title.selectNodeContents(link.firstChild!);
         return { titleTop: title.getBoundingClientRect().top, countTop: el.querySelector("sup")!.getBoundingClientRect().top };

@@ -37,7 +37,7 @@ End-to-end coverage of `/[lang]/workspace/docs` library (grid/search/new/empty/e
 - Create navigates to `/docs/[id]` (writable when signed in; `/edit` only redirects).
 - Writable pages hide `edit-entry`, put save/collab chips in `chrome`, and do not render `empty-body`. Readonly empty copy has no `/edit` link.
 - Linked / Unlinked references render below the editor/reader and above comments (`linked-refs` / `unlinked-refs`). Sidebar no longer has `backlinks`.
-- Backlinks 按来源类型与 ID 合并并保留首次出现顺序；同一来源的页面链接与块引用／嵌入合计，超过一次显示标题右上角数字，单次不显示数字。标题链接使用 `data-mega-docs="linked-ref-title"`（文档来源固定指向来源文档首页，不含 `?block=`；非文档来源沿用条目 `href` 及其片段）；标题下每次引用渲染一个 `data-mega-docs="linked-ref-item"`，并在 `contextSummary` 与 `targetBlockSummary` 非空时各自显示为 `data-mega-docs="linked-ref-summary"`。同名但不同 ID 或类型的来源不合并；聚焦块页面沿用整篇文档的汇总范围。
+- Backlinks 按来源类型与 ID 合并并保留首次出现顺序；同一来源的页面链接与块引用／嵌入合计，超过一次显示标题右上角数字，单次不显示数字。标题链接使用 `data-mega-docs="linked-ref-title"`（文档来源固定指向来源文档首页，不含 `?block=`；非文档来源沿用条目 `href` 及其片段），分组 E2E 以该标题标记定位每组唯一标题链接；标题下每次引用渲染一个 `data-mega-docs="linked-ref-item"`，来源路径非空时在摘要之前渲染 `data-mega-docs="linked-ref-path"`，每条引用由 `data-mega-docs="linked-ref-item-link"` 包裹全部非空 `data-mega-docs="linked-ref-summary"`（双摘要均为空时以来源标题兜底）。同名但不同 ID 或类型的来源不合并；聚焦块页面沿用整篇文档的汇总范围。
 - Comments BFF list+create is in scope (ADR-DC-01); e2e stubs GET/POST payloads. Composer shows for signed-in readers without `?v=`.
 - Signed-in workspace users can read and edit docs by default; anonymous requests remain denied and only owners can manage/delete.
 - Graph / editor deferred to WA-13.
