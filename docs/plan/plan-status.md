@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **最后快照：** `2026-12-01 17:59:20 UTC`（仓库基线 `megaui` `main` `e2f6ab5158e6`；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
+> **最后快照：** `2026-12-01 21:20:48 UTC`（仓库基线 `megaui` `main` `e323c46b9008`；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
 > **本文件是 `megaui` 全仓计划的单一执行状况视图**，按任务卡粒度汇总每一份计划的执行状态，并登记计划内的延后决策/实施项（`DEFER-*`）与跨计划/外部依赖（`DEP-*`）。**任何执行计划的 Agent 在完成或推进一张任务卡时，必须在同一精确提交中同步更新本文件**；新建计划时必须在「一、计划一览」与 [`README.md`](README.md) 各登记一行，并把本文件的更新义务写入新计划的「使用规则」或修订历史。
 >
@@ -21,6 +21,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
+| [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md) | Bot 管理后台、短期动态 Grant 与专用 Bot API（Plan B · 承接 `DEFER-ADM-02`） | 未启动 | **0 / 44 张活动卡**（`BOT-01`、`BOT-31`、`BOT-02`、`BOT-32`、`BOT-19`、`BOT-03`、`BOT-33`、`BOT-26`、`BOT-04`、`BOT-27`、`BOT-05`、`BOT-34`、`BOT-06`、`BOT-20`、`BOT-35`、`BOT-07`、`BOT-21`、`BOT-36`、`BOT-08`、`BOT-22`、`BOT-09`、`BOT-10`、`BOT-37`、`BOT-42`、`BOT-28`、`BOT-29`、`BOT-30`、`BOT-41`、`BOT-44`、`BOT-43`、`BOT-40`、`BOT-45`、`BOT-11`、`BOT-38`、`BOT-23`、`BOT-12`、`BOT-24`、`BOT-13`、`BOT-18`、`BOT-14`、`BOT-39`、`BOT-15`、`BOT-16`、`BOT-17` 全部 `pending` / 空；原 `BOT-25` 已于 R6 并回 `BOT-01` 退役不复用；原子 Drizzle Schema + `db:generate` 前滚迁移 `<NNNN>_*` + 快照链与用户外键 `RESTRICT` → 禁删触发器与 GC-15 双文档授权规范 + Bot/2 槽 Token/动态 Grant 实时交集 + `/[lang]/workspace/admin/bots` 与一次明文弹窗（承接 `DEFER-ADM-02`）+ 设置页 `"bot-grants"` 与同步弹窗 + `/api/mega/bot/v1/**` 双凭据/无会话 FSL-156/60s HS256 + Mega2 Code/真实 3 类 CL 协作写/Traces 代理 + PG 双列原子 CAS（Expand 阶段即透传 HTTP 可选字段，双人协同零 `409`）& 全量分代房间 `:e<N>` & 版本恢复/E2E 迁移 & Enforce 开关 `BOT-40`（缺字段抛既有 `409 MEGA_CONFLICT` 兼容旧标签页，配合 `BOT-29` `epoch>1` 兜底保回滚安全）& Bot 专用事务原语 `BOT-45` + Docs/Channels 委托写与双主体归因徽标 UI + 严格 no-code 7 表面兼容审计卡 `BOT-15`；`REL-BOT-01` G-12 末尾单次双仓 `patch` 发布［唯一权威版本面 `../mega2/Cargo.toml`］；开工前置 `DEP-BOT-01` [`HSG-05`]、`DEP-BOT-02` [`../mega2` `SPB`] 与 `DEP-BOT-04` [`SPB` 双仓发版完成]；R7 双审 PASS 已入库。最近更新：`2026-12-01 21:20:48 UTC`） |
 | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md) | 认证安全（人类会话守卫与 `get-session` 隔离） | 未启动 | **0 / 7 张活动卡**（`HSG-01`、`HSG-06`、`HSG-07`、`HSG-02..HSG-05` 全部 `pending` / 空；承接 `../mega2` `DEFER-BRH-01` / `DEP-BRH-02`，锁定 Better Auth 运行期纯人类插件白名单、全树 AST 静态守卫、共享纯 Cookie 请求头工具、`/api/auth/get-session` 与 `enterprise-session` 统一拒绝非 Cookie 凭据头；采用 `REL-HSG-01` G-12 计划级单次 `patch` 双仓发布 · megaui 成员逐卡推送变体；开工前置：`DEP-HSG-01` Stage 0 双仓发版收口；**R7 达成 Codex + Claude 双审 `PASS`（0 P0 / 0 P1）并入库 `origin/main`**。最近更新：`2026-12-01 17:59:20 UTC`） |
 | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) | 系统管理员后台 | 实施中 | **实施中**。已完成 `ADM-18`、`ADM-01`、`ADM-17`、`ADM-19`、`ADM-33`、`ADM-35`、`ADM-31`、`ADM-02`、`ADM-36`、`ADM-03`、`ADM-34`、`ADM-20`、`ADM-04`、`ADM-21`、`ADM-05`、`ADM-06`、`ADM-07`、`ADM-32`、`ADM-08`、`ADM-09`、`ADM-22`、`ADM-10`、`ADM-23`、`ADM-11`、`ADM-24`、`ADM-25`、`ADM-12`、`ADM-13`、`ADM-26`、`ADM-27`、`ADM-14`、`ADM-15`、`ADM-28`、`ADM-16`、`ADM-29`。其余 1 张活动卡 `pending` / 空。已书面裁定发布顺序：等待 `plan-20261126` 的 `RN-23` 完成后再进行本计划双仓发布。最近更新：`2026-11-30 03:36:16 UTC`。 |
 | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版；2026-11-30 09:59:31 UTC 用户书面授权跳过逐卡等待 `Omarch-Server` 绿灯）**全部 21 张发版前置卡（RN-45、RN-25、RN-02、RN-33、RN-03、RN-40、RN-34、RN-35、RN-26、RN-36、RN-04、RN-05、RN-41、RN-07、RN-42、RN-08、RN-44、RN-43、RN-06、RN-37 与 RN-46）均为 `in-progress` / `locally-accepted`，仅发布卡 `RN-23` 与终态收口 `RN-24` 仍 `pending` / 空，当前卡 `RN-46`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除上述 21 张前置卡外 `RN-23` 与 `RN-24` 仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-30 13:58:27 UTC`。最近观察推送门 `RN-37`（`cc2e175`）`run 46432175921 / attempt 1 / in_progress`（截至 `2026-11-30 13:58:27 UTC`；用户授权跳过逐卡等待 `Omarch-Server` 绿灯）。 |
@@ -30,6 +31,57 @@
 ---
 
 ## 二、未启动的计划与卡
+
+### `plan-20261201-bot-admin-delegated-api.md`（Bot 管理后台、短期动态 Grant 与专用 Bot API，44 张活动卡全串行；原 `BOT-25` 已并回 `BOT-01` 退役）
+
+执行顺序：`BOT-01 → BOT-31 → BOT-02 → BOT-32 → BOT-19 → BOT-03 → BOT-33 → BOT-26 → BOT-04 → BOT-27 → BOT-05 → BOT-34 → BOT-06 → BOT-20 → BOT-35 → BOT-07 → BOT-21 → BOT-36 → BOT-08 → BOT-22 → BOT-09 → BOT-10 → BOT-37 → BOT-42 → BOT-28 → BOT-29 → BOT-30 → BOT-41 → BOT-44 → BOT-43 → BOT-40 → BOT-45 → BOT-11 → BOT-38 → BOT-23 → BOT-12 → BOT-24 → BOT-13 → BOT-18 → BOT-14 → BOT-39 → BOT-15 → BOT-16 → BOT-17`（`REL-BOT-01`：G-12 megaui 成员逐卡推送变体，独立 no-code 7 表面兼容审计卡 `BOT-15` 补记 `BOT-39`，唯一双仓 `patch` 发布点 `BOT-16` 补记 `BOT-15` 并仅递增 `../mega2/Cargo.toml`，组外终态仅证据收口 `BOT-17` 并关闭 `DEFER-ADM-02`）。开工前置：`DEP-BOT-01`（`HSG-05` 收口）、`DEP-BOT-02`（`../mega2` `SPB` 契约对齐与收口）与 `DEP-BOT-04`（`SPB` 双仓发版完成）。R7 双审 PASS 已入库（`2026-12-01 21:20:48 UTC`）。
+
+| Phase | 卡 | 简述 | 类型 | Lifecycle / Acceptance | 说明 |
+|---|---|---|---|---|---|
+| Phase 0 | `BOT-01` | Drizzle Bot/Token/Grant Schema + `drizzle-kit generate` 前滚迁移 `<NNNN>_*` 与快照链 | `migration` | `pending` / 空 | 等待 `DEP-BOT-01`/`02`/`04` |
+| Phase 0 | `BOT-31` | PG `BEFORE DELETE`/`BEFORE TRUNCATE` 触发器与 GC-15 非 owner 授权规范（双文档同步） | `migration` | `pending` / 空 | 依赖 `BOT-01`（自 `BOT-01` 拆出） |
+| Phase 0 | `BOT-02` | `@megaui/engine` Bot `createBot`/`getBot`/`listBots` 与输入校验 | `implementation` | `pending` / 空 | 依赖 `BOT-31` |
+| Phase 0 | `BOT-32` | `@megaui/engine` Bot `updateBot`、软停用级联与 `reactivateBot` | `implementation` | `pending` / 空 | 依赖 `BOT-02`（自 `BOT-02` 拆出） |
+| Phase 0 | `BOT-19` | `@megaui/engine` Bot Token 2 槽并发锁、一次性明文与 `timingSafeEqual` | `implementation` | `pending` / 空 | 依赖 `BOT-32`（自 `BOT-02` 拆出） |
+| Phase 0 | `BOT-03` | `@megaui/engine` Grant `issueBotGrant` TTL 与 scope/path 子集校验 | `implementation` | `pending` / 空 | 依赖 `BOT-19` |
+| Phase 0 | `BOT-33` | `@megaui/engine` Grant `mgrant_` 一次性秘密、`listUserBotGrants` 与 `revokeBotGrant` | `implementation` | `pending` / 空 | 依赖 `BOT-03`（自 `BOT-03` 拆出） |
+| Phase 0 | `BOT-26` | `@megaui/engine` Grant 运行时 `grant ∩ bot` 交集（含混合 Grant）与事务登记 | `implementation` | `pending` / 空 | 依赖 `BOT-33`（自 `BOT-03` 拆出） |
+| Phase 1 | `BOT-04` | `/api/mega/system-admin/bots/**` Bot CRUD/停用/启用 BFF 与审计 | `implementation` | `pending` / 空 | 依赖 `BOT-26` |
+| Phase 1 | `BOT-27` | `/api/mega/system-admin/bots/:id/tokens/**` 轮换/吊销 BFF 与零明文审计 | `implementation` | `pending` / 空 | 依赖 `BOT-04`（自 `BOT-04` 拆出） |
+| Phase 1 | `BOT-05` | `/[lang]/workspace/admin/bots` 后台页、Bot CRUD 表单与双语 i18n | `implementation` | `pending` / 空 | 依赖 `BOT-27` |
+| Phase 1 | `BOT-34` | Admin Bot Token 轮换 UI、一次性明文弹窗与 Playwright E2E | `implementation` | `pending` / 空 | 依赖 `BOT-05`（自 `BOT-05` 拆出） |
+| Phase 1 | `BOT-06` | 人类同步动态 Grant BFF `/api/mega/bot-grants/**` | `implementation` | `pending` / 空 | 依赖 `BOT-34` |
+| Phase 1 | `BOT-20` | 设置页 `"bot-grants"` 分区、Grant 列表、一键吊销与双语 i18n | `implementation` | `pending` / 空 | 依赖 `BOT-06`（自 `BOT-06` 拆出） |
+| Phase 1 | `BOT-35` | 同步 Grant 授权弹窗（TTL/一次展示/倒计时/零 Token）与 E2E | `implementation` | `pending` / 空 | 依赖 `BOT-20`（自 `BOT-20` 拆出） |
+| Phase 2 | `BOT-07` | 60s HS256 `X-Mega-Service-Assertion` 签名器与运行期懒读配置 | `implementation` | `pending` / 空 | 依赖 `BOT-35` |
+| Phase 2 | `BOT-21` | `/api/mega/bot/v1/**` 双凭据中间件、无会话 FSL-156 解析与空路径分流 | `implementation` | `pending` / 空 | 依赖 `BOT-07`（自 `BOT-07` 拆出） |
+| Phase 2 | `BOT-36` | `GET /api/mega/bot/v1/whoami`、零凭据回显与 `HSG` `get-session` 回归 | `implementation` | `pending` / 空 | 依赖 `BOT-21`（自 `BOT-21` 拆出） |
+| Phase 2 | `BOT-08` | Mega2 共享代理与 Bot Code 只读路由（含 `/tree/{content-hash,dir-hash}`） | `implementation` | `pending` / 空 | 依赖 `BOT-36` |
+| Phase 2 | `BOT-22` | Bot CL 只读与真实 3 类 CL 协作写代理（禁 `merge`/`close`/`reopen`） | `implementation` | `pending` / 空 | 依赖 `BOT-08`（自 `BOT-08` 拆出） |
+| Phase 2 | `BOT-09` | Bot Traces 只读 9 端点代理（同形 `404` 与零 transcript 日志） | `implementation` | `pending` / 空 | 依赖 `BOT-22` |
+| Phase 2 | `BOT-10` | 分代文档房间命名（`:e<N>`）与 `apps/collab-server/tsconfig.test.json` | `implementation` | `pending` / 空 | 依赖 `BOT-09` |
+| Phase 2 | `BOT-37` | `collab-server` `room-lock.ts` 与 `POST /internal/room-lock/acquire` | `implementation` | `pending` / 空 | 依赖 `BOT-10`（自 `BOT-10` 拆出） |
+| Phase 2 | `BOT-42` | `collab-server` `POST /internal/room-lock/{verify,release}` 与分代下限驱逐 | `implementation` | `pending` / 空 | 依赖 `BOT-37`（自 `BOT-37` 拆出） |
+| Phase 2 | `BOT-28` | `collab-server` `onAuthenticate` 锁门、`error.reason` 透传与 `reset` `409` | `implementation` | `pending` / 空 | 依赖 `BOT-42`（自 `BOT-10` 拆出） |
+| Phase 2 | `BOT-29` | Expand：PG `saveDoc` 双列 CAS（`epoch>1` 缺省即 `409`）+ HTTP 可选透传 + Bot 强制版本快照 | `implementation` | `pending` / 空 | 依赖 `BOT-28` |
+| Phase 2 | `BOT-30` | 前端 `collab.tsx` `room-write-locked` 重试与 `doc-epoch-stale` 上报 | `implementation` | `pending` / 空 | 依赖 `BOT-29` |
+| Phase 2 | `BOT-41` | 前端 `doc-writer.tsx` 分代房间、队列基线与分代重载草稿只读隔离 | `implementation` | `pending` / 空 | 依赖 `BOT-30`（自 `BOT-30` 拆出） |
+| Phase 2 | `BOT-44` | 文档版本恢复 `page.tsx:279` 与 3 份 E2E（含 catalog）迁移至 `expectedBotWriteEpoch` | `implementation` | `pending` / 空 | 依赖 `BOT-41`（自 `BOT-41` 拆出） |
+| Phase 2 | `BOT-43` | Presence (`use-doc-presence.ts`) 与 Live Embed (`embed-live.tsx`) 迁移至分代房间名 | `implementation` | `pending` / 空 | 依赖 `BOT-44`（自 `BOT-41` 拆出） |
+| Phase 2 | `BOT-40` | Enforce：HTTP `/docs/:id/save` 强制必填（抛既有 `409 MEGA_CONFLICT` 兼容旧标签页）与真实 E2E 回归 | `implementation` | `pending` / 空 | 依赖 `BOT-43`（自 `BOT-29` 拆出） |
+| Phase 2 | `BOT-45` | Bot 文档事务原语：`saveDoc` Bot 专用超时/`beforeCommit` 与 `createDoc(tx, actorBotId)` | `implementation` | `pending` / 空 | 依赖 `BOT-40`（自 `BOT-40` 拆出） |
+| Phase 2 | `BOT-11` | Bot 文档新建（同事务登记 Grant 资源）与读取 API | `implementation` | `pending` / 空 | 依赖 `BOT-45` |
+| Phase 2 | `BOT-38` | 复用 `internal-bridge.ts` 实现 `room-lock-client.ts` 写锁客户端 | `implementation` | `pending` / 空 | 依赖 `BOT-11`（自 `BOT-23` 拆出） |
+| Phase 2 | `BOT-23` | Bot 文档编辑 `PUT /docs/[id]`（必填 `expectedBodyRevision` + 双层围栏 + 版本快照） | `implementation` | `pending` / 空 | 依赖 `BOT-38`（自 `BOT-11` 拆出） |
+| Phase 2 | `BOT-12` | Bot Channels 新建 `POST /channels`（同事务登记 Grant 资源、禁 `dm`） | `implementation` | `pending` / 空 | 依赖 `BOT-23` |
+| Phase 2 | `BOT-24` | Bot Channels 发言 `POST /channels/[id]/messages`（`actorBotId` + 实时提示） | `implementation` | `pending` / 空 | 依赖 `BOT-12`（自 `BOT-12` 拆出） |
+| Phase 2 | `BOT-13` | `@megaui/core` `BotAttribution` DTO 与 `@megaui/engine` 批量投影（无 N+1） | `implementation` | `pending` / 空 | 依赖 `BOT-24` |
+| Phase 2 | `BOT-18` | `@megaui/ui` `BotAttributionBadge` 与 `ChatMessage` 归因插槽 | `implementation` | `pending` / 空 | 依赖 `BOT-13`（自 `BOT-13` 拆出） |
+| Phase 2 | `BOT-14` | Docs 前端双主体归因徽标接线、i18n 与 Docs 归因 E2E | `implementation` | `pending` / 空 | 依赖 `BOT-18` |
+| Phase 2 | `BOT-39` | Channels 前端双主体归因徽标、`message-list.tsx` 分组修正与 E2E | `implementation` | `pending` / 空 | 依赖 `BOT-14`（自 `BOT-14` 拆出） |
+| Phase 3 | `BOT-15` | `ADR-BOT-06` 7 表面兼容审计与最终树 20 项逐文件聚合验收（no-code） | `audit` | `pending` / 空 | 依赖 `BOT-39`（自 `BOT-16` 拆出） |
+| Phase 3 | `BOT-16` | `REL-BOT-01` 唯一双仓 `patch` 发布（`../mega2/Cargo.toml` 权威版本面）与两仓 D 门 | `release` | `pending` / 空 | 唯一双仓 `patch` 发布点（`../mega2/Cargo.toml`） |
+| Phase 3 | `BOT-17` | 组外终态证据与状态收口（无版本，关闭 `DEFER-ADM-02`） | `release` | `pending` / 空 | `BOT-16` 两仓 Docker D 全绿后收口关闭 `DEFER-ADM-02` |
 
 ### `plan-20261201-human-session-guard.md`（人类会话守卫与 `get-session` 隔离，7 张活动卡全串行）
 
@@ -116,7 +168,7 @@
 | ID | 延后内容 | 原因 | 重启条件 | 承接位置 |
 |---|---|---|---|---|
 | `DEFER-ADM-01` | Orion 列表、取消、targets、worker 状态和 WebSocket 管理页 | pin 的 `router()` 没有这些 JSON 路由 | 新 revision 注册路径并更新 pin | 新日期计划 |
-| `DEFER-ADM-02` | bot 安装和 token | 一次性明文不进本期 | 用户明确要求并规定展示方式 | 新日期计划 |
+| `DEFER-ADM-02` | bot 安装和 token | 一次性明文不进本期 | 用户明确要求并规定展示方式 | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（`DEP-BOT-03`，待 `BOT-17` 收口关闭） |
 | `DEFER-ADM-03` | image、presign、VM、terminal、scheduler | 没有已发布的管理契约 | orion2 对应契约发布 | 新日期计划 |
 | `DEFER-ADM-04` | 第三种系统角色 | 用户要求暂时只有两种角色 | 用户要求新增 | 新日期计划 |
 | `DEFER-ADM-05` | 回填升级前的历史登录证明 | 旧会话不能证明邮箱所有权 | 不回填。用户重新合格登录 | 无 |
@@ -161,6 +213,15 @@
 |---|---|---|---|---|
 | `DEFER-HSG-01` | 反向代理侧自动剥离网关 Basic Auth 与业务 `Authorization` 的可配置白名单 | 本期严格默认 fail-closed 拒绝所有携带非人类凭据头的请求（含混合 Cookie 请求），避免放宽规则引入伪造面 | 真实企业部署出现反向代理强制注入 `Authorization` 且无法在网关注销时 | 后续专项 ADR + 新日期计划 |
 
+### 5.5 [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（未启动计划的现行延后项）
+
+| ID | 延后内容 | 原因 | 重启条件 | 承接位置 |
+|---|---|---|---|---|
+| `DEFER-BOT-01` | Bot 以 Yjs 协作者身份实时接入活文档房间协同编辑，以及多实例 `collab-server` 分布式写锁 | 首期安全不变式由 PG `bot_write_epoch` / `body_revision` 原子 CAS 与分代房间隔离保障（单实例 `collab-server` 写锁仅作为活跃会话防打扰守卫）；Yjs Bot CRDT 共编与多实例分布式锁需要独立设计与压测 | 业务要求同屏实时共编或 `collab-server` 横向扩展多实例时 | 后续专项 ADR + 新日期计划 |
+| `DEFER-BOT-02` | Bot 文档 Markdown 双向导入/导出接口 | 依赖 `DEFER-RN-22` 解决 Markdown 与 Lexical 节点有损转换规则 | `DEFER-RN-22` 收口冻结转换契约后 | 新日期计划 |
+| `DEFER-BOT-03` | 外部 Agent 发起异步 Grant 审批请求流（非 UI 同步） | 首期为杜绝未请求弹窗轰炸锁定仅 UI 同步签发 | 存在受控异步通知中心与防骚扰限流机制后 | 后续专项 ADR |
+| `DEFER-BOT-04` | Bot 代理 CL `labels` / `assignees` / `reviewers` / `code_review` HTTP 协作写接口 | `../mega2` 已移除对应 HTTP 路由（`api/router/mod.rs:79-94`），`megaui` live 模式（`handlers/cls.ts:201-216`）当前仅支持 `comment` 与状态变更 | `mega2` 与 `megaui` 重新建立并发布对应 live HTTP 契约后 | 后续专项计划 |
+
 ---
 
 ## 六、跨计划依赖（`DEP-*` 现行生效项）
@@ -178,6 +239,10 @@
 | `DEP-HSG-02` | `incoming` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨仓） | `../mega2` `plan-20261128-bot-removal-hardening.md` 移交的 `DEFER-BRH-01` / `DEP-BRH-02`（`get-session` 仅返回人类会话、禁止 token 类插件） | **需求边界已冻结**（核对基线 `../mega2@c4a43193447d` `docs/plan/plan-status.md:1955`；随 `HSG-05` 产出移交证据移交 `DEP-HSG-04`） |
 | `DEP-HSG-03` | `outgoing` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨计划移交） | 向 Plan B（`plan-20261201-bot-admin-delegated-api.md`）交付 `@megaui/auth` 纯人类插件白名单与全站纯 Cookie 会话隔离不变式（`HSG-05` 达 `done / complete`） | **待交付**（随 `HSG-05` 完成后可供 Plan B 消费） |
 | `DEP-HSG-04` | `outgoing` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨仓移交） | 向 `../mega2` 维护者交付 `HSG-04`/`HSG-05` 移交证据（双仓版本、tag、人工 Release 与两仓 `docker.yml` 绿灯 run ID），用于在 `../mega2/docs/plan/plan-status.md` 关闭 §5.4 `DEFER-BRH-01`（本计划终态卡不直接修改 `../mega2` 记账文件） | **待交付**（随 `HSG-05` 完成后交由 `../mega2` 消费关闭） |
+| `DEP-BOT-01` | `incoming` | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（跨计划） | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md) `HSG-05` 达 `done / complete`（7 张卡 `HSG-01`、`HSG-06`、`HSG-07`、`HSG-02..HSG-05`；其 `DEP-HSG-01` 已覆盖 Stage 0 双仓发版与迁移槽位冻结；`HSG` 计划已于 `e323c46b9008` 双审入库） | **未解除**（阻塞 `BOT-01` 编码开工；不阻断计划双审入库；`2026-12-01 20:59:30 UTC`） |
+| `DEP-BOT-02` | `incoming` | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（跨仓） | `../mega2/docs/plan/plan-20261201-service-principal-bot.md` `SPB` 全部卡片实施收口（60s HS256 `X-Mega-Service-Assertion`、Bot 只读/真实 3 类 CL 协作写/Traces 只读与双主体审计已发布） | **未解除**（同步受 `DEP-BOT-04` 约束阻塞 `BOT-01` 推 `main`；`2026-12-01 20:59:30 UTC`） |
+| `DEP-BOT-03` | `incoming` | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（跨计划） | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) 移交的 `DEFER-ADM-02`（Bot 安装、权限范围管理与一次性明文 Token 展示） | **需求边界已冻结**（见本文件 §5.0；随 `BOT-17` 收口关闭） |
+| `DEP-BOT-04` | `incoming` | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（跨仓发布窗口） | `../mega2/docs/plan/plan-20261201-service-principal-bot.md` 完成双仓发版（两仓 tag + `docker.yml` `success`）后，`BOT-01` 才向 `megaui` `main` 推送首个提交，彻底消除跨仓发版窗口重叠 | **未解除**（阻塞 `BOT-01` 推 `main`；`2026-12-01 20:59:30 UTC`） |
 
 > 已关闭的历史依赖：`plan-20261118.md` 的 `DEP-FSL-01`（真实飞书测试应用与测试账号）与 `DEP-FSL-05`（ER-08 修订确认）均已随计划收口满足；`plan-20261126-docs-editor-input-backlinks.md` 原 `DEP-01`（发布方式待定）与 `DEP-06`（分支保护）已撤销；原 `DEP-07`（向 `plan-20261128-system-admin.md` 交付 `RN-01` 断链修复）已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 而关闭（原 `RN-01` 作废，不复用编号）。
 
