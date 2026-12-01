@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **最后快照：** `2026-11-30 13:58:27 UTC`（仓库基线 `megaui` `main` 见本次 `RN-46` 提交；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
+> **最后快照：** `2026-12-01 17:59:20 UTC`（仓库基线 `megaui` `main` `e2f6ab5158e6`；最新已发布双仓稳定版本 `v0.44.0`；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
 > **本文件是 `megaui` 全仓计划的单一执行状况视图**，按任务卡粒度汇总每一份计划的执行状态，并登记计划内的延后决策/实施项（`DEFER-*`）与跨计划/外部依赖（`DEP-*`）。**任何执行计划的 Agent 在完成或推进一张任务卡时，必须在同一精确提交中同步更新本文件**；新建计划时必须在「一、计划一览」与 [`README.md`](README.md) 各登记一行，并把本文件的更新义务写入新计划的「使用规则」或修订历史。
 >
@@ -21,6 +21,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
+| [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md) | 认证安全（人类会话守卫与 `get-session` 隔离） | 未启动 | **0 / 7 张活动卡**（`HSG-01`、`HSG-06`、`HSG-07`、`HSG-02..HSG-05` 全部 `pending` / 空；承接 `../mega2` `DEFER-BRH-01` / `DEP-BRH-02`，锁定 Better Auth 运行期纯人类插件白名单、全树 AST 静态守卫、共享纯 Cookie 请求头工具、`/api/auth/get-session` 与 `enterprise-session` 统一拒绝非 Cookie 凭据头；采用 `REL-HSG-01` G-12 计划级单次 `patch` 双仓发布 · megaui 成员逐卡推送变体；开工前置：`DEP-HSG-01` Stage 0 双仓发版收口；**R7 达成 Codex + Claude 双审 `PASS`（0 P0 / 0 P1）并入库 `origin/main`**。最近更新：`2026-12-01 17:59:20 UTC`） |
 | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md) | 系统管理员后台 | 实施中 | **实施中**。已完成 `ADM-18`、`ADM-01`、`ADM-17`、`ADM-19`、`ADM-33`、`ADM-35`、`ADM-31`、`ADM-02`、`ADM-36`、`ADM-03`、`ADM-34`、`ADM-20`、`ADM-04`、`ADM-21`、`ADM-05`、`ADM-06`、`ADM-07`、`ADM-32`、`ADM-08`、`ADM-09`、`ADM-22`、`ADM-10`、`ADM-23`、`ADM-11`、`ADM-24`、`ADM-25`、`ADM-12`、`ADM-13`、`ADM-26`、`ADM-27`、`ADM-14`、`ADM-15`、`ADM-28`、`ADM-16`、`ADM-29`。其余 1 张活动卡 `pending` / 空。已书面裁定发布顺序：等待 `plan-20261126` 的 `RN-23` 完成后再进行本计划双仓发布。最近更新：`2026-11-30 03:36:16 UTC`。 |
 | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md) | 文档模块（编辑器基础输入与反向链接） | 实施中 | （已评审 `PASS` · `DEP-03` 仍未解除，2026-11-29 01:39:52 UTC 用户指示开工且不发版；2026-11-30 09:59:31 UTC 用户书面授权跳过逐卡等待 `Omarch-Server` 绿灯）**全部 21 张发版前置卡（RN-45、RN-25、RN-02、RN-33、RN-03、RN-40、RN-34、RN-35、RN-26、RN-36、RN-04、RN-05、RN-41、RN-07、RN-42、RN-08、RN-44、RN-43、RN-06、RN-37 与 RN-46）均为 `in-progress` / `locally-accepted`，仅发布卡 `RN-23` 与终态收口 `RN-24` 仍 `pending` / 空，当前卡 `RN-46`**。历史计数保留：**0 / 23 张活动卡**（20 张代码卡、1 张文档卡 `RN-46`、发布点 `RN-23`、终态收口 `RN-24`；原 `RN-01` 已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 断链而作废，由 `RN-45` 接任链首），除上述 21 张前置卡外 `RN-23` 与 `RN-24` 仍 `pending` / 空；范围已按用户 2026-11-27 决定收窄为第一期（文档删除、Markdown 导出导入、每日页、块选择等移出为 `DEFER-RN-21..26` / `DEP-04`）。Codex R1–R10 为 `FAIL`；2026-11-28 结构调整并依后缀规范改名后，R11–R26 均由 Codex 与 Claude 并行按 6 范围发起复审，用户于 2026-11-28 04:49:59 UTC 具名批准 `RN-45` 的 `EX-19` 门族型验收 waiver；**R26（基线 `8ca228f1bf8d`）达成 12/12 全范围双评审 `PASS`（0 P0 / 0 P1：Codex 6/6 `PASS`，Claude 6/6 `PASS`）**，本计划随精确签名提交入库 `megaui` `origin/main`（解除 `DEP-02`）。采用 `REL-01`（G-12 计划级单次 patch 发布 · megaui 成员逐卡推送变体）。剩余开工前置：`DEP-03`（`../mega2/docs/plan/plan-template.md` v2.6 入库且 SHA-256 匹配）；`RN-23` 兼容审计另有外部前置 `DEP-05`（`workspace/agent` 路由删除三选一可核验凭据）；跨计划项 `DEP-08`（`incoming`，`REL-01` 跨计划排他期串行裁定）；`DEP-04`（`outgoing`，待认领）。最近更新：`2026-11-30 13:58:27 UTC`。最近观察推送门 `RN-37`（`cc2e175`）`run 46432175921 / attempt 1 / in_progress`（截至 `2026-11-30 13:58:27 UTC`；用户授权跳过逐卡等待 `Omarch-Server` 绿灯）。 |
 | [`plan-20261118.md`](plan-20261118.md) | 认证与企业登录（飞书邮箱验证码最小登录） | 已收口 | **65 / 65 张非延后卡全部 `done` / `complete`**（含 2026-11-22 新增 `FSL-181..184`）。全计划完成 3 次双仓协同发布：`v0.43.1`（`FSL-66`，`REL-01`）、`v0.43.2`（`FSL-39`）、最终版本 **`v0.44.0`**（`FSL-144`，`REL-02` 唯一末尾发布点，megaui `7adb75d` / mega2 `c8b49fc`；[megaui Release](https://github.com/gitmono-dev/megaui/releases/tag/v0.44.0)、[mega2 Release](https://github.com/gitmono-dev/mega2/releases/tag/v0.44.0)；megaui `docker.yml` run `45077896393` 与 mega2 `docker.yml` run `45077919909` 全 `success`；终态状态提交 `d5513a9`）。旧企业模式代码与表已清零并经真实租户手工验证（`FSL-143`）。 |
@@ -29,6 +30,20 @@
 ---
 
 ## 二、未启动的计划与卡
+
+### `plan-20261201-human-session-guard.md`（人类会话守卫与 `get-session` 隔离，7 张活动卡全串行）
+
+执行顺序：`HSG-01 → HSG-06 → HSG-07 → HSG-02 → HSG-03 → HSG-04 → HSG-05`（`REL-HSG-01`：G-12 megaui 成员逐卡推送变体，唯一双仓 `patch` 发布点 `HSG-04`，组外终态仅证据收口 `HSG-05`）。开工前置：`DEP-HSG-01`（Stage 0 双仓发版收口）。
+
+| Phase | 卡 | 简述 | 类型 | Lifecycle / Acceptance | 说明 |
+|---|---|---|---|---|---|
+| Phase 0 | `HSG-01` | Better Auth 运行期纯人类插件白名单 | `implementation` | `pending` / 空 | 等待 `DEP-HSG-01`（拆出 `HSG-06`、`HSG-07`） |
+| Phase 0 | `HSG-06` | Better Auth 禁用插件 AST 静态守卫与 `cookieCache: false` 守卫 | `implementation` | `pending` / 空 | 依赖 `HSG-01`（自 `HSG-01` 拆出） |
+| Phase 0 | `HSG-07` | `@megaui/auth` 共享纯 Cookie 请求头消毒与禁止头判断工具 | `implementation` | `pending` / 空 | 依赖 `HSG-06`（自 `HSG-01` 拆出） |
+| Phase 0 | `HSG-02` | `/api/auth/get-session` 纯 Cookie 人类会话隔离 | `implementation` | `pending` / 空 | 依赖 `HSG-07` |
+| Phase 0 | `HSG-03` | `enterprise-session` 非 Cookie 凭据头同口径隔离 | `implementation` | `pending` / 空 | 依赖 `HSG-02` |
+| Phase 1 | `HSG-04` | `REL-HSG-01` 聚合验收与唯一双仓 `patch` 发布 | `release` | `pending` / 空 | 唯一版本发布点 |
+| Phase 1 | `HSG-05` | 组外终态证据与状态收口（无版本） | `release` | `pending` / 空 | `HSG-04` Docker D 全绿后收口 |
 
 ### `plan-20261128-system-admin.md`（系统管理员后台，36 张活动卡全串行）
 
@@ -140,6 +155,12 @@
 
 - 原 `DEFER-FSL-01..06`（Contact 事件 / 登录通知 / collab 撤销 worker 接线、production/canary 激活、飞书长连接、配对模式退场、provision 按邮箱/手机号开通、其它企业用户来源）随计划被 [`plan-20261118.md`](plan-20261118.md) 取代且旧企业模式已由 `FSL-132..141`/`FSL-168` 物理删除，不再有原架构重启义务（生产/灰度上线延后项由 `DEFER-FSL-12` 承接）。
 
+### 5.4 [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（未启动计划的现行延后项）
+
+| ID | 延后内容 | 原因 | 重启条件 | 承接位置 |
+|---|---|---|---|---|
+| `DEFER-HSG-01` | 反向代理侧自动剥离网关 Basic Auth 与业务 `Authorization` 的可配置白名单 | 本期严格默认 fail-closed 拒绝所有携带非人类凭据头的请求（含混合 Cookie 请求），避免放宽规则引入伪造面 | 真实企业部署出现反向代理强制注入 `Authorization` 且无法在网关注销时 | 后续专项 ADR + 新日期计划 |
+
 ---
 
 ## 六、跨计划依赖（`DEP-*` 现行生效项）
@@ -153,6 +174,10 @@
 | `DEP-ADM-01` | `incoming` | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（审批） | Codex 与 Claude 都对同一份计划 `PASS`，且入库提交只含该计划、`plan-status.md`、`docs/plan/README.md` | **评审已满足**（R13 双 `PASS`，0 P0 / 0 P1）。路径条件由本提交满足；远端 SHA 未核验 |
 | `DEP-ADM-06` | `incoming` | [`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（跨计划发布窗口） | 本计划任一双仓发布窗口不得与 `plan-20261126` 的 `REL-01` 排他期重叠；开工前由用户书面裁定先后 | **已裁定，窗口未开放**（2026-11-30 用户选择等待 `RN-23` 完成；在此之前不进入本计划发布窗口） |
 | `DEP-08` | `incoming` | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（跨计划审批 / 排他期串行） | 若并行草稿 `plan-20261128-system-admin.md` 入库并拟与本计划同时进入发布期，进入前须由用户书面裁定双方窗口先后顺序（默认本计划自链首 `RN-45` 推送起进入 `REL-01` 跨计划排他期至 `RN-23` 版本发布点完成止），`RN-45` 与 `RN-23` 开工时只读核对，共写记账文件逐 hunk 暂存 | **当前无冲突**（对方尚在草稿阶段未入库，不阻断 `RN-45` 开工；即将并行发版时升级由用户裁定） |
+| `DEP-HSG-01` | `incoming` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨计划 / 跨仓） | Stage 0 双仓发版收口（`RN-23/24`、`ADM-30`、`../mega2` `v0.45.0` 配对发版与迁移槽位收口）完成且两仓 `main` 最新质量门为 `success` | **未解除**（阻塞 `HSG-01` 编码开工；计划已 R7 双审 `PASS` 入库；`2026-12-01 17:59:20 UTC`） |
+| `DEP-HSG-02` | `incoming` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨仓） | `../mega2` `plan-20261128-bot-removal-hardening.md` 移交的 `DEFER-BRH-01` / `DEP-BRH-02`（`get-session` 仅返回人类会话、禁止 token 类插件） | **需求边界已冻结**（核对基线 `../mega2@c4a43193447d` `docs/plan/plan-status.md:1955`；随 `HSG-05` 产出移交证据移交 `DEP-HSG-04`） |
+| `DEP-HSG-03` | `outgoing` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨计划移交） | 向 Plan B（`plan-20261201-bot-admin-delegated-api.md`）交付 `@megaui/auth` 纯人类插件白名单与全站纯 Cookie 会话隔离不变式（`HSG-05` 达 `done / complete`） | **待交付**（随 `HSG-05` 完成后可供 Plan B 消费） |
+| `DEP-HSG-04` | `outgoing` | [`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（跨仓移交） | 向 `../mega2` 维护者交付 `HSG-04`/`HSG-05` 移交证据（双仓版本、tag、人工 Release 与两仓 `docker.yml` 绿灯 run ID），用于在 `../mega2/docs/plan/plan-status.md` 关闭 §5.4 `DEFER-BRH-01`（本计划终态卡不直接修改 `../mega2` 记账文件） | **待交付**（随 `HSG-05` 完成后交由 `../mega2` 消费关闭） |
 
 > 已关闭的历史依赖：`plan-20261118.md` 的 `DEP-FSL-01`（真实飞书测试应用与测试账号）与 `DEP-FSL-05`（ER-08 修订确认）均已随计划收口满足；`plan-20261126-docs-editor-input-backlinks.md` 原 `DEP-01`（发布方式待定）与 `DEP-06`（分支保护）已撤销；原 `DEP-07`（向 `plan-20261128-system-admin.md` 交付 `RN-01` 断链修复）已因独立提交 `2e2100716e12` 先行修复 `document-page-features.md:33` 而关闭（原 `RN-01` 作废，不复用编号）。
 
