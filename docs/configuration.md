@@ -59,3 +59,11 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 ## CI 守卫工具
 
 quality 在安装项目依赖前，通过 `scripts/install-ci-ripgrep.sh` 取得官方 ripgrep 15.1.0 Linux x86_64 归档（`ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz`）并验证固定 SHA-256，再供后续秘密与品牌守卫使用。安装不依赖 APT、不写系统目录；下载最多45秒，整个步骤最多2分钟，下载、摘要、解压、版本或 PATH 发布任一步失败都会阻止后续步骤。排障应先核对到固定官方资产的网络可达性与实际归档摘要，不要改用任意镜像、放宽摘要或关闭检查。测试见 `tests/guards/ci-ripgrep.test.ts`。
+
+## 人类会话纯 Cookie 隔离与反向代理要求（HSG-03）
+
+全站人类会话解析面——包括 `GET`/`POST /api/auth/get-session`（供 `mega2` `website_session_store` 反查）以及经 `apps/web/lib/enterprise-session.ts`（`describeWebAccess` / `readSessionSnapshot`）守护的受保护页面（如 `/en/workspace`）、非公开 API（如 `/api/notifications`）与 `/api/mega/**` BFF 路由（含 `/api/mega/system-admin/me`）——均严格执行纯 Cookie 人类会话边界：
+
+- 仅凭浏览器会话 `Cookie` 鉴别人类身份；向 Better Auth `auth.api.getSession` 转发前通过 `@megaui/auth` 的 `extractHumanCookieOnlyHeaders` 剥离除 `cookie` 外的全部请求头。
+- 凡请求携带任一禁止的非人类凭据头（大小写不敏感：`Authorization`、`Proxy-Authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`），即便同时携带有效浏览器 `Cookie`，亦默认 fail-closed 短路拒绝（`/api/auth/get-session` 返回 `200 null` + `cache-control: no-store`，受保护页面重定向 `302` 至登录页，非公开 API 与 `/api/mega/**` 返回 `401`），且不回显任何头值到日志。
+- **反向代理 / 网关运维要求：** 若部署入口前置了 Nginx / Envoy / Ingress / 企业认证网关，反向代理**不得**向认证路由（`/api/auth/*`）、工作区页面或 `/api/mega/**` 注入上游 `Authorization` / `Proxy-Authorization` 或 API Key 请求头；若网关侧启用了外层 Basic Auth 等保护，必须在转发至 `megaui` 前显式剥离这些请求头，否则合法浏览器会话将被安全短路拒绝。详见 [飞书邮箱验证码登录](./implementation/feishu-login.md)。

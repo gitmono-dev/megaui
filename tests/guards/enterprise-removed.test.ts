@@ -50,7 +50,8 @@ describe("FSL-132: Web enterprise wiring removed", () => {
   // AC9, AC12, AC14-AC17: no file of these families is left.
   const deletedFamilies = [
     ["AC9", "apps/web/tests/contract", /^enterprise-.*\.spec\.ts$/],
-    ["AC12", "apps/web/tests/unit", /^enterprise-.*\.test\.ts$/],
+    // HSG-03 adds enterprise-session.test.ts covering the surviving apps/web/lib/enterprise-session.ts module.
+    ["AC12", "apps/web/tests/unit", /^enterprise-(?!session\.test\.ts$).*\.test\.ts$/],
     ["AC14", "apps/web/tests/e2e", /^enterprise-.*\.spec\.ts$/],
     ["AC15", "apps/web/tests/e2e/helpers", /^enterprise-.*\.ts$/],
     ["AC16", "apps/web/tests/e2e/catalog", /^enterprise-.*\.md$/],

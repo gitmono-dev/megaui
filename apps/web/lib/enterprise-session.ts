@@ -10,6 +10,7 @@
 // treated as signed out. The Auth instance it reads sessions with is whatever
 // `getAuth()` returns (its Feishu-mode construction is FSL-150).
 import type { Auth } from "@megaui/auth";
+import { extractHumanCookieOnlyHeaders, hasForbiddenNonHumanAuthHeader } from "@megaui/auth";
 import { resolveAuthMode } from "@megaui/core";
 import { getPool } from "@megaui/database";
 
@@ -151,9 +152,10 @@ async function readFeishuLoginSessionAgeMs(pool: Pool, session: WebSessionSnapsh
   return typeof ageMs === "number" ? ageMs : null;
 }
 
-function readSessionSnapshot(auth: Auth, headers: Headers): Promise<WebSessionSnapshot | null> {
+export function readSessionSnapshot(auth: Auth, headers: Headers): Promise<WebSessionSnapshot | null> {
+  const cookieOnlyHeaders = extractHumanCookieOnlyHeaders(headers);
   return auth.api.getSession({
-    headers,
+    headers: cookieOnlyHeaders,
     // The actor gate must never authorize from a stale signed cache.
     query: { disableCookieCache: true, disableRefresh: true },
   }).then(result => {
@@ -181,9 +183,12 @@ export type WebAccess =
   | { readonly status: "unavailable" }
   | { readonly status: "actor"; readonly actor: WebActor };
 
-/** ADM-03: distinguish a missing session, an impersonated session, and a database failure. */
+/** ADM-03 / HSG-03: distinguish a missing session, an impersonated session, and a database failure; reject non-human auth headers. */
 export async function describeWebAccess(headers: Headers): Promise<WebAccess> {
   try {
+    if (hasForbiddenNonHumanAuthHeader(headers)) {
+      return { status: "anonymous" };
+    }
     const entry = resolveWebSessionEntry();
     if (entry === "invalid") return { status: "anonymous" };
     const snapshot = await readSessionSnapshot(getAuth(), headers);

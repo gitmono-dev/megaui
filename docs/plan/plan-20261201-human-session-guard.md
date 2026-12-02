@@ -603,7 +603,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 `megaui` 成员卡，推送 `main` 后待 `ci.yml` / `quality` 绿灯并由 `HSG-04` 补记）
 
 **Description:** 将 `apps/web/lib/enterprise-session.ts`（`describeWebAccess` 与 `readSessionSnapshot`）接入与 `/api/auth/get-session` 完全一致的头拒绝与消毒契约，并通过分层单测验证 middleware 保护页面/非公开 API 与 `/api/mega/**` 路由层对混合禁止头的统一拒绝。
 
@@ -621,24 +621,24 @@
 
 **Acceptance criteria:**
 
-（ER-04 / G-12 强制记录链，不计入 AC 上限：在本卡精确提交中同步补记 `HSG-02` 推送提交 SHA 与 `ci.yml` / `quality` `success` run ID 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处。）
+（ER-04 / G-12 强制记录链，不计入 AC 上限：在本卡精确提交中同步补记 `HSG-02` 推送提交 SHA `2b7545c33be26d96ec7bb831f3785d80d5ceb8cf` 与 `ci.yml` / `quality` `success` run ID `46881745506` 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处。）
 
-- [ ] `describeWebAccess(headers)` 在 `hasForbiddenNonHumanAuthHeader(headers)` 为 `true`（含有效 `Cookie` 混合请求）时短路返回 `{ status: "anonymous" }`
-- [ ] `readSessionSnapshot(auth, headers)` 在调用 `auth.api.getSession` 前使用 `extractHumanCookieOnlyHeaders(headers)` 过滤为纯 Cookie 请求头
-- [ ] 受保护页面 `/en/workspace` 经 `middlewares/auth.ts` 在混合禁止头下返回既定 `302`
-- [ ] 受保护非公开 API `/api/notifications` 经 `middlewares/auth.ts` 在混合禁止头下返回既定 `401`
-- [ ] 普通 BFF 路由 `GET /api/mega/cls`（不 mock `enterprise-session`，经真实 `resolveWebActor` → `describeWebAccess`）在混合禁止头下返回既定 `401`
-- [ ] 特例 BFF 路由 `GET /api/mega/system-admin/me`（不 mock `enterprise-session`，经真实 `gate.ts:49-53` → `describeWebAccess`）在有效 `Cookie` 加禁止头混合请求下返回既定 `401`
-- [ ] 普通 BFF 路由 `GET /api/mega/cls`（同夹具，mock `@/lib/auth` 的 `getAuth` 并经 `vi.importActual` 局部替换 `@/lib/adapter/dispatch` 的 `dispatchMegaRequest`）在纯有效 `Cookie` 对照下返回 `200`
-- [ ] （ER-06 强制门，不计入 AC 上限）同步 `docs/configuration.md` 登记全站人类会话纯 Cookie 边界与反向代理不得向认证/工作区路由注入 `Authorization` 头的运维要求，并运行 `bash scripts/check-docs-links.sh` 退出码 0
+- [x] `describeWebAccess(headers)` 在 `hasForbiddenNonHumanAuthHeader(headers)` 为 `true`（含有效 `Cookie` 混合请求）时短路返回 `{ status: "anonymous" }`
+- [x] `readSessionSnapshot(auth, headers)` 在调用 `auth.api.getSession` 前使用 `extractHumanCookieOnlyHeaders(headers)` 过滤为纯 Cookie 请求头
+- [x] 受保护页面 `/en/workspace` 经 `middlewares/auth.ts` 在混合禁止头下返回既定 `302`
+- [x] 受保护非公开 API `/api/notifications` 经 `middlewares/auth.ts` 在混合禁止头下返回既定 `401`
+- [x] 普通 BFF 路由 `GET /api/mega/cls`（不 mock `enterprise-session`，经真实 `resolveWebActor` → `describeWebAccess`）在混合禁止头下返回既定 `401`
+- [x] 特例 BFF 路由 `GET /api/mega/system-admin/me`（不 mock `enterprise-session`，经真实 `gate.ts:49-53` → `describeWebAccess`）在有效 `Cookie` 加禁止头混合请求下返回既定 `401`
+- [x] 普通 BFF 路由 `GET /api/mega/cls`（同夹具，mock `@/lib/auth` 的 `getAuth` 并经 `vi.importActual` 局部替换 `@/lib/adapter/dispatch` 的 `dispatchMegaRequest`）在纯有效 `Cookie` 对照下返回 `200`
+- [x] （ER-06 强制门，不计入 AC 上限）同步 `docs/configuration.md` 登记全站人类会话纯 Cookie 边界与反向代理不得向认证/工作区路由注入 `Authorization` 头的运维要求，并运行 `bash scripts/check-docs-links.sh` 退出码 0
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：`CMD-01` typecheck、`CMD-03` lint 含 `//#lint:deps`、`CMD-02` build、因 `T-5` 必跑的全量 `CMD-05` `CI=true DATABASE_URL="$PG_URL" pnpm vitest run --reporter=verbose`（覆盖既有纯 Cookie 放行断言全绿）与 `bash scripts/check-docs-links.sh`。）
 
-- [ ] `pnpm vitest run apps/web/tests/unit/enterprise-session.test.ts --reporter=verbose` (new)（覆盖 5 类混合禁止头短路与 `readSessionSnapshot` 纯 Cookie 过滤）
-- [ ] `pnpm vitest run apps/web/tests/unit/auth-middleware-feishu.test.ts --reporter=verbose`（扩展覆盖 `/en/workspace` 混合头 `302` 与 `/api/notifications` 混合头 `401`）
-- [ ] `pnpm vitest run apps/web/tests/unit/mega-bff-session-guard.test.ts --reporter=verbose` (new)（参照 `auth-middleware-feishu.test.ts:18-27` mock `@/lib/auth` 的 `getAuth`、参照 `route.test.ts:12-20` 以 `vi.importActual<typeof import("@/lib/adapter/dispatch")>` 局部替换 `dispatchMegaRequest`，保持 `@/lib/enterprise-session` 与 `@/lib/system-admin/gate` 真实实现，验证 `GET /api/mega/cls` 混合头 `401`、`GET /api/mega/system-admin/me` 混合头 `401` 与 `GET /api/mega/cls` 纯 Cookie 对照 `200`）
+- [x] `pnpm vitest run apps/web/tests/unit/enterprise-session.test.ts --reporter=verbose` (new)（覆盖 5 类混合禁止头短路与 `readSessionSnapshot` 纯 Cookie 过滤）
+- [x] `pnpm vitest run apps/web/tests/unit/auth-middleware-feishu.test.ts --reporter=verbose`（扩展覆盖 `/en/workspace` 混合头 `302` 与 `/api/notifications` 混合头 `401`）
+- [x] `pnpm vitest run apps/web/tests/unit/mega-bff-session-guard.test.ts --reporter=verbose` (new)（参照 `auth-middleware-feishu.test.ts:18-27` mock `@/lib/auth` 的 `getAuth`、参照 `route.test.ts:12-20` 以 `vi.importActual<typeof import("@/lib/adapter/dispatch")>` 局部替换 `dispatchMegaRequest`，保持 `@/lib/enterprise-session` 与 `@/lib/system-admin/gate` 真实实现，验证 `GET /api/mega/cls` 混合头 `401`、`GET /api/mega/system-admin/me` 混合头 `401` 与 `GET /api/mega/cls` 纯 Cookie 对照 `200`）
 
 **Full-suite trigger:** `T-5: describeWebAccess 在全仓约 25 处页面/BFF 调用，本卡显式要求推送前运行全量 CMD-05`
 
@@ -646,7 +646,7 @@
 
 **Deliverables:** `N/A`
 
-**Implementation write set:** `apps/web/lib/enterprise-session.ts`、`apps/web/tests/unit/enterprise-session.test.ts`、`apps/web/tests/unit/auth-middleware-feishu.test.ts`、`apps/web/tests/unit/mega-bff-session-guard.test.ts`、`docs/configuration.md`、`docs/plan/plan-20261201-human-session-guard.md`、`docs/plan/plan-status.md`、`docs/plan/README.md`
+**Implementation write set:** `apps/web/lib/enterprise-session.ts`、`apps/web/tests/unit/enterprise-session.test.ts`、`apps/web/tests/unit/auth-middleware-feishu.test.ts`、`apps/web/tests/unit/mega-bff-session-guard.test.ts`、`tests/guards/enterprise-removed.test.ts`（ER-03 同轴测试守卫放行现存 `enterprise-session.test.ts`）、`docs/configuration.md`、`docs/plan/plan-20261201-human-session-guard.md`、`docs/plan/plan-status.md`、`docs/plan/README.md`
 
 **Release write set:** `N/A`
 
@@ -955,7 +955,8 @@ done
 | `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `b1507afdf4b4c8d945cb74039e4447566d48ec95` | `ci.yml` / `quality` run `46855290333` `success`（`2026-12-02 10:26:52 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | `6c7f96124169e99208859f109fc94c5eba79c9f0` | `ci.yml` / `quality` run `46862461443` `success`（`2026-12-02 11:06:30 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | `6489aab31cd6127855109032bc486e86398cd758` | `ci.yml` / `quality` run `46869079068` `success`（`2026-12-02 12:26:39 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
-| `HSG-02` | `2026-12-02 12:28:50 UTC` | `PASS`（0 P0 / 0 P1） | `mega2-session.test.ts` + `auth-route-get-session.test.ts` 45/45（2 files）、隔离 PG `mega2-feishu-session.spec.ts` 16/16、`legacy-routes.spec.ts` 1/1（共 62 命中 / 62 通过 / 0 跳过）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-03` 补记 | 待 `HSG-03` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-02` | `2026-12-02 12:28:50 UTC` | `PASS`（0 P0 / 0 P1） | `mega2-session.test.ts` + `auth-route-get-session.test.ts` 45/45（2 files）、隔离 PG `mega2-feishu-session.spec.ts` 16/16、`legacy-routes.spec.ts` 1/1（共 62 命中 / 62 通过 / 0 跳过）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `2b7545c33be26d96ec7bb831f3785d80d5ceb8cf` | `ci.yml` / `quality` run `46881745506` `success`（`2026-12-02 13:05:19 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-03` | `2026-12-02 13:10:30 UTC` | `PASS`（0 P0 / 0 P1） | 定向 4 文件 `enterprise-session.test.ts` + `auth-middleware-feishu.test.ts` + `mega-bff-session-guard.test.ts` + `enterprise-removed.test.ts` 175/175（0 skipped）；因 `T-5` 全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live.q2) / 0 failed（3590 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0（ER-03 同步放行 `tests/guards/enterprise-removed.test.ts:53` 现存 `enterprise-session.test.ts`） | `docs/configuration.md` 已同步，`check-docs-links.sh` 退出码 0（140 links） | 待 `HSG-04` 补记 | 待 `HSG-04` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
 
 ## Review log
 

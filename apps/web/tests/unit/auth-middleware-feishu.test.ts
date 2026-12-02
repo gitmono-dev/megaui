@@ -55,10 +55,15 @@ function location(response: Response | undefined): string | undefined {
   return `${url.pathname}${url.search}`;
 }
 
-function request(path: string, init: { method?: string; cookie?: string } = {}): NextRequest {
+function request(
+  path: string,
+  init: { method?: string; cookie?: string; headers?: Record<string, string> } = {},
+): NextRequest {
+  const headers: Record<string, string> = { ...(init.headers ?? {}) };
+  if (init.cookie) headers.cookie = init.cookie;
   return new NextRequest(`${ORIGIN}${path}`, {
     method: init.method ?? "GET",
-    headers: init.cookie ? { cookie: init.cookie } : {},
+    headers,
   });
 }
 
@@ -203,4 +208,39 @@ describe("FSL-126 Feishu session age decision", () => {
     await expect(resolve({ readSession: async () => { throw new Error("auth unavailable"); } })).resolves.toBeNull();
     await expect(resolve({ readSession: async () => null })).resolves.toBeNull();
   });
+});
+
+describe("HSG-03: middleware rejects forbidden non-human auth headers even with valid cookie", () => {
+  const forbiddenHeaders: Array<[string, string]> = [
+    ["authorization", "Bearer bot_secret_token"],
+    ["proxy-authorization", "Basic cHJveHk6cGFzcw=="],
+    ["x-api-key", "ak_live_secret"],
+    ["x-mega-grant-id", "grant_live_secret"],
+    ["x-mega-service-assertion", "svc_assert_secret"],
+  ];
+
+  it.each(forbiddenHeaders)(
+    "redirects /en/workspace (302) and rejects /api/notifications (401) when %s accompanies a valid cookie",
+    async (headerName, headerValue) => {
+      setEnvironment({ AUTH_MODE: "legacy" });
+
+      const page = await authMiddleware(
+        request("/en/workspace", {
+          cookie: PASSWORD_COOKIE,
+          headers: { [headerName]: headerValue },
+        }),
+      );
+      expect(page?.status).toBe(302);
+      expect(location(page)).toBe("/en/signin?callbackUrl=%2Fen%2Fworkspace");
+
+      const api = await authMiddleware(
+        request("/api/notifications", {
+          cookie: PASSWORD_COOKIE,
+          headers: { [headerName]: headerValue },
+        }),
+      );
+      expect(api?.status).toBe(401);
+      expect(getSession).not.toHaveBeenCalled();
+    },
+  );
 });
