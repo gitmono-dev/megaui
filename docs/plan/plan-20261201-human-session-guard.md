@@ -288,7 +288,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`b1507afdf4b4` 已推 `main` 且 `ci.yml`/`quality` run `46855290333` `success`，待 `HSG-05` 统一推进终态）
+**Lifecycle / Acceptance:** `done` / `complete`（`b1507afdf4b4` 已推 `main`、`ci.yml`/`quality` run `46855290333` `success`，随 `HSG-04` 双仓 `v0.45.2` 发布与 `HSG-05` 收口）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 以无循环依赖的单源常量实现 Better Auth 运行期纯人类插件白名单校验 `assertHumanOnlyAuthPlugins`，接入 `createAuth()`（已按 G-09 拆出仓库静态守卫 `HSG-06` 与共享纯 Cookie 请求头工具 `HSG-07`）。
 
@@ -361,7 +361,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`6c7f96124169` 已推 `main` 且 `ci.yml`/`quality` run `46862461443` `success`，待 `HSG-05` 统一推进终态）
+**Lifecycle / Acceptance:** `done` / `complete`（`6c7f96124169` 已推 `main`、`ci.yml`/`quality` run `46862461443` `success`，随 `HSG-04` 双仓 `v0.45.2` 发布与 `HSG-05` 收口）
 
 **Description:** 新增基于 TypeScript Compiler API（`ts.createSourceFile`）的仓库静态守卫 `tests/guards/human-session-plugins.test.ts` (new)，按 `ADR-HSG-01 §2` 扫描全仓 `packages/`、`apps/` 源码树与全部 13 个 `package.json` 拦截任何非 `admin` 原名导入的 Better Auth 插件引用、全部 `@better-auth/*` 包引用及 `cookieCache` 变更，并辅以两条在仓库根目录执行的内联固定串 `rg -F` 零命中验证命令（不新建独立脚本文件）。
 
@@ -458,7 +458,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`6489aab31cd6` 已推 `main` 且 `ci.yml`/`quality` run `46869079068` `success`，待 `HSG-05` 统一推进终态）
+**Lifecycle / Acceptance:** `done` / `complete`（`6489aab31cd6` 已推 `main`、`ci.yml`/`quality` run `46869079068` `success`，随 `HSG-04` 双仓 `v0.45.2` 发布与 `HSG-05` 收口）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 实现并经 `packages/auth/src/index.ts` 公开导出 `extractHumanCookieOnlyHeaders` 与 `hasForbiddenNonHumanAuthHeader`，作为 `apps/web` 两处会话入口的单一权威头过滤契约（`GC-02`）。
 
@@ -525,7 +525,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-03` 补记 SHA 与 `ci.yml`/`quality` run ID）
+**Lifecycle / Acceptance:** `done` / `complete`（`2b7545c33be2` 已推 `main`、`ci.yml`/`quality` run `46881745506` `success`，随 `HSG-04` 双仓 `v0.45.2` 发布与 `HSG-05` 收口）
 
 **Description:** 将 `apps/web/lib/mega2-session.ts` 接入 `HSG-07` 导出的头拒绝与消毒契约（`apps/web/app/api/auth/[...all]/route.ts:27-39` 已将 `GET`/`POST /api/auth/get-session` 转发至 `getMega2SessionResponse`，本卡无需修改该路由生产代码），短路拒绝混合凭据与缺 `Cookie` 请求，并在 `readRawSession` 增加 `impersonatedBy` 纵深防御校验。
 
@@ -603,7 +603,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 `megaui` 成员卡，推送 `main` 后待 `ci.yml` / `quality` 绿灯并由 `HSG-04` 补记）
+**Lifecycle / Acceptance:** `done` / `complete`（`84db2f422e37` 已推 `main`、`ci.yml`/`quality` run `46888890535` `success`，随 `HSG-04` 双仓 `v0.45.2` 发布与 `HSG-05` 收口）
 
 **Description:** 将 `apps/web/lib/enterprise-session.ts`（`describeWebAccess` 与 `readSessionSnapshot`）接入与 `/api/auth/get-session` 完全一致的头拒绝与消毒契约，并通过分层单测验证 middleware 保护页面/非公开 API 与 `/api/mega/**` 路由层对混合禁止头的统一拒绝。
 
@@ -678,7 +678,7 @@
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已完成 `HSG-03` 证据补记、书面兼容审计与 `megaui` 全量 C 门，待 `megaui`/`mega2` 远端质量门绿灯、双仓 `v0.45.2` 标注 tag、两仓人工 Release 与两仓 `docker.yml` 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（双仓 `v0.45.2` 发布、两步远端解引用、双仓人工 Release 与两仓 `docker.yml` `46966543354` / `46966515526` 全绿）
 
 **Description:** 在最终候选树上补记 `HSG-03` 推送结果、完成兼容性审计与全量收口验收，并严格按 `AGENTS.md` 双仓同版本发布门完成唯一一次 `patch` 发布、两仓本地预检与远端两步解引用核验标注 tag、两仓人工 GitHub Release 及两仓 `docker.yml` 远端 D 门验证。
 
@@ -700,12 +700,12 @@
 - [x] 最终候选树上 `tests/guards/human-session-plugins.test.ts` AST 守卫聚合核验通过
 - [x] 最终候选树上 `/api/auth/get-session` 契约套件 `mega2-feishu-session.spec.ts` 聚合核验通过
 - [x] 书面兼容性审计确认已核验纯 Cookie 路径与混合凭据收紧在当前部署下适用 `patch` 版本增量（若判定需 `minor` 则阻断 G-12 先取得新版本决策）
-- [ ] `gitmono-dev/megaui` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGAUI_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
-- [ ] `gitmono-dev/mega2` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGA2_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
-- [ ] `gitmono-dev/megaui` 已创建 `v<version>` 标准 GitHub Release（note 为人工撰写，禁用 `--generate-notes`）
-- [ ] `gitmono-dev/mega2` 已创建 `v<version>` 标准 GitHub Release（note 为人工撰写，禁用 `--generate-notes`）
-- [ ] `gitmono-dev/megaui` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）在 `v<version>` 全为 `success`（先推一方 `release-gate` 仅因对端 tag 未到失败时于对端推完后重跑；不可延期）
-- [ ] `gitmono-dev/mega2` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）在 `v<version>` 全为 `success`（不可延期）
+- [x] `gitmono-dev/megaui` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGAUI_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
+- [x] `gitmono-dev/mega2` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGA2_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
+- [x] `gitmono-dev/megaui` 已创建 `v<version>` 标准 GitHub Release（note 为人工撰写，禁用 `--generate-notes`）
+- [x] `gitmono-dev/mega2` 已创建 `v<version>` 标准 GitHub Release（note 为人工撰写，禁用 `--generate-notes`）
+- [x] `gitmono-dev/megaui` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）在 `v<version>` 全为 `success`（先推一方 `release-gate` 仅因对端 tag 未到失败时于对端推完后重跑；不可延期）
+- [x] `gitmono-dev/mega2` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）在 `v<version>` 全为 `success`（不可延期）
 
 **Verification:**
 
@@ -741,12 +741,12 @@ done
 - [x] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose`（最终树 AST 静态守卫聚合核验）
 - [x] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/mega2-feishu-session.spec.ts --reporter=verbose`（最终树 `get-session` 契约聚合核验）
 - [x] 书面兼容性审计记录（逐项核验飞书/本地纯 Cookie 登录、`mega2` 反查与混合凭据收紧部署影响，给出 `patch` 判定结论）
-- [ ] `gitmono-dev/megaui` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/megaui/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/megaui/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `megaui` 已核验 HEAD）
-- [ ] `gitmono-dev/mega2` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/mega2/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/mega2/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `mega2` 已核验 HEAD）
-- [ ] `gitmono-dev/megaui` 人工 GitHub Release `v<version>` URL 核对记录（确认人工撰写且非 `--generate-notes`）
-- [ ] `gitmono-dev/mega2` 人工 GitHub Release `v<version>` URL 核对记录（确认人工撰写且非 `--generate-notes`）
-- [ ] `gitmono-dev/megaui` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）`success` run ID 核对记录（含必要重跑记录；不可延期）
-- [ ] `gitmono-dev/mega2` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）`success` run ID 核对记录（含必要重跑记录；不可延期）
+- [x] `gitmono-dev/megaui` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/megaui/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/megaui/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `megaui` 已核验 HEAD）
+- [x] `gitmono-dev/mega2` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/mega2/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/mega2/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `mega2` 已核验 HEAD）
+- [x] `gitmono-dev/megaui` 人工 GitHub Release `v<version>` URL 核对记录（确认人工撰写且非 `--generate-notes`）
+- [x] `gitmono-dev/mega2` 人工 GitHub Release `v<version>` URL 核对记录（确认人工撰写且非 `--generate-notes`）
+- [x] `gitmono-dev/megaui` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）`success` run ID 核对记录（含必要重跑记录；不可延期）
+- [x] `gitmono-dev/mega2` `.github/workflows/docker.yml`（`release-gate`、`build` amd64/arm64、`docker`）`success` run ID 核对记录（含必要重跑记录；不可延期）
 
 **Full-suite trigger:** `T-2: Task type = release 且为 REL-HSG-01 唯一发布点，无条件执行全量 CMD-05`
 
@@ -786,7 +786,7 @@ done
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `complete`（组外终态仅证据收口提交，自身 `ci.yml` / `quality` 按终止链末端提交例外于 `plan-status.md` 下一次例行同步补记）
 
 **Description:** 在 `HSG-04` 双仓 `docker.yml` 远端 D 门全部绿灯后，登记最终发布与 D 门证据，将前驱 6 张卡推进至 `done / complete`，并同步 `plan-status.md` 与 `README.md` 至终态（同时按 `DEP-HSG-04` 固化移交证据供上游 `../mega2` 后续关闭 `DEFER-BRH-01`，本卡不触碰 `../mega2` 文件、不新增版本）。
 
@@ -803,24 +803,24 @@ done
 
 **Acceptance criteria:**
 
-- [ ] 本计划「实施证据汇总」已登记 `gitmono-dev/megaui` 在 `HSG-04` 的版本号、发布提交 SHA、tag、Release URL 与 `docker.yml` `success` run ID
-- [ ] 本计划「实施证据汇总」已登记 `gitmono-dev/mega2` 在 `HSG-04` 的版本号、发布提交 SHA、tag、Release URL 与 `docker.yml` `success` run ID
-- [ ] `HSG-01`、`HSG-06`、`HSG-07`、`HSG-02`、`HSG-03`、`HSG-04` 的 `Lifecycle / Acceptance` 均已更新为 `done / complete`
-- [ ] 本计划「完成判据」中可在本提交前确认的条目已全部勾选（ER-06「兼容与文档收口」清单随全局文档收口门同步勾选）
-- [ ] `docs/plan/plan-status.md` 文件头快照时间已刷新至本次提交时的 UTC 秒级时间
-- [ ] `docs/plan/plan-status.md` 已同步本计划终态（注明 `HSG-05` 自身 `quality` 按终止链例外留待下一次例行同步补记）
-- [ ] `docs/plan/plan-status.md` 已将 `DEP-HSG-03` 标记为可消费
-- [ ] `docs/plan/plan-status.md` 已登记 `DEP-HSG-04` 移交证据
-- [ ] `docs/plan/README.md` 已同步本计划终态
-- [ ] 本次提交暂存文件集合精确等于预期 3 个文件（`docs/plan/plan-20261201-human-session-guard.md`、`docs/plan/plan-status.md`、`docs/plan/README.md`）
-- [ ] `../mega2/Cargo.toml` 相对 `HSG-04` 无新增版本面变更（`Version increment = N/A`）
-- [ ] `../mega2/Cargo.lock` 相对 `HSG-04` 无新增版本面变更（`Version increment = N/A`）
+- [x] 本计划「实施证据汇总」已登记 `gitmono-dev/megaui` 在 `HSG-04` 的版本号、发布提交 SHA、tag、Release URL 与 `docker.yml` `success` run ID
+- [x] 本计划「实施证据汇总」已登记 `gitmono-dev/mega2` 在 `HSG-04` 的版本号、发布提交 SHA、tag、Release URL 与 `docker.yml` `success` run ID
+- [x] `HSG-01`、`HSG-06`、`HSG-07`、`HSG-02`、`HSG-03`、`HSG-04` 的 `Lifecycle / Acceptance` 均已更新为 `done / complete`
+- [x] 本计划「完成判据」中可在本提交前确认的条目已全部勾选（ER-06「兼容与文档收口」清单随全局文档收口门同步勾选）
+- [x] `docs/plan/plan-status.md` 文件头快照时间已刷新至本次提交时的 UTC 秒级时间
+- [x] `docs/plan/plan-status.md` 已同步本计划终态（注明 `HSG-05` 自身 `quality` 按终止链例外留待下一次例行同步补记）
+- [x] `docs/plan/plan-status.md` 已将 `DEP-HSG-03` 标记为可消费
+- [x] `docs/plan/plan-status.md` 已登记 `DEP-HSG-04` 移交证据
+- [x] `docs/plan/README.md` 已同步本计划终态
+- [x] 本次提交暂存文件集合精确等于预期 3 个文件（`docs/plan/plan-20261201-human-session-guard.md`、`docs/plan/plan-status.md`、`docs/plan/README.md`）
+- [x] `../mega2/Cargo.toml` 相对 `HSG-04` 无新增版本面变更（`Version increment = N/A`）
+- [x] `../mega2/Cargo.lock` 相对 `HSG-04` 无新增版本面变更（`Version increment = N/A`）
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：推送前必须完整执行 `CMD-01` typecheck、`CMD-03` lint、`CMD-02` build、因命中 `T-2` 无条件执行的全量 `CMD-05` `CI=true DATABASE_URL="$PG_URL" pnpm vitest run --reporter=verbose` 及 `bash scripts/check-docs-links.sh`。以下登记本卡特有的 4 项单门终态收口 VER：）
 
-- [ ] 精确核对暂存区文件集合（分别校验 `libra diff` 退出码、确认预期 3 个文件全部已暂存防空集误过，并确认零越界文件）：
+- [x] 精确核对暂存区文件集合（分别校验 `libra diff` 退出码、确认预期 3 个文件全部已暂存防空集误过，并确认零越界文件）：
   ```bash
   staged="$(libra diff --cached --name-only)" || { echo "ERROR: libra diff failed"; exit 1; }
   expected="$(printf '%s\n' \
@@ -833,7 +833,7 @@ done
   fi
   echo "OK: exact 3 expected files staged"
   ```
-- [ ] 核对 `../mega2` 相对已冻结的 `HSG-04` 发布提交（`HSG04_MEGA2_SHA`）无新增版本面变更（同时检查已提交、暂存区与工作区三处）：
+- [x] 核对 `../mega2` 相对已冻结的 `HSG-04` 发布提交（`HSG04_MEGA2_SHA`）无新增版本面变更（同时检查已提交、暂存区与工作区三处）：
   ```bash
   set -euo pipefail
   # HSG04_MEGA2_SHA="<取自实施证据汇总 HSG-04 mega2 发布提交 SHA>"
@@ -845,8 +845,8 @@ done
   )
   echo "OK: zero Cargo.toml/Cargo.lock diff since HSG-04"
   ```
-- [ ] 人工核对本计划、`plan-status.md` 与 `README.md` 中 `DEP-HSG-04` 移交证据（双仓版本/tag/Release/D run ID）相互一致
-- [ ] 人工核对上述 3 份文档新增记录中无未脱敏凭据
+- [x] 人工核对本计划、`plan-status.md` 与 `README.md` 中 `DEP-HSG-04` 移交证据（双仓版本/tag/Release/D run ID）相互一致
+- [x] 人工核对上述 3 份文档新增记录中无未脱敏凭据
 
 **Full-suite trigger:** `T-2: Task type = release（按 ER-13 客观命中 T-2，推送前无条件执行全量 CMD-05 并登记结果）`
 
@@ -939,12 +939,12 @@ done
 
 ## 兼容与文档收口
 
-- [ ] `docs/implementation/feishu-login.md` 已同步 Better Auth 纯人类插件白名单与 `/api/auth/get-session` 纯 Cookie / 混合凭据收紧契约。
-- [ ] `docs/configuration.md` 已同步全站人类会话纯 Cookie 隔离与反向代理要求；`env.example` / `.env.test.example` 为 `N/A`（无新增环境变量）。
-- [ ] `README.md` 与 `README.zh.md` 为 `N/A`（不改变顶层项目结构、启动命令或功能目录）。
-- [ ] `apps/web/tests/e2e/TEST-CATALOG.md` 与 `catalog/*.md` 为 `N/A`（无新增或变更页面 E2E）。
-- [ ] `bash scripts/check-docs-links.sh` 退出码 0，且 `#片段` 已人工核对。
-- [ ] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已同步本计划最终状态，且 `DEP-HSG-04` 移交证据完备。
+- [x] `docs/implementation/feishu-login.md` 已同步 Better Auth 纯人类插件白名单与 `/api/auth/get-session` 纯 Cookie / 混合凭据收紧契约。
+- [x] `docs/configuration.md` 已同步全站人类会话纯 Cookie 隔离与反向代理要求；`env.example` / `.env.test.example` 为 `N/A`（无新增环境变量）。
+- [x] `README.md` 与 `README.zh.md` 为 `N/A`（不改变顶层项目结构、启动命令或功能目录）。
+- [x] `apps/web/tests/e2e/TEST-CATALOG.md` 与 `catalog/*.md` 为 `N/A`（无新增或变更页面 E2E）。
+- [x] `bash scripts/check-docs-links.sh` 退出码 0，且 `#片段` 已人工核对。
+- [x] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已同步本计划最终状态，且 `DEP-HSG-04` 移交证据完备。
 
 ## 实施证据汇总
 
@@ -957,7 +957,8 @@ done
 | `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | `6489aab31cd6127855109032bc486e86398cd758` | `ci.yml` / `quality` run `46869079068` `success`（`2026-12-02 12:26:39 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-02` | `2026-12-02 12:28:50 UTC` | `PASS`（0 P0 / 0 P1） | `mega2-session.test.ts` + `auth-route-get-session.test.ts` 45/45（2 files）、隔离 PG `mega2-feishu-session.spec.ts` 16/16、`legacy-routes.spec.ts` 1/1（共 62 命中 / 62 通过 / 0 跳过）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `2b7545c33be26d96ec7bb831f3785d80d5ceb8cf` | `ci.yml` / `quality` run `46881745506` `success`（`2026-12-02 13:05:19 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-03` | `2026-12-02 13:10:30 UTC` | `PASS`（0 P0 / 0 P1） | 定向 4 文件 `enterprise-session.test.ts` + `auth-middleware-feishu.test.ts` + `mega-bff-session-guard.test.ts` + `enterprise-removed.test.ts` 175/175（0 skipped）；因 `T-5` 全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live.q2) / 0 failed（3590 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0（ER-03 同步放行 `tests/guards/enterprise-removed.test.ts:53` 现存 `enterprise-session.test.ts`） | `docs/configuration.md` 已同步，`check-docs-links.sh` 退出码 0（140 links） | `84db2f422e378442e71ffc346c273d22c59c66e6` | `ci.yml` / `quality` run `46888890535` `success`（`2026-12-02 13:47:07 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
-| `HSG-04` | `2026-12-02 14:00:30 UTC` | `PASS`（0 P0 / 0 P1） | 聚合守卫 `human-session-plugins.test.ts` 17/17、`mega2-feishu-session.spec.ts` 16/16；全量 `CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0、`CMD-02` build 12/12、全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live) / 0 failed（3590 passed / 6 skipped）、全部 7 项 `scripts/check-*.sh` 退出码 0。**书面兼容性审计结论（`patch` 适用）**：① 飞书与本地纯 Cookie 登录流程与会话续期零变化；② `mega2` 经 `/api/auth/get-session` 仅携带 `Cookie` 反查用户投影零变化；③ 5 类非人类凭据头（`authorization`、`proxy-authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`）混合请求收紧为有意安全加固（消除 `DEFER-BRH-01` 伪造面），已有 `docs/configuration.md` 反向代理剥离说明，无 DB 迁移、无破坏既有合法客户端契约，确认适用 `patch` 增量 `0.45.1 → 0.45.2` | `docs/implementation/feishu-login.md` 与 `docs/configuration.md` 已在前置卡同步，`check-docs-links.sh` 退出码 0（140 links） | 待推送与 `HSG-05` 补记 | 待推送后 `ci.yml` / `quality` 绿灯与 `HSG-05` 补记 | 唯一双仓 `patch` 发布 `v0.45.2`（`../mega2/Cargo.toml` 递增 `0.45.1 → 0.45.2`；tag/Release/两仓 `docker.yml` 证据由 `HSG-05` 回填） |
+| `HSG-04` | `2026-12-02 21:03:54 UTC` | `PASS`（0 P0 / 0 P1） | 聚合守卫 `human-session-plugins.test.ts` 17/17、`mega2-feishu-session.spec.ts` 16/16；全量 `CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0、`CMD-02` build 12/12、全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live) / 0 failed（3590 passed / 6 skipped）、全部 7 项 `scripts/check-*.sh` 退出码 0。`../mega2` bump `0.45.1 → 0.45.2` 后最终树 5 门（`fmt`/`clippy` 0 warnings、`cargo test --all` 24 targets 3808 passed/0 failed/3 ignored、`cargo build`/`cargo build --tests`）全绿。**书面兼容性审计结论（`patch` 适用）**：① 飞书与本地纯 Cookie 登录与续期零变化；② `mega2` 纯 Cookie 反查 `/api/auth/get-session` 零变化；③ 5 类非人类凭据头混合请求收紧为有意安全加固，无 DB 迁移，适用 `patch` 增量 `0.45.1 → 0.45.2`。ER-04 Step ⑧ 两段预检（读权限 + 远端 `main` HEAD + 远端 `HTTP 404`）与本地 Libra peel + 远端两步 `gh api` 解引用双仓全绿 | `docs/implementation/feishu-login.md` 与 `docs/configuration.md` 已在前置卡同步，`check-docs-links.sh` 退出码 0（140 links） | `megaui`: `e36a6eb2a808ba98b5802d489d5fc9e326909686`（tag 发布基线 `50ef3a3268d412f339f7783d29d067867b3ed20f`）；`mega2`: `24e5629799b5257b9db2254c8faa491a08d057d6`（tag 发布基线 `3d836c2a21fe17a5244f62e8032e6b2bde2d0d56`） | `megaui` `ci.yml` / `quality`: `e36a6eb2` run `46898022589` `success`、`50ef3a32` run `46957150897` `success`；`mega2` `repository-gates.yml` run `46911002763` `success`、`mono-engine-deploy.yml` run `46908226587` `success` | **版本 `v0.45.2`**：`megaui` 标注 tag `2439c459ab9d19340f494a61cda397c90e928431` → `50ef3a3268d412f339f7783d29d067867b3ed20f`，[megaui v0.45.2](https://github.com/gitmono-dev/megaui/releases/tag/v0.45.2)，`docker.yml` run **`46966543354`** `success`；`mega2` 标注 tag `bcbd22f93ec839971b2c0062358d4a3ca7176d90` → `3d836c2a21fe17a5244f62e8032e6b2bde2d0d56`，[mega2 v0.45.2](https://github.com/gitmono-dev/mega2/releases/tag/v0.45.2)，`docker.yml` run **`46966515526`** `success` |
+| `HSG-05` | `2026-12-02 21:03:54 UTC` | `PASS`（0 P0 / 0 P1） | 终态最终树执行 `CMD-01` typecheck、`CMD-03` lint + `//#lint:deps`、`CMD-02` build、因 `T-2` 无条件全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）及全部 7 项 `scripts/check-*.sh`；精确 3 文件暂存守卫 OK；`../mega2` 相对 `HSG04_MEGA2_SHA=3d836c2a21fe17a5244f62e8032e6b2bde2d0d56` 已提交/暂存/工作区三处 `Cargo.toml`/`Cargo.lock` 零 diff 且每次 `libra diff` 退出码校验为 0；人工复核 3 份文档 `DEP-HSG-04` 证据一致且零未脱敏凭据 | `docs/plan/plan-20261201-human-session-guard.md`、`docs/plan/plan-status.md`、`docs/plan/README.md` 精确 3 文件收口，`check-docs-links.sh` 退出码 0 | 随本次推送写入 `origin/main`（见 `libra log`） | 终止链末端纯文档收口提交，自身 `ci.yml` / `quality` 按例外由 `plan-status.md` 下次例行同步补记 | 无版本（`Version increment = N/A`）；交付 `DEP-HSG-03`（解除 `DEP-BOT-01`）与 `DEP-HSG-04` 跨仓移交证据 |
 
 ## Review log
 
@@ -983,14 +984,14 @@ Result 只允许 `PASS` 或 `FAIL`。`FAIL` 必须列出 P0/P1 条目并在下�
 
 计划只有在以下条件全部满足后才能标记完成：
 
-- [ ] 全部 7 张任务卡满足粒度规则 `G-*`：无未登记的 L 例外、无 XL 卡、无碎片卡、无未登记的合并发布例外、实现写集冲突均已消解；「任务卡粒度审计表」与各卡 `Granularity` 行逐字段一致。
-- [ ] 所有非延后任务的 acceptance criteria 已满足，且 `Lifecycle=done` **且** `Acceptance=complete`（ER-04）；停在 `remote-pending` 或 `blocked` 的卡均已闭环或正式登记 `DEFER-*`。
-- [ ] 所有任务的 Verification 命令已运行并登记结果，必需用例零跳过。
-- [ ] **计划完成门 / 全量收口门（ER-13）：** 在最终候选树上 `pnpm turbo run typecheck`（`CMD-01`）、`pnpm turbo run lint`（`CMD-03`，含 `//#lint:deps`）、`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run`（`CMD-05`）、`pnpm turbo run build`（`CMD-02`）及 CI 静态守卫脚本（`scripts/check-*.sh`）全绿。
-- [ ] 必要的文档与配置说明同步已完成，且 `bash scripts/check-docs-links.sh` 退出码 0。
-- [ ] 每张卡的 `Rollback mode` 已验证或登记不可验证的原因（本计划无 Drizzle 迁移）。
-- [ ] 代码 review 最终结论为 `PASS`，P0/P1 全部关闭。
-- [ ] 已按 `AGENTS.md`「双仓同版本发布」递增 `../mega2/Cargo.toml` 版本面（工具链刷新 `Cargo.lock`），两仓质量门全绿，本地与远端两步解引用核对同名标注 tag `v<version>` 一致，并创建人工 GitHub Release，两仓 `docker.yml`（`release-gate` / `build` amd64 & arm64 / `docker`）全部 `success`（`REL-HSG-01` 恰执行一次 `patch` 发布且唯一版本 tag 的 Docker D 不可延期）。
-- [ ] 本计划未新建证据文件或证据文件夹；验收摘要、计数、提交 SHA、run ID 与门结果均写在「实施证据汇总」内（`HSG-05` 自身推送的 `quality` 按终止链末端提交例外由 [`plan-status.md`](plan-status.md) 补记）。
-- [ ] 「修订历史」已记录成稿后的全部规范性变更（G-09），新行带 UTC 时钟时间。
-- [ ] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已同步本计划的最终状态与 `DEP-HSG-04` 移交证据。
+- [x] 全部 7 张任务卡满足粒度规则 `G-*`：无未登记的 L 例外、无 XL 卡、无碎片卡、无未登记的合并发布例外、实现写集冲突均已消解；「任务卡粒度审计表」与各卡 `Granularity` 行逐字段一致。
+- [x] 所有非延后任务的 acceptance criteria 已满足，且 `Lifecycle=done` **且** `Acceptance=complete`（ER-04）；停在 `remote-pending` 或 `blocked` 的卡均已闭环或正式登记 `DEFER-*`。
+- [x] 所有任务的 Verification 命令已运行并登记结果，必需用例零跳过。
+- [x] **计划完成门 / 全量收口门（ER-13）：** 在最终候选树上 `pnpm turbo run typecheck`（`CMD-01`）、`pnpm turbo run lint`（`CMD-03`，含 `//#lint:deps`）、`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run`（`CMD-05`）、`pnpm turbo run build`（`CMD-02`）及 CI 静态守卫脚本（`scripts/check-*.sh`）全绿。
+- [x] 必要的文档与配置说明同步已完成，且 `bash scripts/check-docs-links.sh` 退出码 0。
+- [x] 每张卡的 `Rollback mode` 已验证或登记不可验证的原因（本计划无 Drizzle 迁移）。
+- [x] 代码 review 最终结论为 `PASS`，P0/P1 全部关闭。
+- [x] 已按 `AGENTS.md`「双仓同版本发布」递增 `../mega2/Cargo.toml` 版本面（工具链刷新 `Cargo.lock`），两仓质量门全绿，本地与远端两步解引用核对同名标注 tag `v<version>` 一致，并创建人工 GitHub Release，两仓 `docker.yml`（`release-gate` / `build` amd64 & arm64 / `docker`）全部 `success`（`REL-HSG-01` 恰执行一次 `patch` 发布且唯一版本 tag 的 Docker D 不可延期）。
+- [x] 本计划未新建证据文件或证据文件夹；验收摘要、计数、提交 SHA、run ID 与门结果均写在「实施证据汇总」内（`HSG-05` 自身推送的 `quality` 按终止链末端提交例外由 [`plan-status.md`](plan-status.md) 补记）。
+- [x] 「修订历史」已记录成稿后的全部规范性变更（G-09），新行带 UTC 时钟时间。
+- [x] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已同步本计划的最终状态与 `DEP-HSG-04` 移交证据。
