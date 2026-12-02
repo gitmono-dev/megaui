@@ -11,7 +11,11 @@
 // (`feishuUserDisplayName`, the public profile's single source); it is never read from the
 // projected `user.name`, adds no query and is not stored. Mega2 ignores the extra field and
 // authorizes by `user.name` only. Legacy projections carry no `displayName`.
-import type { Auth } from "@megaui/auth";
+import {
+  extractHumanCookieOnlyHeaders,
+  hasForbiddenNonHumanAuthHeader,
+  type Auth,
+} from "@megaui/auth";
 import { getPool } from "@megaui/database";
 import { feishuUserDisplayName } from "@megaui/engine";
 
@@ -125,7 +129,7 @@ export function projectMega2Session(
   });
 }
 
-function readRawSession(auth: Auth, headers: Headers): Promise<Mega2RawSession | null> {
+export function readRawSession(auth: Auth, headers: Headers): Promise<Mega2RawSession | null> {
   return auth.api.getSession({
     headers,
     query: { disableCookieCache: true, disableRefresh: true },
@@ -133,6 +137,9 @@ function readRawSession(auth: Auth, headers: Headers): Promise<Mega2RawSession |
     if (!result) return null;
     // ADM-21: an active ban makes the old cookie a null projection. Unban requires a new login.
     if ("banned" in result.user && result.user.banned === true) return null;
+    // HSG-02: defense-in-depth — an impersonated session is never projected to Mega2.
+    const impersonatedBy = "impersonatedBy" in result.session ? result.session.impersonatedBy : null;
+    if (typeof impersonatedBy === "string" && impersonatedBy.trim() !== "") return null;
     return {
       session: { id: result.session.id, expiresAt: result.session.expiresAt },
       user: {
@@ -187,14 +194,25 @@ function emitPrincipalConflict(dependencies: Mega2SessionDependencies): void {
 export function createMega2SessionResponseHandler(dependencies: Mega2SessionDependencies) {
   return async (request: Request): Promise<Response> => {
     try {
-      const actor = await dependencies.resolveActor(request.headers);
+      // HSG-02 / ADR-HSG-02: human session projection accepts pure browser Cookie requests only.
+      // Any forbidden non-human credential header (even paired with a valid Cookie) or missing/blank
+      // Cookie short-circuits fail-closed to 200 null + no-store before touching session resolvers.
+      const rawCookie = request.headers.get("cookie");
+      if (hasForbiddenNonHumanAuthHeader(request.headers) || !rawCookie || rawCookie.trim() === "") {
+        return Response.json(null, {
+          status: 200,
+          headers: { "cache-control": "no-store" },
+        });
+      }
+      const cookieOnlyHeaders = extractHumanCookieOnlyHeaders(request.headers);
+      const actor = await dependencies.resolveActor(cookieOnlyHeaders);
       if (!actor) {
         return Response.json(null, {
           status: 200,
           headers: { "cache-control": "no-store" },
         });
       }
-      const session = await dependencies.readSession(request.headers);
+      const session = await dependencies.readSession(cookieOnlyHeaders);
       let feishuPrincipalChecked = false;
       if (actor.kind === "feishu" && sameSession(session, actor)) {
         feishuPrincipalChecked = await feishuPrincipalIsFree(dependencies, feishuMega2Principal(actor.userId), actor.userId);

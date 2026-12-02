@@ -30,6 +30,7 @@ import {
   feishuMega2Principal,
   getMega2SessionResponse,
   projectMega2Session,
+  readRawSession,
   type Mega2PrincipalCandidate,
   type Mega2RawSession,
 } from "@/lib/mega2-session";
@@ -137,7 +138,9 @@ describe("FSL-156 AC6: legacy projection is unchanged", () => {
       readPrincipalCandidates,
       log,
     });
-    const response = await handler(new Request("http://127.0.0.1:3000/api/auth/get-session"));
+    const response = await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+      headers: { cookie: "better-auth.session_token=legacy-session" },
+    }));
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual(JSON.parse(JSON.stringify(preFsl156Projection(session, {
       kind: "legacy", userId: "u-1", sessionId: "s-1",
@@ -184,7 +187,12 @@ describe("FSL-156: the Feishu branch is fail-closed", () => {
       ...(candidates ? { readPrincipalCandidates: candidates } : {}),
       log,
     });
-    return { body: await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session"))).json(), log };
+    return {
+      body: await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+        headers: { cookie: "better-auth.session_token=feishu-session" },
+      }))).json(),
+      log,
+    };
   }
 
   it("projects fs_<user ID> when no other user derives it", async () => {
@@ -232,7 +240,9 @@ describe("FSL-156: the Feishu branch is fail-closed", () => {
         readSession: async () => session,
         resolveActor: async () => actor,
       });
-      expect(await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session"))).json()).toBeNull();
+      expect(await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+        headers: { cookie: "better-auth.session_token=feishu-session" },
+      }))).json()).toBeNull();
       expect(warn.mock.calls).toEqual([[FEISHU_LOGIN_PRINCIPAL_CONFLICT]]);
     } finally {
       warn.mockRestore();
@@ -284,7 +294,9 @@ describe("FSL-181 AC6: legacy projection is byte-for-byte unchanged and has no d
       readSession: async () => session,
       resolveActor: async () => actor,
     });
-    const text = await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session"))).text();
+    const text = await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+      headers: { cookie: "better-auth.session_token=legacy-session" },
+    }))).text();
     expect(text).toBe(
       '{"session":{"id":"s-1","expiresAt":"2030-01-01T00:00:00.000Z"},"user":{"id":"u-1","name":"  padded  ","email":"padded@example.test","image":null,"banned":false}}',
     );
@@ -321,7 +333,9 @@ describe("FSL-181: the Feishu projection carries displayName by the FSL-153 rule
       resolveActor: async () => actor,
       readPrincipalCandidates: async () => [],
     });
-    const body = await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session"))).json();
+    const body = await (await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+      headers: { cookie: "better-auth.session_token=feishu-session" },
+    }))).json();
     expect(body.user).toEqual({ id: "u-1", name: "fs_u-1", email: "zhou@example.test", image: null, banned: false, displayName: "Member" });
   });
 });
@@ -334,5 +348,102 @@ describe("ADM-21 mega2 ban projection", () => {
     }));
     expect(response.status).toBe(200);
     expect(await response.json()).toBeNull();
+  });
+});
+
+describe("HSG-02: /api/auth/get-session pure-cookie isolation and impersonatedBy defense-in-depth", () => {
+  const forbiddenHeaders: ReadonlyArray<readonly [string, string]> = [
+    ["Authorization", "Bearer pat_secret_token"],
+    ["Proxy-Authorization", "Basic cHJveHk6c2VjcmV0"],
+    ["X-API-Key", "ak_live_secret"],
+    ["X-Mega-Grant-Id", "mgrant_secret_123"],
+    ["X-Mega-Service-Assertion", "eyJhbGciOiJIUzI1NiJ9.payload.sig"],
+  ];
+
+  it.each(forbiddenHeaders)(
+    "short-circuits to 200 null + no-store when %s is present even alongside a valid Cookie",
+    async (headerName, headerValue) => {
+      const resolveActor = vi.fn(async () => ({ kind: "legacy" as const, userId: "u-1", sessionId: "s-1" }));
+      const readSession = vi.fn(async () => raw("Ada", "ada@example.test"));
+      const handler = createMega2SessionResponseHandler({ resolveActor, readSession });
+
+      const response = await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+        headers: {
+          cookie: "better-auth.session_token=valid-cookie",
+          [headerName]: headerValue,
+        },
+      }));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toBeNull();
+      expect(resolveActor).not.toHaveBeenCalled();
+      expect(readSession).not.toHaveBeenCalled();
+    },
+  );
+
+  it("short-circuits to 200 null + no-store when Cookie is missing or blank", async () => {
+    const resolveActor = vi.fn(async () => ({ kind: "legacy" as const, userId: "u-1", sessionId: "s-1" }));
+    const readSession = vi.fn(async () => raw("Ada", "ada@example.test"));
+    const handler = createMega2SessionResponseHandler({ resolveActor, readSession });
+
+    for (const req of [
+      new Request("http://127.0.0.1:3000/api/auth/get-session"),
+      new Request("http://127.0.0.1:3000/api/auth/get-session", { headers: { cookie: "   " } }),
+    ]) {
+      const response = await handler(req);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toBeNull();
+    }
+    expect(resolveActor).not.toHaveBeenCalled();
+    expect(readSession).not.toHaveBeenCalled();
+  });
+
+  it("passes cookie-only sanitized Headers to both resolveActor and readSession", async () => {
+    const seenResolveHeaders: Headers[] = [];
+    const seenReadHeaders: Headers[] = [];
+    const handler = createMega2SessionResponseHandler({
+      resolveActor: async headers => {
+        seenResolveHeaders.push(headers);
+        return { kind: "legacy", userId: "u-1", sessionId: "s-1" };
+      },
+      readSession: async headers => {
+        seenReadHeaders.push(headers);
+        return raw("Ada Lovelace", "ada@example.test");
+      },
+    });
+
+    const response = await handler(new Request("http://127.0.0.1:3000/api/auth/get-session", {
+      headers: {
+        cookie: "better-auth.session_token=human-cookie",
+        "x-forwarded-for": "10.0.0.5",
+        "user-agent": "TestBrowser/1.0",
+        accept: "application/json",
+      },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ user: { id: "u-1", name: "Ada Lovelace" } });
+    expect(seenResolveHeaders).toHaveLength(1);
+    expect(seenReadHeaders).toHaveLength(1);
+    expect(Array.from(seenResolveHeaders[0]!.keys())).toEqual(["cookie"]);
+    expect(Array.from(seenReadHeaders[0]!.keys())).toEqual(["cookie"]);
+    expect(seenResolveHeaders[0]!.get("cookie")).toBe("better-auth.session_token=human-cookie");
+    expect(seenReadHeaders[0]!.get("cookie")).toBe("better-auth.session_token=human-cookie");
+  });
+
+  it("readRawSession returns null when session.impersonatedBy is non-empty", async () => {
+    const mockAuth = {
+      api: {
+        getSession: vi.fn(async () => ({
+          user: { ...RAW.user, banned: false },
+          session: { ...RAW.session, impersonatedBy: "admin-1" },
+        })),
+      },
+    } as unknown as Parameters<typeof readRawSession>[0];
+
+    const result = await readRawSession(mockAuth, new Headers({ cookie: "better-auth.session_token=imp" }));
+    expect(result).toBeNull();
   });
 });

@@ -925,6 +925,15 @@ FSL-143 由用户本人在浏览器中按下列编号执行，唯一的例外是
 
 任何不在白名单内的 Better Auth 插件（包括 `bearer`、`jwt`、`mcp`、`oidc-provider`、`api-key`、`oauth-provider`、`one-time-token`、`multi-session`、`anonymous`、`device-authorization` 及未知/空 ID 插件）都会在 `createAuth()` 阶段 fail-closed 抛错，并在抛错前以进程内按违规签名去重的方式输出稳定告警键 `HUMAN_ONLY_AUTH_PLUGIN_VIOLATION`（仅含违规插件 ID，零 secret）。
 
+## `/api/auth/get-session` 纯 Cookie 隔离与模拟态纵深防御（HSG-02）
+
+`GET` 与 `POST /api/auth/get-session` 经 `apps/web/lib/mega2-session.ts`（`getMega2SessionResponse` / `createMega2SessionResponseHandler`）复用 `@megaui/auth` 导出的 `hasForbiddenNonHumanAuthHeader` 与 `extractHumanCookieOnlyHeaders`：
+
+- **非人类凭据头与缺 `Cookie` 短路拒绝：** 携带 `Authorization`、`Proxy-Authorization`、`X-API-Key`、`X-Mega-Grant-Id`、`X-Mega-Service-Assertion` 任一头（大小写不敏感，即使同时带有有效浏览器 `Cookie`）或缺少非空 `Cookie` 头的请求，在调用 `resolveActor` 与 `readSession` 之前即 fail-closed 短路返回 HTTP `200`、JSON `null`、`Cache-Control: no-store`，零数据库查询且不记录请求头明文。
+- **纯 Cookie 头消毒：** 通过入口检查后，仅向 `resolveActor` 与 `readSession` 传递仅含 `cookie` 头的全新 `Headers` 实例。
+- **模拟态与封禁纵深防御：** `readRawSession` 除维持既有 `user.banned === true` 返回 `null` 外，显式拒绝非空 `session.impersonatedBy`（返回 `null`），与外层 `describeWebAccess` 形成双保险。
+- **混合凭据有意收紧说明：** 飞书与本地纯 Cookie 登录路径及 `mega2` `website_session_store` 仅发 `Cookie` 的反查契约保持零回归；若反向代理向认证/工作区路由注入上游 `Authorization` 头，须在网关侧剥离。
+
 ## 来源
 
 自 `packages/auth/src/enterprise-otp/` 迁来或以其为来源的飞书登录文件（FSL-133），首行改为 `// megaui-only (<卡号说明>; 原参照见 docs/implementation/feishu-login.md「来源」)`，原首行（参照源标注，GC-03）逐字移入下表。`code.ts` 由 FSL-133 自 `packages/auth/src/enterprise-otp/code.ts` 迁入（只改名，生成规则不变）；其余文件路径不变。`packages/auth/src/provenance.test.ts` 以固定期望值断言这些文件的首行，以及下表每行与原首行逐字一致；含旧路径的六条原参照期望值存放在仓库根 `tests/fixtures/feishu-login-provenance.json`（FSL-141，使「企业模式零残留」守卫零命中），`code.ts` 的原参照仍写在测试中。

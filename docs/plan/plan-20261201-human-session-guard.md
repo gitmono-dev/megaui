@@ -458,7 +458,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-02` 补记 SHA 与 `ci.yml`/`quality` run ID）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`6489aab31cd6` 已推 `main` 且 `ci.yml`/`quality` run `46869079068` `success`，待 `HSG-05` 统一推进终态）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 实现并经 `packages/auth/src/index.ts` 公开导出 `extractHumanCookieOnlyHeaders` 与 `hasForbiddenNonHumanAuthHeader`，作为 `apps/web` 两处会话入口的单一权威头过滤契约（`GC-02`）。
 
@@ -525,7 +525,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-03` 补记 SHA 与 `ci.yml`/`quality` run ID）
 
 **Description:** 将 `apps/web/lib/mega2-session.ts` 接入 `HSG-07` 导出的头拒绝与消毒契约（`apps/web/app/api/auth/[...all]/route.ts:27-39` 已将 `GET`/`POST /api/auth/get-session` 转发至 `getMega2SessionResponse`，本卡无需修改该路由生产代码），短路拒绝混合凭据与缺 `Cookie` 请求，并在 `readRawSession` 增加 `impersonatedBy` 纵深防御校验。
 
@@ -547,23 +547,23 @@
 
 （ER-04 / G-12 强制记录链，不计入 AC 上限：在本卡精确提交中同步补记 `HSG-07` 推送提交 SHA 与 `ci.yml` / `quality` `success` run ID 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处。）
 
-- [ ] `getMega2SessionResponse` 在 `hasForbiddenNonHumanAuthHeader(request.headers)` 为 `true`（含有效 `Cookie` 混合请求）时按 `ADR-HSG-02` 短路拒绝契约返回无会话响应
-- [ ] `getMega2SessionResponse` 在请求缺少非空 `Cookie` 头时按 `ADR-HSG-02` 短路拒绝契约返回无会话响应
-- [ ] `createMega2SessionResponseHandler` 仅向 `dependencies.resolveActor` 传递 `extractHumanCookieOnlyHeaders(request.headers)` 消毒后的纯 Cookie 请求头
-- [ ] `createMega2SessionResponseHandler` 仅向 `dependencies.readSession` 传递 `extractHumanCookieOnlyHeaders(request.headers)` 消毒后的纯 Cookie 请求头
-- [ ] `readRawSession` 在 `result.session.impersonatedBy` 非空时返回 `null`
-- [ ] 飞书纯 Cookie 会话契约 `mega2-feishu-session.spec.ts` 保持零回归
-- [ ] 本地邮箱密码登录纯 Cookie `/api/auth/get-session` 契约 `legacy-routes.spec.ts` 保持零回归
-- [ ] （ER-06 强制门，不计入 AC 上限）同步 `docs/implementation/feishu-login.md` 更新 `/api/auth/get-session` 拒绝非人类凭据头（含混合凭据有意收紧说明）、缺 `Cookie` 与 `impersonatedBy` 纵深防御契约，并运行 `bash scripts/check-docs-links.sh` 退出码 0
+- [x] `getMega2SessionResponse` 在 `hasForbiddenNonHumanAuthHeader(request.headers)` 为 `true`（含有效 `Cookie` 混合请求）时按 `ADR-HSG-02` 短路拒绝契约返回无会话响应
+- [x] `getMega2SessionResponse` 在请求缺少非空 `Cookie` 头时按 `ADR-HSG-02` 短路拒绝契约返回无会话响应
+- [x] `createMega2SessionResponseHandler` 仅向 `dependencies.resolveActor` 传递 `extractHumanCookieOnlyHeaders(request.headers)` 消毒后的纯 Cookie 请求头
+- [x] `createMega2SessionResponseHandler` 仅向 `dependencies.readSession` 传递 `extractHumanCookieOnlyHeaders(request.headers)` 消毒后的纯 Cookie 请求头
+- [x] `readRawSession` 在 `result.session.impersonatedBy` 非空时返回 `null`
+- [x] 飞书纯 Cookie 会话契约 `mega2-feishu-session.spec.ts` 保持零回归
+- [x] 本地邮箱密码登录纯 Cookie `/api/auth/get-session` 契约 `legacy-routes.spec.ts` 保持零回归
+- [x] （ER-06 强制门，不计入 AC 上限）同步 `docs/implementation/feishu-login.md` 更新 `/api/auth/get-session` 拒绝非人类凭据头（含混合凭据有意收紧说明）、缺 `Cookie` 与 `impersonatedBy` 纵深防御契约，并运行 `bash scripts/check-docs-links.sh` 退出码 0
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：`CMD-01` typecheck、`CMD-03` lint 含 `//#lint:deps`、`CMD-02` build、`bash scripts/check-docs-links.sh`；其它契约如 `feishu-login-session.spec.ts` 与 `legacy-auth-admin-closed.spec.ts` 随 `HSG-03`/`HSG-04` 全量 `CMD-05` 覆盖。）
 
-- [ ] `pnpm vitest run apps/web/tests/unit/mega2-session.test.ts --reporter=verbose`（扩展覆盖 5 类禁止头 + 有效 Cookie 混合、缺 Cookie、`impersonatedBy` 纵深防御与纯 Cookie 头透传）
-- [ ] `pnpm vitest run apps/web/tests/unit/auth-route-get-session.test.ts --reporter=verbose` (new)（经真实 `apps/web/app/api/auth/[...all]/route.ts` 覆盖 `GET`/`POST /api/auth/get-session` 路由短路行为与零敏感头日志）
-- [ ] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/mega2-feishu-session.spec.ts --reporter=verbose`
-- [ ] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/legacy-routes.spec.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/mega2-session.test.ts --reporter=verbose`（扩展覆盖 5 类禁止头 + 有效 Cookie 混合、缺 Cookie、`impersonatedBy` 纵深防御与纯 Cookie 头透传）
+- [x] `pnpm vitest run apps/web/tests/unit/auth-route-get-session.test.ts --reporter=verbose` (new)（经真实 `apps/web/app/api/auth/[...all]/route.ts` 覆盖 `GET`/`POST /api/auth/get-session` 路由短路行为与零敏感头日志）
+- [x] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/mega2-feishu-session.spec.ts --reporter=verbose`
+- [x] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/legacy-routes.spec.ts --reporter=verbose`
 
 **Full-suite trigger:** `none`（仅改动 `apps/web/lib/mega2-session.ts`，未命中 `T-1..T-4`；全量收口在 `HSG-03`/`HSG-04` 执行）
 
@@ -954,7 +954,8 @@ done
 |---|---|---|---|---|---|---|---|
 | `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `b1507afdf4b4c8d945cb74039e4447566d48ec95` | `ci.yml` / `quality` run `46855290333` `success`（`2026-12-02 10:26:52 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | `6c7f96124169e99208859f109fc94c5eba79c9f0` | `ci.yml` / `quality` run `46862461443` `success`（`2026-12-02 11:06:30 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
-| `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-02` 补记 | 待 `HSG-02` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | `6489aab31cd6127855109032bc486e86398cd758` | `ci.yml` / `quality` run `46869079068` `success`（`2026-12-02 12:26:39 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-02` | `2026-12-02 12:28:50 UTC` | `PASS`（0 P0 / 0 P1） | `mega2-session.test.ts` + `auth-route-get-session.test.ts` 45/45（2 files）、隔离 PG `mega2-feishu-session.spec.ts` 16/16、`legacy-routes.spec.ts` 1/1（共 62 命中 / 62 通过 / 0 跳过）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-03` 补记 | 待 `HSG-03` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
 
 ## Review log
 
