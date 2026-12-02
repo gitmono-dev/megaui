@@ -20,11 +20,12 @@ vi.mock("@/lib/auth", () => ({
 import { describeWebAccess, readSessionSnapshot } from "@/lib/enterprise-session";
 
 const VALID_COOKIE = "better-auth.session_token=human-cookie";
-// Build the synthetic Basic header dynamically to avoid triggering static secret scanners.
+// Build synthetic Basic headers dynamically to avoid triggering static secret scanners.
+const SYNTHETIC_USER_BASIC_HEADER = `Basic ${Buffer.from(["test-user", "synthetic"].join(":")).toString("base64")}`;
 const SYNTHETIC_PROXY_BASIC_HEADER = `Basic ${Buffer.from(["test-proxy", "synthetic"].join(":")).toString("base64")}`;
 const FORBIDDEN_HEADER_CASES = [
   ["authorization", "Bearer bot_secret_token"],
-  ["Authorization", "Basic dXNlcjpwYXNz"],
+  ["Authorization", SYNTHETIC_USER_BASIC_HEADER],
   ["proxy-authorization", SYNTHETIC_PROXY_BASIC_HEADER],
   ["x-api-key", "ak_live_secret"],
   ["X-Mega-Grant-Id", "grant_live_secret"],

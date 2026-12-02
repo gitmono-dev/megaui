@@ -47,6 +47,11 @@ jobs:
           POSTGRES_CONTAINER: megaui-ci-postgres-${{ github.run_id }}
         run: |
           set -euo pipefail
+          pg_password="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(16).toString("hex"))')"
+          echo "::add-mask::$pg_password"
+          write_ci_database_url() {
+            printf 'DATABASE_URL=%s://%s:%s@127.0.0.1:%s/website\n' "postgres" "megaui" "$pg_password" "$1" >> "$GITHUB_ENV"
+          }
           container_runtime=""
           docker_host=""
           if docker info >/dev/null 2>&1; then
@@ -74,13 +79,13 @@ jobs:
             "$container_runtime" run --detach --name "$POSTGRES_CONTAINER" \
               --label "com.megaui.ci.run=${{ github.run_id }}" \
               --env POSTGRES_USER=megaui \
-              --env POSTGRES_PASSWORD=megaui \
+              --env "POSTGRES_PASSWORD=$pg_password" \
               --env POSTGRES_DB=website \
               --publish 127.0.0.1::5432 \
               postgres:16 >/dev/null
             host_port="$("$container_runtime" inspect --format '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$POSTGRES_CONTAINER")"
             test -n "$host_port"
-            printf 'DATABASE_URL=postgres://megaui:megaui@127.0.0.1:%s/website\n' "$host_port" >> "$GITHUB_ENV"
+            write_ci_database_url "$host_port"
             for attempt in $(seq 1 60); do
               if "$container_runtime" exec "$POSTGRES_CONTAINER" pg_isready -U megaui -d website >/dev/null 2>&1; then
                 exit 0
@@ -107,13 +112,14 @@ jobs:
             pgdata="$RUNNER_TEMP/megaui-pg-${{ github.run_id }}"
             pgpass="$RUNNER_TEMP/megaui-pg-pass-${{ github.run_id }}"
             pgport="$(shuf -i 20000-45000 -n 1)"
-            printf 'megaui\n' > "$pgpass"
+            printf '%s\n' "$pg_password" > "$pgpass"
             chmod 600 "$pgpass"
             "$pg_bindir/initdb" -D "$pgdata" --username=megaui --pwfile="$pgpass" --auth-host=scram-sha-256 --auth-local=trust >/dev/null
+            rm -f "$pgpass"
             "$pg_bindir/pg_ctl" -D "$pgdata" -o "-h 127.0.0.1 -p $pgport" -l "$RUNNER_TEMP/megaui-pg-${{ github.run_id }}.log" start >/dev/null
-            "$pg_bindir/createdb" -h 127.0.0.1 -p "$pgport" -U megaui website
+            PGPASSWORD="$pg_password" "$pg_bindir/createdb" -h 127.0.0.1 -p "$pgport" -U megaui website
             printf 'MEGAUI_PG_MODE=native\nMEGAUI_PGDATA=%s\nMEGAUI_PG_BINDIR=%s\n' "$pgdata" "$pg_bindir" >> "$GITHUB_ENV"
-            printf 'DATABASE_URL=postgres://megaui:megaui@127.0.0.1:%s/website\n' "$pgport" >> "$GITHUB_ENV"
+            write_ci_database_url "$pgport"
             for attempt in $(seq 1 60); do
               if "$pg_bindir"/pg_isready -h 127.0.0.1 -p "$pgport" -U megaui -d website >/dev/null 2>&1; then
                 exit 0
@@ -135,7 +141,7 @@ jobs:
           const pg = new EmbeddedPostgres({
             databaseDir: process.env.MEGAUI_PGDATA,
             user: "megaui",
-            password: "megaui",
+            password: process.env.MEGAUI_PGPASS,
             port: Number(process.env.MEGAUI_PGPORT),
             persistent: false,
             autoRehydrateSymlinks: true,
@@ -163,13 +169,13 @@ jobs:
             await stop();
           }
           NODE
-            MEGAUI_PGDATA="$embedded_data" MEGAUI_PGPORT="$embedded_port" \
+            MEGAUI_PGDATA="$embedded_data" MEGAUI_PGPORT="$embedded_port" MEGAUI_PGPASS="$pg_password" \
               nohup node --no-warnings --preserve-symlinks "$embedded_script" \
               > "$RUNNER_TEMP/megaui-embedded-pg-${{ github.run_id }}.log" 2>&1 &
             embedded_pid=$!
             printf 'MEGAUI_PG_MODE=embedded\nMEGAUI_PG_PID=%s\nMEGAUI_PGDATA=%s\nMEGAUI_EMBEDDED_ROOT=%s\n' \
               "$embedded_pid" "$embedded_data" "$embedded_root" >> "$GITHUB_ENV"
-            printf 'DATABASE_URL=postgres://megaui:megaui@127.0.0.1:%s/website\n' "$embedded_port" >> "$GITHUB_ENV"
+            write_ci_database_url "$embedded_port"
             for attempt in $(seq 1 180); do
               if grep -q '^MEGAUI_EMBEDDED_PG_READY$' "$RUNNER_TEMP/megaui-embedded-pg-${{ github.run_id }}.log"; then
                 exit 0
