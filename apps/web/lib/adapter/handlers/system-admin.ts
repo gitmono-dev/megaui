@@ -58,8 +58,8 @@ registerMegaRoute({
       ban_expires: Date | null;
     }>(
       `select id, name, email, role, banned, ban_expires from "user"
-        where ($1::text is null or id > $1)
-        order by id limit $2`,
+        where ($1::text is null or id collate "C" > $1 collate "C")
+        order by id collate "C" limit $2`,
       [query.after ?? null, limit + 1],
     );
     const users = result.rows.slice(0, limit);

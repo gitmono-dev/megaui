@@ -58,7 +58,7 @@ describe("ADM-05 system admin users", () => {
     });
     expect(other.status).toBe(401);
 
-    for (const [id, email] of [["u-101", "one@example.com"], ["u-102", "two@example.com"]]) {
+    for (const [id, email] of [["V-100", "zero@example.com"], ["u-101", "one@example.com"], ["u-102", "two@example.com"]]) {
       await getPool().query(
         `insert into "user" (id, name, email, email_verified, role) values ($1, $1, $2, true, 'user')`,
         [id, email],
