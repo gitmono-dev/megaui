@@ -116,3 +116,49 @@ describe("createAuth without the enterprise plugin (FSL-133)", () => {
     expect(entry.AUTH_ROUTE_PREFIX).toBe("/api/auth");
   });
 });
+
+describe("createAuth human-only plugin allowlist (HSG-01)", () => {
+  const email = {
+    sendVerificationEmail: vi.fn(),
+    sendResetPasswordEmail: vi.fn(),
+  } as unknown as EmailSender;
+  const base = {
+    appName: "megaui-test",
+    secret: "test-secret-at-least-32-characters-long",
+    baseURL: "http://localhost:3000",
+    db: {} as never,
+    email,
+    nodeEnv: "test",
+  };
+
+  it("assembles the exact 2-plugin set when feishuLogin is disabled", async () => {
+    const { createAuth } = await import("./create-auth");
+    const auth = createAuth(base);
+    const ids = (auth.options.plugins ?? []).map(plugin => plugin.id);
+    expect(new Set(ids)).toEqual(new Set(["megaui-identity-write-guard", "admin"]));
+    expect(ids).toHaveLength(2);
+  });
+
+  it("assembles the exact 4-plugin set when feishuLogin is enabled", async () => {
+    const { createAuth } = await import("./create-auth");
+    const auth = createAuth({
+      ...base,
+      feishuLogin: {
+        issue: {
+          reserve: vi.fn(),
+          deliver: vi.fn(),
+        },
+      },
+    });
+    const ids = (auth.options.plugins ?? []).map(plugin => plugin.id);
+    expect(new Set(ids)).toEqual(
+      new Set([
+        "megaui-feishu-login-operation-policy",
+        "megaui-identity-write-guard",
+        "admin",
+        "megaui-feishu-login",
+      ]),
+    );
+    expect(ids).toHaveLength(4);
+  });
+});

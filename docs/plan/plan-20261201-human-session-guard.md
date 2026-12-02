@@ -288,7 +288,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-06` 补记 SHA 与 `ci.yml`/`quality` run ID）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 以无循环依赖的单源常量实现 Better Auth 运行期纯人类插件白名单校验 `assertHumanOnlyAuthPlugins`，接入 `createAuth()`（已按 G-09 拆出仓库静态守卫 `HSG-06` 与共享纯 Cookie 请求头工具 `HSG-07`）。
 
@@ -306,22 +306,22 @@
 
 **Acceptance criteria:**
 
-- [ ] 启用 `feishuLogin` 时，真实调用 `createAuth()` 经 `assertHumanOnlyAuthPlugins` 校验装配出的实测插件 ID 集合严格等于 `{megaui-feishu-login-operation-policy, megaui-identity-write-guard, admin, megaui-feishu-login}`
-- [ ] 禁用 `feishuLogin` 时，真实调用 `createAuth()` 经 `assertHumanOnlyAuthPlugins` 校验装配出的实测插件 ID 集合严格等于 `{megaui-identity-write-guard, admin}`
-- [ ] `assertHumanOnlyAuthPlugins` 遇到白名单之外插件 ID 时抛出错误
-- [ ] `assertHumanOnlyAuthPlugins` 抛错前输出稳定告警键 `HUMAN_ONLY_AUTH_PLUGIN_VIOLATION`
-- [ ] `assertHumanOnlyAuthPlugins` 对相同违规签名在进程内去重输出告警
-- [ ] `IDENTITY_WRITE_GUARD_PLUGIN_ID = "megaui-identity-write-guard"` 定义于 `packages/auth/src/human-session-guard.ts`
-- [ ] `packages/auth/src/create-auth.ts` 直接从 `human-session-guard.ts` 引用 `IDENTITY_WRITE_GUARD_PLUGIN_ID`（包内无循环依赖由全局 `CMD-03` `//#lint:deps` 守卫）
-- [ ] `packages/auth/src/human-session-guard.ts` 的白名单复用 `feishu-login` 模块既有插件 ID 常量而非复制字面量
-- [ ] （ER-06 强制门，不计入 AC 上限）同步 `docs/implementation/feishu-login.md` 登记 Better Auth 运行期纯人类插件白名单不变式与违规 fail-closed 行为，并运行 `bash scripts/check-docs-links.sh` 退出码 0
+- [x] 启用 `feishuLogin` 时，真实调用 `createAuth()` 经 `assertHumanOnlyAuthPlugins` 校验装配出的实测插件 ID 集合严格等于 `{megaui-feishu-login-operation-policy, megaui-identity-write-guard, admin, megaui-feishu-login}`
+- [x] 禁用 `feishuLogin` 时，真实调用 `createAuth()` 经 `assertHumanOnlyAuthPlugins` 校验装配出的实测插件 ID 集合严格等于 `{megaui-identity-write-guard, admin}`
+- [x] `assertHumanOnlyAuthPlugins` 遇到白名单之外插件 ID 时抛出错误
+- [x] `assertHumanOnlyAuthPlugins` 抛错前输出稳定告警键 `HUMAN_ONLY_AUTH_PLUGIN_VIOLATION`
+- [x] `assertHumanOnlyAuthPlugins` 对相同违规签名在进程内去重输出告警
+- [x] `IDENTITY_WRITE_GUARD_PLUGIN_ID = "megaui-identity-write-guard"` 定义于 `packages/auth/src/human-session-guard.ts`
+- [x] `packages/auth/src/create-auth.ts` 直接从 `human-session-guard.ts` 引用 `IDENTITY_WRITE_GUARD_PLUGIN_ID`（包内无循环依赖由全局 `CMD-03` `//#lint:deps` 守卫）
+- [x] `packages/auth/src/human-session-guard.ts` 的白名单复用 `feishu-login` 模块既有插件 ID 常量而非复制字面量
+- [x] （ER-06 强制门，不计入 AC 上限）同步 `docs/implementation/feishu-login.md` 登记 Better Auth 运行期纯人类插件白名单不变式与违规 fail-closed 行为，并运行 `bash scripts/check-docs-links.sh` 退出码 0
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：`CMD-01` typecheck、`CMD-03` lint 含 `//#lint:deps`、`CMD-02` build、`bash scripts/check-docs-links.sh`。）
 
-- [ ] `pnpm vitest run packages/auth/src/human-session-guard.test.ts --reporter=verbose` (new)
-- [ ] `pnpm vitest run packages/auth/src/create-auth.test.ts --reporter=verbose`（扩展覆盖启用/禁用 `feishuLogin` 时真实 `createAuth()` 插件集合断言）
+- [x] `pnpm vitest run packages/auth/src/human-session-guard.test.ts --reporter=verbose` (new)
+- [x] `pnpm vitest run packages/auth/src/create-auth.test.ts --reporter=verbose`（扩展覆盖启用/禁用 `feishuLogin` 时真实 `createAuth()` 插件集合断言）
 
 **Full-suite trigger:** `none`（仅改动 `packages/auth/src/`；`tests/guards/` 共享守卫与全量 `CMD-05` 触发由紧随的 `HSG-06` 执行）
 
@@ -952,7 +952,7 @@ done
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
-| — | 尚未执行 | — | — | — | — | — | — |
+| `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-06` 补记 | 待 `HSG-06` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
 
 ## Review log
 

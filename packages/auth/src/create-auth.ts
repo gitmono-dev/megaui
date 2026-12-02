@@ -43,6 +43,10 @@ import {
   type FeishuLoginPluginOptions,
 } from "./feishu-login/plugin";
 import { createFeishuLoginOperationPolicy } from "./feishu-login/policy";
+import {
+  assertHumanOnlyAuthPlugins,
+  IDENTITY_WRITE_GUARD_PLUGIN_ID,
+} from "./human-session-guard";
 
 /** The HTTP route prefix the Web mounts the auth handler under (`/api/auth/[...all]`). */
 export const AUTH_ROUTE_PREFIX = "/api/auth";
@@ -101,7 +105,7 @@ const guardClosedIdentityWrite = createAuthMiddleware(async (ctx) => {
 
 function createIdentityWriteGuard() {
   return {
-    id: "megaui-identity-write-guard",
+    id: IDENTITY_WRITE_GUARD_PLUGIN_ID,
     version: "1",
     onRequest: async (request: Request, ctx: { baseURL: string }) => {
       if (isClosedIdentityWriteOperation(authOperation(request, ctx.baseURL))) {
@@ -203,6 +207,19 @@ export function createAuth(config: CreateAuthConfig) {
       throw error;
     }
   }
+
+  const plugins = [
+    // FSL-127: first, so its `onRequest` and `before` hook run ahead of every other plugin's.
+    ...(config.feishuLogin ? [createFeishuLoginOperationPolicy()] : []),
+    // ADM-18: closes the admin plugin's identity writes and `/delete-user` in every mode.
+    createIdentityWriteGuard(),
+    admin({
+      adminRoles: ["admin"],
+    }),
+    ...(config.feishuLogin ? [feishuLogin(config.feishuLogin)] : []),
+  ];
+  // HSG-01: enforce the human-only Better Auth plugin allowlist fail-closed at startup.
+  assertHumanOnlyAuthPlugins(plugins);
 
   return betterAuth({
     appName,
@@ -382,16 +399,7 @@ export function createAuth(config: CreateAuthConfig) {
         enabled: false,
       },
     },
-    plugins: [
-      // FSL-127: first, so its `onRequest` and `before` hook run ahead of every other plugin's.
-      ...(config.feishuLogin ? [createFeishuLoginOperationPolicy()] : []),
-      // ADM-18: closes the admin plugin's identity writes and `/delete-user` in every mode.
-      createIdentityWriteGuard(),
-      admin({
-        adminRoles: ["admin"],
-      }),
-      ...(config.feishuLogin ? [feishuLogin(config.feishuLogin)] : []),
-    ],
+    plugins,
     rateLimit: {
       enabled: nodeEnv === "production",
       customRules: {

@@ -115,14 +115,24 @@ function relativeKey(file: string): string {
   return path.relative(srcDir, file).split(path.sep).join("/");
 }
 
+const MEGAUI_ONLY_FILES = ["human-session-guard.ts"] as const;
+
 describe("provenance headers (PK-06 / GC-03)", () => {
-  it("requires upstream provenance on every file outside the Feishu login sources table", () => {
-    const sourced = new Set<string>(FEISHU_LOGIN_SOURCES.map(entry => entry.file));
+  it("requires upstream provenance on every file outside the Feishu login sources table and megaui-only files", () => {
+    const sourced = new Set<string>([
+      ...FEISHU_LOGIN_SOURCES.map(entry => entry.file),
+      ...MEGAUI_ONLY_FILES,
+    ]);
     const files = listProductionTsFiles(srcDir).filter(file => !sourced.has(relativeKey(file)));
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
       expect(readFileSync(file, "utf8"), relativeKey(file)).toMatch(PROVENANCE_RE);
     }
+  });
+
+  it.each(MEGAUI_ONLY_FILES)("GC-03: megaui-only file %s declares a // megaui-only header", file => {
+    const firstLine = readFileSync(path.join(srcDir, file), "utf8").split(/\r?\n/, 1)[0];
+    expect(firstLine).toMatch(/^\/\/ megaui-only\b/);
   });
 
   it("FSL-133: lists every Feishu login production file in the sources table", () => {

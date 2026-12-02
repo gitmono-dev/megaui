@@ -914,6 +914,17 @@ FSL-143 由用户本人在浏览器中按下列编号执行，唯一的例外是
 | 显示「登录未完成，请重新获取验证码。」 | 503，`FEISHU_LOGIN_SESSION_FAILED`：校验已提交而会话签发失败 | 重新请求验证码后登录，不会重复建号（见「HTTP 接口 › verify」的「会话失败的补偿」） |
 | 工作区首页显示「仪表盘暂时不可用。」与 `MEGA-HOME-LOAD` | 首页数据加载失败，问候不渲染 | 第 6 步无法判定，按环境问题处理并记录 |
 
+## Better Auth 纯人类插件白名单（HSG-01）
+
+`packages/auth/src/create-auth.ts` 在装配 `plugins` 后立即调用 `packages/auth/src/human-session-guard.ts` 的 `assertHumanOnlyAuthPlugins(plugins)`，将运行期 Better Auth 插件严格锁定在 4 项纯人类白名单内：
+
+- `megaui-feishu-login-operation-policy`（复用 `FEISHU_LOGIN_OPERATION_POLICY_ID`，仅启用 `feishuLogin` 时装配）
+- `megaui-identity-write-guard`（单源常量 `IDENTITY_WRITE_GUARD_PLUGIN_ID`，定义于 `human-session-guard.ts` 并由 `create-auth.ts` 单向引用）
+- `admin`（仅保留 schema 字段，写接口已由 ADM-18 关闭）
+- `megaui-feishu-login`（复用 `FEISHU_LOGIN_PLUGIN_ID`，仅启用 `feishuLogin` 时装配）
+
+任何不在白名单内的 Better Auth 插件（包括 `bearer`、`jwt`、`mcp`、`oidc-provider`、`api-key`、`oauth-provider`、`one-time-token`、`multi-session`、`anonymous`、`device-authorization` 及未知/空 ID 插件）都会在 `createAuth()` 阶段 fail-closed 抛错，并在抛错前以进程内按违规签名去重的方式输出稳定告警键 `HUMAN_ONLY_AUTH_PLUGIN_VIOLATION`（仅含违规插件 ID，零 secret）。
+
 ## 来源
 
 自 `packages/auth/src/enterprise-otp/` 迁来或以其为来源的飞书登录文件（FSL-133），首行改为 `// megaui-only (<卡号说明>; 原参照见 docs/implementation/feishu-login.md「来源」)`，原首行（参照源标注，GC-03）逐字移入下表。`code.ts` 由 FSL-133 自 `packages/auth/src/enterprise-otp/code.ts` 迁入（只改名，生成规则不变）；其余文件路径不变。`packages/auth/src/provenance.test.ts` 以固定期望值断言这些文件的首行，以及下表每行与原首行逐字一致；含旧路径的六条原参照期望值存放在仓库根 `tests/fixtures/feishu-login-provenance.json`（FSL-141，使「企业模式零残留」守卫零命中），`code.ts` 的原参照仍写在测试中。
