@@ -47,6 +47,12 @@ export {
   FEISHU_LOGIN_FLOW_COOKIE,
   FEISHU_LOGIN_FLOW_MAX_AGE_SECONDS,
 } from "./feishu-login/cookie";
+export {
+  FORBIDDEN_NON_HUMAN_AUTH_HEADERS,
+  extractHumanCookieOnlyHeaders,
+  hasForbiddenNonHumanAuthHeader,
+  type ForbiddenNonHumanAuthHeader,
+} from "./human-session-guard";
 
 // Browser / client entry lives at `@megaui/auth/client` so importing the
 // root barrel never pulls Node-only `pg` / drizzle into a client bundle.

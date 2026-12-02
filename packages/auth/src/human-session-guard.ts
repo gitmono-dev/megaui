@@ -77,3 +77,42 @@ export function assertHumanOnlyAuthPlugins(
 export function resetHumanOnlyAuthPluginViolationLogForTests(): void {
   emittedViolationSignatures.clear();
 }
+
+/**
+ * Request headers that carry non-human / token / service-assertion credentials
+ * and must never be accepted by human browser session endpoints (ADR-HSG-02, HSG-07).
+ */
+export const FORBIDDEN_NON_HUMAN_AUTH_HEADERS = Object.freeze([
+  "authorization",
+  "proxy-authorization",
+  "x-api-key",
+  "x-mega-grant-id",
+  "x-mega-service-assertion",
+] as const);
+
+export type ForbiddenNonHumanAuthHeader = (typeof FORBIDDEN_NON_HUMAN_AUTH_HEADERS)[number];
+
+/**
+ * Returns true if `headers` contains any non-human credential header (case-insensitive).
+ * Any presence of a forbidden header (even alongside a valid session Cookie) is rejected
+ * fail-closed by human session boundaries.
+ */
+export function hasForbiddenNonHumanAuthHeader(headers: Headers): boolean {
+  for (const name of FORBIDDEN_NON_HUMAN_AUTH_HEADERS) {
+    if (headers.has(name)) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns a fresh `Headers` instance retaining only the `cookie` header (if present),
+ * stripping every other request header without mutating the input `Headers`.
+ */
+export function extractHumanCookieOnlyHeaders(headers: Headers): Headers {
+  const sanitized = new Headers();
+  const cookie = headers.get("cookie");
+  if (cookie !== null) {
+    sanitized.set("cookie", cookie);
+  }
+  return sanitized;
+}

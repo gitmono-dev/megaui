@@ -361,7 +361,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地全量门含 `T-4` `CMD-05` 与 ER-05 `PASS`，待推送 `main` 并在 `HSG-07` 补记 SHA 与 `ci.yml`/`quality` run ID）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`6c7f96124169` 已推 `main` 且 `ci.yml`/`quality` run `46862461443` `success`，待 `HSG-05` 统一推进终态）
 
 **Description:** 新增基于 TypeScript Compiler API（`ts.createSourceFile`）的仓库静态守卫 `tests/guards/human-session-plugins.test.ts` (new)，按 `ADR-HSG-01 §2` 扫描全仓 `packages/`、`apps/` 源码树与全部 13 个 `package.json` 拦截任何非 `admin` 原名导入的 Better Auth 插件引用、全部 `@better-auth/*` 包引用及 `cookieCache` 变更，并辅以两条在仓库根目录执行的内联固定串 `rg -F` 零命中验证命令（不新建独立脚本文件）。
 
@@ -458,7 +458,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-02` 补记 SHA 与 `ci.yml`/`quality` run ID）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 实现并经 `packages/auth/src/index.ts` 公开导出 `extractHumanCookieOnlyHeaders` 与 `hasForbiddenNonHumanAuthHeader`，作为 `apps/web` 两处会话入口的单一权威头过滤契约（`GC-02`）。
 
@@ -476,16 +476,16 @@
 
 （ER-04 / G-12 强制记录链，不计入 AC 上限：在本卡精确提交中同步补记 `HSG-06` 推送提交 SHA 与 `ci.yml` / `quality` `success` run ID 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处。）
 
-- [ ] `packages/auth/src/index.ts` 公开导出的 `extractHumanCookieOnlyHeaders(headers)` 返回仅保留 `cookie` 头的新 `Headers` 实例（移除全部非 Cookie 请求头）
-- [ ] `packages/auth/src/index.ts` 公开导出的 `hasForbiddenNonHumanAuthHeader(headers)` 对 5 类禁止头（`authorization`、`proxy-authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`，大小写不敏感）返回 `true`
-- [ ] `hasForbiddenNonHumanAuthHeader(headers)` 对纯 `Cookie` 请求返回 `false`
-- [ ] `hasForbiddenNonHumanAuthHeader(headers)` 对无认证头请求返回 `false`
+- [x] `packages/auth/src/index.ts` 公开导出的 `extractHumanCookieOnlyHeaders(headers)` 返回仅保留 `cookie` 头的新 `Headers` 实例（移除全部非 Cookie 请求头）
+- [x] `packages/auth/src/index.ts` 公开导出的 `hasForbiddenNonHumanAuthHeader(headers)` 对 5 类禁止头（`authorization`、`proxy-authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`，大小写不敏感）返回 `true`
+- [x] `hasForbiddenNonHumanAuthHeader(headers)` 对纯 `Cookie` 请求返回 `false`
+- [x] `hasForbiddenNonHumanAuthHeader(headers)` 对无认证头请求返回 `false`
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：`CMD-01` typecheck、`CMD-03` lint 含 `//#lint:deps`、`CMD-02` build、`bash scripts/check-docs-links.sh`。）
 
-- [ ] `pnpm vitest run packages/auth/src/human-session-headers.test.ts --reporter=verbose` (new)
+- [x] `pnpm vitest run packages/auth/src/human-session-headers.test.ts --reporter=verbose` (new)
 
 **Full-suite trigger:** `none`（仅改动 `packages/auth/src/` 新增纯函数导出，未命中 `T-1..T-4`）
 
@@ -953,7 +953,8 @@ done
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
 | `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `b1507afdf4b4c8d945cb74039e4447566d48ec95` | `ci.yml` / `quality` run `46855290333` `success`（`2026-12-02 10:26:52 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
-| `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-07` 补记 | 待 `HSG-07` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | `6c7f96124169e99208859f109fc94c5eba79c9f0` | `ci.yml` / `quality` run `46862461443` `success`（`2026-12-02 11:06:30 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-02` 补记 | 待 `HSG-02` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
 
 ## Review log
 
