@@ -288,7 +288,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地门与 ER-05 `PASS`，待推送 `main` 并在 `HSG-06` 补记 SHA 与 `ci.yml`/`quality` run ID）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（`b1507afdf4b4` 已推 `main` 且 `ci.yml`/`quality` run `46855290333` `success`，待 `HSG-05` 统一推进终态）
 
 **Description:** 在 `packages/auth/src/human-session-guard.ts` 以无循环依赖的单源常量实现 Better Auth 运行期纯人类插件白名单校验 `assertHumanOnlyAuthPlugins`，接入 `createAuth()`（已按 G-09 拆出仓库静态守卫 `HSG-06` 与共享纯 Cookie 请求头工具 `HSG-07`）。
 
@@ -361,7 +361,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已通过本地全量门含 `T-4` `CMD-05` 与 ER-05 `PASS`，待推送 `main` 并在 `HSG-07` 补记 SHA 与 `ci.yml`/`quality` run ID）
 
 **Description:** 新增基于 TypeScript Compiler API（`ts.createSourceFile`）的仓库静态守卫 `tests/guards/human-session-plugins.test.ts` (new)，按 `ADR-HSG-01 §2` 扫描全仓 `packages/`、`apps/` 源码树与全部 13 个 `package.json` 拦截任何非 `admin` 原名导入的 Better Auth 插件引用、全部 `@better-auth/*` 包引用及 `cookieCache` 变更，并辅以两条在仓库根目录执行的内联固定串 `rg -F` 零命中验证命令（不新建独立脚本文件）。
 
@@ -381,20 +381,20 @@
 
 （ER-04 / G-12 强制记录链，不计入 AC 上限：在本卡精确提交中同步补记 `HSG-01` 推送提交 SHA 与 `ci.yml` / `quality` `success` run ID 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处。）
 
-- [ ] `tests/guards/human-session-plugins.test.ts` (new) 按 `ADR-HSG-01 §2` 以 `ts.createSourceFile` 扫描全仓源码树（`.ts`/`.tsx`/`.mts`/`.cts`/`.js`/`.jsx`/`.mjs`/`.cjs`），拒绝除 `create-auth.ts` 原名 `admin` 命名导入之外的一切 `better-auth/plugins` 主路径引用
-- [ ] 该守卫测试在全仓源码树 AST 扫描中拒绝一切 `better-auth/plugins/*` 禁用子路径引用
-- [ ] 该守卫测试在全仓源码树 AST 扫描中拒绝一切 `@better-auth/*` 包引用
-- [ ] 该守卫测试扫描全仓全部 13 个 `package.json`（排除 `node_modules`/`.next`），拒绝任何 `@better-auth/*` 依赖声明
-- [ ] 该守卫测试内置负例自测套件（覆盖 `ADR-HSG-01 §2` 正负例规格表全部 11 项反例）全数拦截通过
-- [ ] 该守卫测试内置正例自测验证合法 `import { admin } from "better-auth/plugins"` 放行无误报
-- [ ] 该守卫测试断言 `packages/auth/src/create-auth.ts` 保持 `cookieCache.enabled: false`
+- [x] `tests/guards/human-session-plugins.test.ts` (new) 按 `ADR-HSG-01 §2` 以 `ts.createSourceFile` 扫描全仓源码树（`.ts`/`.tsx`/`.mts`/`.cts`/`.js`/`.jsx`/`.mjs`/`.cjs`），拒绝除 `create-auth.ts` 原名 `admin` 命名导入之外的一切 `better-auth/plugins` 主路径引用
+- [x] 该守卫测试在全仓源码树 AST 扫描中拒绝一切 `better-auth/plugins/*` 禁用子路径引用
+- [x] 该守卫测试在全仓源码树 AST 扫描中拒绝一切 `@better-auth/*` 包引用
+- [x] 该守卫测试扫描全仓全部 13 个 `package.json`（排除 `node_modules`/`.next`），拒绝任何 `@better-auth/*` 依赖声明
+- [x] 该守卫测试内置负例自测套件（覆盖 `ADR-HSG-01 §2` 正负例规格表全部 11 项反例）全数拦截通过
+- [x] 该守卫测试内置正例自测验证合法 `import { admin } from "better-auth/plugins"` 放行无误报
+- [x] 该守卫测试断言 `packages/auth/src/create-auth.ts` 保持 `cookieCache.enabled: false`
 
 **Verification:**
 
 （ER-04 / ER-06 / ER-13 全局强制门按统一口径执行且不重复计入本卡 G-03 VER：`CMD-01` typecheck、`CMD-03` lint 含 `//#lint:deps`、`CMD-02` build、因命中 `T-4` 必跑的全量 `CMD-05` `CI=true DATABASE_URL="$PG_URL" pnpm vitest run --reporter=verbose` 与 `bash scripts/check-docs-links.sh`。）
 
-- [ ] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose` (new)（含 `ADR-HSG-01 §2` 全量 11 项反例 + 1 项正例自测与全仓源码/13 个 `package.json` 实扫）
-- [ ] 仓库根目录内联固定串 `rg -F` 零命中门（除 `packages/auth/src/create-auth.ts` 外全仓零 `better-auth/plugins` 与 `@better-auth/` 命中，含 `.mts`/`.cts`/`.jsx` 并排除 `*.tsbuildinfo`）：
+- [x] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose` (new)（含 `ADR-HSG-01 §2` 全量 11 项反例 + 1 项正例自测与全仓源码/13 个 `package.json` 实扫）
+- [x] 仓库根目录内联固定串 `rg -F` 零命中门（除 `packages/auth/src/create-auth.ts` 外全仓零 `better-auth/plugins` 与 `@better-auth/` 命中，含 `.mts`/`.cts`/`.jsx` 并排除 `*.tsbuildinfo`）：
   ```bash
   # 在 megaui 仓库根目录执行
   if rg -n -F -g '*.ts' -g '*.tsx' -g '*.mts' -g '*.cts' -g '*.js' -g '*.jsx' -g '*.mjs' -g '*.cjs' -g 'package.json' \
@@ -408,7 +408,7 @@
     echo "OK: zero hits outside create-auth.ts"
   fi
   ```
-- [ ] 仓库根目录内联固定串 `rg -F` 零命中门（`packages/auth/src/create-auth.ts` 零 `better-auth/plugins/` 子路径与 `@better-auth/` 命中）：
+- [x] 仓库根目录内联固定串 `rg -F` 零命中门（`packages/auth/src/create-auth.ts` 零 `better-auth/plugins/` 子路径与 `@better-auth/` 命中）：
   ```bash
   # 在 megaui 仓库根目录执行
   if rg -n -F -e 'better-auth/plugins/' -e '@better-auth/' packages/auth/src/create-auth.ts; then
@@ -952,7 +952,8 @@ done
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
-| `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-06` 补记 | 待 `HSG-06` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-01` | `2026-12-02 09:50:18 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17、`brand-residue.test.ts` 1/1（共 40 命中 / 40 通过 / 0 跳过）；`CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0 violations、`CMD-02` build 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `b1507afdf4b4c8d945cb74039e4447566d48ec95` | `ci.yml` / `quality` run `46855290333` `success`（`2026-12-02 10:26:52 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | 待 `HSG-07` 补记 | 待 `HSG-07` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
 
 ## Review log
 
