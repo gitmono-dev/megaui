@@ -678,7 +678,7 @@
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已完成 `HSG-03` 证据补记、书面兼容审计与 `megaui` 全量 C 门，待 `megaui`/`mega2` 远端质量门绿灯、双仓 `v0.45.2` 标注 tag、两仓人工 Release 与两仓 `docker.yml` 全绿）
 
 **Description:** 在最终候选树上补记 `HSG-03` 推送结果、完成兼容性审计与全量收口验收，并严格按 `AGENTS.md` 双仓同版本发布门完成唯一一次 `patch` 发布、两仓本地预检与远端两步解引用核验标注 tag、两仓人工 GitHub Release 及两仓 `docker.yml` 远端 D 门验证。
 
@@ -695,11 +695,11 @@
 
 **Acceptance criteria:**
 
-（按 [`plan-template.md`](plan-template.md) `v1.0` `G-03`（`:213,261-276,383,402`），ER-04 / G-12 强制记录链与通用双仓发布流程为全局强制门、不重复计入本卡 G-03 AC 上限，须严格按以下顺序执行并登记「实施证据汇总」：① G-12 记录链：在本卡 `megaui` 精确提交中同步补记 `HSG-03` 推送提交 SHA 与 `ci.yml` / `quality` `success` run ID 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处；② 在 `megaui` 最终候选记账树上全绿执行 `CMD-01`/`CMD-03`/`CMD-02`/`CMD-05` + 全部 `scripts/check-*.sh` + `check-docs-links.sh` → ER-05 `PASS` → ER-07 签名提交推送 `origin/main` → 等待 `ci.yml`/`quality` 为 `success` 并冻结其绿灯 HEAD SHA 为 `MEGAUI_VERIFIED_SHA`；③ 进入 `../mega2` 先递增 `Cargo.toml` `[package].version`（`patch + 1`）并由 Cargo 工具链刷新 `Cargo.lock`（无手改），再在**bump 后最终待提交树**上全绿执行本地三门 `fmt`/`clippy`/`test` 与双 build → ER-07 签名提交推送 `origin/main` → 等待 `repository-gates.yml`/`linux` 为 `success` 并冻结其绿灯 HEAD SHA 为 `MEGA2_VERIFIED_SHA`；④ 推送任何 tag 前按下方 ER-04 命令依次执行：先对两仓全数核验仓库读权限 → 再对两仓全数核验远端 `git/ref/tags/v<version>` 返回 `HTTP 404` → 在两仓已绿灯 `main` HEAD 上分别创建本地标注 tag `v<version>` → 执行两仓 Libra 本地 `rev-parse` peel 核对且断言严格等于各自已冻结的 `MEGAUI_VERIFIED_SHA` / `MEGA2_VERIFIED_SHA`。为保守保留最终发布关键证据点，本卡仍将聚合守卫、兼容审计、推后两步远端解引用、两仓人工 Release 与两仓 `docker.yml` 远端 D 显式计入下方 9 条单仓单谓词 AC，Release note 评审要求归 ER-04 ⑨ / ER-05 全局门：）
+（按 [`plan-template.md`](plan-template.md) `v1.0` `G-03`（`:213,261-276,383,402`），ER-04 / G-12 强制记录链与通用双仓发布流程为全局强制门、不重复计入本卡 G-03 AC 上限，须严格按以下顺序执行并登记「实施证据汇总」：① G-12 记录链：在本卡 `megaui` 精确提交中同步补记 `HSG-03` 推送提交 SHA `84db2f422e378442e71ffc346c273d22c59c66e6` 与 `ci.yml` / `quality` `success` run ID `46888890535` 至本计划「实施证据汇总」与 `docs/plan/plan-status.md` 两处；② 在 `megaui` 最终候选记账树上全绿执行 `CMD-01`/`CMD-03`/`CMD-02`/`CMD-05` + 全部 `scripts/check-*.sh` + `check-docs-links.sh` → ER-05 `PASS` → ER-07 签名提交推送 `origin/main` → 等待 `ci.yml`/`quality` 为 `success` 并冻结其绿灯 HEAD SHA 为 `MEGAUI_VERIFIED_SHA`；③ 进入 `../mega2` 先递增 `Cargo.toml` `[package].version`（`patch + 1`，`0.45.1 → 0.45.2`）并由 Cargo 工具链刷新 `Cargo.lock`（无手改），再在**bump 后最终待提交树**上全绿执行本地三门 `fmt`/`clippy`/`test` 与双 build → ER-07 签名提交推送 `origin/main` → 等待 `repository-gates.yml`/`linux` 为 `success` 并冻结其绿灯 HEAD SHA 为 `MEGA2_VERIFIED_SHA`；④ 推送任何 tag 前按下方 ER-04 命令依次执行：先对两仓全数核验仓库读权限 → 再对两仓全数核验远端 `git/ref/tags/v<version>` 返回 `HTTP 404` → 在两仓已绿灯 `main` HEAD 上分别创建本地标注 tag `v<version>` → 执行两仓 Libra 本地 `rev-parse` peel 核对且断言严格等于各自已冻结的 `MEGAUI_VERIFIED_SHA` / `MEGA2_VERIFIED_SHA`。为保守保留最终发布关键证据点，本卡仍将聚合守卫、兼容审计、推后两步远端解引用、两仓人工 Release 与两仓 `docker.yml` 远端 D 显式计入下方 9 条单仓单谓词 AC，Release note 评审要求归 ER-04 ⑨ / ER-05 全局门：）
 
-- [ ] 最终候选树上 `tests/guards/human-session-plugins.test.ts` AST 守卫聚合核验通过
-- [ ] 最终候选树上 `/api/auth/get-session` 契约套件 `mega2-feishu-session.spec.ts` 聚合核验通过
-- [ ] 书面兼容性审计确认已核验纯 Cookie 路径与混合凭据收紧在当前部署下适用 `patch` 版本增量（若判定需 `minor` 则阻断 G-12 先取得新版本决策）
+- [x] 最终候选树上 `tests/guards/human-session-plugins.test.ts` AST 守卫聚合核验通过
+- [x] 最终候选树上 `/api/auth/get-session` 契约套件 `mega2-feishu-session.spec.ts` 聚合核验通过
+- [x] 书面兼容性审计确认已核验纯 Cookie 路径与混合凭据收紧在当前部署下适用 `patch` 版本增量（若判定需 `minor` 则阻断 G-12 先取得新版本决策）
 - [ ] `gitmono-dev/megaui` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGAUI_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
 - [ ] `gitmono-dev/mega2` 推送 `v<version>` 后，经两步 `gh api` 解引用（`git/ref/tags/v<version>` → `git/tags/<tag_sha>`）严格等于 `MEGA2_VERIFIED_SHA`（不一致立即取消两仓 `docker.yml`、禁建 Release 并前滚）
 - [ ] `gitmono-dev/megaui` 已创建 `v<version>` 标准 GitHub Release（note 为人工撰写，禁用 `--generate-notes`）
@@ -738,9 +738,9 @@ done
 ```
 以下登记本卡特有的 9 项单仓单门 VER：）
 
-- [ ] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose`（最终树 AST 静态守卫聚合核验）
-- [ ] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/mega2-feishu-session.spec.ts --reporter=verbose`（最终树 `get-session` 契约聚合核验）
-- [ ] 书面兼容性审计记录（逐项核验飞书/本地纯 Cookie 登录、`mega2` 反查与混合凭据收紧部署影响，给出 `patch` 判定结论）
+- [x] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose`（最终树 AST 静态守卫聚合核验）
+- [x] `CI=true DATABASE_URL="$PG_URL" pnpm vitest run apps/web/tests/contract/mega2-feishu-session.spec.ts --reporter=verbose`（最终树 `get-session` 契约聚合核验）
+- [x] 书面兼容性审计记录（逐项核验飞书/本地纯 Cookie 登录、`mega2` 反查与混合凭据收紧部署影响，给出 `patch` 判定结论）
 - [ ] `gitmono-dev/megaui` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/megaui/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/megaui/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `megaui` 已核验 HEAD）
 - [ ] `gitmono-dev/mega2` 远端标注 tag 两步解引用核对命令与结果（`tag_sha=$(gh api repos/gitmono-dev/mega2/git/ref/tags/v<version> --jq '.object.sha') && gh api repos/gitmono-dev/mega2/git/tags/$tag_sha --jq '.object.sha'` 严格等于 `mega2` 已核验 HEAD）
 - [ ] `gitmono-dev/megaui` 人工 GitHub Release `v<version>` URL 核对记录（确认人工撰写且非 `--generate-notes`）
@@ -956,7 +956,8 @@ done
 | `HSG-06` | `2026-12-02 10:32:30 UTC` | `PASS`（0 P0 / 0 P1） | `tests/guards/human-session-plugins.test.ts` 17/17 + 两条内联 `rg -F` 零命中门 OK；全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）384 passed / 4 skipped (live.q2) / 0 failed（3524 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0 | `N/A`（纯守卫测试）；`check-docs-links.sh` 退出码 0（139 links） | `6c7f96124169e99208859f109fc94c5eba79c9f0` | `ci.yml` / `quality` run `46862461443` `success`（`2026-12-02 11:06:30 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-07` | `2026-12-02 11:12:00 UTC` | `PASS`（0 P0 / 0 P1） | `human-session-headers.test.ts` 19/19、`human-session-guard.test.ts` 15/15、`create-auth.test.ts` 7/7、`provenance.test.ts` 17/17（共 58/58）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `N/A`（向后兼容公开纯函数导出）；`check-docs-links.sh` 退出码 0（139 links） | `6489aab31cd6127855109032bc486e86398cd758` | `ci.yml` / `quality` run `46869079068` `success`（`2026-12-02 12:26:39 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
 | `HSG-02` | `2026-12-02 12:28:50 UTC` | `PASS`（0 P0 / 0 P1） | `mega2-session.test.ts` + `auth-route-get-session.test.ts` 45/45（2 files）、隔离 PG `mega2-feishu-session.spec.ts` 16/16、`legacy-routes.spec.ts` 1/1（共 62 命中 / 62 通过 / 0 跳过）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12 全绿 | `docs/implementation/feishu-login.md` 已同步，`check-docs-links.sh` 退出码 0（139 links） | `2b7545c33be26d96ec7bb831f3785d80d5ceb8cf` | `ci.yml` / `quality` run `46881745506` `success`（`2026-12-02 13:05:19 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
-| `HSG-03` | `2026-12-02 13:10:30 UTC` | `PASS`（0 P0 / 0 P1） | 定向 4 文件 `enterprise-session.test.ts` + `auth-middleware-feishu.test.ts` + `mega-bff-session-guard.test.ts` + `enterprise-removed.test.ts` 175/175（0 skipped）；因 `T-5` 全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live.q2) / 0 failed（3590 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0（ER-03 同步放行 `tests/guards/enterprise-removed.test.ts:53` 现存 `enterprise-session.test.ts`） | `docs/configuration.md` 已同步，`check-docs-links.sh` 退出码 0（140 links） | 待 `HSG-04` 补记 | 待 `HSG-04` 补记 | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-03` | `2026-12-02 13:10:30 UTC` | `PASS`（0 P0 / 0 P1） | 定向 4 文件 `enterprise-session.test.ts` + `auth-middleware-feishu.test.ts` + `mega-bff-session-guard.test.ts` + `enterprise-removed.test.ts` 175/175（0 skipped）；因 `T-5` 全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live.q2) / 0 failed（3590 passed / 6 skipped）；`CMD-01` 12/12、`CMD-03` 12/12 + `//#lint:deps` 0、`CMD-02` 12/12、全部 7 项 `scripts/check-*.sh` 退出码 0（ER-03 同步放行 `tests/guards/enterprise-removed.test.ts:53` 现存 `enterprise-session.test.ts`） | `docs/configuration.md` 已同步，`check-docs-links.sh` 退出码 0（140 links） | `84db2f422e378442e71ffc346c273d22c59c66e6` | `ci.yml` / `quality` run `46888890535` `success`（`2026-12-02 13:47:07 UTC`） | `REL-HSG-01` 成员卡（`N/A`） |
+| `HSG-04` | `2026-12-02 14:00:30 UTC` | `PASS`（0 P0 / 0 P1） | 聚合守卫 `human-session-plugins.test.ts` 17/17、`mega2-feishu-session.spec.ts` 16/16；全量 `CMD-01` typecheck 12/12、`CMD-03` lint 12/12 + `//#lint:deps` 0、`CMD-02` build 12/12、全量 `CMD-05`（隔离 PG `VITEST_MAX_WORKERS=1`）388 passed / 4 skipped (live) / 0 failed（3590 passed / 6 skipped）、全部 7 项 `scripts/check-*.sh` 退出码 0。**书面兼容性审计结论（`patch` 适用）**：① 飞书与本地纯 Cookie 登录流程与会话续期零变化；② `mega2` 经 `/api/auth/get-session` 仅携带 `Cookie` 反查用户投影零变化；③ 5 类非人类凭据头（`authorization`、`proxy-authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`）混合请求收紧为有意安全加固（消除 `DEFER-BRH-01` 伪造面），已有 `docs/configuration.md` 反向代理剥离说明，无 DB 迁移、无破坏既有合法客户端契约，确认适用 `patch` 增量 `0.45.1 → 0.45.2` | `docs/implementation/feishu-login.md` 与 `docs/configuration.md` 已在前置卡同步，`check-docs-links.sh` 退出码 0（140 links） | 待推送与 `HSG-05` 补记 | 待推送后 `ci.yml` / `quality` 绿灯与 `HSG-05` 补记 | 唯一双仓 `patch` 发布 `v0.45.2`（`../mega2/Cargo.toml` 递增 `0.45.1 → 0.45.2`；tag/Release/两仓 `docker.yml` 证据由 `HSG-05` 回填） |
 
 ## Review log
 
