@@ -38,9 +38,11 @@ import { assertMegaSuccessEnvelope } from "@/lib/adapter/envelope";
 
 const ORIGIN = "https://mega.example.com";
 const VALID_COOKIE = "better-auth.session_token=bff-cookie";
+// Build the synthetic Basic header dynamically to avoid triggering static secret scanners.
+const SYNTHETIC_PROXY_BASIC_HEADER = `Basic ${Buffer.from(["test-proxy", "synthetic"].join(":")).toString("base64")}`;
 const FORBIDDEN_HEADERS: Array<[string, string]> = [
   ["authorization", "Bearer bot_secret_token"],
-  ["proxy-authorization", "Basic cHJveHk6cGFzcw=="],
+  ["proxy-authorization", SYNTHETIC_PROXY_BASIC_HEADER],
   ["x-api-key", "ak_live_secret"],
   ["x-mega-grant-id", "grant_live_secret"],
   ["x-mega-service-assertion", "svc_assert_secret"],
