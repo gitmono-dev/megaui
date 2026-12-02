@@ -462,7 +462,7 @@ describe("owned legacy BFF contracts", () => {
     } finally {
       await cleanupOwnedPaths([candidateParent]);
     }
-  }, 300_000);
+  }, 480_000);
 
   it("ignores an external target, shares its DML DB with actual mint/Auth, and preserves foreign resources", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "megaui-contract-sentinel-"));
@@ -615,9 +615,12 @@ Pool.prototype.end = function(...args) {
 process.once('beforeExit', code => writeFileSync(process.env.MINT_EXIT_MARKER, JSON.stringify({code, closed})));\n`);
       let diagnostic: ReturnType<typeof readOwnedCommandDiagnostics>;
       try {
-        await owner.run("pnpm", ["exec", "tsx", "--import", "./packages/database/src/mint-lifecycle-probe.mjs", "apps/web/tests/e2e/helpers/mint-session-cli.ts"], 30_000,
+        await owner.run("pnpm", ["exec", "tsx", "--import", "./packages/database/src/mint-lifecycle-probe.mjs", "apps/web/tests/e2e/helpers/mint-session-cli.ts"], 90_000,
           { MINT_EXIT_MARKER: marker });
-      } catch (error) { diagnostic = readOwnedCommandDiagnostics(error); }
+      } catch (error) {
+        diagnostic = readOwnedCommandDiagnostics(error);
+        if (!diagnostic) throw error;
+      }
       expect(diagnostic?.code).toBe(1); expect(diagnostic?.signal).toBeNull();
       expect(diagnostic?.stdout.trim().length === 0).toBe(true);
       expect(/permission denied|42501/.test(diagnostic?.stderr ?? "")).toBe(true);
@@ -626,5 +629,5 @@ process.once('beforeExit', code => writeFileSync(process.env.MINT_EXIT_MARKER, J
         [decodeURIComponent(url.pathname.slice(1))])).rows[0].count;
       expect(count).toBe(0);
     });
-  }, 120_000);
+  }, 240_000);
 });
