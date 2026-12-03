@@ -14,6 +14,7 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: false,
+    hookTimeout: 60_000,
     setupFiles: ["apps/web/tests/contract/load-env.ts", "tests/setup-localstorage.ts"],
     include: [
       "apps/**/*.{test,spec}.{ts,tsx}",

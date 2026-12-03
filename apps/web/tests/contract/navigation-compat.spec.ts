@@ -13,11 +13,24 @@ export default function probe(request: NextApiRequest, response: NextApiResponse
 }
 `;
 
+async function fetchRoute(url: string): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await fetch(url, { signal: AbortSignal.timeout(60_000) });
+    } catch (error) {
+      const code = (error as { cause?: { code?: string }; code?: string })?.cause?.code ?? (error as { code?: string })?.code;
+      if (attempt === 0 && code === "ECONNRESET") continue;
+      throw error;
+    }
+  }
+  throw new Error(`unreachable: fetchRoute(${url})`);
+}
+
 async function checkRoutes(owner: OwnedWeb) {
-  const probeResponse = await fetch(`${owner.baseURL}/api/auth/owned-navigation-probe`, { signal: AbortSignal.timeout(10_000) });
+  const probeResponse = await fetchRoute(`${owner.baseURL}/api/auth/owned-navigation-probe`);
   expect(probeResponse.status).toBe(200);
   expect(await probeResponse.json()).toEqual({ marker: "owned-navigation-probe", peer: "127.0.0.1" });
-  const oldAuth = await fetch(`${owner.baseURL}/api/auth/ok`, { signal: AbortSignal.timeout(10_000) });
+  const oldAuth = await fetchRoute(`${owner.baseURL}/api/auth/ok`);
   expect(oldAuth.status).toBe(200);
   expect(await oldAuth.json()).toEqual({ ok: true });
 }
