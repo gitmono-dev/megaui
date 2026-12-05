@@ -3,6 +3,8 @@
 # Build from the repo root:
 #   docker build -f apps/collab-server/Dockerfile -t megaui-collab:local .
 #
+# Tag pushes publish this image to Docker Hub as ${DOCKER_USER}/megaui-collab.
+#
 # Compose service name (DEP-01): megaui-collab (host 17002 → container 7002).
 
 FROM node:24-alpine AS base

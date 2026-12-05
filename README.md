@@ -90,9 +90,15 @@ docker build -f apps/web/Dockerfile --target db-init -t megaui-db-init:local .
 docker build -f apps/collab-server/Dockerfile -t megaui-collab:local .
 ```
 
-Pushing a stable `v<major>.<minor>.<patch>` tag runs `.github/workflows/docker.yml`. It builds `apps/web/Dockerfile` target `runner` for `linux/amd64` and `linux/arm64`, then publishes `${DOCKER_USER}/megaui` (Docker Hub `genedna/megaui`) with the version tags. `latest` moves only when the tag is the highest stable release.
+Pushing a stable `v<major>.<minor>.<patch>` tag runs `.github/workflows/docker.yml`. For `linux/amd64` and `linux/arm64` it publishes three Docker Hub images with the same version tags:
 
-**Coordinated releases:** mega2 and MegaUI use the same stable version number. Before publishing, both repositories must have the same tag and successful latest CI on `main`. The `release-gate` job blocks image publication if either repository is missing the matching tag or has failing or incomplete CI.
+- `${DOCKER_USER}/megaui` — `apps/web/Dockerfile` target `runner`, built for the evaluation stack's collaboration endpoint (`ws://127.0.0.1:7002`).
+- `${DOCKER_USER}/megaui-db-init` — `apps/web/Dockerfile` target `db-init`, used to run database migrations.
+- `${DOCKER_USER}/megaui-collab` — `apps/collab-server/Dockerfile`, the collaboration server.
+
+The version tag, its minor channel and `latest` (only when the tag is the highest stable release) are published for all three images.
+
+**Coordinated releases:** mega2 and MegaUI use the same stable version number, and the three MegaUI images and `genedna/mega2` are published under that same tag (including the minor channel and `latest`). Before publishing, both repositories must have the same tag and successful latest CI on `main`. The `release-gate` job blocks image publication if either repository is missing the matching tag or has failing or incomplete CI; after the push, the workflow verifies every expected tag on all three MegaUI images.
 
 ### Feishu sign-in (optional)
 

@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 env:
-  REGISTRY_IMAGE: ${{ vars.DOCKER_USER }}/megaui
+  REGISTRY_NAMESPACE: ${{ vars.DOCKER_USER }}
   PARTNER_REPOSITORY: gitmono-dev/mega2
   PARTNER_CI_WORKFLOW: repository-gates.yml
 
@@ -43,11 +43,51 @@ jobs:
           - platform: linux/amd64
             runner: ubuntu-24.04
             arch: X64
-            slug: amd64
+            arch_slug: amd64
+            image: megaui
+            dockerfile: apps/web/Dockerfile
+            target: runner
+            build_args: "NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002"
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
             arch: ARM64
-            slug: arm64
+            arch_slug: arm64
+            image: megaui
+            dockerfile: apps/web/Dockerfile
+            target: runner
+            build_args: "NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002"
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: X64
+            arch_slug: amd64
+            image: megaui-db-init
+            dockerfile: apps/web/Dockerfile
+            target: db-init
+            build_args: ""
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: ARM64
+            arch_slug: arm64
+            image: megaui-db-init
+            dockerfile: apps/web/Dockerfile
+            target: db-init
+            build_args: ""
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: X64
+            arch_slug: amd64
+            image: megaui-collab
+            dockerfile: apps/collab-server/Dockerfile
+            target: runner
+            build_args: ""
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: ARM64
+            arch_slug: arm64
+            image: megaui-collab
+            dockerfile: apps/collab-server/Dockerfile
+            target: runner
+            build_args: ""
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Validate stable release tag
@@ -83,7 +123,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY_IMAGE }}
+          images: ${{ env.REGISTRY_NAMESPACE }}/${{ matrix.image }}
           flavor: latest=false
           tags: |
             type=ref,event=tag
@@ -97,26 +137,28 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: apps/web/Dockerfile
-          target: runner
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          build-args: ${{ matrix.build_args }}
+          outputs: type=image,name=${{ env.REGISTRY_NAMESPACE }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: true
 
       - name: Export digest
         shell: bash
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ matrix.image }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+          touch "$RUNNER_TEMP/digests/${IMAGE}_${DIGEST#sha256:}"
 
       - name: Upload digest
         uses: actions/upload-artifact@v4
         with:
-          name: digests-${{ matrix.slug }}
+          name: digests-${{ matrix.image }}-${{ matrix.arch_slug }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
@@ -129,7 +171,7 @@ jobs:
       group: megaui-docker-publish
       queue: max
     steps:
-      - name: Require both native builds
+      - name: Require all native builds
         env:
           BUILD_RESULT: ${{ needs.build.result }}
         run: test "$BUILD_RESULT" = success
@@ -175,18 +217,6 @@ jobs:
           username: ${{ vars.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PAT }}
 
-      - name: Extract image tags
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY_IMAGE }}
-          flavor: latest=false
-          tags: |
-            type=ref,event=tag
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.channels.outputs.minor_latest }}
-            type=raw,value=latest,enable=${{ steps.channels.outputs.latest }}
-
       - name: Download digests
         uses: actions/download-artifact@v4
         with:
@@ -197,51 +227,56 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Publish multi-platform manifest
+      - name: Publish multi-platform manifests
         shell: bash
         env:
-          META_TAGS: ${{ steps.meta.outputs.tags }}
           REF_NAME: ${{ github.ref_name }}
           MINOR_TAG: ${{ steps.channels.outputs.minor_tag }}
           PUBLISH_MINOR: ${{ steps.channels.outputs.minor_latest }}
           PUBLISH_LATEST: ${{ steps.channels.outputs.latest }}
+          REGISTRY_NAMESPACE: ${{ vars.DOCKER_USER }}
         run: |
+          version="${REF_NAME#v}"
+          images=(megaui megaui-db-init megaui-collab)
           shopt -s nullglob
           digest_files=("$RUNNER_TEMP"/digests/*)
-          if (( ${#digest_files[@]} != 2 )); then
-            echo "Expected exactly two architecture digests" >&2
+          if (( ${#digest_files[@]} != 6 )); then
+            echo "Expected six architecture digests (two per image), found ${#digest_files[@]}" >&2
             exit 1
           fi
 
-          sources=()
-          for file in "${digest_files[@]}"; do
-            digest="${file##*/}"
-            if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
-              echo "Invalid sha256 digest filename" >&2
+          for image in "${images[@]}"; do
+            image_ref="$REGISTRY_NAMESPACE/$image"
+            refs=()
+            for file in "$RUNNER_TEMP"/digests/"${image}"_*; do
+              name="${file##*/}"
+              if [[ ! "$name" =~ ^${image}_([0-9a-f]{64})$ ]]; then
+                echo "Invalid digest filename: $name" >&2
+                exit 1
+              fi
+              refs+=("${image_ref}@sha256:${BASH_REMATCH[1]}")
+            done
+            if (( ${#refs[@]} != 2 )); then
+              echo "Expected two architecture digests for $image, found ${#refs[@]}" >&2
               exit 1
             fi
-            sources+=("$REGISTRY_IMAGE@sha256:$digest")
-          done
 
-          immutable_tags=()
-          while IFS= read -r tag; do
-            [[ -n "$tag" ]] || continue
-            if [[ "$tag" != "$REGISTRY_IMAGE:latest" && "$tag" != "$REGISTRY_IMAGE:$MINOR_TAG" ]]; then
-              immutable_tags+=(--tag "$tag")
+            inspect_tags=("$REF_NAME" "$version")
+            if [[ "$PUBLISH_MINOR" == true ]]; then
+              inspect_tags+=("$MINOR_TAG")
             fi
-          done <<< "$META_TAGS"
-          if (( ${#immutable_tags[@]} == 0 )); then
-            echo "No immutable version tags were generated" >&2
-            exit 1
-          fi
+            if [[ "$PUBLISH_LATEST" == true ]]; then
+              inspect_tags+=("latest")
+            fi
+            tags=()
+            for tag in "${inspect_tags[@]}"; do
+              tags+=(--tag "${image_ref}:${tag}")
+            done
 
-          docker buildx imagetools create "${immutable_tags[@]}" "${sources[@]}"
-          docker buildx imagetools inspect --raw "$REGISTRY_IMAGE:$REF_NAME" |
-            jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
-
-          if [[ "$PUBLISH_MINOR" == true ]]; then
-            docker buildx imagetools create --tag "$REGISTRY_IMAGE:$MINOR_TAG" "$REGISTRY_IMAGE:$REF_NAME"
-          fi
-          if [[ "$PUBLISH_LATEST" == true ]]; then
-            docker buildx imagetools create --tag "$REGISTRY_IMAGE:latest" "$REGISTRY_IMAGE:$REF_NAME"
-          fi
+            docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+            for tag in "${inspect_tags[@]}"; do
+              docker buildx imagetools inspect "${image_ref}:${tag}" >/dev/null
+            done
+            docker buildx imagetools inspect --raw "${image_ref}:${REF_NAME}" |
+              jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
+          done

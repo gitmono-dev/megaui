@@ -90,9 +90,15 @@ docker build -f apps/web/Dockerfile --target db-init -t megaui-db-init:local .
 docker build -f apps/collab-server/Dockerfile -t megaui-collab:local .
 ```
 
-推送稳定标签 `v<major>.<minor>.<patch>` 会运行 `.github/workflows/docker.yml`。它为 `linux/amd64` 和 `linux/arm64` 构建 `apps/web/Dockerfile` 的 `runner` 目标，再把镜像发布到 `${DOCKER_USER}/megaui`（Docker Hub 上的 `genedna/megaui`）。只有该标签是最高稳定版本时才会移动 `latest`。
+推送稳定标签 `v<major>.<minor>.<patch>` 会运行 `.github/workflows/docker.yml`。它为 `linux/amd64` 和 `linux/arm64` 发布三个使用同一组版本标签的 Docker Hub 镜像：
 
-**双仓协同发布：** mega2 与 MegaUI 使用同一稳定版本号。发布前两个仓库必须存在同名 tag，且最新 `main` CI 均为 `success`。任一仓库缺少同名 tag、CI 运行中或失败时，`release-gate` 会阻止镜像发布。
+- `${DOCKER_USER}/megaui` —— `apps/web/Dockerfile` 的 `runner` 目标，按评估栈的协作地址（`ws://127.0.0.1:7002`）构建。
+- `${DOCKER_USER}/megaui-db-init` —— `apps/web/Dockerfile` 的 `db-init` 目标，用于执行数据库迁移。
+- `${DOCKER_USER}/megaui-collab` —— `apps/collab-server/Dockerfile`，协作服务。
+
+三个镜像都会发布版本标签、次版本通道，以及在最高稳定版本时才移动的 `latest`。
+
+**双仓协同发布：** mega2 与 MegaUI 使用同一稳定版本号，三个 MegaUI 镜像与 `genedna/mega2` 都使用该同名 tag（包含次版本通道与 `latest`）。发布前两个仓库必须存在同名 tag，且最新 `main` CI 均为 `success`。任一仓库缺少同名 tag、CI 运行中或失败时，`release-gate` 会阻止镜像发布；推送完成后，工作流会逐个校验三个 MegaUI 镜像上的全部预期 tag。
 
 ### 飞书登录（可选）
 

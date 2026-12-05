@@ -13,7 +13,8 @@
 #
 # Build from the repo root so the whole pnpm workspace is in context.
 # The default target is the production web server. Tag pushes publish that
-# image to Docker Hub as ${DOCKER_USER}/megaui.
+# image to Docker Hub as ${DOCKER_USER}/megaui and the db-init target as
+# ${DOCKER_USER}/megaui-db-init.
 #   docker build -f apps/web/Dockerfile -t megaui-web:local .
 #   docker build -f apps/web/Dockerfile --target db-init -t megaui-db-init:local .
 #
