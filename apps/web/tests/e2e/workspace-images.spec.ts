@@ -30,3 +30,11 @@ test("shows registry failure without treating it as an empty catalog", async ({ 
   await expect(page.locator('[data-mega-images="page"]').getByRole("alert")).toContainText("registry is unavailable");
   await expect(page.getByText("No image repositories found.")).toHaveCount(0);
 });
+
+test("shows disabled notice without retry button when mega2 has not enabled OCI registry", async ({ page, context }) => {
+  await context.addCookies(mintSessionCookies().cookies);
+  await page.route("**/api/mega/images**", route => route.fulfill({ json: { data: { items: [], next: null, serviceDisabled: true } } }));
+  await page.goto("/en/workspace/images");
+  await expect(page.locator('[data-mega-images="disabled"]')).toContainText("Mega2 has not enabled the image registry service.");
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});

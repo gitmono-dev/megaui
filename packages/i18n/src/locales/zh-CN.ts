@@ -317,7 +317,7 @@ export const zhCN = {
         errorPrefix: "请求失败",
       },
     },
-    images: { title: "镜像", description: "浏览 Mega2 中的容器镜像仓库。", search: "搜索仓库", searchTags: "搜索标签", empty: "没有找到镜像仓库。", unavailable: "镜像仓库不可用，或当前没有访问权限。", retry: "重试", loading: "正在加载镜像…", more: "加载更多", back: "全部仓库", tags: "标签", noTags: "暂无标签。" },
+    images: { title: "镜像", description: "浏览 Mega2 中的容器镜像仓库。", search: "搜索仓库", searchTags: "搜索标签", empty: "没有找到镜像仓库。", notEnabled: "Mega2 未开启镜像仓库服务。", unavailable: "镜像仓库不可用，或当前没有访问权限。", retry: "重试", loading: "正在加载镜像…", more: "加载更多", back: "全部仓库", tags: "标签", noTags: "暂无标签。" },
     nav: {
       ariaLabel: "Mega 工作台导航",
       search: "搜索",

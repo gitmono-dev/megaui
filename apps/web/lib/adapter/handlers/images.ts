@@ -29,6 +29,20 @@ registerMegaRoute({
     try { response = await fetch(url, { signal: AbortSignal.timeout(10_000) }); }
     catch { throw new MegaInternalError("Image registry is unavailable"); }
     if (response.status === 401 || response.status === 403) throw new MegaUnauthorizedError("Image registry access is not available");
+    if (response.status === 404) {
+      if (segments.length === 1) {
+        return { items: [], next: null, serviceDisabled: true };
+      }
+      const isOciError =
+        response.headers.has("docker-distribution-api-version") ||
+        await response.clone().json().then(
+          (payload: unknown) => typeof payload === "object" && payload !== null && Array.isArray((payload as { errors?: unknown }).errors),
+          () => false,
+        );
+      if (!isOciError) {
+        return { items: [], next: null, serviceDisabled: true };
+      }
+    }
     if (!response.ok) throw new MegaInternalError("Image registry is unavailable");
     const parsed = (segments.length === 1 ? catalogSchema : tagsSchema).safeParse(await response.json());
     if (!parsed.success) throw new MegaInternalError("Image registry returned an invalid response");

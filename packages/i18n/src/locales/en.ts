@@ -317,7 +317,7 @@ export const en = {
         errorPrefix: "Request failed",
       },
     },
-    images: { title: "Images", description: "Browse container image repositories in Mega2.", search: "Search repositories", searchTags: "Search tags", empty: "No image repositories found.", unavailable: "The image registry is unavailable or access is not enabled.", retry: "Retry", loading: "Loading images…", more: "Load more", back: "All repositories", tags: "Tags", noTags: "No tags found." },
+    images: { title: "Images", description: "Browse container image repositories in Mega2.", search: "Search repositories", searchTags: "Search tags", empty: "No image repositories found.", notEnabled: "Mega2 has not enabled the image registry service.", unavailable: "The image registry is unavailable or access is not enabled.", retry: "Retry", loading: "Loading images…", more: "Load more", back: "All repositories", tags: "Tags", noTags: "No tags found." },
     nav: {
       ariaLabel: "Mega workspace navigation",
       search: "Search",

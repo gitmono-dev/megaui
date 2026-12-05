@@ -24,6 +24,19 @@ describe("image registry adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 401 })));
     await expect(request(["images"])).rejects.toThrow();
   });
+  it("marks registry as disabled when mega2 returns 404 for /v2/_catalog", async () => {
+    vi.stubEnv("MEGA2_PUBLIC_BASE_URL", "http://127.0.0.1:19180");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ req_result: false, data: null, err_message: "Operation not supported" }), { status: 404 })));
+    expect(await request(["images"])).toEqual({ items: [], next: null, serviceDisabled: true });
+  });
+  it("distinguishes disabled registry 404 from OCI NAME_UNKNOWN 404 on tags", async () => {
+    vi.stubEnv("MEGA2_PUBLIC_BASE_URL", "http://127.0.0.1:19180");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ req_result: false, data: null, err_message: "Operation not supported" }), { status: 404 })));
+    expect(await request(["images", "tags"], "repository=team%2Fimage")).toEqual({ items: [], next: null, serviceDisabled: true });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ errors: [{ code: "NAME_UNKNOWN", message: "repository name not known" }] }), { status: 404 })));
+    await expect(request(["images", "tags"], "repository=team%2Fimage")).rejects.toThrow();
+  });
   it("supports a separate registry origin without forwarding session cookies", async () => {
     vi.stubEnv("MEGA2_PUBLIC_BASE_URL", "http://127.0.0.1:19180");
     vi.stubEnv("MEGA2_OCI_BASE_URL", "http://127.0.0.1:19181");
