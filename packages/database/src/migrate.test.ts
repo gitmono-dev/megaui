@@ -48,6 +48,10 @@ const EXPECTED_PUBLIC_TABLES = [
   "feishu_login_key_check",
   "feishu_login_sessions",
   "mega_agent_threads",
+  "mega_bot_grant_resources",
+  "mega_bot_grants",
+  "mega_bot_tokens",
+  "mega_bots",
   "mega_channel_members",
   "mega_channels",
   "mega_cl_comments",
@@ -832,3 +836,165 @@ describe("RN-07: source_block_id migration files, schema metadata, and exported 
     expect(typeCheck).toBe(true);
   });
 });
+
+describe("BOT-01: 0033_bot_tables_and_doc_epochs migration files and snapshot chain", () => {
+  it("0033_snapshot.json chains directly from 0032_snapshot.json and has no down file", async () => {
+    const fs = await import("node:fs/promises");
+    const folder = resolveMigrationsFolder();
+    const entries = await fs.readdir(folder);
+    expect(entries).toContain("0033_bot_tables_and_doc_epochs.sql");
+    expect(entries.filter((file) => /down/i.test(file))).toEqual([]);
+
+    const prev = JSON.parse(readFileSync(join(folder, "meta/0032_snapshot.json"), "utf8")) as {
+      id: string;
+    };
+    const curr = JSON.parse(readFileSync(join(folder, "meta/0033_snapshot.json"), "utf8")) as {
+      prevId: string;
+    };
+    expect(curr.prevId).toBe(prev.id);
+  });
+});
+
+describe.skipIf(!dockerAvailable)(
+  "BOT-01: 0033 migration PG metadata, FK policies, idempotency, and interrupted recovery",
+  () => {
+    let isolated: IsolatedPostgres;
+    let pool: Pool;
+
+    beforeAll(async () => {
+      isolated = await createIsolatedPostgres();
+      await isolated.migrate();
+      pool = new Pool({ connectionString: isolated.databaseUrl });
+      pool.on("error", () => {});
+    }, 120_000);
+
+    afterAll(async () => {
+      const errors: unknown[] = [];
+      try { await pool?.end(); } catch (error) { errors.push(error); }
+      try { await isolated?.destroy(); } catch (error) { errors.push(error); }
+      if (errors.length) throw new AggregateError(errors, "BOT-01 migration fixture cleanup failed");
+    }, 120_000);
+
+    it("verifies column defaults, nullability, and all 9 ADR-BOT-01 foreign key delete policies in PG", async () => {
+      const colRows = await pool.query<{
+        table_name: string;
+        column_name: string;
+        is_nullable: string;
+        column_default: string | null;
+      }>(
+        `select table_name, column_name, is_nullable, column_default
+           from information_schema.columns
+          where table_schema = 'public'
+            and (
+              (table_name = 'mega_docs' and column_name in ('actor_bot_id', 'bot_write_epoch', 'body_revision'))
+              or (table_name = 'mega_doc_versions' and column_name = 'actor_bot_id')
+              or (table_name = 'mega_messages' and column_name = 'actor_bot_id')
+            )
+          order by table_name, column_name`,
+      );
+      expect(colRows.rows).toEqual([
+        { table_name: "mega_doc_versions", column_name: "actor_bot_id", is_nullable: "YES", column_default: null },
+        { table_name: "mega_docs", column_name: "actor_bot_id", is_nullable: "YES", column_default: null },
+        { table_name: "mega_docs", column_name: "body_revision", is_nullable: "NO", column_default: "1" },
+        { table_name: "mega_docs", column_name: "bot_write_epoch", is_nullable: "NO", column_default: "1" },
+        { table_name: "mega_messages", column_name: "actor_bot_id", is_nullable: "YES", column_default: null },
+      ]);
+
+      // confdeltype: r = RESTRICT, c = CASCADE, n = SET NULL
+      const fkRows = await pool.query<{
+        table_name: string;
+        column_name: string;
+        ref_table: string;
+        del_type: string;
+      }>(
+        `select src.relname as table_name,
+                att.attname as column_name,
+                ref.relname as ref_table,
+                con.confdeltype::text as del_type
+           from pg_constraint con
+           join pg_class src on src.oid = con.conrelid
+           join pg_class ref on ref.oid = con.confrelid
+           join pg_namespace nsp on nsp.oid = src.relnamespace
+           join pg_attribute att on att.attrelid = src.oid and att.attnum = con.conkey[1]
+          where nsp.nspname = 'public'
+            and con.contype = 'f'
+            and (
+              src.relname in ('mega_bots', 'mega_bot_tokens', 'mega_bot_grants', 'mega_bot_grant_resources')
+              or att.attname = 'actor_bot_id'
+            )
+          order by src.relname, att.attname`,
+      );
+      expect(fkRows.rows).toEqual([
+        { table_name: "mega_bot_grant_resources", column_name: "grant_id", ref_table: "mega_bot_grants", del_type: "c" },
+        { table_name: "mega_bot_grants", column_name: "bot_id", ref_table: "mega_bots", del_type: "r" },
+        { table_name: "mega_bot_grants", column_name: "user_id", ref_table: "user", del_type: "r" },
+        { table_name: "mega_bot_tokens", column_name: "bot_id", ref_table: "mega_bots", del_type: "r" },
+        { table_name: "mega_bot_tokens", column_name: "created_by", ref_table: "user", del_type: "r" },
+        { table_name: "mega_bots", column_name: "created_by", ref_table: "user", del_type: "r" },
+        { table_name: "mega_doc_versions", column_name: "actor_bot_id", ref_table: "mega_bots", del_type: "n" },
+        { table_name: "mega_docs", column_name: "actor_bot_id", ref_table: "mega_bots", del_type: "n" },
+        { table_name: "mega_messages", column_name: "actor_bot_id", ref_table: "mega_bots", del_type: "n" },
+      ]);
+    });
+
+    it("is idempotent on repeated drizzleMigrate runs and leaves zero partial residue after an interrupted 0033 attempt", async () => {
+      // Idempotent re-run on already-migrated DB
+      const db = drizzle(pool);
+      await drizzleMigrate(db, { migrationsFolder: resolveMigrationsFolder() });
+      expect(await readPublicTables(pool)).toEqual([...EXPECTED_PUBLIC_TABLES]);
+
+      // Interrupted-recovery proof: migrate up to 0032 on a fresh isolated DB,
+      // abort a synthetic failing 0033 transaction, verify zero partial tables/columns,
+      // then run the real full migration folder cleanly.
+      const recoveryPg = await createIsolatedPostgres();
+      const recPool = new Pool({ connectionString: recoveryPg.databaseUrl });
+      recPool.on("error", () => {});
+      const tempDir = mkdtempSync(join(tmpdir(), "megaui-bot01-recovery-"));
+      try {
+        cpSync(resolveMigrationsFolder(), tempDir, { recursive: true });
+        const journalPath = join(tempDir, "meta/_journal.json");
+        const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+          entries: Array<{ tag: string }>;
+        };
+        const upTo32 = {
+          ...journal,
+          entries: journal.entries.filter((e) => e.tag !== "0033_bot_tables_and_doc_epochs"),
+        };
+        writeFileSync(journalPath, JSON.stringify(upTo32, null, 2));
+
+        const recDb = drizzle(recPool);
+        await drizzleMigrate(recDb, { migrationsFolder: tempDir });
+        const tablesBefore = await readPublicTables(recPool);
+        expect(tablesBefore).not.toContain("mega_bots");
+
+        // Simulate an interrupted 0033 run via a rolled-back transaction
+        const client = await recPool.connect();
+        try {
+          await client.query("BEGIN");
+          const sql33 = readFileSync(
+            join(resolveMigrationsFolder(), "0033_bot_tables_and_doc_epochs.sql"),
+            "utf8",
+          );
+          await client.query(sql33);
+          await client.query("ROLLBACK");
+        } finally {
+          client.release();
+        }
+        // Zero partial residue after rollback
+        const tablesAfterAbort = await readPublicTables(recPool);
+        expect(tablesAfterAbort).not.toContain("mega_bots");
+        expect(tablesAfterAbort).not.toContain("mega_bot_tokens");
+        expect(tablesAfterAbort).not.toContain("mega_bot_grants");
+        expect(tablesAfterAbort).not.toContain("mega_bot_grant_resources");
+
+        // Recovery via real full migrations succeeds cleanly
+        await drizzleMigrate(recDb, { migrationsFolder: resolveMigrationsFolder() });
+        expect(await readPublicTables(recPool)).toEqual([...EXPECTED_PUBLIC_TABLES]);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+        await recPool.end().catch(() => {});
+        await recoveryPg.destroy();
+      }
+    }, 120_000);
+  },
+);

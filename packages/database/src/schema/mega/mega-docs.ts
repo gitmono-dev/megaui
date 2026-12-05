@@ -16,6 +16,7 @@ import {
 } from "./constants";
 import { user } from "../auth/user";
 import { createdAtColumn, updatedAtColumn } from "../timestamps";
+import { megaBots } from "./mega-bots";
 
 export { megaDocCollaboratorRoles, megaDocStatus };
 export type {
@@ -39,6 +40,11 @@ export const megaDocs = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     status: text("status").notNull().default(megaDocStatus.DRAFT),
     viewCount: integer("view_count").notNull().default(0),
+    actorBotId: text("actor_bot_id").references(() => megaBots.id, {
+      onDelete: "set null",
+    }),
+    botWriteEpoch: integer("bot_write_epoch").notNull().default(1),
+    bodyRevision: integer("body_revision").notNull().default(1),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
@@ -62,6 +68,9 @@ export const megaDocVersions = pgTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    actorBotId: text("actor_bot_id").references(() => megaBots.id, {
+      onDelete: "set null",
+    }),
     summary: text("summary"),
     /** Opaque snapshot ref (ydoc / body pointer); format owned by CE-92. */
     snapshotRef: text("snapshot_ref"),

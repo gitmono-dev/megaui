@@ -340,7 +340,7 @@
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 成员逐卡推送变体，已过全量 C/T-1/T-3 门，待推 `main` 后由 `BOT-31` 补记 `ci.yml` 绿灯）
 
 **Description:** 遵循本仓 `RN-07` 先例（`migrate.test.ts:762,770-800`）与 `packages/database/package.json:15`（`db:generate`）原子交付 Drizzle Schema、生成的 SQL 前滚迁移 `<NNNN>_bot_tables_and_doc_epochs.sql`、`_journal.json` 与 `<NNNN>_snapshot.json`（消除 Schema 与迁移/快照链漂移及列未落库风险；原 `BOT-25` 于 R6 并回本卡并保留编号不复用）：新增 4 张 Bot 表、外键约束（含 `mega_bots.created_by` / `mega_bot_tokens.created_by` / `mega_bot_grants.user_id` 引用 `user.id` 显式采用 `ON DELETE RESTRICT` 以配合 `BOT-31` 禁删触发器）、可空 `actor_bot_id` 与默认 `1` 的 `mega_docs.{bot_write_epoch,body_revision}`。
 
@@ -359,19 +359,19 @@
 
 （G-12 窗口前置门，不计入 AC 上限：开工前核对 `DEP-BOT-01` [`HSG-05` `done/complete`]、`DEP-BOT-02` [`../mega2` `SPB` 收口] 与 `DEP-BOT-04` [`SPB` 双仓发版完成] 均已解除，并记录本卡基线 SHA。）
 
-- [ ] `mega-bots.ts` 导出 `megaBots`、`megaBotTokens`、`megaBotGrants`、`megaBotGrantResources` 四张表且 `schema.test.ts` 总表数断言更新为 26 张并通过
-- [ ] Bot 表外键声明符合 `ADR-BOT-01`（`tokens`/`grants -> bots` 为 `RESTRICT`、`grant_resources -> grants` 为 `CASCADE`、`actor_bot_id -> bots` 为 `SET NULL`）
-- [ ] 用户外键 `mega_bots.created_by`、`mega_bot_tokens.created_by`、`mega_bot_grants.user_id` 均显式声明 `ON DELETE RESTRICT`（与 `BOT-31` 禁删触发器自洽，测试按 ER-14 销毁隔离库清理）
-- [ ] `megaDocs`、`megaDocVersions`、`megaMessages` 新增可空 `actorBotId`，`megaDocs` 新增 `botWriteEpoch` 与 `bodyRevision`（`NOT NULL DEFAULT 1`）
-- [ ] 通过 `pnpm --filter @megaui/database run db:generate` 生成 `<NNNN>_bot_tables_and_doc_epochs.sql`、`_journal.json` 与 `<NNNN>_snapshot.json` 且再次运行 `drizzle-kit generate` 零差异
-- [ ] `migrate.test.ts` `EXPECTED_PUBLIC_TABLES` 新增 4 张表且在隔离 PG 中前滚迁移、列默认值与外键元数据全部通过
-- [ ] 重跑迁移保持幂等，中断恢复场景校验无半迁移残留
+- [x] `mega-bots.ts` 导出 `megaBots`、`megaBotTokens`、`megaBotGrants`、`megaBotGrantResources` 四张表且 `schema.test.ts` 总表数断言更新为 26 张并通过
+- [x] Bot 表外键声明符合 `ADR-BOT-01`（`tokens`/`grants -> bots` 为 `RESTRICT`、`grant_resources -> grants` 为 `CASCADE`、`actor_bot_id -> bots` 为 `SET NULL`）
+- [x] 用户外键 `mega_bots.created_by`、`mega_bot_tokens.created_by`、`mega_bot_grants.user_id` 均显式声明 `ON DELETE RESTRICT`（与 `BOT-31` 禁删触发器自洽，测试按 ER-14 销毁隔离库清理）
+- [x] `megaDocs`、`megaDocVersions`、`megaMessages` 新增可空 `actorBotId`，`megaDocs` 新增 `botWriteEpoch` 与 `bodyRevision`（`NOT NULL DEFAULT 1`）
+- [x] 通过 `pnpm --filter @megaui/database run db:generate` 生成 `<NNNN>_bot_tables_and_doc_epochs.sql`、`_journal.json` 与 `<NNNN>_snapshot.json` 且再次运行 `drizzle-kit generate` 零差异
+- [x] `migrate.test.ts` `EXPECTED_PUBLIC_TABLES` 新增 4 张表且在隔离 PG 中前滚迁移、列默认值与外键元数据全部通过
+- [x] 重跑迁移保持幂等，中断恢复场景校验无半迁移残留
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`（断言 26 张表导出、双版本列与全部外键策略含用户外键 `RESTRICT`）
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（自建隔离 Docker PG 验证 4 张新表、快照链一致、外键、默认值、重跑幂等与中断恢复）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/database`（确认 Schema 导出类型零报错）
+- [x] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`（断言 26 张表导出、双版本列与全部外键策略含用户外键 `RESTRICT`）
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（自建隔离 Docker PG 验证 4 张新表、快照链一致、外键、默认值、重跑幂等与中断恢复）
+- [x] `pnpm turbo run typecheck --filter=@megaui/database`（确认 Schema 导出类型零报错）
 
 **Full-suite trigger:** T-1, T-3: 修改 `packages/database/drizzle/**` 且 `Task type = migration`
 
@@ -3615,7 +3615,7 @@
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
-| — | 尚未执行 | — | — | — | — | — | — |
+| `BOT-01` | `2026-12-05 12:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 基线 `3f33e7690d35`（`DEP-BOT-01`/`02`/`04` 全部已解除：`v0.45.4` + `mega2` `SPB-08` `b63e93389c66`）；`db:generate` 生成 `0033_bot_tables_and_doc_epochs.sql` + `0033_snapshot.json` 且二次运行零差异；`schema.test.ts` 6/6；`CI=true migrate.test.ts` 31/31；`typecheck --filter=@megaui/database` 2/2；命中 `T-1, T-3` 跑通全仓 `CMD-01` typecheck、`CMD-03` lint、`CMD-02` build 与 `CMD-05` 全量 Vitest（388 passed / 4 skipped，3596 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | `N/A`（数据库迁移与 Schema；GC-15 运维文档随 `BOT-31` 同步） | 本卡签名提交（推后由 `BOT-31` 补记） | 待 `BOT-31` 补记 | `REL-BOT-01` 成员（不改版本面） |
 
 ## Review log
 

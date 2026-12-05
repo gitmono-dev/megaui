@@ -1,8 +1,13 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { systemAdminAudit, systemAdminOperation } from "./system-admin-audit";
 import {
   megaAgentThreads,
+  megaBotGrantResources,
+  megaBotGrants,
+  megaBots,
+  megaBotTokens,
   megaChannels,
   megaChannelMembers,
   megaClComments,
@@ -49,10 +54,14 @@ const EXPECTED_TABLES = [
   megaChannelMembers,
   megaNotifications,
   megaSiteSettings,
+  megaBots,
+  megaBotTokens,
+  megaBotGrants,
+  megaBotGrantResources,
 ] as const;
 
-describe("mega schema table inventory (PK-05 AC1)", () => {
-  it("exports exactly the 22 mega tables (no SaaS tables)", () => {
+describe("mega schema table inventory (PK-05 AC1 / BOT-01)", () => {
+  it("exports exactly the 26 mega tables (no SaaS tables)", () => {
     const names = EXPECTED_TABLES.map((table) => getTableName(table)).sort();
     expect(names).toEqual(
       [
@@ -78,9 +87,13 @@ describe("mega schema table inventory (PK-05 AC1)", () => {
         "mega_channel_members",
         "mega_notifications",
         "mega_site_settings",
+        "mega_bots",
+        "mega_bot_tokens",
+        "mega_bot_grants",
+        "mega_bot_grant_resources",
       ].sort(),
     );
-    expect(names).toHaveLength(22);
+    expect(names).toHaveLength(26);
   });
 
   it("keeps user-owned FK columns that cascade on user delete (sample)", () => {
@@ -102,5 +115,92 @@ describe("ADM-17 system admin audit tables", () => {
     expect(Object.keys(getTableColumns(systemAdminOperation)).sort()).toEqual([
       "action", "actorUserId", "createdAt", "id", "recoveryJson", "requestFingerprint", "resultJson", "state", "targetRef", "updatedAt",
     ]);
+  });
+});
+
+describe("BOT-01: bot tables, doc epoch/revision columns, and FK delete rules", () => {
+  function fkSummary(table: Parameters<typeof getTableConfig>[0]) {
+    return getTableConfig(table)
+      .foreignKeys.map((fk) => {
+        const ref = fk.reference();
+        return {
+          columns: ref.columns.map((c) => c.name),
+          foreignTable: getTableName(ref.foreignTable),
+          foreignColumns: ref.foreignColumns.map((c) => c.name),
+          onDelete: fk.onDelete ?? "no action",
+        };
+      })
+      .sort((a, b) => a.columns.join(",").localeCompare(b.columns.join(",")));
+  }
+
+  it("declares hash-only secret columns on bot tokens and grants", () => {
+    const tokenCols = getTableColumns(megaBotTokens);
+    expect(tokenCols.tokenHash.getSQLType()).toBe("varchar(64)");
+    expect(tokenCols.tokenHash.notNull).toBe(true);
+    expect(Object.keys(tokenCols)).not.toContain("token");
+    expect(Object.keys(tokenCols)).not.toContain("plaintext");
+
+    const grantCols = getTableColumns(megaBotGrants);
+    expect(grantCols.grantHash.getSQLType()).toBe("varchar(64)");
+    expect(grantCols.grantHash.notNull).toBe(true);
+    expect(Object.keys(grantCols)).not.toContain("grant");
+    expect(Object.keys(grantCols)).not.toContain("plaintext");
+  });
+
+  it("adds nullable actor_bot_id and default-1 bot_write_epoch/body_revision columns", () => {
+    const docs = getTableColumns(megaDocs);
+    expect(docs.actorBotId.name).toBe("actor_bot_id");
+    expect(docs.actorBotId.notNull).toBe(false);
+    expect(docs.botWriteEpoch.name).toBe("bot_write_epoch");
+    expect(docs.botWriteEpoch.notNull).toBe(true);
+    expect(docs.botWriteEpoch.hasDefault).toBe(true);
+    expect(docs.botWriteEpoch.default).toBe(1);
+    expect(docs.bodyRevision.name).toBe("body_revision");
+    expect(docs.bodyRevision.notNull).toBe(true);
+    expect(docs.bodyRevision.hasDefault).toBe(true);
+    expect(docs.bodyRevision.default).toBe(1);
+
+    const docVersions = getTableColumns(megaDocVersions);
+    expect(docVersions.actorBotId.name).toBe("actor_bot_id");
+    expect(docVersions.actorBotId.notNull).toBe(false);
+
+    const messages = getTableColumns(megaMessages);
+    expect(messages.actorBotId.name).toBe("actor_bot_id");
+    expect(messages.actorBotId.notNull).toBe(false);
+  });
+
+  it("enforces ADR-BOT-01 FK delete policies including user ON DELETE RESTRICT", () => {
+    expect(fkSummary(megaBots)).toEqual([
+      { columns: ["created_by"], foreignTable: "user", foreignColumns: ["id"], onDelete: "restrict" },
+    ]);
+    expect(fkSummary(megaBotTokens)).toEqual([
+      { columns: ["bot_id"], foreignTable: "mega_bots", foreignColumns: ["id"], onDelete: "restrict" },
+      { columns: ["created_by"], foreignTable: "user", foreignColumns: ["id"], onDelete: "restrict" },
+    ]);
+    expect(fkSummary(megaBotGrants)).toEqual([
+      { columns: ["bot_id"], foreignTable: "mega_bots", foreignColumns: ["id"], onDelete: "restrict" },
+      { columns: ["user_id"], foreignTable: "user", foreignColumns: ["id"], onDelete: "restrict" },
+    ]);
+    expect(fkSummary(megaBotGrantResources)).toEqual([
+      { columns: ["grant_id"], foreignTable: "mega_bot_grants", foreignColumns: ["id"], onDelete: "cascade" },
+    ]);
+    expect(fkSummary(megaDocs)).toContainEqual({
+      columns: ["actor_bot_id"],
+      foreignTable: "mega_bots",
+      foreignColumns: ["id"],
+      onDelete: "set null",
+    });
+    expect(fkSummary(megaDocVersions)).toContainEqual({
+      columns: ["actor_bot_id"],
+      foreignTable: "mega_bots",
+      foreignColumns: ["id"],
+      onDelete: "set null",
+    });
+    expect(fkSummary(megaMessages)).toContainEqual({
+      columns: ["actor_bot_id"],
+      foreignTable: "mega_bots",
+      foreignColumns: ["id"],
+      onDelete: "set null",
+    });
   });
 });

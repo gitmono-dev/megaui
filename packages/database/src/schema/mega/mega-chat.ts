@@ -11,6 +11,7 @@ import {
 import { megaChannelKinds } from "./constants";
 import { user } from "../auth/user";
 import { createdAtColumn, updatedAtColumn } from "../timestamps";
+import { megaBots } from "./mega-bots";
 
 export { megaChannelKinds };
 export type { MegaChannelKind } from "./constants";
@@ -41,6 +42,9 @@ export const megaMessages = pgTable("mega_messages", {
   authorId: text("author_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  actorBotId: text("actor_bot_id").references(() => megaBots.id, {
+    onDelete: "set null",
+  }),
   reactions: jsonb("reactions")
     .$type<Array<Record<string, unknown>>>()
     .notNull()
