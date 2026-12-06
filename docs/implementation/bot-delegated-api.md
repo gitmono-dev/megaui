@@ -30,3 +30,10 @@
   - `effectiveScopes` 为空或缺少路由所需作用域 → `403 BOT_SCOPE_DENIED`。
   - `requirePathPrefix: true`（Mega2 Code / CL / Traces 路由）且 `effectivePathPrefixes` 为空或未覆盖目标路径组件边界 → `403 BOT_PATH_DENIED`。
   - `requirePathPrefix: false`（`whoami` 及应用内 Docs / Channels 路由）对空 `effectivePathPrefixes` 的纯或混合 Grant 正常放行。
+
+### 2.1 `GET /api/mega/bot/v1/whoami`（BOT-36）
+
+- 仅接受合法双凭据（纯人类 Cookie 返回 `401 BOT_TOKEN_INVALID`），响应头强制 `Cache-Control: no-store`。
+- 返回结构：`{ data: { bot: { id, slug, displayName }, delegator: { userId, username }, grant: { id, expiresAt }, effectiveScopes, effectivePathPrefixes } }`。
+- 响应体与日志严禁回显 `mbot_`、`mgrant_`、`tokenHash` 或 `grantHash`，并实时反映管理员对 Bot 范围的收紧。
+- 携带 Bot 双凭据访问 `/api/auth/get-session` 仍由 `HSG` 人类会话守卫拦截返回 `null`。
