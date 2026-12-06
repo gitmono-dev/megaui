@@ -2554,7 +2554,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 按 G-01 从 `BOT-40` 独立拆出的 Bot 侧 `@megaui/engine` 事务原语卡（与 HTTP Enforce 开关解耦，供 `BOT-11` 与 `BOT-23` 直接消费）：为 `docs.ts::saveDoc` 增加仅在 Bot 保存（`actorBotId !== undefined`）路径生效的事务内 `SET LOCAL statement_timeout = 2000`、应用层 `deadlineAt` 检查与提交前可选 `beforeCommit` 回调（**人类保存路径不施加 `2000ms` 语句超时，保持既有行为零变化**），并为 `docs.ts::createDoc` 增加可选外部 Drizzle 事务 `tx` 与 `actorBotId` 参数（不传 `tx` 时保持既有独立事务行为零回归）。
 
@@ -2573,16 +2573,16 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-40` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `saveDoc` 仅在 Bot 保存（`actorBotId !== undefined`）事务内执行 `SET LOCAL statement_timeout = 2000` 防止长事务占锁（人类保存不设置该超时）
-- [ ] `saveDoc` 在可选 `beforeCommit` 回调返回 `false` 或抛错时回滚事务以冲突失败退出
-- [ ] `saveDoc` 在提交前检测到 `Date.now() > deadlineAt` 时回滚事务以冲突失败退出
-- [ ] `createDoc` 支持可选外部 Drizzle 事务 `tx` 与 `actorBotId` 参与调用方同事务提交
-- [ ] `createDoc` 未传 `tx` 时保持既有独立事务与返回值零回归
+- [x] `saveDoc` 仅在 Bot 保存（`actorBotId !== undefined`）事务内执行 `SET LOCAL statement_timeout = 2000` 防止长事务占锁（人类保存不设置该超时）
+- [x] `saveDoc` 在可选 `beforeCommit` 回调返回 `false` 或抛错时回滚事务以冲突失败退出
+- [x] `saveDoc` 在提交前检测到 `Date.now() > deadlineAt` 时回滚事务以冲突失败退出
+- [x] `createDoc` 支持可选外部 Drizzle 事务 `tx` 与 `actorBotId` 参与调用方同事务提交
+- [x] `createDoc` 未传 `tx` 时保持既有独立事务与返回值零回归
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`（新增 `(new)` 测试覆盖 Bot 分支 `statement_timeout`、人类分支不设该超时、`beforeCommit` 失败回滚、`deadlineAt` 超时回滚与 `createDoc(tx, actorBotId)` 同事务回滚）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/engine`（确认引擎文档服务类型零报错）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`（新增 `(new)` 测试覆盖 Bot 分支 `statement_timeout`、人类分支不设该超时、`beforeCommit` 失败回滚、`deadlineAt` 超时回滚与 `createDoc(tx, actorBotId)` 同事务回滚）
+- [x] `pnpm turbo run typecheck --filter=@megaui/engine`（确认引擎文档服务类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3646,7 +3646,8 @@
 | `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | `06a83f7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | `ce82f33` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | `f71947e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | `73e1410` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

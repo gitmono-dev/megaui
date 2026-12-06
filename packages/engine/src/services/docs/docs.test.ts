@@ -12,7 +12,7 @@ import {
   megaDocs,
   megaDocVersions,
 } from "@megaui/database";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -1095,6 +1095,173 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
         .from(megaDocs)
         .where(eq(megaDocs.id, created.id));
       expect(docRowAfterHuman?.actorBotId).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("BOT-45: applies 2000ms statement_timeout only on Bot saves, rolls back on beforeCommit/deadlineAt failures, and supports createDoc(tx, actorBotId)", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const bot = await createBot(
+        client.db,
+        {
+          slug: `bot45-tx-${randomUUID().slice(0, 8)}`,
+          displayName: "BOT-45 Tx Bot",
+          allowedScopes: ["docs:write"],
+          allowedPathPrefixes: [],
+        },
+        USERS.tianjing.id,
+      );
+
+      const makeBody = (label: string) =>
+        JSON.stringify({
+          root: {
+            type: "root",
+            version: 1,
+            children: [
+              {
+                type: "mega-block",
+                blockId: "bot45blk0001",
+                variant: "text",
+                version: 1,
+                children: [{ type: "text", text: label, version: 1 }],
+              },
+            ],
+          },
+        });
+
+      // 1. createDoc(tx, actorBotId) participates in caller's transaction -> rollback removes doc completely
+      let rolledBackDocId = "";
+      await expect(
+        client.db.transaction(async (tx) => {
+          const createdInTx = await docs.createDoc(
+            { title: "BOT-45 Rolled Back Doc", body: makeBody("tx-rollback") },
+            USERS.tianjing.id,
+            { tx: tx as unknown as typeof client.db, actorBotId: bot.id },
+          );
+          rolledBackDocId = createdInTx.id;
+          throw new Error("intentional rollback");
+        }),
+      ).rejects.toThrow("intentional rollback");
+      await expect(docs.getDoc(rolledBackDocId, USERS.tianjing.id)).rejects.toBeInstanceOf(MegaNotFoundError);
+
+      // 2. createDoc(tx, actorBotId) committed in caller's transaction persists actorBotId on mega_docs & mega_doc_versions
+      const committedDoc = await client.db.transaction(async (tx) =>
+        docs.createDoc(
+          { title: "BOT-45 Committed Tx Doc", body: makeBody("initial-tx") },
+          USERS.tianjing.id,
+          { tx: tx as unknown as typeof client.db, actorBotId: bot.id },
+        ),
+      );
+      const [docRow] = await client.db
+        .select({ actorBotId: megaDocs.actorBotId })
+        .from(megaDocs)
+        .where(eq(megaDocs.id, committedDoc.id));
+      expect(docRow?.actorBotId).toBe(bot.id);
+      const [verRow] = await client.db
+        .select({ actorBotId: megaDocVersions.actorBotId })
+        .from(megaDocVersions)
+        .where(eq(megaDocVersions.docId, committedDoc.id));
+      expect(verRow?.actorBotId).toBe(bot.id);
+
+      // 3. beforeCommit returning false rolls back Bot save & throws MegaConflictError
+      await expect(
+        docs.saveDoc(
+          committedDoc.id,
+          {
+            body: makeBody("should-rollback-false"),
+            expectedBodyRevision: 1,
+            actorBotId: bot.id,
+            beforeCommit: async () => false,
+          },
+          USERS.tianjing.id,
+        ),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+      expect((await docs.getDoc(committedDoc.id, USERS.tianjing.id)).bodyRevision).toBe(1);
+
+      // 4. beforeCommit throwing rolls back Bot save & throws MegaConflictError
+      await expect(
+        docs.saveDoc(
+          committedDoc.id,
+          {
+            body: makeBody("should-rollback-throw"),
+            expectedBodyRevision: 1,
+            actorBotId: bot.id,
+            beforeCommit: async () => {
+              throw new Error("lock verification network error");
+            },
+          },
+          USERS.tianjing.id,
+        ),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+      expect((await docs.getDoc(committedDoc.id, USERS.tianjing.id)).bodyRevision).toBe(1);
+
+      // 5. Expired deadlineAt rolls back Bot save & throws MegaConflictError
+      await expect(
+        docs.saveDoc(
+          committedDoc.id,
+          {
+            body: makeBody("should-rollback-deadline"),
+            expectedBodyRevision: 1,
+            actorBotId: bot.id,
+            deadlineAt: Date.now() - 100,
+          },
+          USERS.tianjing.id,
+        ),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+      expect((await docs.getDoc(committedDoc.id, USERS.tianjing.id)).bodyRevision).toBe(1);
+
+      // 6. Bot save sets LOCAL statement_timeout = 2000ms ("2s"), while human save does NOT set 2000ms timeout
+      let botTimeout = "";
+      const savedBot = await docs.saveDoc(
+        committedDoc.id,
+        {
+          body: makeBody("bot-committed"),
+          expectedBodyRevision: 1,
+          actorBotId: bot.id,
+          beforeCommit: async (tx) => {
+            const r = await (tx as typeof client.db).execute<{ statement_timeout: string }>(
+              sql`SHOW statement_timeout`,
+            );
+            botTimeout = r.rows[0]?.statement_timeout ?? "";
+            return true;
+          },
+          deadlineAt: Date.now() + 2500,
+        },
+        USERS.tianjing.id,
+      );
+      expect(botTimeout).toBe("2s");
+      expect(savedBot.botWriteEpoch).toBe(2);
+      expect(savedBot.bodyRevision).toBe(2);
+
+      let humanTimeout = "";
+      await docs.saveDoc(
+        committedDoc.id,
+        {
+          body: makeBody("human-after-bot"),
+          expectedBotWriteEpoch: 2,
+          beforeCommit: async (tx) => {
+            const r = await (tx as typeof client.db).execute<{ statement_timeout: string }>(
+              sql`SHOW statement_timeout`,
+            );
+            humanTimeout = r.rows[0]?.statement_timeout ?? "";
+            return true;
+          },
+        },
+        USERS.tianjing.id,
+      );
+      expect(humanTimeout).not.toBe("2s");
+
+      // Human standalone createDoc without tx still works with zero regression
+      const humanDoc = await docs.createDoc(
+        { title: "BOT-45 Human Standalone", body: makeBody("human") },
+        USERS.tianjing.id,
+      );
+      expect(humanDoc.botWriteEpoch).toBe(1);
+      expect(humanDoc.bodyRevision).toBe(1);
     } finally {
       await client.close();
     }

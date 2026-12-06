@@ -14,6 +14,8 @@ export interface CreateDocInput {
   body: string;
   excerpt?: string;
   folderId?: string;
+  /** BOT-45: Optional Bot principal ID when created via delegated Bot API. */
+  actorBotId?: string;
 }
 
 export interface SaveDocInput {
@@ -28,6 +30,10 @@ export interface SaveDocInput {
   expectedBodyRevision?: number;
   /** ADR-BOT-04 (BOT-29): Set when this save is executed by a delegated Bot principal. */
   actorBotId?: string;
+  /** BOT-45: Optional pre-commit fence (e.g. room-lock verify). Returning false or throwing rolls back with MegaConflictError. */
+  beforeCommit?: (tx?: unknown) => Promise<boolean> | boolean;
+  /** BOT-45: Optional application-level commit deadline (epoch ms). Exceeding deadlineAt rolls back with MegaConflictError. */
+  deadlineAt?: number;
 }
 
 export interface UpdateDocMetaInput {

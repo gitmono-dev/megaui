@@ -130,15 +130,19 @@ export function createDocsService(
     await replaceBlocksForSourceOnTx(tx, megaContentContainerTypes.DOC, docId, bodyJson);
   }
 
-  async function loadDoc(id: string, actorUserId: string | null | undefined): Promise<Doc> {
-    const [row] = await database
+  async function loadDoc(
+    id: string,
+    actorUserId: string | null | undefined,
+    dbOrTx: Database = database,
+  ): Promise<Doc> {
+    const [row] = await dbOrTx
       .select()
       .from(megaDocs)
       .where(and(eq(megaDocs.id, id), isNull(megaDocs.deletedAt)))
       .limit(1);
     if (!row) throw new MegaNotFoundError("Document", id);
 
-    const [content] = await database
+    const [content] = await dbOrTx
       .select({ bodyJson: megaContent.bodyJson, bodyFormatVersion: megaContent.bodyFormatVersion })
       .from(megaContent)
       .where(and(eq(megaContent.containerType, megaContentContainerTypes.DOC), eq(megaContent.containerId, id)))
@@ -152,7 +156,7 @@ export function createDocsService(
     // Lazy-migrate legacy/empty bodies under the same advisory lock as
     // create/save/delete, re-reading the current row so a concurrent write
     // cannot be overwritten by a stale pre-lock snapshot.
-    if (initialNorm.migrated || storedVersion !== BODY_FORMAT_VERSION_BLOCK_TREE) {
+    if (dbOrTx === database && (initialNorm.migrated || storedVersion !== BODY_FORMAT_VERSION_BLOCK_TREE)) {
       await database.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
 
@@ -204,17 +208,17 @@ export function createDocsService(
       });
     }
 
-    const versionRows = await database
+    const versionRows = await dbOrTx
       .select()
       .from(megaDocVersions)
       .where(eq(megaDocVersions.docId, id))
       .orderBy(desc(megaDocVersions.version));
     const authorIds = [row.authorId, ...versionRows.map(version => version.authorId)];
-    const collabRows = await database
+    const collabRows = await dbOrTx
       .select({ id: megaDocCollaborators.userId })
       .from(megaDocCollaborators)
       .where(eq(megaDocCollaborators.docId, id));
-    const publicUsers = await resolvePublicProfiles(database, [...authorIds, ...collabRows.map(collaborator => collaborator.id)]);
+    const publicUsers = await resolvePublicProfiles(dbOrTx, [...authorIds, ...collabRows.map(collaborator => collaborator.id)]);
     const author = publicUsers.get(row.authorId) ?? fallbackPublicProfile(row.authorId);
 
     const collaborators = collabRows.length > 0
@@ -233,7 +237,7 @@ export function createDocsService(
     const trimmedActor = actorUserId?.trim();
     let starred = false;
     if (trimmedActor) {
-      const [star] = await database
+      const [star] = await dbOrTx
         .select({ id: megaDocStars.id })
         .from(megaDocStars)
         .where(and(eq(megaDocStars.docId, id), eq(megaDocStars.userId, trimmedActor)))
@@ -241,7 +245,7 @@ export function createDocsService(
       starred = Boolean(star);
     }
 
-    const commentCount = await countDocComments(database, id);
+    const commentCount = await countDocComments(dbOrTx, id);
 
     return {
       id: row.id,
@@ -258,7 +262,7 @@ export function createDocsService(
       starred,
       preview: [],
       status: statusFromRow(row.status),
-      canEdit: (await acl.canWrite(id, actorUserId)).allow,
+      canEdit: dbOrTx === database ? (await acl.canWrite(id, actorUserId)).allow : true,
       viewCount: row.viewCount,
       commentCount,
       botWriteEpoch: row.botWriteEpoch,
@@ -286,7 +290,11 @@ export function createDocsService(
     return loadDoc(id, actorUserId);
   }
 
-  async function createDoc(input: CreateDocInput, actorUserId: string | null | undefined): Promise<Doc> {
+  async function createDoc(
+    input: CreateDocInput,
+    actorUserId: string | null | undefined,
+    options?: { tx?: Database; actorBotId?: string },
+  ): Promise<Doc> {
     const author = actorUserId?.trim();
     if (!author) throw new MegaUnauthorizedError("A signed-in session is required");
     validateDocTitle(input.title);
@@ -295,53 +303,62 @@ export function createDocsService(
 
     const title = input.title.trim();
     const excerpt = input.excerpt?.trim() ?? "";
+    const resolvedActorBotId = options?.actorBotId ?? input.actorBotId ?? null;
     const now = new Date();
     const id = newDocId("doc");
     const versionId = newDocId("doc_version");
     const collabId = newDocId("doc_collab");
     const bodyEnvelope = JSON.parse(normalizedBody) as Record<string, unknown>;
 
-    try {
-      await database.transaction(async (tx) => {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
-        await tx.insert(megaDocs).values({
-          id,
-          title,
-          folderId: input.folderId ?? null,
-          excerpt,
-          authorId: author,
-          status: megaDocStatus.DRAFT,
-          viewCount: 0,
-          createdAt: now,
-          updatedAt: now,
-        });
-        await tx.insert(megaContent).values({
-          containerType: megaContentContainerTypes.DOC,
-          containerId: id,
-          bodyJson: bodyEnvelope,
-          bodyFormatVersion: BODY_FORMAT_VERSION_BLOCK_TREE,
-          createdAt: now,
-          updatedAt: now,
-        });
-        await tx.insert(megaDocVersions).values({
-          id: versionId,
-          docId: id,
-          version: 1,
-          authorId: author,
-          summary: "Created document",
-          snapshotRef: normalizedBody,
-          createdAt: now,
-        });
-        await tx.insert(megaDocCollaborators).values({
-          id: collabId,
-          docId: id,
-          userId: author,
-          role: megaDocCollaboratorRoles.OWNER,
-          createdAt: now,
-          updatedAt: now,
-        });
-        await rebuildDerivedIndexesOnTx(tx, id, normalizedBody);
+    const runInsertOnTx = async (tx: Database) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
+      await tx.insert(megaDocs).values({
+        id,
+        title,
+        folderId: input.folderId ?? null,
+        excerpt,
+        authorId: author,
+        actorBotId: resolvedActorBotId,
+        status: megaDocStatus.DRAFT,
+        viewCount: 0,
+        createdAt: now,
+        updatedAt: now,
       });
+      await tx.insert(megaContent).values({
+        containerType: megaContentContainerTypes.DOC,
+        containerId: id,
+        bodyJson: bodyEnvelope,
+        bodyFormatVersion: BODY_FORMAT_VERSION_BLOCK_TREE,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await tx.insert(megaDocVersions).values({
+        id: versionId,
+        docId: id,
+        version: 1,
+        authorId: author,
+        actorBotId: resolvedActorBotId,
+        summary: "Created document",
+        snapshotRef: normalizedBody,
+        createdAt: now,
+      });
+      await tx.insert(megaDocCollaborators).values({
+        id: collabId,
+        docId: id,
+        userId: author,
+        role: megaDocCollaboratorRoles.OWNER,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await rebuildDerivedIndexesOnTx(tx, id, normalizedBody);
+    };
+
+    try {
+      if (options?.tx) {
+        await runInsertOnTx(options.tx);
+        return await loadDoc(id, author, options.tx);
+      }
+      await database.transaction(runInsertOnTx);
     } catch (error) {
       if (isPgUniqueViolation(error)) throw new MegaTitleConflictError(title);
       throw error;
@@ -412,6 +429,11 @@ export function createDocsService(
 
     try {
       await database.transaction(async (tx) => {
+        if (isBotWrite) {
+          // BOT-45: strictly restrict 2000ms statement_timeout to Bot transactions
+          // so human saves keep their existing timeout semantics untouched.
+          await tx.execute(sql`SET LOCAL statement_timeout = 2000`);
+        }
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
         const [lockedDoc] = await tx
           .select({
@@ -545,6 +567,25 @@ export function createDocsService(
             }
             throw error;
           }
+        }
+
+        // BOT-45: Optional pre-commit fence (e.g. room-lock verify) & deadline check.
+        if (input.beforeCommit !== undefined) {
+          let allowed: boolean;
+          try {
+            allowed = await input.beforeCommit(tx);
+          } catch (fenceError) {
+            if (fenceError instanceof MegaConflictError) throw fenceError;
+            throw new MegaConflictError(
+              fenceError instanceof Error ? fenceError.message : "Pre-commit fence rejected save",
+            );
+          }
+          if (!allowed) {
+            throw new MegaConflictError("Pre-commit fence rejected document save");
+          }
+        }
+        if (input.deadlineAt !== undefined && Date.now() > input.deadlineAt) {
+          throw new MegaConflictError("Document save exceeded transaction deadline");
         }
       });
     } catch (error) {
