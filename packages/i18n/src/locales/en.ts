@@ -1520,6 +1520,9 @@ export const en = {
       },
       meta: {
         collaborators: "Collaborators",
+        botAttributionTitle: "Last edited by Bot",
+        botTagLabel: "Bot",
+        botDelegatedBy: "delegated by {user}",
         roleAuthor: "author",
         roleEditor: "editor",
         tags: "Tags",

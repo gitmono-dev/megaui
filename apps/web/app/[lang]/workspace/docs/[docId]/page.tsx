@@ -626,6 +626,9 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
         activeVersion={snapshot?.version}
         doc={doc}
         labels={{
+          botAttributionTitle: detail.meta.botAttributionTitle,
+          botDelegatedBy: detail.meta.botDelegatedBy,
+          botTagLabel: detail.meta.botTagLabel,
           collaborators: detail.meta.collaborators,
           linked: detail.meta.linked,
           none: detail.meta.none,

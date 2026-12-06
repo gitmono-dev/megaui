@@ -1520,6 +1520,9 @@ export const zhCN = {
       },
       meta: {
         collaborators: "协作者",
+        botAttributionTitle: "最近由 Bot 修改",
+        botTagLabel: "机器人",
+        botDelegatedBy: "由 {user} 委托",
         roleAuthor: "作者",
         roleEditor: "编辑",
         tags: "标签",

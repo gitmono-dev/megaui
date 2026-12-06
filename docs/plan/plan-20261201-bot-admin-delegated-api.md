@@ -3109,7 +3109,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`doc-bot-attribution.test.tsx` 2/2 + `bot-keys.test.ts` 2/2 + 真实 Chromium `workspace-bot-docs.spec.ts` 1/1［5.1s］+ `check-docs-links.sh` + `@megaui/web` typecheck/lint/build 全绿）
 
 **Description:** 将 `BOT-18` 的 `BotAttributionBadge` 接入文档详情页与侧栏元数据面板（展示文档最后修改 Bot 归因并在人类编辑重置 `actor_bot_id = NULL` 后自动隐藏，同时版本历史列表按 `version.botAttribution` 永久保留历史 Bot 归因），成对补齐双语 i18n 文案，交付 `workspace-bot-docs.spec.ts` Playwright E2E 并同步 `catalog` + `TEST-CATALOG.md`（频道侧接线已拆出至 `BOT-39`）。
 
@@ -3125,22 +3125,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-18` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-18` 已本地签名提交 `c3435ee`。）
 
-- [ ] `docs/[docId]/page.tsx` 将 `doc.botAttribution` 与委托人名称透传至 `DocMetaSidebar`
-- [ ] `DocMetaSidebar` 在 `doc.botAttribution` 存在时渲染 `BotAttributionBadge`
-- [ ] `DocMetaSidebar` 在人类保存文档重置 `actor_bot_id = NULL` 后隐藏当前文档 Bot 徽标
-- [ ] 版本历史项按 `version.botAttribution` 持续展示历史 Bot 写入归因（不因后续人类保存消失）
-- [ ] `zh-CN.ts` 与 `en.ts` 成对补齐文档双主体归因双语文案键并通过 `bot-keys.test.ts`
-- [ ] Playwright E2E `workspace-bot-docs.spec.ts` 端到端验证 Bot 建/改文档归因展示与人类再编辑后历史版本归因保留
-- [ ] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-bot-docs.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
+- [x] `docs/[docId]/page.tsx` 将 `doc.botAttribution` 与委托人名称透传至 `DocMetaSidebar`
+- [x] `DocMetaSidebar` 在 `doc.botAttribution` 存在时渲染 `BotAttributionBadge`
+- [x] `DocMetaSidebar` 在人类保存文档重置 `actor_bot_id = NULL` 后隐藏当前文档 Bot 徽标
+- [x] 版本历史项按 `version.botAttribution` 持续展示历史 Bot 写入归因（不因后续人类保存消失）
+- [x] `zh-CN.ts` 与 `en.ts` 成对补齐文档双主体归因双语文案键并通过 `bot-keys.test.ts`
+- [x] Playwright E2E `workspace-bot-docs.spec.ts` 端到端验证 Bot 建/改文档归因展示与人类再编辑后历史版本归因保留
+- [x] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-bot-docs.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/doc-bot-attribution.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖当前 Bot 徽标、人类覆盖隐藏与历史版本保留）
-- [ ] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（验证双语键集对称）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-docs.spec.ts`（新增 `(new)` Playwright E2E 全绿）
-- [ ] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
+- [x] `pnpm vitest run apps/web/tests/unit/doc-bot-attribution.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖当前 Bot 徽标、人类覆盖隐藏与历史版本保留）
+- [x] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（验证双语键集对称）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-docs.spec.ts`（新增 `(new)` Playwright E2E 全绿）
+- [x] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
 
 **Full-suite trigger:** none
 
@@ -3654,7 +3654,8 @@
 | `BOT-12` | `2026-12-06 03:24:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `packages/engine/src/services/members.ts::createChannel` 支持可选外部 `tx` 并新增 `POST /api/mega/bot/v1/channels`（`channels:write`、仅 `public`/`private`、`dm` 返 `403 BOT_DM_FORBIDDEN`、单事务建频道 + `registerGrantResource(tx)` 返回 `201` 含 `createdBy === delegatorUserId`）；`CI=true bot-api-channels-create.spec.ts` 1/1（2.84s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels`） | `7e251ab` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-24` | `2026-12-06 03:26:51 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `chat/{types,messages}.ts` 支持可选 `actorBotId` 持久化（人类保持 `NULL`）并新增 `POST /api/mega/bot/v1/channels/[id]/messages`（`channels:write`、`dm` `403 BOT_DM_FORBIDDEN`、Grant 资源集 + 委托人成员校验、返回 `201` 与最佳努力 `appendCollectionChild` 实时提示）；`CI=true bot-api-channels-messages.spec.ts` 1/1（2.64s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels/[id]/messages`） | `3f3d78b` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-13` | `2026-12-06 03:29:56 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/core` 新增 `BotAttribution` 与 `Doc`/`DocVersion`/`ChatMessage` 可选 `botAttribution` 字段；`docs.ts` 与 `messages.ts` 读路径单次去重 `WHERE id IN (...)` 批量投影（无 N+1、人类记录零 `mega_bots` 查询、软停用历史 Bot 归因保留）；`CI=true attribution.test.ts` 1/1（2.18s）；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 0 错误 | `N/A`（可选 DTO 增量字段，向后兼容） | `ba2570e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-18` | `2026-12-06 03:31:29 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/ui` 新增无业务依赖纯展示组件 `BotAttributionBadge`（`data-testid="bot-attribution-badge"` + `aria-label`）并在 `ChatMessage` 增设可选 `attribution` 插槽（缺省 DOM 零变化）；`bot-attribution-badge.test.tsx` 4/4 + `chat-message.test.tsx` 5/5（9/9）；`pnpm run lint:deps` 0 违规（1390 modules）；`@megaui/ui` typecheck & lint 0 错误 | `N/A`（内部 UI 复合组件；页面接线随 `BOT-14`/`BOT-39` 同步） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-18` | `2026-12-06 03:31:29 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/ui` 新增无业务依赖纯展示组件 `BotAttributionBadge`（`data-testid="bot-attribution-badge"` + `aria-label`）并在 `ChatMessage` 增设可选 `attribution` 插槽（缺省 DOM 零变化）；`bot-attribution-badge.test.tsx` 4/4 + `chat-message.test.tsx` 5/5（9/9）；`pnpm run lint:deps` 0 违规（1390 modules）；`@megaui/ui` typecheck & lint 0 错误 | `N/A`（内部 UI 复合组件；页面接线随 `BOT-14`/`BOT-39` 同步） | `c3435ee` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-14` | `2026-12-06 03:35:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `DocMetaSidebar` 与 `docs/[docId]/page.tsx` 接入双主体 `BotAttributionBadge`（当前文档 Bot 归因随人类保存自动隐藏，历史版本项按 `version.botAttribution` 永久保留）并成对补齐 `zh-CN`/`en` 双语键；`doc-bot-attribution.test.tsx` 2/2；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-docs.spec.ts` 1/1（5.1s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-docs.md` 并同步 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

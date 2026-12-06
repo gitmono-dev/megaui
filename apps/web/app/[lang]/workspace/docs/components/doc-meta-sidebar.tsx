@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { Doc } from "@megaui/core";
+import { BotAttributionBadge } from "@megaui/ui/composites";
 import { ShellAvatar } from "@megaui/ui/shell";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -11,6 +12,9 @@ import { DocsIcon } from "./docs-icons";
 import { RelativeTime } from "./relative-time";
 
 export interface DocMetaSidebarLabels {
+  botAttributionTitle?: string;
+  botDelegatedBy?: string;
+  botTagLabel?: string;
   collaborators: string;
   linked: string;
   none: string;
@@ -133,6 +137,26 @@ export function DocMetaSidebar({
             ))
           )}
         </div>
+        {doc.botAttribution ? (
+          <div
+            data-mega-docs="current-bot-attribution"
+            style={{ marginTop: MEGA_SPACING_TOKENS[8] }}
+          >
+            {labels.botAttributionTitle ? (
+              <div style={{ ...sectionTitleStyle, marginBottom: MEGA_SPACING_TOKENS[3] }}>
+                {labels.botAttributionTitle}
+              </div>
+            ) : null}
+            <BotAttributionBadge
+              botDisplayName={doc.botAttribution.displayName}
+              botTagLabel={labels.botTagLabel ?? "Bot"}
+              delegatedLabel={(labels.botDelegatedBy ?? "{user}").replace(
+                "{user}",
+                doc.author.displayName,
+              )}
+            />
+          </div>
+        ) : null}
       </section>
 
       <Divider />
@@ -244,7 +268,23 @@ export function DocMetaSidebar({
                       textDecoration: "none",
                     }}
                   >
-                    {interpolateVersionLine(labels.versionLine, version, locale, now)}
+                    <div>{interpolateVersionLine(labels.versionLine, version, locale, now)}</div>
+                    {version.botAttribution ? (
+                      <div
+                        data-mega-docs="version-bot-attribution"
+                        data-version={version.version}
+                        style={{ marginTop: MEGA_SPACING_TOKENS[1] }}
+                      >
+                        <BotAttributionBadge
+                          botDisplayName={version.botAttribution.displayName}
+                          botTagLabel={labels.botTagLabel ?? "Bot"}
+                          delegatedLabel={(labels.botDelegatedBy ?? "{user}").replace(
+                            "{user}",
+                            version.author.displayName,
+                          )}
+                        />
+                      </div>
+                    ) : null}
                   </Link>
                 );
               })}
