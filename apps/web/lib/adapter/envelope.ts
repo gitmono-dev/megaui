@@ -21,9 +21,10 @@ export interface MegaHttpFailureBody extends MegaApiFailure {
 
 export function megaSuccessResponse<T>(
   data: T,
+  init?: ResponseInit,
 ): NextResponse<MegaApiSuccess<T | null>> {
   // JSON.stringify drops `undefined` values; UI-04 fetcher requires a `data` key.
-  return NextResponse.json({ data: data === undefined ? null : data });
+  return NextResponse.json({ data: data === undefined ? null : data }, init);
 }
 
 export function megaFailureResponse(

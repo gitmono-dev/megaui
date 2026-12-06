@@ -18,4 +18,5 @@ import "./site-settings";
 import "./images";
 import "./system-admin-verify-email";
 import "./system-admin";
+import "./system-admin-bots";
 import "./system-admin-code";

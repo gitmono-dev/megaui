@@ -188,3 +188,13 @@ BFF 转发 `GET /v1/attempts/{attempt_id}/logs`，使用 `log.read`。未配置�
 - `mega_bot_grant_resources`：`BEFORE TRUNCATE` 触发器，拒绝清空（物理删除由部署侧按表授权禁止）。
 
 遵循 [飞书登录实现说明 › 数据库角色](./feishu-login.md#数据库角色) 的 GC-15 部署级非 owner 运行角色模型，运维为 Web 运行角色授权时对上述 4 张 Bot 表**仅授 `SELECT` / `INSERT` / `UPDATE`，不授 `DELETE` / `TRUNCATE`**。非表所有者运行角色无法执行 `ALTER TABLE mega_bots DISABLE TRIGGER ALL`；`assertRuntimeRoleScope` 启动强拒绝仅在飞书模式 `NODE_ENV=production` 下生效，`legacy` / 自托管部署须由运维按上述规范配置非 owner 运行角色。
+
+### Bot 生命周期管理 BFF 与审计事件（BOT-04）
+
+系统管理员后台通过纯人类 Cookie 会话与 `requireSystemAdmin` 守卫暴露以下 Bot 管理路由（任意携带 `Authorization`、`X-Mega-Bot-Grant` 或 `X-Mega-Service-Assertion` 非人类凭据头的请求均直接返回 `401`；非系统管理员登录用户返回 `403`）：
+
+- `GET /api/mega/system-admin/bots`：返回脱敏 Bot 列表（按创建时间倒序，不含任何密钥字段）。
+- `POST /api/mega/system-admin/bots`：注册新 Bot（`slug` 严格遵循 `^[a-z0-9][a-z0-9._-]{1,62}$`、6 类首期 scope 白名单与规范路径前缀），写入 `system_admin_audit` 事件 `bot.created`。
+- `PATCH /api/mega/system-admin/bots/:id`：更新 Bot 名称、描述、允许作用域与路径前缀（既有 Grant 保留，运行时按 `grant ∩ bot` 实时收紧），写入审计事件 `bot.updated`。
+- `POST /api/mega/system-admin/bots/:id/deactivate`：单事务软停用 Bot 并级联吊销该 Bot 全部未吊销 Token 与 Grant，写入审计事件 `bot.deactivated`。
+- `POST /api/mega/system-admin/bots/:id/reactivate`：恢复 Bot 为 `active`（不复活历史已吊销凭据），写入审计事件 `bot.reactivated`。

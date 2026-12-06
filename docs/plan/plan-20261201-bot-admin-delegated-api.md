@@ -912,7 +912,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`system-admin-bots.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `apps/web` 注册 `/api/mega/system-admin/bots` 与 `/api/mega/system-admin/bots/:id/{deactivate,reactivate}` 管理员 BFF 路由（承接 `DEFER-ADM-02`），统一复用既有 `requireSystemAdmin` 人类 Cookie 管理员门禁与 `system_admin_audit` 审计表（Token 轮换 BFF 已拆出至 `BOT-27`）。
 
@@ -928,21 +928,21 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-26` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-26` 已本地签名提交 `49fbd57`。）
 
-- [ ] `GET /api/mega/system-admin/bots` 对已认证系统管理员返回脱敏 Bot 列表
-- [ ] `POST /api/mega/system-admin/bots` 创建 Bot 并写入 `bot.created` 审计记录
-- [ ] `PATCH /api/mega/system-admin/bots/:id` 更新 Bot 范围并写入 `bot.updated` 审计记录
-- [ ] `POST /api/mega/system-admin/bots/:id/deactivate` 软停用 Bot 并写入 `bot.deactivated` 审计记录
-- [ ] `POST /api/mega/system-admin/bots/:id/reactivate` 重新启用 Bot 并写入 `bot.reactivated` 审计记录
-- [ ] 非管理员登录用户请求上述任意端点返回 `403`
-- [ ] 未登录请求或携带非人类凭据头请求上述任意端点返回 `401`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/system-admin.md` 登记 `/api/mega/system-admin/bots/**` 管理面接口与审计事件类型
+- [x] `GET /api/mega/system-admin/bots` 对已认证系统管理员返回脱敏 Bot 列表
+- [x] `POST /api/mega/system-admin/bots` 创建 Bot 并写入 `bot.created` 审计记录
+- [x] `PATCH /api/mega/system-admin/bots/:id` 更新 Bot 范围并写入 `bot.updated` 审计记录
+- [x] `POST /api/mega/system-admin/bots/:id/deactivate` 软停用 Bot 并写入 `bot.deactivated` 审计记录
+- [x] `POST /api/mega/system-admin/bots/:id/reactivate` 重新启用 Bot 并写入 `bot.reactivated` 审计记录
+- [x] 非管理员登录用户请求上述任意端点返回 `403`
+- [x] 未登录请求或携带非人类凭据头请求上述任意端点返回 `401`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/system-admin.md` 登记 `/api/mega/system-admin/bots/**` 管理面接口与审计事件类型
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bots.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 CRUD、停用/启用、审计写入与 `401`/`403`）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/system-admin.md` 链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bots.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 CRUD、停用/启用、审计写入与 `401`/`403`）
+- [x] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/system-admin.md` 链接有效）
 
 **Full-suite trigger:** none
 
@@ -3623,7 +3623,8 @@
 | `BOT-19` | `2026-12-06 02:01:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `tokens.ts`（`pg_advisory_xact_lock` 2 槽并发锁、`mbot_` 32B CSPRNG + SHA-256 落库、`timingSafeEqual` 校验、`revokeBotToken`/`listBotTokens` 脱敏）；`CI=true tokens.test.ts` 3/3（6 并发竞争仅成功 2 槽、临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `7f77db8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-03` | `2026-12-06 02:03:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `grants.ts`（`1800s` 默认 TTL、`(0, 86400]` 硬上限、活跃 Bot scope 子集、路径组件边界、纯 Docs/Channels 空路径）；`CI=true grants.test.ts` 2/2（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎校验） | `5f787cd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-33` | `2026-12-06 02:04:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `issueBotGrant` `mgrant_` 32B CSPRNG + SHA-256 持久化、`listUserBotGrants`（本人隔离脱敏倒序）与 `revokeBotGrant`（非所有者 `403`、缺失 `404`）；`CI=true grants.test.ts` 3/3（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `8185396` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | `49fbd57` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-04` | `2026-12-06 02:10:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/**` 5 路由（并补齐 `[...segments]/route.ts` `PATCH` 与 `Response` 透传 + `engine.ts::getBotsDomain`）；`CI=true system-admin-bots.spec.ts` 1/1（覆盖 CRUD/停用/启用/4 类审计/`401`/`403`/`409`）；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Bot 生命周期 BFF 与审计事件） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

@@ -56,6 +56,7 @@ export async function GET(request: Request, context: MegaRouteContext) {
       body: undefined,
       headers: request.headers,
     });
+    if (data instanceof Response) return data;
     return megaSuccessResponse(data);
   } catch (error) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);
@@ -82,6 +83,7 @@ export async function POST(request: Request, context: MegaRouteContext) {
       body,
       headers: request.headers,
     });
+    if (data instanceof Response) return data;
     return megaSuccessResponse(data);
   } catch (error) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);
@@ -108,6 +110,34 @@ export async function PUT(request: Request, context: MegaRouteContext) {
       body,
       headers: request.headers,
     });
+    if (data instanceof Response) return data;
+    return megaSuccessResponse(data);
+  } catch (error) {
+    const { status, body } = mapMegaErrorToHttpResponse(error, request);
+    return megaFailureResponse(body, status);
+  }
+}
+
+export async function PATCH(request: Request, context: MegaRouteContext) {
+  const csrfRejected = requireSameOriginCsrf(request);
+  if (csrfRejected) return csrfRejected;
+
+  const unauthenticated = await requireMegaSession(request);
+  if (unauthenticated) return unauthenticated;
+
+  try {
+    const [{ segments }, body] = await Promise.all([
+      context.params,
+      readMegaRequestBody(request),
+    ]);
+    const data = await dispatchMegaRequest({
+      method: "PATCH",
+      segments,
+      searchParams: new URL(request.url).searchParams,
+      body,
+      headers: request.headers,
+    });
+    if (data instanceof Response) return data;
     return megaSuccessResponse(data);
   } catch (error) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);

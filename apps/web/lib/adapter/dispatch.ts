@@ -9,7 +9,7 @@ import { MegaNotFoundError } from "@megaui/engine";
 
 import { MegaApiInputError } from "./errors";
 
-export type MegaHttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+export type MegaHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface MegaDispatchContext {
   method: MegaHttpMethod;
