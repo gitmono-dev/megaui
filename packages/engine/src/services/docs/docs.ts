@@ -24,8 +24,9 @@
 // - `linkedCLs` / `linkedIssues` stay `[]` on the `Doc` shape, matching the
 //   upstream `docs-repo.ts` behavior exactly (never derived from links).
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  megaBots,
   megaContent,
   megaContentBlocks,
   megaContentContainerTypes,
@@ -39,7 +40,7 @@ import {
   type Database,
 } from "@megaui/database";
 import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
-import type { Doc, DocVersion } from "@megaui/core";
+import type { BotAttribution, Doc, DocVersion } from "@megaui/core";
 import {
   MegaBadRequestError,
   MegaConflictError,
@@ -130,10 +131,36 @@ export function createDocsService(
     await replaceBlocksForSourceOnTx(tx, megaContentContainerTypes.DOC, docId, bodyJson);
   }
 
+  async function resolveDocBotAttributions(
+    dbOrTx: Database,
+    botIds: readonly (string | null | undefined)[],
+  ): Promise<Map<string, BotAttribution>> {
+    const uniqueIds = [...new Set(botIds.filter((id): id is string => Boolean(id)))];
+    if (uniqueIds.length === 0) return new Map();
+    const rows = await dbOrTx
+      .select({
+        id: megaBots.id,
+        slug: megaBots.slug,
+        displayName: megaBots.displayName,
+      })
+      .from(megaBots)
+      .where(inArray(megaBots.id, uniqueIds));
+    const map = new Map<string, BotAttribution>();
+    for (const botRow of rows) {
+      map.set(botRow.id, {
+        id: botRow.id,
+        slug: botRow.slug,
+        displayName: botRow.displayName,
+      });
+    }
+    return map;
+  }
+
   async function loadDoc(
     id: string,
     actorUserId: string | null | undefined,
     dbOrTx: Database = database,
+    preloadedBots?: ReadonlyMap<string, BotAttribution>,
   ): Promise<Doc> {
     const [row] = await dbOrTx
       .select()
@@ -225,10 +252,18 @@ export function createDocsService(
       ? collabRows.map(collaborator => publicUsers.get(collaborator.id) ?? fallbackPublicProfile(collaborator.id))
       : [author];
 
+    const botMap =
+      preloadedBots ??
+      (await resolveDocBotAttributions(dbOrTx, [
+        row.actorBotId,
+        ...versionRows.map((version) => version.actorBotId),
+      ]));
+
     const versions: DocVersion[] = versionRows.map(version => ({
       id: version.id,
       version: version.version,
       author: publicUsers.get(version.authorId) ?? author,
+      botAttribution: version.actorBotId ? botMap.get(version.actorBotId) : undefined,
       createdAt: version.createdAt.toISOString(),
       summary: version.summary ?? undefined,
       body: version.snapshotRef ?? undefined,
@@ -267,6 +302,7 @@ export function createDocsService(
       commentCount,
       botWriteEpoch: row.botWriteEpoch,
       bodyRevision: row.bodyRevision,
+      botAttribution: row.actorBotId ? botMap.get(row.actorBotId) : undefined,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -274,15 +310,25 @@ export function createDocsService(
 
   async function listDocs(actorUserId: string | null | undefined): Promise<Doc[]> {
     const rows = await database
-      .select({ id: megaDocs.id })
+      .select({ id: megaDocs.id, actorBotId: megaDocs.actorBotId })
       .from(megaDocs)
       .where(isNull(megaDocs.deletedAt))
       .orderBy(desc(megaDocs.updatedAt));
-    const readableIds: string[] = [];
+    const readableRows: Array<{ id: string; actorBotId: string | null }> = [];
     for (const row of rows) {
-      if ((await acl.canRead(row.id, actorUserId)).allow) readableIds.push(row.id);
+      if ((await acl.canRead(row.id, actorUserId)).allow) readableRows.push(row);
     }
-    return Promise.all(readableIds.map((id) => loadDoc(id, actorUserId)));
+    if (readableRows.length === 0) return [];
+    const readableIds = readableRows.map((r) => r.id);
+    const versionBotRows = await database
+      .select({ actorBotId: megaDocVersions.actorBotId })
+      .from(megaDocVersions)
+      .where(inArray(megaDocVersions.docId, readableIds));
+    const botMap = await resolveDocBotAttributions(database, [
+      ...readableRows.map((r) => r.actorBotId),
+      ...versionBotRows.map((v) => v.actorBotId),
+    ]);
+    return Promise.all(readableIds.map((id) => loadDoc(id, actorUserId, database, botMap)));
   }
 
   async function getDoc(id: string, actorUserId: string | null | undefined): Promise<Doc> {

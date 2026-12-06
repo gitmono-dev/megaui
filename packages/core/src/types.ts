@@ -512,10 +512,19 @@ export interface Folder {
   path: string
 }
 
+/** ADR-BOT-05: read-only public Bot identity projection (never exposes tokens/secrets). */
+export interface BotAttribution {
+  id: string
+  slug: string
+  displayName: string
+}
+
 export interface DocVersion {
   id: string
   version: number
   author: User
+  /** Acting Bot attribution for this version snapshot (undefined for direct human saves). */
+  botAttribution?: BotAttribution
   createdAt: ISODateString
   summary?: string
   /** EditorState snapshot for the read-only `?v=` view. */
@@ -551,6 +560,8 @@ export interface Doc {
   botWriteEpoch?: number
   /** ADR-BOT-04: monotonic body revision (default 1; incremented on every human or Bot body edit). */
   bodyRevision?: number
+  /** ADR-BOT-05: acting Bot for the latest body write (undefined after direct human edit). */
+  botAttribution?: BotAttribution
   createdAt: ISODateString
   updatedAt: ISODateString
 }
@@ -658,6 +669,8 @@ export interface ChatMessage {
   channelId?: string
   threadId?: string
   author: User
+  /** ADR-BOT-05: acting Bot attribution (undefined for direct human messages). */
+  botAttribution?: BotAttribution
   /** Lexical editor-state JSON (write surface). */
   body?: string
   segments: readonly ChatSegment[]

@@ -2973,7 +2973,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true attribution.test.ts` 1/1 + 命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 全绿）
 
 **Description:** 在 `@megaui/core` 定义可选只读投影 `BotAttribution = { id: string; slug: string; displayName: string }` 并挂接到 `Doc`/`DocVersion`/`Message` DTO，并在 `@megaui/engine` 读路径通过单次去重 `IN (...)` 批量查询 `mega_bots` 填充 `botAttribution`（严禁 N+1，已软停用 Bot 归因永不断链；UI 组件已拆出至 `BOT-18`）。
 
@@ -2989,19 +2989,19 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-24` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-24` 已本地签名提交 `3f3d78b`。）
 
-- [ ] `@megaui/core` 导出 `BotAttribution` 并在 `Doc`/`DocVersion`/`Message` 增加可选 `botAttribution?: BotAttribution`
-- [ ] `docs.ts` 在 `getDoc`/`listDocs` 与文档版本列表读路径批量查询 `mega_bots` 填充 `botAttribution`
-- [ ] `messages.ts` 在频道消息列表读路径经单次 `IN (...)` 查询 `mega_bots` 填充 `botAttribution`（无 N+1）
-- [ ] 人类直接创建记录（`actor_bot_id IS NULL`）返回 `botAttribution: undefined` 且不触发额外 `mega_bots` 查询
-- [ ] 已软停用历史 Bot 的文档/版本/消息仍完整投影 `id`/`slug`/`displayName`
-- [ ] 既有 `Doc`/`Message` 字段名称与类型完全保持向后兼容
+- [x] `@megaui/core` 导出 `BotAttribution` 并在 `Doc`/`DocVersion`/`Message` 增加可选 `botAttribution?: BotAttribution`
+- [x] `docs.ts` 在 `getDoc`/`listDocs` 与文档版本列表读路径批量查询 `mega_bots` 填充 `botAttribution`
+- [x] `messages.ts` 在频道消息列表读路径经单次 `IN (...)` 查询 `mega_bots` 填充 `botAttribution`（无 N+1）
+- [x] 人类直接创建记录（`actor_bot_id IS NULL`）返回 `botAttribution: undefined` 且不触发额外 `mega_bots` 查询
+- [x] 已软停用历史 Bot 的文档/版本/消息仍完整投影 `id`/`slug`/`displayName`
+- [x] 既有 `Doc`/`Message` 字段名称与类型完全保持向后兼容
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/attribution.test.ts --reporter=verbose`（新增 `(new)` 测试断言单次 `IN (...)` 查询计数、人类记录零查询与停用 Bot 归因保留）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/core --filter=@megaui/engine`（确认核心与引擎 DTO 类型零报错）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/attribution.test.ts --reporter=verbose`（新增 `(new)` 测试断言单次 `IN (...)` 查询计数、人类记录零查询与停用 Bot 归因保留）
+- [x] `pnpm turbo run typecheck --filter=@megaui/core --filter=@megaui/engine`（确认核心与引擎 DTO 类型零报错）
 
 **Full-suite trigger:** T-1: 修改 `packages/core/**`
 
@@ -3652,7 +3652,8 @@
 | `BOT-38` | `2026-12-06 03:17:22 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `internal-bridge.ts` 新增 `postInternalJson<T>` 并新建 `room-lock-client.ts`（`acquireRoomLock`/`verifyRoomLock`/`releaseRoomLock`，`1500ms` 单次超时、透传 `409`、配置异常/5xx/超时 fail-closed 且零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`）并经 `@megaui/engine` 导出；`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22（28/28）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（内部引擎桥接，遵循 GC-02 单一事实源） | `b3abdbd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-23` | `2026-12-06 03:22:34 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `PUT /api/mega/bot/v1/docs/[id]`（必填正整数 `expectedBodyRevision`、scope/Grant/ACL 校验、`acquireRoomLock` 活跃会话 `409 DOC_ACTIVE_COLLAB_SESSION`、`beforeCommit` `verifyRoomLock(1500)`/`deadlineAt(2500)` 失败回滚 `409 DOC_WRITE_LOCK_LOST`、双列 CAS 过期 `409 DOC_REVISION_CONFLICT`、强制带 `actorBotId` 版本快照与 `finally` `releaseRoomLock` 透传新分代）；`CI=true bot-api-docs-edit.spec.ts` 1/1（2.68s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 `PUT /docs/[id]`） | `3ea955c` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-12` | `2026-12-06 03:24:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `packages/engine/src/services/members.ts::createChannel` 支持可选外部 `tx` 并新增 `POST /api/mega/bot/v1/channels`（`channels:write`、仅 `public`/`private`、`dm` 返 `403 BOT_DM_FORBIDDEN`、单事务建频道 + `registerGrantResource(tx)` 返回 `201` 含 `createdBy === delegatorUserId`）；`CI=true bot-api-channels-create.spec.ts` 1/1（2.84s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels`） | `7e251ab` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-24` | `2026-12-06 03:26:51 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `chat/{types,messages}.ts` 支持可选 `actorBotId` 持久化（人类保持 `NULL`）并新增 `POST /api/mega/bot/v1/channels/[id]/messages`（`channels:write`、`dm` `403 BOT_DM_FORBIDDEN`、Grant 资源集 + 委托人成员校验、返回 `201` 与最佳努力 `appendCollectionChild` 实时提示）；`CI=true bot-api-channels-messages.spec.ts` 1/1（2.64s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels/[id]/messages`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-24` | `2026-12-06 03:26:51 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `chat/{types,messages}.ts` 支持可选 `actorBotId` 持久化（人类保持 `NULL`）并新增 `POST /api/mega/bot/v1/channels/[id]/messages`（`channels:write`、`dm` `403 BOT_DM_FORBIDDEN`、Grant 资源集 + 委托人成员校验、返回 `201` 与最佳努力 `appendCollectionChild` 实时提示）；`CI=true bot-api-channels-messages.spec.ts` 1/1（2.64s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels/[id]/messages`） | `3f3d78b` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-13` | `2026-12-06 03:29:56 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/core` 新增 `BotAttribution` 与 `Doc`/`DocVersion`/`ChatMessage` 可选 `botAttribution` 字段；`docs.ts` 与 `messages.ts` 读路径单次去重 `WHERE id IN (...)` 批量投影（无 N+1、人类记录零 `mega_bots` 查询、软停用历史 Bot 归因保留）；`CI=true attribution.test.ts` 1/1（2.18s）；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 0 错误 | `N/A`（可选 DTO 增量字段，向后兼容） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

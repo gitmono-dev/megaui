@@ -30,8 +30,14 @@
 //   functional difference.
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { megaContent, megaContentContainerTypes, megaMessages, type Database } from "@megaui/database";
-import type { ChatMessage, Thread } from "@megaui/core";
+import {
+  megaBots,
+  megaContent,
+  megaContentContainerTypes,
+  megaMessages,
+  type Database,
+} from "@megaui/database";
+import type { BotAttribution, ChatMessage, Thread } from "@megaui/core";
 import { MegaForbiddenError, MegaNotFoundError } from "../../errors";
 import type { MembersService } from "../members";
 import { readChatContent, writeChatContent } from "./content";
@@ -46,18 +52,50 @@ function newMessageId(prefix: string): string {
   return `${prefix}_${randomUUID()}`;
 }
 
+async function resolveChatBotAttributions(
+  database: Database,
+  botIds: readonly (string | null | undefined)[],
+): Promise<Map<string, BotAttribution>> {
+  const uniqueIds = [...new Set(botIds.filter((id): id is string => Boolean(id)))];
+  if (uniqueIds.length === 0) return new Map();
+  const rows = await database
+    .select({
+      id: megaBots.id,
+      slug: megaBots.slug,
+      displayName: megaBots.displayName,
+    })
+    .from(megaBots)
+    .where(inArray(megaBots.id, uniqueIds));
+  const map = new Map<string, BotAttribution>();
+  for (const botRow of rows) {
+    map.set(botRow.id, {
+      id: botRow.id,
+      slug: botRow.slug,
+      displayName: botRow.displayName,
+    });
+  }
+  return map;
+}
+
 export async function loadChatMessage(
   database: Database,
   row: MessageRow,
   actorUserId: string | null | undefined,
+  preloadedBots?: ReadonlyMap<string, BotAttribution>,
 ): Promise<ChatMessage> {
   const envelope = await readChatContent(database, row.id);
   const author = await resolveUser(database, row.authorId);
+  let botAttribution: BotAttribution | undefined;
+  if (row.actorBotId) {
+    const botMap = preloadedBots ?? (await resolveChatBotAttributions(database, [row.actorBotId]));
+    botAttribution = botMap.get(row.actorBotId);
+  }
   return {
     id: row.id,
     channelId: row.channelId,
     threadId: envelope.threadId,
     author,
+    botAttribution,
     segments: envelope.segments,
     reactions: projectReactions(parseReactionRows(row.reactions), actorUserId),
     createdAt: row.createdAt.toISOString(),
@@ -74,7 +112,11 @@ export async function listAllChannelMessagesFlat(
     .select()
     .from(megaMessages)
     .where(eq(megaMessages.channelId, channelId));
-  return Promise.all(rows.map((row) => loadChatMessage(database, row, undefined)));
+  const botMap = await resolveChatBotAttributions(
+    database,
+    rows.map((row) => row.actorBotId),
+  );
+  return Promise.all(rows.map((row) => loadChatMessage(database, row, undefined, botMap)));
 }
 
 async function findThreadMessageIds(database: Database, rootMessageId: string): Promise<string[]> {
@@ -141,7 +183,13 @@ export function createMessagesRepo(database: Database, members: MembersService) 
       .from(megaMessages)
       .where(eq(megaMessages.channelId, channelId))
       .orderBy(asc(megaMessages.createdAt));
-    const messages = await Promise.all(rows.map((row) => loadChatMessage(database, row, actorUserId)));
+    const botMap = await resolveChatBotAttributions(
+      database,
+      rows.map((row) => row.actorBotId),
+    );
+    const messages = await Promise.all(
+      rows.map((row) => loadChatMessage(database, row, actorUserId, botMap)),
+    );
     return messages.filter((message) => !message.threadId);
   }
 
@@ -217,7 +265,13 @@ export function createMessagesRepo(database: Database, members: MembersService) 
       .from(megaMessages)
       .where(inArray(megaMessages.id, context.replyIds))
       .orderBy(asc(megaMessages.createdAt));
-    const messages = await Promise.all(replyRows.map((row) => loadChatMessage(database, row, actorUserId)));
+    const botMap = await resolveChatBotAttributions(
+      database,
+      replyRows.map((row) => row.actorBotId),
+    );
+    const messages = await Promise.all(
+      replyRows.map((row) => loadChatMessage(database, row, actorUserId, botMap)),
+    );
 
     return {
       id: rootMessageId,
