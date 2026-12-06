@@ -239,6 +239,13 @@
       "when": 1796473409897,
       "tag": "0033_bot_tables_and_doc_epochs",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796474074072,
+      "tag": "0034_bot_delete_triggers",
+      "breakpoints": true
     }
   ]
 }

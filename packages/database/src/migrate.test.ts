@@ -954,11 +954,11 @@ describe.skipIf(!dockerAvailable)(
         cpSync(resolveMigrationsFolder(), tempDir, { recursive: true });
         const journalPath = join(tempDir, "meta/_journal.json");
         const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
-          entries: Array<{ tag: string }>;
+          entries: Array<{ idx: number; tag: string }>;
         };
         const upTo32 = {
           ...journal,
-          entries: journal.entries.filter((e) => e.tag !== "0033_bot_tables_and_doc_epochs"),
+          entries: journal.entries.filter((e) => e.idx <= 32),
         };
         writeFileSync(journalPath, JSON.stringify(upTo32, null, 2));
 
@@ -996,5 +996,56 @@ describe.skipIf(!dockerAvailable)(
         await recoveryPg.destroy();
       }
     }, 120_000);
+
+    it("BOT-31: 0034_bot_delete_triggers forbids DELETE/TRUNCATE on bot tables without hardcoding roles", async () => {
+      const sql34 = readFileSync(
+        join(resolveMigrationsFolder(), "0034_bot_delete_triggers.sql"),
+        "utf8",
+      );
+      expect(sql34).not.toMatch(/(?:^|\n)\s*(?:CREATE\s+ROLE|GRANT\s+|REVOKE\s+)/i);
+      expect(sql34).not.toMatch(/\b(megaui_app|megaui_admin)\b/i);
+
+      // Idempotent re-run
+      await drizzleMigrate(drizzle(pool), { migrationsFolder: resolveMigrationsFolder() });
+
+      // Seed user -> bot -> token -> grant -> grant_resource inside rolled-back verification or isolated rows
+      await pool.query(
+        `insert into "user" (id, name, email, email_verified, created_at, updated_at)
+         values ('bot31-u1', 'Bot31 User', 'bot31@example.com', true, now(), now())
+         on conflict (id) do nothing`,
+      );
+      await pool.query(
+        `insert into mega_bots (id, slug, display_name, created_by)
+         values ('bot31-b1', 'bot31-slug', 'Bot 31', 'bot31-u1')
+         on conflict (id) do nothing`,
+      );
+      await pool.query(
+        `insert into mega_bot_tokens (id, bot_id, token_prefix, token_hash, created_by)
+         values ('bot31-t1', 'bot31-b1', 'mbot_test', repeat('a', 64), 'bot31-u1')
+         on conflict (id) do nothing`,
+      );
+      await pool.query(
+        `insert into mega_bot_grants (id, bot_id, user_id, grant_prefix, grant_hash, expires_at)
+         values ('bot31-g1', 'bot31-b1', 'bot31-u1', 'mgrant_test', repeat('b', 64), now() + interval '30 minutes')
+         on conflict (id) do nothing`,
+      );
+      await pool.query(
+        `insert into mega_bot_grant_resources (id, grant_id, resource_type, resource_id)
+         values ('bot31-r1', 'bot31-g1', 'doc', 'doc-1')
+         on conflict (id) do nothing`,
+      );
+
+      for (const stmt of [
+        "delete from mega_bots where id = 'bot31-b1'",
+        "truncate mega_bots cascade",
+        "delete from mega_bot_tokens where id = 'bot31-t1'",
+        "truncate mega_bot_tokens",
+        "delete from mega_bot_grants where id = 'bot31-g1'",
+        "truncate mega_bot_grants cascade",
+        "truncate mega_bot_grant_resources",
+      ]) {
+        await expect(pool.query(stmt)).rejects.toThrow(/forbidden \(soft-revoke only\)/);
+      }
+    });
   },
 );

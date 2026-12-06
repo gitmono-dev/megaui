@@ -179,3 +179,12 @@ BFF 转发 `GET /v1/attempts/{attempt_id}/logs`，使用 `log.read`。未配置�
 ## 重试 Orion 任务（ADM-29）
 
 `POST /v1/tasks/{task_id}/retry`。非法 task id 返回 400，签发数为 0。明确 4xx 写 failed 审计。超时写 unknown 并返回 504，不自动再重试。成功审计只记录 task id 和动作。普通 CL retry 路由仍走 `authorizeTaskAccess` 的写授权。
+
+## Bot 审计表防物理删除与 GC-15 运行角色授权例外（BOT-31）
+
+为保证 Bot、Token 与 Grant 归因及审计链不可断链，迁移 `0034_bot_delete_triggers.sql`（纯触发器前滚迁移，不硬编码任何部署角色名）在 PostgreSQL 层追加：
+
+- `mega_bots`、`mega_bot_tokens`、`mega_bot_grants`：`BEFORE DELETE` 与 `BEFORE TRUNCATE` 触发器，无条件拒绝物理删除与清空（仅允许软停用与写 `revoked_at`）。
+- `mega_bot_grant_resources`：`BEFORE TRUNCATE` 触发器，拒绝清空（物理删除由部署侧按表授权禁止）。
+
+遵循 [飞书登录实现说明 › 数据库角色](./feishu-login.md#数据库角色) 的 GC-15 部署级非 owner 运行角色模型，运维为 Web 运行角色授权时对上述 4 张 Bot 表**仅授 `SELECT` / `INSERT` / `UPDATE`，不授 `DELETE` / `TRUNCATE`**。非表所有者运行角色无法执行 `ALTER TABLE mega_bots DISABLE TRIGGER ALL`；`assertRuntimeRoleScope` 启动强拒绝仅在飞书模式 `NODE_ENV=production` 下生效，`legacy` / 自托管部署须由运维按上述规范配置非 owner 运行角色。

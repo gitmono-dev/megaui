@@ -454,4 +454,78 @@ describe("FSL-158 Web runtime role privilege isolation", () => {
     }
     expect(lines).toEqual([`${DATABASE_ROLE_SCOPE_WARNING}: facts=unreadable`]);
   });
+
+  it("BOT-31: non-owner runtime role cannot DELETE/TRUNCATE bot tables or DISABLE TRIGGER", async () => {
+    const admin = createPool(isolated!.databaseUrl);
+    const migrator = poolAs("rs_migrator");
+    await admin.query(`create role rs_bot_runtime login password '${PASSWORD}'`);
+    await admin.query("grant usage on schema public to rs_bot_runtime");
+    // Per GC-15 + BOT-31 deployment privilege model: DML on non-bot tables,
+    // and SELECT/INSERT/UPDATE only (no DELETE/TRUNCATE) on the 4 bot tables.
+    await migrator.query("grant select, insert, update, delete on all tables in schema public to rs_bot_runtime");
+    await migrator.query(
+      "revoke delete, truncate on table mega_bots, mega_bot_tokens, mega_bot_grants, mega_bot_grant_resources from rs_bot_runtime",
+    );
+    await migrator.query("grant usage on all sequences in schema public to rs_bot_runtime");
+
+    const botRuntime = poolAs("rs_bot_runtime");
+    // Runtime role passes GC-15 ownership/DDL scope check in production.
+    await expect(checkRuntimeRoleScope(botRuntime, { nodeEnv: "production" })).resolves.toEqual([]);
+
+    // Seed rows using the runtime role itself (INSERT works).
+    await botRuntime.query(
+      `insert into "user" (id, name, email, email_verified, created_at, updated_at)
+       values ('rs-bot-u1', 'Bot Role User', 'rs-bot@example.com', true, now(), now())`,
+    );
+    await botRuntime.query(
+      `insert into mega_bots (id, slug, display_name, created_by)
+       values ('rs-bot-b1', 'rs-bot-slug', 'RS Bot', 'rs-bot-u1')`,
+    );
+    await botRuntime.query(
+      `insert into mega_bot_tokens (id, bot_id, token_prefix, token_hash, created_by)
+       values ('rs-bot-t1', 'rs-bot-b1', 'mbot_rs', repeat('c', 64), 'rs-bot-u1')`,
+    );
+    await botRuntime.query(
+      `insert into mega_bot_grants (id, bot_id, user_id, grant_prefix, grant_hash, expires_at)
+       values ('rs-bot-g1', 'rs-bot-b1', 'rs-bot-u1', 'mgrant_rs', repeat('d', 64), now() + interval '30 minutes')`,
+    );
+    await botRuntime.query(
+      `insert into mega_bot_grant_resources (id, grant_id, resource_type, resource_id)
+       values ('rs-bot-r1', 'rs-bot-g1', 'doc', 'doc-rs-1')`,
+    );
+
+    // Physical DELETE and TRUNCATE on all 4 bot tables are rejected for the non-owner runtime role.
+    for (const stmt of [
+      "delete from mega_bots where id = 'rs-bot-b1'",
+      "truncate mega_bots",
+      "delete from mega_bot_tokens where id = 'rs-bot-t1'",
+      "truncate mega_bot_tokens",
+      "delete from mega_bot_grants where id = 'rs-bot-g1'",
+      "truncate mega_bot_grants",
+      "delete from mega_bot_grant_resources where id = 'rs-bot-r1'",
+      "truncate mega_bot_grant_resources",
+    ]) {
+      await expect(botRuntime.query(stmt)).rejects.toThrow(/permission denied|forbidden/i);
+    }
+
+    // Even the base DML role (`rs_runtime`, which holds DELETE on all tables) is blocked by triggers on
+    // mega_bots/mega_bot_tokens/mega_bot_grants and TRUNCATE on all 4 tables, and cannot DISABLE TRIGGER.
+    const baseRuntime = poolAs("rs_runtime");
+    for (const stmt of [
+      "delete from mega_bots where id = 'rs-bot-b1'",
+      "delete from mega_bot_tokens where id = 'rs-bot-t1'",
+      "delete from mega_bot_grants where id = 'rs-bot-g1'",
+      "truncate mega_bot_grant_resources",
+    ]) {
+      await expect(baseRuntime.query(stmt)).rejects.toThrow(/permission denied|forbidden/i);
+    }
+
+    // Non-owner runtime roles cannot disable triggers.
+    await expect(
+      botRuntime.query("alter table mega_bots disable trigger all"),
+    ).rejects.toThrow(/must be owner of table mega_bots/i);
+    await expect(
+      baseRuntime.query("alter table mega_bots disable trigger all"),
+    ).rejects.toThrow(/must be owner of table mega_bots/i);
+  });
 });

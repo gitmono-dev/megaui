@@ -94,6 +94,7 @@
 | `2026-12-01 20:42:21 UTC` | R4 双审（Codex FAIL：0 P0 / 7 P1 / 1 P2；Claude FAIL：1 P0 / 11 P1 / 11 P2）全量闭环 | ① 彻底关闭 Claude P0-1 与 Codex P1-1/P1-2 & Claude P1-4/P1-5/P1-11：将 `BOT-25`（SQL 迁移）调至 `BOT-01`（Drizzle Schema）之前；采用 expand → migrate → enforce 顺序重排 `BOT-29` → `BOT-30` → `BOT-41`（分代重载强制以服务端正文初始化 + 旧草稿只读恢复区 + `400` 刷新提示）→ 新增 `BOT-44`（迁移 `page.tsx:279` 版本恢复与 3 份既有直接 `/save` E2E）→ 新增 `BOT-43`（迁移 `use-doc-presence.ts` 与 `embed-live.tsx` 消费分代房间）→ `BOT-40`（最后开启 HTTP 强校验与真实不跳过双人零 `409` 契约）；② 关闭 Codex P1-3 & Claude P1-1/P1-2/P1-3/P1-6：全部 VER 改用真实根 `pnpm vitest run --reporter=verbose`（DB/迁移/契约强制 `CI=true`）与 `pnpm exec playwright test`、`CMD-03`/`CMD-05` 对齐 `AGENTS.md`、修复 `schema/mega/schema.test.ts` 与真实 `docs/implementation/*.md`/`docs/configuration.md` 及 E2E `TEST-CATALOG.md`、改写 `BOT-31` 对齐本仓 GC-15 部署级非 owner 运行角色模型（删除虚构 `megaui_app`/`megaui_admin`）、补全全部 `Full-suite trigger` 客观 `T-1/T-2/T-3/T-5`；③ 关闭 Codex P1-4/P1-5/P1-6/P1-7 & Claude P1-7/P1-8/P1-9/P1-10 及全部 12 项 P2：严格单谓词化全量 44 卡 AC、`BOT-15` 严格 no-code + `self + BOT-16` + 移出跳过的 `workspace-collab.spec.ts` + 精确 `13` 份契约套件、`BOT-16`/`BOT-17` 唯一权威版本面收口为 `../mega2/Cargo.toml` + `Cargo.lock`、`REL-BOT-01` 逐字补录 `2026-12-01 15:02:34 UTC` 用户指令、补齐全部 `plan-template.md` `v1.0` 强制章节与 `ER-14`、`BOT-28` 显式保留 `error.reason`、`BOT-29`/`BOT-23` 强制写 `mega_doc_versions`、`BOT-37`/`BOT-42` 改复 `internal-api.ts:32` `timingSafeTokenEqual`、`BOT-36` 升为 `M`、`BOT-07` 去根 `.` 落点、固定 `../mega2@c4a43193447d` 参照并修正全部行号锚点 | 自 `BOT-41` 拆出 `BOT-43`、`BOT-44`（共 44 卡）；调整 `BOT-25 -> BOT-01` 与 `BOT-29 -> ... -> BOT-40` 顺序 | 全文、全部强制章节、DAG、审计表、44 张卡、`Review log`、`plan-status.md`、`README.md` |
 | `2026-12-01 21:00:56 UTC` | R5 双审（Codex FAIL：0 P0 / 3 P1 / 2 P2；Claude FAIL：0 P0 / 3 P1 / 4 P2）全量闭环 | ① 关闭 Claude P1-1 与 P2-2：遵循 `RN-07` 先例将原 `BOT-25` 并回 `BOT-01`（退役 `BOT-25` 不复用）单提交原子交付 Schema + `db:generate` SQL + 快照链（杜绝快照漂移与列未迁查询），并在 `ADR-BOT-01`/`BOT-01` 显式声明用户外键 `created_by`/`user_id` 采用 `ON DELETE RESTRICT`；② 关闭 Codex P1-1/P1-2 与 Claude P1-2/P1-3：在 `BOT-29`（Expand）同步将可选 `expectedBotWriteEpoch` 写入 `shared.ts` `saveDocSchema` 并补真实 HTTP `409` 契约测试；从 `BOT-40` 拆出独立 Bot 事务原语卡 `BOT-45`（`statement_timeout`/`beforeCommit`/`createDoc(tx)`）使 `BOT-40` 成为可独立 `revert` 的纯 Enforce 开关；`BOT-40` 对旧标签页省略 `expectedBotWriteEpoch` 返回 **`409 BOT_EPOCH_REQUIRED`** 直接触发旧版 `doc-writer.tsx:225` 既有冲突刷新态，并在 `BOT-40` 强校验后实测重跑 5 份文档 E2E（含 3 份迁移 E2E 与 `docs-edit`/`docs-publish`），同时在 `BOT-15` 纳入最终树 `workspace-docs-edit.spec.ts`；③ 关闭 Codex P1-3/P2-2 与 Claude P2-1/P2-3/P2-4：`BOT-44` 补齐 3 份既有 `catalog/workspace-docs-*.md` + `TEST-CATALOG.md` 同步并更新全篇汇总；`BOT-31` 成对同步 `feishu-login.md` §「数据库角色」与 `system-admin.md` 并精准界定 `BEFORE DELETE` 触发器 vs `assertRuntimeRoleScope` 职责；`BOT-30` 扩展既有 `collab.test.ts`（不新建重名 `.tsx`）；脚本写后动态绑定 `plan-status.md` 精确行号 | 原 `BOT-25` 并回 `BOT-01` 退役；自 `BOT-40` 拆出 `BOT-45`（维持 44 张活动卡） | 全文、`ADR-BOT-01/04/06`、DAG、审计表、`BOT-01/31/29/30/41/44/40/45/11/23/15/17`、`Review log`、`plan-status.md`、`README.md` |
 | `2026-12-01 21:09:36 UTC` | R6 双审（Codex FAIL：0 P0 / 1 P1 / 1 P2；Claude FAIL：0 P0 / 2 P1 / 5 P2）全量闭环 | ① 关闭 Codex P1-1（`BOT-40` 回滚重开静默覆盖）：在 `BOT-29` 引擎层限定省略 `expectedBotWriteEpoch` 仅当 `lockedDoc.botWriteEpoch === 1` 过渡放行，一旦 `botWriteEpoch > 1` 无条件抛 `MegaConflictError`（`409 MEGA_CONFLICT`），同时在 `BOT-40` 与故障恢复矩阵约定 `BOT-23` 上线后回滚须先停用排空 Bot 文档写入；② 关闭 Claude P1-1（`BOT-40`/`BOT-41` 虚设错误码越写集）：统一复用既有 `MegaConflictError`（`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41` 既已映射 `409 MEGA_CONFLICT`），清除未注册的 `BOT_EPOCH_REQUIRED`/`BOT_EPOCH_CONFLICT`，`BOT-40` 写集保持 1 文件精准闭环；③ 关闭 Claude P1-2（`workspace-docs-edit.spec.ts` 全 mock 虚证）：将 `BOT-15` VER20 与 `BOT-40` 最终真实服务端保存回归全部收口为经 `:79-91` `unroute` 真实落库的 `workspace-docs-publish.spec.ts` + 3 份迁移真实 E2E（4 份真实服务端 E2E，移除 mock 用例的真实保存宣称）；④ 全量吸收 5 项 P2：对齐测试矩阵缺省 `409 MEGA_CONFLICT`/非法 `400`、修正 ER-04 41 卡范围至 `BOT-01..BOT-14`/`BOT-18..BOT-24`/`BOT-26..BOT-45`、`BOT-29` 同卡补齐 ER-06 `document-page-features.md`、`BOT-45` 将 `statement_timeout = 2000` 严格限定于 `actorBotId !== undefined` Bot 分支、`BOT-31` 补齐 4 表 `BEFORE TRUNCATE` 触发器并精准界定 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效 | 无新拆卡（维持 44 张活动卡） | `ADR-BOT-01/04/06`、ER-04、`BOT-31/29/41/40/45/15`、测试矩阵、故障恢复矩阵、风险表、`Review log`、`plan-status.md`、`README.md` |
+| `2026-12-06 01:50:28 UTC` | 执行期修订：用户批准切换 G-12 本地不推送窗口并授权 CI `postgres:16` `tmpfs` 修复 | 因自托管 runner `Omarch-Server` 宿主 btrfs/Postgres I/O 退化导致 `megaui` `ci.yml` 连续 3 次（`47520339988`、`47534883570`、`47542718139` attempts 1–2）在 120 分钟超时（本地全量 `CMD-05` 仅 5.5 分钟且 388/388 零失败），具名用户于 `2026-12-06 01:50:28 UTC` 明确批准：① `REL-BOT-01` 自 `BOT-31` 起由逐卡推送改为 **G-12 标准本地不推送窗口**（成员卡逐卡完成全部聚焦/命中 `T-1..T-6` 全量本地门与 ER-05 `PASS` 后作本地 GPG+DCO 签名提交，于 `BOT-16` 统一推送 `megaui/main` 并等待单次 `ci.yml` 绿灯与双仓发版）；② 授权独立修复提交 `6d87604eab89` 为 `.github/workflows/ci.yml` 与 `packages/database/src/test-support/isolated-pg.ts` 的一次性 `postgres:16` 容器挂载 `--tmpfs /var/lib/postgresql/data` 以消除 CI 超时 | 无新拆卡（维持 44 张活动卡） | `REL-BOT-01`、`BOT-01`、`BOT-31`、`实施证据汇总`、`plan-status.md`、`README.md` |
 
 ## 已决议设计决策
 
@@ -226,7 +227,7 @@
 
 | ID | 成员 | 唯一发布点 | 窗口规则 | 失败回滚顺序 | 理由 |
 |---|---|---|---|---|---|
-| REL-BOT-01 | `BOT-01`、`BOT-31`、`BOT-02`、`BOT-32`、`BOT-19`、`BOT-03`、`BOT-33`、`BOT-26`、`BOT-04`、`BOT-27`、`BOT-05`、`BOT-34`、`BOT-06`、`BOT-20`、`BOT-35`、`BOT-07`、`BOT-21`、`BOT-36`、`BOT-08`、`BOT-22`、`BOT-09`、`BOT-10`、`BOT-37`、`BOT-42`、`BOT-28`、`BOT-29`、`BOT-30`、`BOT-41`、`BOT-44`、`BOT-43`、`BOT-40`、`BOT-45`、`BOT-11`、`BOT-38`、`BOT-23`、`BOT-12`、`BOT-24`、`BOT-13`、`BOT-18`、`BOT-14`、`BOT-39`（共 41 张代码/迁移成员卡；前置发版审计卡：`BOT-15` `no-release`） | `BOT-16`（组外终态仅证据收口卡：`BOT-17`） | **G-12 `megaui` 成员逐卡推送变体：** 在 `DEP-BOT-01`/`02`/`04` 全部解除后，41 张代码/迁移成员卡逐卡完成聚焦验收（客观命中 `T-1..T-4` 时同步跑全量 `CMD-05`）、ER-05 `PASS`、精确签名提交并推送 `megaui` `origin/main`，等待 `ci.yml` / `quality` 绿灯（不改版本面、不打 tag、不建 Release）；后继卡开工补记前驱卡推送门——`BOT-15`（`no-release`，`C/D = self + BOT-16`）补记 `BOT-39`、`BOT-16` 补记 `BOT-15` 并按 ER-08 仅递增 `../mega2/Cargo.toml` + `Cargo.lock` 独占执行唯一双仓 `patch` 发布与两仓 `docker.yml` 全绿；`BOT-17` 收口全部 44 卡并关闭 `DEFER-ADM-02` | `BOT-16` 发版前各已推成员卡按依赖逆序前滚 `revert`（`BOT-01`/`BOT-31` 前滚迁移不可删历史 SQL：`BOT-39 → BOT-14 → BOT-18 → BOT-13 → BOT-24 → BOT-12 → BOT-23 → BOT-38 → BOT-11 → BOT-45 → BOT-40 → BOT-43 → BOT-44 → BOT-41 → BOT-30 → BOT-29 → BOT-28 → BOT-42 → BOT-37 → BOT-10 → BOT-09 → BOT-22 → BOT-08 → BOT-36 → BOT-21 → BOT-07 → BOT-35 → BOT-20 → BOT-06 → BOT-34 → BOT-05 → BOT-27 → BOT-04 → BOT-26 → BOT-33 → BOT-03 → BOT-19 → BOT-32 → BOT-02 → BOT-31 → BOT-01`）；`BOT-16` 发版后一律按 ER-10 前滚新 `patch` 版本（`immutable-release`） | 具名用户于 `2026-12-01 15:02:34 UTC` 明确指示（原文保留不篡改）：「先定文档/再清 Stage 0/后按 Plan A → Plan B 开工，两份计划均采用 G-12 末尾单次双仓发布：现在先起草并双审 Plan A（mega2 授权底座 + megaui DEFER-BRH-01）与 Plan B（Bot + 委托 + megaui 管理面/API）；但在 Plan A 动第一行代码前，先完成 Stage 0 双仓发版与迁移槽位收口；两份计划实施阶段均按 G-12 逐卡推送 main、末尾统一双仓发版一次」 |
+| REL-BOT-01 | `BOT-01`、`BOT-31`、`BOT-02`、`BOT-32`、`BOT-19`、`BOT-03`、`BOT-33`、`BOT-26`、`BOT-04`、`BOT-27`、`BOT-05`、`BOT-34`、`BOT-06`、`BOT-20`、`BOT-35`、`BOT-07`、`BOT-21`、`BOT-36`、`BOT-08`、`BOT-22`、`BOT-09`、`BOT-10`、`BOT-37`、`BOT-42`、`BOT-28`、`BOT-29`、`BOT-30`、`BOT-41`、`BOT-44`、`BOT-43`、`BOT-40`、`BOT-45`、`BOT-11`、`BOT-38`、`BOT-23`、`BOT-12`、`BOT-24`、`BOT-13`、`BOT-18`、`BOT-14`、`BOT-39`（共 41 张代码/迁移成员卡；前置发版审计卡：`BOT-15` `no-release`） | `BOT-16`（组外终态仅证据收口卡：`BOT-17`） | **G-12 标准本地不推送窗口（`2026-12-06 01:50:28 UTC` 用户修订；原为逐卡推送变体，仅 `BOT-01` 已推送 `5eed78c6adbf`）：** 在 `DEP-BOT-01`/`02`/`04` 全部解除后，成员卡（`BOT-31`..`BOT-39`）与 `BOT-15`（`no-release`）逐卡完成聚焦验收（客观命中 `T-1..T-4` 时同步跑全量 `CMD-05`）、ER-05 `PASS` 与本地 GPG+DCO 精确签名提交（状态推进为 `in-progress / locally-accepted`，期间不推送 `origin/main`）；到达唯一发布点 `BOT-16` 时统一推送 `megaui` `origin/main`（含授权 CI `tmpfs` 修复提交 `6d87604eab89`），等待 `ci.yml` / `quality` 绿灯后，按 ER-08 仅递增 `../mega2/Cargo.toml` + `Cargo.lock` 独占执行唯一双仓 `patch` 发布与两仓 `docker.yml` 全绿；`BOT-17` 收口全部 44 卡并关闭 `DEFER-ADM-02` | `BOT-16` 推送发版前未推本地成员卡可按依赖逆序回退或前滚修正；已推成员卡与 `BOT-16` 发版前按依赖逆序前滚 `revert`（`BOT-01`/`BOT-31` 前滚迁移不可删历史 SQL：`BOT-39 → BOT-14 → BOT-18 → BOT-13 → BOT-24 → BOT-12 → BOT-23 → BOT-38 → BOT-11 → BOT-45 → BOT-40 → BOT-43 → BOT-44 → BOT-41 → BOT-30 → BOT-29 → BOT-28 → BOT-42 → BOT-37 → BOT-10 → BOT-09 → BOT-22 → BOT-08 → BOT-36 → BOT-21 → BOT-07 → BOT-35 → BOT-20 → BOT-06 → BOT-34 → BOT-05 → BOT-27 → BOT-04 → BOT-26 → BOT-33 → BOT-03 → BOT-19 → BOT-32 → BOT-02 → BOT-31 → BOT-01`）；`BOT-16` 发版后一律按 ER-10 前滚新 `patch` 版本（`immutable-release`） | 具名用户于 `2026-12-01 15:02:34 UTC` 明确指示（原文保留不篡改）：「先定文档/再清 Stage 0/后按 Plan A → Plan B 开工，两份计划均采用 G-12 末尾单次双仓发布：现在先起草并双审 Plan A（mega2 授权底座 + megaui DEFER-BRH-01）与 Plan B（Bot + 委托 + megaui 管理面/API）；但在 Plan A 动第一行代码前，先完成 Stage 0 双仓发版与迁移槽位收口；两份计划实施阶段均按 G-12 逐卡推送 main、末尾统一双仓发版一次」；**`2026-12-06 01:50:28 UTC` 执行期修订（具名用户明确批准）：**「批准 megaui 改用 G-12 本地不推送窗口（同 mega2）+ 授权为测试 postgres:16 挂载 tmpfs 修复 ci.yml 超时，在 BOT-16 统一推送发版」 |
 
 **并发声明:** 全串行（G-10：44 张卡同提交更新共享记账文件且存在严格代码依赖链）。
 
@@ -340,7 +341,7 @@
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 成员逐卡推送变体，已过全量 C/T-1/T-3 门，待推 `main` 后由 `BOT-31` 补记 `ci.yml` 绿灯）
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已提交并推送 `5eed78c6adbf`；全量本地 C/T-1/T-3 门全绿；远端 `ci.yml` 因 `Omarch-Server` 宿主 btrfs/PG I/O 退化超时，经 `2026-12-06 01:50:28 UTC` 用户批准切换 G-12 本地不推送窗口并落地 `6d87604eab89` `tmpfs` CI 修复，待 `BOT-16` 统一远端验证收口）
 
 **Description:** 遵循本仓 `RN-07` 先例（`migrate.test.ts:762,770-800`）与 `packages/database/package.json:15`（`db:generate`）原子交付 Drizzle Schema、生成的 SQL 前滚迁移 `<NNNN>_bot_tables_and_doc_epochs.sql`、`_journal.json` 与 `<NNNN>_snapshot.json`（消除 Schema 与迁移/快照链漂移及列未落库风险；原 `BOT-25` 于 R6 并回本卡并保留编号不复用）：新增 4 张 Bot 表、外键约束（含 `mega_bots.created_by` / `mega_bot_tokens.created_by` / `mega_bot_grants.user_id` 引用 `user.id` 显式采用 `ON DELETE RESTRICT` 以配合 `BOT-31` 禁删触发器）、可空 `actor_bot_id` 与默认 `1` 的 `mega_docs.{bot_write_epoch,body_revision}`。
 
@@ -411,7 +412,7 @@
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 标准本地不推送窗口：已通过聚焦 + 全仓 `CMD-01`/`02`/`03`/`05` 与文档链接门，待 `BOT-16` 统一推送与双仓发版收口）
 
 **Description:** 经 `drizzle-kit generate --custom` 追加独立前滚迁移 `<NNNN+1>_bot_delete_triggers.sql`（仅含触发器 DDL、不改表结构，与 `BOT-01` 快照链零漂移）：为 `mega_bots`、`mega_bot_tokens`、`mega_bot_grants` 绑定 `BEFORE DELETE` 与 `BEFORE TRUNCATE` 禁删/禁清空触发器，并为 `mega_bot_grant_resources` 绑定 `BEFORE TRUNCATE` 触发器（覆盖 4 张 Bot 表的全部 `TRUNCATE` 路径）；严格遵循本仓 `GC-15` 部署级角色模型（`docs/implementation/feishu-login.md:631-642`），迁移不硬编码虚构角色名，在 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md` 成对登记 4 张 Bot 表不授 `DELETE`/`TRUNCATE` 的按表授权例外，同时如实界定 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效（`feishu-login.md:641-642`）、legacy/自托管部署由运维按该节配置非 owner 运行角色防 `DISABLE TRIGGER`。
 
@@ -427,22 +428,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-01` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 窗口前置门，不计入 AC 上限：按 `2026-12-06 01:50:28 UTC` 用户修订已补记 `BOT-01` `5eed78c6adbf` 远端超时诊断、授权 `6d87604eab89` `tmpfs` 修复与 G-12 本地不推送窗口切换至本计划「实施证据汇总」与 `plan-status.md`。）
 
-- [ ] 对 `mega_bots` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
-- [ ] 对 `mega_bot_tokens` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
-- [ ] 对 `mega_bot_grants` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
-- [ ] 对 `mega_bot_grant_resources` 执行 `TRUNCATE` 被 PG `BEFORE TRUNCATE` 触发器拒绝
-- [ ] 迁移文件不硬编码固定部署角色名，在隔离 PG 中 `migrate.test.ts` 幂等通过
-- [ ] `role-scope.test.ts` 使用一次性非 owner 运行角色验证上述 4 表 `DELETE`/`TRUNCATE` 被拒绝
-- [ ] `role-scope.test.ts` 使用同一一次性非 owner 运行角色验证 `ALTER TABLE mega_bots DISABLE TRIGGER ALL` 被 PG 权限拒绝
-- [ ] （ER-06 强制门，不计入 AC 上限）同步更新 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`，登记 4 张 Bot 表不授 `DELETE`/`TRUNCATE` 的按表授权例外、触发器覆盖范围及 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效（legacy 靠运维非 owner 角色供给）的精确边界
+- [x] 对 `mega_bots` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
+- [x] 对 `mega_bot_tokens` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
+- [x] 对 `mega_bot_grants` 执行物理 `DELETE` 或 `TRUNCATE` 均被 PG 触发器拒绝
+- [x] 对 `mega_bot_grant_resources` 执行 `TRUNCATE` 被 PG `BEFORE TRUNCATE` 触发器拒绝
+- [x] 迁移文件不硬编码固定部署角色名，在隔离 PG 中 `migrate.test.ts` 幂等通过
+- [x] `role-scope.test.ts` 使用一次性非 owner 运行角色验证上述 4 表 `DELETE`/`TRUNCATE` 被拒绝
+- [x] `role-scope.test.ts` 使用同一一次性非 owner 运行角色验证 `ALTER TABLE mega_bots DISABLE TRIGGER ALL` 被 PG 权限拒绝
+- [x] （ER-06 强制门，不计入 AC 上限）同步更新 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`，登记 4 张 Bot 表不授 `DELETE`/`TRUNCATE` 的按表授权例外、触发器覆盖范围及 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效（legacy 靠运维非 owner 角色供给）的精确边界
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（断言触发器迁移幂等应用且 4 表 `DELETE`/`TRUNCATE` 均按规被拒）
-- [ ] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`（断言非 owner 运行角色无法 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `feishu-login.md` 与 `system-admin.md` 链接有效）
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（断言触发器迁移幂等应用且 4 表 `DELETE`/`TRUNCATE` 均按规被拒）
+- [x] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`（断言非 owner 运行角色无法 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）
+- [x] `bash scripts/check-docs-links.sh`（确认 `feishu-login.md` 与 `system-admin.md` 链接有效）
 
 **Full-suite trigger:** T-1, T-3: 修改 `packages/database/drizzle/**` 且 `Task type = migration`
 
@@ -3615,7 +3616,8 @@
 
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
-| `BOT-01` | `2026-12-05 12:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 基线 `3f33e7690d35`（`DEP-BOT-01`/`02`/`04` 全部已解除：`v0.45.4` + `mega2` `SPB-08` `b63e93389c66`）；`db:generate` 生成 `0033_bot_tables_and_doc_epochs.sql` + `0033_snapshot.json` 且二次运行零差异；`schema.test.ts` 6/6；`CI=true migrate.test.ts` 31/31；`typecheck --filter=@megaui/database` 2/2；命中 `T-1, T-3` 跑通全仓 `CMD-01` typecheck、`CMD-03` lint、`CMD-02` build 与 `CMD-05` 全量 Vitest（388 passed / 4 skipped，3596 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | `N/A`（数据库迁移与 Schema；GC-15 运维文档随 `BOT-31` 同步） | 本卡签名提交（推后由 `BOT-31` 补记） | 待 `BOT-31` 补记 | `REL-BOT-01` 成员（不改版本面） |
+| `BOT-01` | `2026-12-05 12:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 基线 `3f33e7690d35`（`DEP-BOT-01`/`02`/`04` 全部已解除：`v0.45.4` + `mega2` `SPB-08` `b63e93389c66`）；`db:generate` 生成 `0033_bot_tables_and_doc_epochs.sql` + `0033_snapshot.json` 且二次运行零差异；`schema.test.ts` 6/6；`CI=true migrate.test.ts` 31/31；`typecheck --filter=@megaui/database` 2/2；命中 `T-1, T-3` 跑通全仓 `CMD-01` typecheck、`CMD-03` lint、`CMD-02` build 与 `CMD-05` 全量 Vitest（388 passed / 4 skipped，3596 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | `N/A`（数据库迁移与 Schema；GC-15 运维文档随 `BOT-31` 同步） | `5eed78c6adbf` | `47520339988` / `47534883570` / `47542718139` 因 `Omarch-Server` 宿主 btrfs/PG I/O 退化 120m 超时；`2026-12-06 01:50:28 UTC` 经用户批准改用 G-12 本地不推送窗口并落地授权修复 `6d87604eab89`（`tmpfs`），统一于 `BOT-16` 远端验证 | `REL-BOT-01` 成员（不改版本面） |
+| `BOT-31` | `2026-12-06 01:54:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `drizzle-kit generate --custom` 生成 `0034_bot_delete_triggers.sql` + `0034_snapshot.json`（`mega_forbid_bot_table_mutation()` 覆盖 3 表 `BEFORE DELETE`/`BEFORE TRUNCATE` + `mega_bot_grant_resources` `BEFORE TRUNCATE`，零硬编码角色）；`CI=true migrate.test.ts` 32/32；`CI=true role-scope.test.ts` 71/71（`rs_bot_runtime` 拒绝 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）；`check-docs-links.sh` 142 链接 OK；命中 `T-1, T-3` 跑通全仓 `CMD-01`/`03`/`02`/`05`（388 passed / 4 skipped，3598 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | 已成对同步 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`（142 链接 OK） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（前置 CI `tmpfs` 修复 `6d87604eab89`） |
 
 ## Review log
 
