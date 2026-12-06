@@ -1337,7 +1337,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：**Phase 1 全部 7/7 卡完成**，`bot-grant-dialog.test.tsx` + `workspace-bot-grants.spec.ts` E2E 1/1 + `check-docs-links.sh` + build/lint 全绿）
 
 **Description:** 交付普通用户同步签发短期 Grant 的交互弹窗 `BotGrantDialog`（仅允许在目标活跃 Bot 允许范围内收窄选取、默认 TTL `30m`、硬上限 `24h`、无续期入口、一次性展示 `mgrant_` 秘密与倒计时、关闭清零、不涉及 Bot Token），并交付 `workspace-bot-grants.spec.ts` Playwright E2E 及 `catalog` + `TEST-CATALOG.md` 同步。
 
@@ -1353,23 +1353,23 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-20` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-20` 已本地签名提交 `4bb987f`。）
 
-- [ ] 弹窗默认将 TTL 预填为 `30m`（`1800` 秒）
-- [ ] 弹窗禁止提交超过 `24h`（`86400` 秒）或非正数的 TTL
-- [ ] 弹窗与列表全程不渲染任何续期或延长有效期的入口
-- [ ] 弹窗仅允许选取目标 Bot 允许作用域与路径前缀内的子集（纯 Docs/Channels 允许空路径）
-- [ ] 签发成功后弹窗一次性展示 `mgrant_` 秘密（含复制按钮）
-- [ ] 签发成功后弹窗展示距 `expiresAt` 的实时倒计时
-- [ ] 弹窗关闭或卸载后立即清空内存中的 `mgrant_` 明文
-- [ ] Playwright E2E `workspace-bot-grants.spec.ts` 端到端跑通签发、一次展示关闭不可见、零 Bot Token 暴露与一键吊销
-- [ ] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-bot-grants.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
+- [x] 弹窗默认将 TTL 预填为 `30m`（`1800` 秒）
+- [x] 弹窗禁止提交超过 `24h`（`86400` 秒）或非正数的 TTL
+- [x] 弹窗与列表全程不渲染任何续期或延长有效期的入口
+- [x] 弹窗仅允许选取目标 Bot 允许作用域与路径前缀内的子集（纯 Docs/Channels 允许空路径）
+- [x] 签发成功后弹窗一次性展示 `mgrant_` 秘密（含复制按钮）
+- [x] 签发成功后弹窗展示距 `expiresAt` 的实时倒计时
+- [x] 弹窗关闭或卸载后立即清空内存中的 `mgrant_` 明文
+- [x] Playwright E2E `workspace-bot-grants.spec.ts` 端到端跑通签发、一次展示关闭不可见、零 Bot Token 暴露与一键吊销
+- [x] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-bot-grants.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/bot-grant-dialog.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖 TTL 默认/上限、无续期、子集选择、关闭清内存与零 Bot Token 渲染）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-grants.spec.ts`（新增 `(new)` Playwright E2E 全绿）
-- [ ] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
+- [x] `pnpm vitest run apps/web/tests/unit/bot-grant-dialog.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖 TTL 默认/上限、无续期、子集选择、关闭清内存与零 Bot Token 渲染）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-grants.spec.ts`（新增 `(new)` Playwright E2E 全绿）
+- [x] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
 
 **Full-suite trigger:** none
 
@@ -3629,7 +3629,8 @@
 | `BOT-05` | `2026-12-06 02:14:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `/[lang]/workspace/admin/bots` 页面、`BotsPanel`（列表/创建/编辑/软停用确认/启用/403 守卫）、管理导航入口与 `zh-CN`/`en` 键集；`admin-bots-panel.test.tsx` 2/2；`bot-keys.test.ts` 1/1；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | `N/A`（E2E 目录随 `BOT-34` 同步） | `a1a5a97` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-34` | `2026-12-06 02:18:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotTokenOnceDialog`、2 槽轮换面板与真实 Next standalone + 隔离 PG Playwright E2E `workspace-admin-bots.spec.ts`；`bot-token-once-dialog.test.tsx` 2/2；`bot-keys.test.ts` 1/1；Playwright `workspace-admin-bots.spec.ts` 1/1（7.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；`@megaui/web` build + lint 全绿 | 新增 `apps/web/tests/e2e/catalog/workspace-admin-bots.md` 并同步 `TEST-CATALOG.md` | `68243ef` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（`DEFER-ADM-02` 管理端闭环） |
 | `BOT-06` | `2026-12-06 02:20:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/bot-grants/**` 4 路由（纯人类 Cookie、`Cache-Control: no-store`、跨用户 `403`、非 Cookie 凭据头 `401`、`400` 边界校验）；`CI=true bot-grants.spec.ts` 1/1；`@megaui/web` typecheck & lint 全绿 | `N/A`（实现文档随 `BOT-20` 新建 `docs/implementation/bot-delegated-api.md`） | `698b0be` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-20` | `2026-12-06 02:22:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册设置页第 8 分区 `"bot-grants"`、`BotGrantsSection`（列表/一键吊销/零明文/零 Bot Token）与 `zh-CN`/`en` 键集；`bot-grants-section.test.tsx` + `settings-section.test.ts` + `bot-keys.test.ts` 全绿；`check-docs-links.sh` OK；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | 新建 `docs/implementation/bot-delegated-api.md`（设置页 `"bot-grants"` 分区与委托机制） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-20` | `2026-12-06 02:22:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册设置页第 8 分区 `"bot-grants"`、`BotGrantsSection`（列表/一键吊销/零明文/零 Bot Token）与 `zh-CN`/`en` 键集；`bot-grants-section.test.tsx` + `settings-section.test.ts` + `bot-keys.test.ts` 全绿；`check-docs-links.sh` OK；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | 新建 `docs/implementation/bot-delegated-api.md`（设置页 `"bot-grants"` 分区与委托机制） | `4bb987f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-35` | `2026-12-06 02:25:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotGrantDialog`（默认 `1800s`/上限 `86400s`/无续期/Bot 子集约束/一次性 `mgrant_` + 倒计时 + 关闭清零）与真实 Playwright E2E `workspace-bot-grants.spec.ts`；单测 5/5；Playwright `workspace-bot-grants.spec.ts` 1/1（5.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；build + lint 全绿（**Phase 1 全部 7/7 完成**） | 新增 `apps/web/tests/e2e/catalog/workspace-bot-grants.md` 并同步 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

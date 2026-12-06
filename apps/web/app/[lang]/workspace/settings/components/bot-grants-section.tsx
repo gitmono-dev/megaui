@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/hooks/use-translation";
+import {
+  BotGrantDialog,
+  type GrantableBotOption,
+} from "./bot-grant-dialog";
 
 export interface UserBotGrantRow {
   id: string;
@@ -34,6 +38,8 @@ export function BotGrantsSection() {
   const labels = t.workspace.settings.botGrants;
 
   const [grants, setGrants] = useState<readonly UserBotGrantRow[]>([]);
+  const [bots, setBots] = useState<readonly GrantableBotOption[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -41,15 +47,24 @@ export function BotGrantsSection() {
   const loadGrants = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/mega/bot-grants", { cache: "no-store" });
-      if (!response.ok) {
-        setError(`${labels.errorPrefix}: ${response.status}`);
+      const [grantsRes, botsRes] = await Promise.all([
+        fetch("/api/mega/bot-grants", { cache: "no-store" }),
+        fetch("/api/mega/bot-grants/bots", { cache: "no-store" }),
+      ]);
+      if (!grantsRes.ok) {
+        setError(`${labels.errorPrefix}: ${grantsRes.status}`);
         return;
       }
-      const payload = (await response.json()) as {
+      const payload = (await grantsRes.json()) as {
         data: { grants: readonly UserBotGrantRow[] };
       };
       setGrants(payload.data.grants);
+      if (botsRes.ok) {
+        const botsPayload = (await botsRes.json()) as {
+          data: { bots: readonly GrantableBotOption[] };
+        };
+        setBots(botsPayload.data.bots);
+      }
       setError(null);
     } finally {
       setLoading(false);
@@ -85,9 +100,19 @@ export function BotGrantsSection() {
       data-testid="bot-grants-section"
       className="space-y-4"
     >
-      <header className="space-y-1">
-        <h1 className="text-lg font-semibold">{labels.title}</h1>
-        <p className="text-sm text-muted-foreground">{labels.description}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-lg font-semibold">{labels.title}</h1>
+          <p className="text-sm text-muted-foreground">{labels.description}</p>
+        </div>
+        <button
+          type="button"
+          data-testid="open-issue-grant-btn"
+          onClick={() => setDialogOpen(true)}
+          className="rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+        >
+          {labels.issueButton}
+        </button>
       </header>
 
       {error ? (
@@ -167,6 +192,13 @@ export function BotGrantsSection() {
           })}
         </ul>
       )}
+
+      <BotGrantDialog
+        open={dialogOpen}
+        bots={bots}
+        onClose={() => setDialogOpen(false)}
+        onIssued={loadGrants}
+      />
     </section>
   );
 }
