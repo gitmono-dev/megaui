@@ -74,6 +74,7 @@ export const saveDocSchema = z.object({
   body: z.string().trim().min(1).optional(),
   excerpt: z.string().optional(),
   summary: z.string().optional(),
+  expectedBotWriteEpoch: z.number().int().positive().optional(),
 });
 
 export const backlinkTargetKindSchema = z.enum(["doc", "issue", "cl"]);

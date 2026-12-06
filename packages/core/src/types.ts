@@ -547,6 +547,10 @@ export interface Doc {
   /** Byline counters; views increment on read. */
   viewCount: number
   commentCount: number
+  /** ADR-BOT-04: monotonic Bot write epoch (default 1; incremented only by Bot body edits). */
+  botWriteEpoch?: number
+  /** ADR-BOT-04: monotonic body revision (default 1; incremented on every human or Bot body edit). */
+  bodyRevision?: number
   createdAt: ISODateString
   updatedAt: ISODateString
 }

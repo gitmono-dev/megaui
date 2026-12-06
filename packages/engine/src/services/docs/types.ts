@@ -22,6 +22,12 @@ export interface SaveDocInput {
   excerpt?: string;
   /** Presence of `summary` is the DC-03/DC-05 signal to snapshot a new version. */
   summary?: string;
+  /** ADR-BOT-04 (BOT-29): Human optimistic concurrency guard against Bot body edits. */
+  expectedBotWriteEpoch?: number;
+  /** ADR-BOT-04 (BOT-29): Mandatory Bot optimistic concurrency guard against any body edit. */
+  expectedBodyRevision?: number;
+  /** ADR-BOT-04 (BOT-29): Set when this save is executed by a delegated Bot principal. */
+  actorBotId?: string;
 }
 
 export interface UpdateDocMetaInput {

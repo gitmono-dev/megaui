@@ -41,6 +41,7 @@ import {
 import { createEmptyMegaDocumentEditorStateJSON } from "@megaui/content";
 import type { Doc, DocVersion } from "@megaui/core";
 import {
+  MegaBadRequestError,
   MegaConflictError,
   MegaNotFoundError,
   MegaTitleConflictError,
@@ -260,6 +261,8 @@ export function createDocsService(
       canEdit: (await acl.canWrite(id, actorUserId)).allow,
       viewCount: row.viewCount,
       commentCount,
+      botWriteEpoch: row.botWriteEpoch,
+      bodyRevision: row.bodyRevision,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -384,22 +387,92 @@ export function createDocsService(
     const nextExcerpt = input.excerpt !== undefined ? input.excerpt.trim() : undefined;
     const now = new Date();
     const bodyChanged = normalizedBody !== undefined;
+    const isBotWrite = input.actorBotId !== undefined;
+
+    if (bodyChanged) {
+      if (isBotWrite) {
+        if (
+          input.expectedBodyRevision === undefined ||
+          !Number.isInteger(input.expectedBodyRevision) ||
+          input.expectedBodyRevision <= 0
+        ) {
+          throw new MegaBadRequestError(
+            "expectedBodyRevision must be a positive integer for bot document body writes",
+          );
+        }
+      } else if (
+        input.expectedBotWriteEpoch !== undefined &&
+        (!Number.isInteger(input.expectedBotWriteEpoch) || input.expectedBotWriteEpoch <= 0)
+      ) {
+        throw new MegaBadRequestError(
+          "expectedBotWriteEpoch must be a positive integer",
+        );
+      }
+    }
 
     try {
       await database.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
         const [lockedDoc] = await tx
-          .select({ id: megaDocs.id, status: megaDocs.status })
+          .select({
+            id: megaDocs.id,
+            status: megaDocs.status,
+            botWriteEpoch: megaDocs.botWriteEpoch,
+            bodyRevision: megaDocs.bodyRevision,
+          })
           .from(megaDocs)
           .where(and(eq(megaDocs.id, id), isNull(megaDocs.deletedAt)))
           .for("update")
           .limit(1);
         if (!lockedDoc) throw new MegaNotFoundError("Document", id);
 
+        // ADR-BOT-04 dual-column CAS inside FOR UPDATE lock (BOT-29)
+        const docUpdateSet: {
+          updatedAt: Date;
+          title?: string;
+          excerpt?: string;
+          status?: string;
+          botWriteEpoch?: number;
+          bodyRevision?: number;
+          actorBotId?: string | null;
+        } = { updatedAt: now };
+
+        if (bodyChanged) {
+          if (isBotWrite) {
+            if (input.expectedBodyRevision !== lockedDoc.bodyRevision) {
+              throw new MegaConflictError(
+                `Document body revision mismatch: expected ${input.expectedBodyRevision}, actual ${lockedDoc.bodyRevision}`,
+              );
+            }
+            docUpdateSet.bodyRevision = lockedDoc.bodyRevision + 1;
+            docUpdateSet.botWriteEpoch = lockedDoc.botWriteEpoch + 1;
+            docUpdateSet.actorBotId = input.actorBotId ?? null;
+          } else {
+            if (input.expectedBotWriteEpoch !== undefined) {
+              if (input.expectedBotWriteEpoch !== lockedDoc.botWriteEpoch) {
+                throw new MegaConflictError(
+                  `Document bot write epoch mismatch: expected ${input.expectedBotWriteEpoch}, actual ${lockedDoc.botWriteEpoch}`,
+                );
+              }
+            } else if (lockedDoc.botWriteEpoch > 1) {
+              // Expand safety fence: once a Bot has ever written this doc (epoch > 1),
+              // omitting expectedBotWriteEpoch is unconditionally rejected with 409 MEGA_CONFLICT.
+              throw new MegaConflictError(
+                `Document bot write epoch ${lockedDoc.botWriteEpoch} requires expectedBotWriteEpoch`,
+              );
+            }
+            docUpdateSet.bodyRevision = lockedDoc.bodyRevision + 1;
+            docUpdateSet.actorBotId = null;
+          }
+        }
+
         // Duplicate publication requests are idempotent under the same row lock.
-        const summary = publicationStatus === "published" && statusFromRow(lockedDoc.status) !== "published"
+        let summary = publicationStatus === "published" && statusFromRow(lockedDoc.status) !== "published"
           ? "Published document" : input.summary;
-        const docUpdateSet: { updatedAt: Date; title?: string; excerpt?: string; status?: string } = { updatedAt: now };
+        if (bodyChanged && isBotWrite) {
+          // Bot body edits ALWAYS record a version snapshot with actorBotId.
+          summary = summary !== undefined && summary.trim().length > 0 ? summary : "Updated by bot";
+        }
         if (publicationStatus !== undefined) docUpdateSet.status = publicationStatus;
         if (nextTitle !== undefined) docUpdateSet.title = nextTitle;
         if (nextExcerpt !== undefined) docUpdateSet.excerpt = nextExcerpt;
@@ -461,6 +534,7 @@ export function createDocsService(
               docId: id,
               version: nextVersion,
               authorId: (actorUserId as string).trim(),
+              actorBotId: input.actorBotId ?? null,
               summary: summary.trim(),
               snapshotRef,
               createdAt: now,
@@ -474,7 +548,13 @@ export function createDocsService(
         }
       });
     } catch (error) {
-      if (error instanceof MegaConflictError || error instanceof MegaNotFoundError) throw error;
+      if (
+        error instanceof MegaConflictError ||
+        error instanceof MegaNotFoundError ||
+        error instanceof MegaBadRequestError
+      ) {
+        throw error;
+      }
       if (isPgUniqueViolation(error)) throw new MegaTitleConflictError(nextTitle ?? id);
       throw error;
     }

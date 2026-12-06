@@ -9,12 +9,15 @@ import {
   megaContentLinks,
   megaDocCollaboratorRoles,
   megaDocCollaborators,
+  megaDocs,
+  megaDocVersions,
 } from "@megaui/database";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   MegaBadRequestError,
+  MegaConflictError,
   MegaForbiddenError,
   MegaNotFoundError,
   MegaTitleConflictError,
@@ -23,6 +26,7 @@ import {
 import { seedMegaDatabase } from "../../seed";
 import { SAMPLE_DOC, USERS } from "../../testing/fixtures";
 import { createAclService } from "../acl";
+import { createBot } from "../bots";
 import { createBlocksRepo, listBlocksForDoc } from "./blocks";
 import { BODY_FORMAT_VERSION_LEGACY } from "./body-format";
 import { createDocsService } from "./docs";
@@ -955,6 +959,142 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
         .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
       expect(afterRead).toHaveLength(1);
       expect(afterRead[0]!.sourceBlockId).toBe("rn42blk00013");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("BOT-29: enforces dual-column CAS (botWriteEpoch & bodyRevision), epoch>1 missing-epoch guard, dual-human zero-409, and mandatory bot version snapshot", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+
+      const bot = await createBot(
+        client.db,
+        {
+          slug: `doc-cas-bot-${randomUUID().slice(0, 8)}`,
+          displayName: "Doc CAS Bot",
+          allowedScopes: ["docs:write"],
+          allowedPathPrefixes: [],
+        },
+        USERS.tianjing.id,
+      );
+
+      const bodyV1 = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            { type: "mega-block", blockId: "bot29blk0001", variant: "text", version: 1, children: [{ type: "text", text: "v1", version: 1 }] },
+          ],
+        },
+      });
+      const bodyV2 = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            { type: "mega-block", blockId: "bot29blk0001", variant: "text", version: 1, children: [{ type: "text", text: "v2", version: 1 }] },
+          ],
+        },
+      });
+      const bodyV3 = JSON.stringify({
+        root: {
+          type: "root",
+          version: 1,
+          children: [
+            { type: "mega-block", blockId: "bot29blk0001", variant: "text", version: 1, children: [{ type: "text", text: "v3", version: 1 }] },
+          ],
+        },
+      });
+
+      const created = await docs.createDoc({ title: "BOT-29 CAS doc", body: bodyV1 }, USERS.tianjing.id);
+      expect(created.botWriteEpoch).toBe(1);
+      expect(created.bodyRevision).toBe(1);
+
+      // Non-body save leaves both columns unchanged
+      const metaOnly = await docs.saveDoc(created.id, { excerpt: "meta only" }, USERS.tianjing.id);
+      expect(metaOnly.botWriteEpoch).toBe(1);
+      expect(metaOnly.bodyRevision).toBe(1);
+
+      // Expand transition: omitting expectedBotWriteEpoch succeeds ONLY when botWriteEpoch === 1
+      const humanExpand = await docs.saveDoc(created.id, { body: bodyV2 }, USERS.tianjing.id);
+      expect(humanExpand.botWriteEpoch).toBe(1);
+      expect(humanExpand.bodyRevision).toBe(2);
+
+      // Dual-human concurrent saves at same epoch=1 both succeed (zero 409) and keep botWriteEpoch=1
+      await client.db.insert(megaDocCollaborators).values({
+        id: `collab_${created.id}_${USERS.eleanor.id}`,
+        docId: created.id,
+        userId: USERS.eleanor.id,
+        role: megaDocCollaboratorRoles.EDITOR,
+      });
+      const [hA, hB] = await Promise.all([
+        docs.saveDoc(created.id, { body: bodyV1, expectedBotWriteEpoch: 1 }, USERS.tianjing.id),
+        docs.saveDoc(created.id, { body: bodyV2, expectedBotWriteEpoch: 1 }, USERS.eleanor.id),
+      ]);
+      expect(hA.botWriteEpoch).toBe(1);
+      expect(hB.botWriteEpoch).toBe(1);
+      const afterDualHuman = await docs.getDoc(created.id, USERS.tianjing.id);
+      expect(afterDualHuman.botWriteEpoch).toBe(1);
+      expect(afterDualHuman.bodyRevision).toBe(4);
+
+      // Bot save with mismatched expectedBodyRevision throws MegaConflictError
+      await expect(
+        docs.saveDoc(
+          created.id,
+          { body: bodyV3, expectedBodyRevision: 3, actorBotId: bot.id },
+          USERS.tianjing.id,
+        ),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+
+      // Bot save with matching expectedBodyRevision succeeds without summary -> increments BOTH columns and writes version with actorBotId
+      const afterBot = await docs.saveDoc(
+        created.id,
+        { body: bodyV3, expectedBodyRevision: 4, actorBotId: bot.id },
+        USERS.tianjing.id,
+      );
+      expect(afterBot.botWriteEpoch).toBe(2);
+      expect(afterBot.bodyRevision).toBe(5);
+      const [docRowAfterBot] = await client.db
+        .select({ actorBotId: megaDocs.actorBotId })
+        .from(megaDocs)
+        .where(eq(megaDocs.id, created.id));
+      expect(docRowAfterBot?.actorBotId).toBe(bot.id);
+
+      const [latestVersion] = await client.db
+        .select()
+        .from(megaDocVersions)
+        .where(eq(megaDocVersions.docId, created.id))
+        .orderBy(desc(megaDocVersions.version))
+        .limit(1);
+      expect(latestVersion?.actorBotId).toBe(bot.id);
+      expect(latestVersion?.summary).toBe("Updated by bot");
+
+      // Once botWriteEpoch > 1, omitting expectedBotWriteEpoch unconditionally throws MegaConflictError
+      await expect(
+        docs.saveDoc(created.id, { body: bodyV1 }, USERS.tianjing.id),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+
+      // Stale expectedBotWriteEpoch = 1 also throws MegaConflictError
+      await expect(
+        docs.saveDoc(created.id, { body: bodyV1, expectedBotWriteEpoch: 1 }, USERS.tianjing.id),
+      ).rejects.toBeInstanceOf(MegaConflictError);
+
+      // Human save with current expectedBotWriteEpoch = 2 succeeds, keeps epoch=2, increments bodyRevision=6, clears actor_bot_id
+      const humanAfterBot = await docs.saveDoc(
+        created.id,
+        { body: bodyV2, expectedBotWriteEpoch: 2 },
+        USERS.tianjing.id,
+      );
+      expect(humanAfterBot.botWriteEpoch).toBe(2);
+      expect(humanAfterBot.bodyRevision).toBe(6);
+      const [docRowAfterHuman] = await client.db
+        .select({ actorBotId: megaDocs.actorBotId })
+        .from(megaDocs)
+        .where(eq(megaDocs.id, created.id));
+      expect(docRowAfterHuman?.actorBotId).toBeNull();
     } finally {
       await client.close();
     }

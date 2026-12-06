@@ -85,3 +85,16 @@ TODO 和完成状态分别使用 `{{[[TODO]]}}` 与 `{{[[DONE]]}}`，点击复�
 3. 关闭代码块入口的止损构建流程与前置验证：需要止损时，按 RN-04 的恢复说明以一笔恢复提交撤回 RN-04 的产品改动以关闭 `/` 菜单插入代码块入口（保留已保存的代码块正文与本操作说明）；该止损构建必须完整保留 RN-26 及其依赖，并且在部署前必须先通过 RN-26 的全部用例（含 `RN-26-01` 与 `RN-26-16` 两个重新打开已保存正文的用例）。
 4. 无合格构建时先停写再前滚：在尚未产出且验证通过合格的可写构建前，必须先停止写入（将 Web 置为只读或下线可写实例），再以前滚方式修复并通过全部必要验证后恢复写入。
 
+## Bot 并发防覆盖与双列 CAS（ADR-BOT-04 / BOT-29）
+
+`mega_docs` 通过两列在 PostgreSQL `FOR UPDATE` 行锁内提供原子防覆盖护栏，所有 `getDoc`/`createDoc`/`saveDoc` 返回的 `Doc` 均携带当前整数 `botWriteEpoch` 与 `bodyRevision`：
+
+- **`bot_write_epoch`（默认 `1`）：** 仅在 Bot 执行正文写入（带 `actorBotId`）时原子 `+ 1`；人类正文保存仅核对不递增，确保双人协同保存同一分代零 `409`。
+- **`body_revision`（默认 `1`）：** 人类与 Bot 的正文写入均原子 `+ 1`；非正文元数据修改（标题、摘要、发布状态）不触碰两列。
+- **人类正文保存（`POST /api/mega/docs/:id/save`）：**
+  - Expand 阶段支持可选正整数 `expectedBotWriteEpoch`（非法值如 `<= 0` 或非整数返回 `400`）。
+  - 传入过期 `expectedBotWriteEpoch !== lockedDoc.botWriteEpoch` 时回滚事务并抛出 `MegaConflictError`（HTTP `409 MEGA_CONFLICT`）。
+  - 省略 `expectedBotWriteEpoch` 时仅当 `lockedDoc.botWriteEpoch === 1`（从未被 Bot 写入）在过渡期放行；一旦 `lockedDoc.botWriteEpoch > 1`，引擎层无条件抛出 `MegaConflictError`（`409 MEGA_CONFLICT`），封死静默覆盖窗口。
+  - 人类正文保存成功时仅递增 `body_revision + 1` 并清空 `mega_docs.actor_bot_id`。
+- **Bot 正文保存：** 必填正整数 `expectedBodyRevision`（不匹配抛出 `MegaConflictError`），成功时原子递增两列、写入 `mega_docs.actor_bot_id`，并无论是否传入 `summary` 均强制写入一条带 `actor_bot_id` 的 `mega_doc_versions` 快照（省略摘要时补默认摘要 `"Updated by bot"`）。
+

@@ -2124,7 +2124,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 严格落地 Expand 阶段：在 PG `FOR UPDATE` 行锁内实现 `ADR-BOT-04` 双列原子 CAS，并同步在 HTTP 边界 `apps/web/lib/adapter/handlers/shared.ts:72` 的 `saveDocSchema` 新增可选正整数 `expectedBotWriteEpoch` 透传给引擎（使后续 `BOT-41`/`BOT-44` 迁完客户端后立刻在真实 HTTP 链路上受到既有 `MegaConflictError`［`409 MEGA_CONFLICT`，`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41`］保护，不再被 Zod 剥离）。关键安全兜底：人类正文保存省略 `expectedBotWriteEpoch` 时，**仅当 `lockedDoc.botWriteEpoch === 1`（从未被 Bot 写入）才在过渡期放行**；一旦文档曾被 Bot 写入（`lockedDoc.botWriteEpoch > 1`），即使 `BOT-40` 尚未上线或事后被回滚，`saveDoc` 引擎层仍无条件抛出 `MegaConflictError`（`409 MEGA_CONFLICT`），从根源封死静默覆盖窗口；人类保存不递增 `bot_write_epoch`（双人协同零 `409`）仅递增 `body_revision + 1` 且清空 `actor_bot_id`；Bot 保存必填 `expectedBodyRevision`、递增双列且强制写入 `mega_doc_versions`。
 
@@ -2143,22 +2143,22 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-28` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `Doc` DTO 与 `getDoc`/`createDoc`/`saveDoc` 返回值包含当前 `botWriteEpoch` 与 `bodyRevision` 整数
-- [ ] HTTP `saveDocSchema`（`shared.ts:72`）解析透传可选正整数 `expectedBotWriteEpoch`（非法值如 `<= 0` 或非整数返 `400`）
-- [ ] 人类正文保存省略 `expectedBotWriteEpoch` 时仅在 `lockedDoc.botWriteEpoch === 1` 放行，在 `lockedDoc.botWriteEpoch > 1` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
-- [ ] 人类正文保存传入过期 `expectedBotWriteEpoch !== lockedDoc.botWriteEpoch` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
-- [ ] 人类正文保存成功时仅递增 `body_revision + 1`（保持 `bot_write_epoch` 不变、清空 `actor_bot_id`，双人并发同 epoch 零 `409`）
-- [ ] Bot 正文保存（带 `actorBotId`）当 `expectedBodyRevision !== lockedDoc.bodyRevision` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
-- [ ] Bot 正文保存成功时原子递增 `body_revision + 1` 与 `bot_write_epoch + 1`（写入 `mega_docs.actor_bot_id`）
-- [ ] Bot 正文保存无论是否传 `summary` 均写入一条带 `actorBotId` 的 `mega_doc_versions` 记录（省略时补默认摘要；非正文保存保持双列不变）
-- [ ] （ER-06 强制门，不计入 AC 上限）同卡更新 `docs/implementation/document-page-features.md` 登记 `POST /api/mega/docs/:id/save` 可选 `expectedBotWriteEpoch` 过渡契约、非法值 `400` 校验、`botWriteEpoch > 1` 缺省即 `409 MEGA_CONFLICT` 引擎防线与双列 CAS 语义
+- [x] `Doc` DTO 与 `getDoc`/`createDoc`/`saveDoc` 返回值包含当前 `botWriteEpoch` 与 `bodyRevision` 整数
+- [x] HTTP `saveDocSchema`（`shared.ts:72`）解析透传可选正整数 `expectedBotWriteEpoch`（非法值如 `<= 0` 或非整数返 `400`）
+- [x] 人类正文保存省略 `expectedBotWriteEpoch` 时仅在 `lockedDoc.botWriteEpoch === 1` 放行，在 `lockedDoc.botWriteEpoch > 1` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
+- [x] 人类正文保存传入过期 `expectedBotWriteEpoch !== lockedDoc.botWriteEpoch` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
+- [x] 人类正文保存成功时仅递增 `body_revision + 1`（保持 `bot_write_epoch` 不变、清空 `actor_bot_id`，双人并发同 epoch 零 `409`）
+- [x] Bot 正文保存（带 `actorBotId`）当 `expectedBodyRevision !== lockedDoc.bodyRevision` 时回滚事务抛出 `MegaConflictError`（`409 MEGA_CONFLICT`）
+- [x] Bot 正文保存成功时原子递增 `body_revision + 1` 与 `bot_write_epoch + 1`（写入 `mega_docs.actor_bot_id`）
+- [x] Bot 正文保存无论是否传 `summary` 均写入一条带 `actorBotId` 的 `mega_doc_versions` 记录（省略时补默认摘要；非正文保存保持双列不变）
+- [x] （ER-06 强制门，不计入 AC 上限）同卡更新 `docs/implementation/document-page-features.md` 登记 `POST /api/mega/docs/:id/save` 可选 `expectedBotWriteEpoch` 过渡契约、非法值 `400` 校验、`botWriteEpoch > 1` 缺省即 `409 MEGA_CONFLICT` 引擎防线与双列 CAS 语义
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`（覆盖双列 CAS、`botWriteEpoch === 1` 缺省放行、`botWriteEpoch > 1` 缺省抛出 `MegaConflictError`、人类不增 epoch 与 Bot 强制写版本）
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`（新增 `(new)` 真实 HTTP 契约测试断言可选 `expectedBotWriteEpoch` 透传、非法返回 `400`、过期及 `botWriteEpoch > 1` 缺省返回 `409 MEGA_CONFLICT`、双人同 epoch 均 `200`）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/core --filter=@megaui/engine --filter=@megaui/web`（确认跨包类型零报错）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `document-page-features.md` 链接有效）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/docs.test.ts --reporter=verbose`（覆盖双列 CAS、`botWriteEpoch === 1` 缺省放行、`botWriteEpoch > 1` 缺省抛出 `MegaConflictError`、人类不增 epoch 与 Bot 强制写版本）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`（新增 `(new)` 真实 HTTP 契约测试断言可选 `expectedBotWriteEpoch` 透传、非法返回 `400`、过期及 `botWriteEpoch > 1` 缺省返回 `409 MEGA_CONFLICT`、双人同 epoch 均 `200`）
+- [x] `pnpm turbo run typecheck --filter=@megaui/core --filter=@megaui/engine --filter=@megaui/web`（确认跨包类型零报错）
+- [x] `bash scripts/check-docs-links.sh`（确认 `document-page-features.md` 链接有效）
 
 **Full-suite trigger:** T-1: 修改 `packages/core/**`
 
@@ -3640,7 +3640,8 @@
 | `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `f96bbe4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `055f984` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `ffe1161` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | `411d98e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
