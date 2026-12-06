@@ -2,18 +2,25 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDatabaseClient } from "@megaui/database";
+import { createDatabaseClient, megaBotGrants } from "@megaui/database";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MegaBadRequestError } from "../../errors";
+import {
+  MegaBadRequestError,
+  MegaForbiddenError,
+  MegaNotFoundError,
+} from "../../errors";
 import { seedMegaDatabase } from "../../seed";
 import { USERS } from "../../testing/fixtures";
 import { createBot, deactivateBot } from "./bots";
-import { issueBotGrant } from "./grants";
+import { issueBotGrant, listUserBotGrants, revokeBotGrant } from "./grants";
+import { sha256Hex } from "./tokens";
 import {
   BOT_ERROR_CODES,
   BOT_GRANT_DEFAULT_TTL_SECONDS,
   BOT_GRANT_MAX_TTL_SECONDS,
+  BOT_GRANT_PREFIX,
   BotDisabledError,
 } from "./types";
 
@@ -91,7 +98,7 @@ describe.skipIf(!adminDatabaseUrl)("bots grant service: TTL & subset validation 
         USERS.tianjing.id,
       );
       expect(defaulted.ttlSeconds).toBe(BOT_GRANT_DEFAULT_TTL_SECONDS);
-      const deltaMs = defaulted.expiresAt.getTime() - before;
+      const deltaMs = new Date(defaulted.grant.expiresAt).getTime() - before;
       expect(deltaMs).toBeGreaterThanOrEqual(1799_000);
       expect(deltaMs).toBeLessThanOrEqual(1810_000);
 
@@ -180,7 +187,7 @@ describe.skipIf(!adminDatabaseUrl)("bots grant service: TTL & subset validation 
         { botId: bot.id, scopes: ["code:read"], pathPrefixes: ["/app/sub"] },
         USERS.tianjing.id,
       );
-      expect(validCode.pathPrefixes).toEqual(["/app/sub"]);
+      expect(validCode.grant.pathPrefixes).toEqual(["/app/sub"]);
 
       // Pure Docs/Channels allows empty pathPrefixes: []
       const pureDocs = await issueBotGrant(
@@ -188,8 +195,8 @@ describe.skipIf(!adminDatabaseUrl)("bots grant service: TTL & subset validation 
         { botId: bot.id, scopes: ["docs:write", "channels:write"], pathPrefixes: [] },
         USERS.tianjing.id,
       );
-      expect(pureDocs.pathPrefixes).toEqual([]);
-      expect(pureDocs.scopes).toEqual(["docs:write", "channels:write"]);
+      expect(pureDocs.grant.pathPrefixes).toEqual([]);
+      expect(pureDocs.grant.scopes).toEqual(["docs:write", "channels:write"]);
 
       // Disabled bot -> 409 BOT_DISABLED
       await deactivateBot(client.db, bot.id);
@@ -205,6 +212,92 @@ describe.skipIf(!adminDatabaseUrl)("bots grant service: TTL & subset validation 
       }
       expect(caught).toBeInstanceOf(BotDisabledError);
       expect((caught as BotDisabledError).code).toBe(BOT_ERROR_CODES.DISABLED);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("persists one-time mgrant_ SHA-256 hash only, isolates listUserBotGrants per user, and enforces owner-only revocation (BOT-33)", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const bot = await createBot(
+        client.db,
+        {
+          slug: "grant-persist-bot-33",
+          displayName: "Grant Persist Bot",
+          allowedScopes: ["code:read", "docs:write"],
+          allowedPathPrefixes: ["/"],
+        },
+        USERS.tianjing.id,
+      );
+
+      const first = await issueBotGrant(
+        client.db,
+        {
+          botId: bot.id,
+          label: "tianjing-grant-1",
+          scopes: ["docs:write"],
+          pathPrefixes: [],
+        },
+        USERS.tianjing.id,
+      );
+      await new Promise((r) => setTimeout(r, 15));
+      const second = await issueBotGrant(
+        client.db,
+        {
+          botId: bot.id,
+          label: "tianjing-grant-2",
+          scopes: ["code:read"],
+          pathPrefixes: ["/"],
+        },
+        USERS.tianjing.id,
+      );
+      const otherUserGrant = await issueBotGrant(
+        client.db,
+        {
+          botId: bot.id,
+          label: "wei-grant",
+          scopes: ["docs:write"],
+          pathPrefixes: [],
+        },
+        USERS.eleanor.id,
+      );
+
+      expect(first.plaintextGrant.startsWith(BOT_GRANT_PREFIX)).toBe(true);
+      expect(first.plaintextGrant.length).toBeGreaterThanOrEqual(50);
+      expect(first.grant.grantPrefix).toBe(first.plaintextGrant.slice(0, 15));
+
+      const [dbRow] = await client.db
+        .select()
+        .from(megaBotGrants)
+        .where(eq(megaBotGrants.id, first.grant.id));
+      expect(dbRow?.grantHash).toBe(sha256Hex(first.plaintextGrant));
+      expect(dbRow?.grantHash).not.toBe(first.plaintextGrant);
+
+      const tianjingList = await listUserBotGrants(client.db, USERS.tianjing.id);
+      expect(tianjingList.every((g) => g.userId === USERS.tianjing.id)).toBe(true);
+      expect(tianjingList.some((g) => g.id === otherUserGrant.grant.id)).toBe(false);
+      const idx2 = tianjingList.findIndex((g) => g.id === second.grant.id);
+      const idx1 = tianjingList.findIndex((g) => g.id === first.grant.id);
+      expect(idx2).toBeGreaterThanOrEqual(0);
+      expect(idx1).toBeGreaterThan(idx2);
+      expect(JSON.stringify(tianjingList)).not.toContain(first.plaintextGrant);
+      expect(JSON.stringify(tianjingList)).not.toContain(dbRow!.grantHash);
+      expect(Object.keys(tianjingList[0]!)).not.toContain("grantHash");
+
+      // Non-owner cannot revoke -> 403 MegaForbiddenError
+      await expect(
+        revokeBotGrant(client.db, first.grant.id, USERS.eleanor.id),
+      ).rejects.toThrow(MegaForbiddenError);
+
+      // Missing grant -> 404 MegaNotFoundError
+      await expect(
+        revokeBotGrant(client.db, "bgrant_missing_33", USERS.tianjing.id),
+      ).rejects.toThrow(MegaNotFoundError);
+
+      // Owner can revoke immediately
+      const revoked = await revokeBotGrant(client.db, first.grant.id, USERS.tianjing.id);
+      expect(revoked.revokedAt).not.toBeNull();
     } finally {
       await client.close();
     }

@@ -1,20 +1,35 @@
-// BOT-03 (ADR-BOT-02): Dynamic short-lived bot grant TTL & scope/path subset validation.
-import { megaBots, megaBotStatuses, type Database } from "@megaui/database";
-import { eq } from "drizzle-orm";
-import { MegaBadRequestError, MegaNotFoundError } from "../../errors";
+// BOT-03 / BOT-33 (ADR-BOT-02): Dynamic short-lived bot grant issuance, SHA-256 storage, listing, and owner revocation.
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  megaBotGrants,
+  megaBots,
+  megaBotStatuses,
+  type Database,
+  type MegaBotGrant,
+} from "@megaui/database";
+import { desc, eq } from "drizzle-orm";
+import {
+  MegaBadRequestError,
+  MegaForbiddenError,
+  MegaNotFoundError,
+} from "../../errors";
 import {
   isMega2BotScope,
   mapBotRow,
   normalizeBotPathPrefixes,
   normalizeBotScopes,
 } from "./bots";
+import { sha256Hex } from "./tokens";
 import {
   BOT_GRANT_DEFAULT_TTL_SECONDS,
   BOT_GRANT_MAX_TTL_SECONDS,
+  BOT_GRANT_PREFIX,
   BotDisabledError,
+  type BotGrantRecord,
   type BotRecord,
   type BotScope,
   type IssueBotGrantInput,
+  type IssuedBotGrant,
   type ValidatedBotGrantRequest,
 } from "./types";
 
@@ -176,11 +191,32 @@ export function validateBotGrantRequest(
   };
 }
 
+export function mapBotGrantRow(
+  row: MegaBotGrant,
+  botMeta?: { slug: string; displayName: string },
+): BotGrantRecord {
+  return {
+    id: row.id,
+    botId: row.botId,
+    ...(botMeta ? { botSlug: botMeta.slug, botDisplayName: botMeta.displayName } : {}),
+    userId: row.userId,
+    label: row.label ?? null,
+    grantPrefix: row.grantPrefix,
+    scopes: [...(row.scopes as BotScope[])],
+    pathPrefixes: [...row.pathPrefixes],
+    resourceIds: [...row.resourceIds],
+    expiresAt: row.expiresAt.toISOString(),
+    lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+    revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export async function issueBotGrant(
   db: Database,
   input: IssueBotGrantInput,
   actorUserId: string,
-): Promise<ValidatedBotGrantRequest> {
+): Promise<IssuedBotGrant> {
   if (!input?.botId || typeof input.botId !== "string") {
     throw new MegaBadRequestError("botId is required");
   }
@@ -195,5 +231,98 @@ export async function issueBotGrant(
     throw new MegaNotFoundError("Bot", input.botId);
   }
 
-  return validateBotGrantRequest(mapBotRow(row), input, actorUserId);
+  const now = new Date();
+  const validated = validateBotGrantRequest(mapBotRow(row), input, actorUserId, now);
+
+  const rawSecret = randomBytes(32).toString("base64url");
+  const plaintextGrant = `${BOT_GRANT_PREFIX}${rawSecret}`;
+  const grantHash = sha256Hex(plaintextGrant);
+  const grantPrefix = `${BOT_GRANT_PREFIX}${rawSecret.slice(0, 8)}`;
+  const id = `bgrant_${randomUUID().replace(/-/g, "")}`;
+
+  const [inserted] = await db
+    .insert(megaBotGrants)
+    .values({
+      id,
+      botId: validated.bot.id,
+      userId: validated.userId,
+      label: validated.label,
+      grantPrefix,
+      grantHash,
+      scopes: validated.scopes,
+      pathPrefixes: validated.pathPrefixes,
+      resourceIds: validated.resourceIds,
+      expiresAt: validated.expiresAt,
+      lastUsedAt: null,
+      revokedAt: null,
+      createdAt: now,
+    })
+    .returning();
+
+  if (!inserted) {
+    throw new Error("Failed to insert bot grant");
+  }
+
+  return {
+    grant: mapBotGrantRow(inserted, {
+      slug: validated.bot.slug,
+      displayName: validated.bot.displayName,
+    }),
+    plaintextGrant,
+    ttlSeconds: validated.ttlSeconds,
+  };
+}
+
+export async function listUserBotGrants(
+  db: Database,
+  actorUserId: string,
+): Promise<BotGrantRecord[]> {
+  const rows = await db
+    .select({
+      grant: megaBotGrants,
+      botSlug: megaBots.slug,
+      botDisplayName: megaBots.displayName,
+    })
+    .from(megaBotGrants)
+    .innerJoin(megaBots, eq(megaBotGrants.botId, megaBots.id))
+    .where(eq(megaBotGrants.userId, actorUserId))
+    .orderBy(desc(megaBotGrants.createdAt), desc(megaBotGrants.id));
+
+  return rows.map((r) =>
+    mapBotGrantRow(r.grant, {
+      slug: r.botSlug,
+      displayName: r.botDisplayName,
+    }),
+  );
+}
+
+export async function revokeBotGrant(
+  db: Database,
+  grantId: string,
+  actorUserId: string,
+): Promise<BotGrantRecord> {
+  const [existing] = await db
+    .select()
+    .from(megaBotGrants)
+    .where(eq(megaBotGrants.id, grantId))
+    .limit(1);
+
+  if (!existing) {
+    throw new MegaNotFoundError("BotGrant", grantId);
+  }
+  if (existing.userId !== actorUserId) {
+    throw new MegaForbiddenError("Cannot revoke another user's bot grant");
+  }
+  if (existing.revokedAt) {
+    return mapBotGrantRow(existing);
+  }
+
+  const now = new Date();
+  const [updated] = await db
+    .update(megaBotGrants)
+    .set({ revokedAt: now })
+    .where(eq(megaBotGrants.id, grantId))
+    .returning();
+
+  return mapBotGrantRow(updated!);
 }

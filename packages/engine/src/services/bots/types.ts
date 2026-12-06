@@ -179,3 +179,26 @@ export interface ValidatedBotGrantRequest {
   ttlSeconds: number;
   expiresAt: Date;
 }
+
+export interface BotGrantRecord {
+  id: string;
+  botId: string;
+  botSlug?: string;
+  botDisplayName?: string;
+  userId: string;
+  label: string | null;
+  grantPrefix: string;
+  scopes: BotScope[];
+  pathPrefixes: string[];
+  resourceIds: string[];
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface IssuedBotGrant {
+  grant: BotGrantRecord;
+  plaintextGrant: string;
+  ttlSeconds: number;
+}
