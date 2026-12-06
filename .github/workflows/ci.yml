@@ -78,6 +78,7 @@ jobs:
             "$container_runtime" rm -f "$POSTGRES_CONTAINER" >/dev/null 2>&1 || true
             "$container_runtime" run --detach --name "$POSTGRES_CONTAINER" \
               --label "com.megaui.ci.run=${{ github.run_id }}" \
+              --tmpfs /var/lib/postgresql/data:rw,size=1g \
               --env POSTGRES_USER=megaui \
               --env "POSTGRES_PASSWORD=$pg_password" \
               --env POSTGRES_DB=website \

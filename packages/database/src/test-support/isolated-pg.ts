@@ -301,6 +301,8 @@ export async function createIsolatedPostgres(
     `${CONTAINER_LABEL}=${runId}`,
     "--name",
     containerName,
+    "--tmpfs",
+    "/var/lib/postgresql/data:rw,size=512m",
     "-e",
     `POSTGRES_USER=${user}`,
     "-e",
