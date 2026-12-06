@@ -150,6 +150,41 @@ describe('EmbedLiveContent (third embed container, AC3)', () => {
     unmount()
     expect(destroy).toHaveBeenCalledTimes(1)
   })
+
+  it('BOT-43: connects to container:doc:{id} at epoch 1 and container:doc:{id}:e3 at epoch 3', () => {
+    const seenRooms: string[] = []
+    const trackingConnect: LiveEmbedConnect = (cfg) => {
+      seenRooms.push(cfg.documentName)
+      return makeFakeConnect().connect(cfg)
+    }
+
+    const { rerender, unmount } = render(
+      <EmbedLiveContent
+        botWriteEpoch={1}
+        connect={trackingConnect}
+        containerBody={snapshotStateJSON('body')}
+        liveCollab={{ url: 'wss://example', token: 'tok' }}
+        snapshotBody={snapshotStateJSON('Body')}
+        title="Doc"
+        value={{ targetDocId: 'doc-43' }}
+      />,
+    )
+    expect(seenRooms).toEqual(['container:doc:doc-43'])
+
+    rerender(
+      <EmbedLiveContent
+        botWriteEpoch={3}
+        connect={trackingConnect}
+        containerBody={snapshotStateJSON('body')}
+        liveCollab={{ url: 'wss://example', token: 'tok' }}
+        snapshotBody={snapshotStateJSON('Body')}
+        title="Doc"
+        value={{ targetDocId: 'doc-43' }}
+      />,
+    )
+    expect(seenRooms).toEqual(['container:doc:doc-43', 'container:doc:doc-43:e3'])
+    unmount()
+  })
 })
 
 describe('createEmbedLiveRenderSlot', () => {

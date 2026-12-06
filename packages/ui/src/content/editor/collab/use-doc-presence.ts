@@ -12,17 +12,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
+import { buildDocContainerRoomName } from "@megaui/core";
 import { buildCollabAwarenessUser, listDocPresencePeers, publishLocalCaretAwareness, type DocPresencePeer } from "../plugins/caret";
 import { ownBoundedWebsocketReconnect } from "./bounded-ws";
 
 export type { DocPresencePeer };
-
-const CONTAINER_ROOM_PREFIX = "container:" as const;
-const CONTAINER_TYPE_DOC = "doc" as const;
-
-function buildDocContainerRoomName(docId: string): string {
-  return `${CONTAINER_ROOM_PREFIX}${CONTAINER_TYPE_DOC}:${docId}`;
-}
 
 function resolveCollabPublicUrl(): string | null {
   const raw = process.env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL?.trim();
@@ -34,14 +28,16 @@ export interface UseDocPresenceOptions {
   token: string | null | undefined;
   enabled?: boolean;
   localUser?: { id: string; name?: string };
+  /** ADR-BOT-04 (BOT-43): Epoch-scoped doc room number (defaults to 1). */
+  botWriteEpoch?: number;
 }
 
-/** Live presence peers for `container:doc:<id>` (excludes local client). */
+/** Live presence peers for `container:doc:<id>` (or `:e<N>` when epoch >= 2; excludes local client). */
 export function useDocPresenceRoom(options: UseDocPresenceOptions): {
   connected: boolean;
   peers: DocPresencePeer[];
 } {
-  const { docId, token, enabled = true, localUser } = options;
+  const { docId, token, enabled = true, localUser, botWriteEpoch } = options;
   const [connected, setConnected] = useState(false);
   const [peers, setPeers] = useState<DocPresencePeer[]>([]);
   const localUserRef = useRef(localUser);
@@ -56,7 +52,7 @@ export function useDocPresenceRoom(options: UseDocPresenceOptions): {
     }
 
     const ydoc = new Y.Doc();
-    const roomName = buildDocContainerRoomName(docId);
+    const roomName = buildDocContainerRoomName(docId, botWriteEpoch);
     const websocketProvider = new HocuspocusProviderWebsocket({
       url,
       autoConnect: false,
@@ -119,7 +115,7 @@ export function useDocPresenceRoom(options: UseDocPresenceOptions): {
       setConnected(false);
       setPeers([]);
     };
-  }, [docId, enabled, token]);
+  }, [botWriteEpoch, docId, enabled, token]);
 
   return { connected, peers };
 }

@@ -15,3 +15,7 @@
 反向链接服务（`listDocBacklinks` 与 `listBacklinks` 的 `doc`/`issue`/`cl` 目标，对应 `/api/mega/docs/:id/backlinks` 与 `/api/mega/links/backlinks`）在 `BacklinkItem` 上增加可选字段 `sourceBlockId?: string` 与 `sourcePath?: string[]`（不改动 `LinksRepo`、`LinkTargetRow` 与 `ExtractedContentLink`）。默认 `createLinksRepo(database).listByTarget` 在同一次 `mega_content_links` SQL 读取中一并取回 `source_block_id`，对外仍返回纯四键对象并经模块私有 `WeakMap` 绑定行对象身份（块引用展开复制时同步传播绑定，全程仅使用调用方传入的 `database` 句柄且不二次查链接表）。在来源资格过滤之后，仅对可读文档来源中非空的 `(doc, sourceId, sourceBlockId)` 键去重并按每批至多 200 键调用 `listBlockAncestorPaths`（全为空时不调用）；可定位条目返回 `sourceBlockId`、`sourcePath` 及 `/docs/<编码后的来源文档 ID>?block=<编码后的来源块 ID>`，否则回落为文档级地址并省略两字段，非文档来源逐字保留既有 `href` 且不含两字段。
 
 编辑器中的嵌入预览可通过悬停出现的“删除嵌入”按钮移除；点选预览后也可按 Backspace 或 Delete。若整个大纲块只含该嵌入，则一并删除该块；若还含文字或子块，则只删除嵌入节点。删除沿用文档自动保存，并在保存成功后刷新引用次数。
+
+## 分代房间名对齐（ADR-BOT-04 / BOT-43）
+
+`resolveEmbed` 在既有 `loadDocSnapshot` 查询中一并读取并返回目标文档的 `botWriteEpoch`（缺省回退 `1`），经 `EmbedRenderer` 与 `EmbedLiveSlotArgs` 透传至 `EmbedLiveContent`；`use-doc-presence.ts` 与 `embed-live.tsx` 均移除内联拼接并统一复用 `@megaui/core` `buildDocContainerRoomName(docId, botWriteEpoch)`（`epoch === 1` 为 `container:doc:{id}`，`epoch >= 2` 为 `container:doc:{id}:e{N}`），避免 Bot 编辑推进分代后在线头像列表或 live embed 错连旧房间而被 `collab-server` 拒绝。

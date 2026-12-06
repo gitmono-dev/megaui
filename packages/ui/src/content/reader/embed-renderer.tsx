@@ -53,6 +53,7 @@ type EmbedResolvePayload = {
   cycle: boolean
   tooDeep: boolean
   referenceCount?: number
+  botWriteEpoch?: number
 }
 
 const DEFAULT_LABELS: EmbedRendererLabels = {
@@ -200,7 +201,13 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
               ) : null}
               <EmbedLiveSlot>
                 {renderLiveSlot
-                  ? renderLiveSlot({ value, snapshotBody, containerBody, title })
+                  ? renderLiveSlot({
+                    value,
+                    snapshotBody,
+                    containerBody,
+                    title,
+                    botWriteEpoch: resolveQuery.data.botWriteEpoch,
+                  })
                   : (
                     <MegaContentReaderCore
                       embedLabels={labels}

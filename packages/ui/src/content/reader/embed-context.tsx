@@ -40,6 +40,8 @@ export interface EmbedLiveSlotArgs {
   /** Full container body for A-type room seed (block embeds). */
   containerBody: string
   title: string
+  /** ADR-BOT-04 (BOT-43): Target doc botWriteEpoch for epoch-scoped collab room naming. */
+  botWriteEpoch?: number
 }
 
 export const EmbedRouteContext = createContext<{

@@ -2410,7 +2410,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 在 `BOT-40` 开启强校验前同步收口全仓剩余两处硬编码 `container:doc:${docId}` 的分代房间消费者：在 `embed.ts::resolveEmbed` 返回 `botWriteEpoch`，经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，并让 `use-doc-presence.ts` 与 `embed-live.tsx` 统一从 `@megaui/core` 导入 `buildDocContainerRoomName(docId, botWriteEpoch)`（删除两处重复内联实现，遵循 `GC-02`），防止 Bot 编辑推进 `bot_write_epoch >= 2` 后在线头像列表或实时嵌入被 `collab-server` `doc-epoch-stale` 拒绝或连错旧房间。
 
@@ -2428,20 +2428,20 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-44` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `packages/engine/src/services/docs/embed.ts` `resolveEmbed` 查询并返回目标文档的 `botWriteEpoch`（缺省回退 `1`）
-- [ ] `use-doc-presence.ts` 移除内联房间拼接并改从 `@megaui/core` 导入 `buildDocContainerRoomName`
-- [ ] `UseDocPresenceOptions` 增加可选 `botWriteEpoch?: number`，接入 `buildDocContainerRoomName(docId, botWriteEpoch)` 并在变化时重建房间订阅
-- [ ] `embed-context.tsx` `EmbedLiveSlotArgs` 与 `embed-renderer.tsx` 将 `resolveQuery.data.botWriteEpoch` 透传至 `renderLiveSlot`
-- [ ] `embed-live.tsx` 移除内联房间拼接并改从 `@megaui/core` 导入 `buildDocContainerRoomName(value.targetDocId, botWriteEpoch)`
-- [ ] 单测确认 `botWriteEpoch = 1` 保持 `container:doc:{id}` 且 `botWriteEpoch = 3` 订阅 `container:doc:{id}:e3`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/embed-references.md` 登记 `resolveEmbed` 返回 `botWriteEpoch` 与 live embed 分代房间名规则
+- [x] `packages/engine/src/services/docs/embed.ts` `resolveEmbed` 查询并返回目标文档的 `botWriteEpoch`（缺省回退 `1`）
+- [x] `use-doc-presence.ts` 移除内联房间拼接并改从 `@megaui/core` 导入 `buildDocContainerRoomName`
+- [x] `UseDocPresenceOptions` 增加可选 `botWriteEpoch?: number`，接入 `buildDocContainerRoomName(docId, botWriteEpoch)` 并在变化时重建房间订阅
+- [x] `embed-context.tsx` `EmbedLiveSlotArgs` 与 `embed-renderer.tsx` 将 `resolveQuery.data.botWriteEpoch` 透传至 `renderLiveSlot`
+- [x] `embed-live.tsx` 移除内联房间拼接并改从 `@megaui/core` 导入 `buildDocContainerRoomName(value.targetDocId, botWriteEpoch)`
+- [x] 单测确认 `botWriteEpoch = 1` 保持 `container:doc:{id}` 且 `botWriteEpoch = 3` 订阅 `container:doc:{id}:e3`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/embed-references.md` 登记 `resolveEmbed` 返回 `botWriteEpoch` 与 live embed 分代房间名规则
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/embed.test.ts --reporter=verbose`（断言 `resolveEmbed` 返回 `botWriteEpoch`）
-- [ ] `pnpm vitest run packages/ui/src/content/editor/collab/use-doc-presence.test.tsx --reporter=verbose`（新增 `(new)` 单测断言 `useDocPresenceRoom` 在 epoch=1 与 epoch>=2 订阅正确分代房间）
-- [ ] `pnpm vitest run packages/ui/src/content/reader/embed-live.test.tsx --reporter=verbose`（断言 `EmbedLiveContent` 在 epoch=1 与 epoch>=2 连接正确分代房间）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/embed-references.md` 链接有效）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/docs/embed.test.ts --reporter=verbose`（断言 `resolveEmbed` 返回 `botWriteEpoch`）
+- [x] `pnpm vitest run packages/ui/src/content/editor/collab/use-doc-presence.test.tsx --reporter=verbose`（新增 `(new)` 单测断言 `useDocPresenceRoom` 在 epoch=1 与 epoch>=2 订阅正确分代房间）
+- [x] `pnpm vitest run packages/ui/src/content/reader/embed-live.test.tsx --reporter=verbose`（断言 `EmbedLiveContent` 在 epoch=1 与 epoch>=2 连接正确分代房间）
+- [x] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/embed-references.md` 链接有效）
 
 **Full-suite trigger:** none
 
@@ -3644,7 +3644,8 @@
 | `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | `e76d43f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `27c8b17` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | `06a83f7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | `ce82f33` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

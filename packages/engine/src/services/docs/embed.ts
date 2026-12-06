@@ -43,6 +43,8 @@ export interface EmbedResolveResult {
   depth: number;
   cycle: boolean;
   tooDeep: boolean;
+  /** ADR-BOT-04 (BOT-43): Target document botWriteEpoch for live embed room naming (defaults to 1). */
+  botWriteEpoch: number;
 }
 
 type LexicalWalkNode = {
@@ -156,9 +158,9 @@ async function walkEmbedGraph(
 async function loadDocSnapshot(
   database: Database,
   docId: string,
-): Promise<{ id: string; title: string; body: string } | null> {
+): Promise<{ id: string; title: string; body: string; botWriteEpoch: number } | null> {
   const [doc] = await database
-    .select({ id: megaDocs.id, title: megaDocs.title })
+    .select({ id: megaDocs.id, title: megaDocs.title, botWriteEpoch: megaDocs.botWriteEpoch })
     .from(megaDocs)
     .where(and(eq(megaDocs.id, docId), isNull(megaDocs.deletedAt)))
     .limit(1);
@@ -169,7 +171,7 @@ async function loadDocSnapshot(
     .where(and(eq(megaContent.containerType, megaContentContainerTypes.DOC), eq(megaContent.containerId, docId)))
     .limit(1);
   const body = content ? JSON.stringify(content.bodyJson) : '{"root":{"children":[]}}';
-  return { id: doc.id, title: doc.title, body };
+  return { id: doc.id, title: doc.title, body, botWriteEpoch: doc.botWriteEpoch ?? 1 };
 }
 
 /**
@@ -206,6 +208,7 @@ function emptyResult(
     depth: 0,
     cycle: status === "cycle",
     tooDeep: status === "too_deep",
+    botWriteEpoch: 1,
   };
 }
 
@@ -272,5 +275,6 @@ export async function resolveEmbed(
     depth: walk.depth,
     cycle: walk.cycle,
     tooDeep: walk.tooDeep,
+    botWriteEpoch: doc.botWriteEpoch ?? 1,
   };
 }

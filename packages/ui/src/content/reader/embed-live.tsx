@@ -18,6 +18,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 import { HocuspocusProvider, type WebSocketStatus } from '@hocuspocus/provider'
+import { buildDocContainerRoomName } from '@megaui/core'
 import * as Y from 'yjs'
 import {
   EmbedRouteContext,
@@ -40,10 +41,6 @@ export type DocCollabConnectionStatus = 'connecting' | 'connected' | 'disconnect
 /** True when browser collab URL + session token are present (CE-54 live path). */
 export function shouldUseLiveEmbed(creds: LiveEmbedCollabCreds | null | undefined): boolean {
   return Boolean(creds?.url?.trim() && creds?.token?.trim())
-}
-
-function buildDocContainerRoomName(docId: string): string {
-  return `container:doc:${docId}`
 }
 
 export interface LiveEmbedConnection {
@@ -102,8 +99,9 @@ export function createEmbedLiveRenderSlot(
   if (!shouldUseLiveEmbed(creds) || !creds) return undefined
   const workspaceBase = options?.workspaceBase ?? '/en/workspace'
   const labels = options?.labels
-  return ({ value, snapshotBody, containerBody, title }) => (
+  return ({ value, snapshotBody, containerBody, title, botWriteEpoch }) => (
     <EmbedLiveContent
+      botWriteEpoch={botWriteEpoch}
       connect={connect}
       containerBody={containerBody}
       labels={labels}
@@ -129,6 +127,7 @@ function LiveStatusBadge({ status }: { status: DocCollabConnectionStatus }): Rea
  * read-only snapshot reader. Unmounting disconnects the room.
  */
 export function EmbedLiveContent({
+  botWriteEpoch,
   connect = connectLiveEmbedRoom,
   containerBody,
   labels,
@@ -147,14 +146,16 @@ export function EmbedLiveContent({
   workspaceBase?: string
   labels?: Partial<EmbedRendererLabels>
   connect?: LiveEmbedConnect
+  /** ADR-BOT-04 (BOT-43): Target doc botWriteEpoch for epoch-scoped collab room naming. */
+  botWriteEpoch?: number
 }): React.JSX.Element {
   const blockId = value.targetBlockId?.trim() || ''
   const isBlockEmbed = Boolean(blockId)
   const [status, setStatus] = useState<DocCollabConnectionStatus>('connecting')
 
   const documentName = useMemo(
-    () => buildDocContainerRoomName(value.targetDocId),
-    [value.targetDocId],
+    () => buildDocContainerRoomName(value.targetDocId, botWriteEpoch),
+    [botWriteEpoch, value.targetDocId],
   )
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDatabaseClient, megaDocCollaboratorRoles, megaDocCollaborators } from "@megaui/database";
+import { createDatabaseClient, megaDocCollaboratorRoles, megaDocCollaborators, megaDocs } from "@megaui/database";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedMegaDatabase } from "../../seed";
@@ -236,6 +237,45 @@ describe.skipIf(!adminDatabaseUrl)("resolveEmbed (EG-03, throwaway PG)", () => {
       });
       const result = await resolveEmbed(client.db, acl, SAMPLE_DOC.id, null, USERS.rafael.id);
       expect(result.access).toBe("ok");
+      expect(result.botWriteEpoch).toBe(1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("BOT-43: resolveEmbed returns target document botWriteEpoch (default 1, reflects bumped epoch >= 2)", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const target = await docs.createDoc(
+        {
+          title: `Epoch Embed Target ${randomUUID().slice(0, 8)}`,
+          body: JSON.stringify({
+            root: {
+              type: "root",
+              version: 1,
+              children: [
+                { type: "mega-block", blockId: "emb43blk0001", variant: "text", version: 1, children: [{ type: "text", text: "hi", version: 1 }] },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const initial = await resolveEmbed(client.db, acl, target.id, null, USERS.tianjing.id);
+      expect(initial.status).toBe("ok");
+      expect(initial.botWriteEpoch).toBe(1);
+
+      await client.db
+        .update(megaDocs)
+        .set({ botWriteEpoch: 3 })
+        .where(eq(megaDocs.id, target.id));
+
+      const updated = await resolveEmbed(client.db, acl, target.id, null, USERS.tianjing.id);
+      expect(updated.status).toBe("ok");
+      expect(updated.botWriteEpoch).toBe(3);
     } finally {
       await client.close();
     }
