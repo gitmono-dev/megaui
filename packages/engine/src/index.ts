@@ -430,3 +430,4 @@ export {
   type FeishuLoginCleanupSchedulerOptions,
   type StopFeishuLoginCleanup,
 } from "./services/feishu-login/cleanup";
+export * from "./services/bots";

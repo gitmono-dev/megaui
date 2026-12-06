@@ -483,7 +483,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bots.test.ts` 7/7 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 在 `@megaui/engine` 建立 `services/bots` 模块，提供 `createBot`、`getBot`、`listBots` 与受控输入规范化器（合法 `slug`/`displayName`、首期 6 类合法 scope 白名单、规范 `path_prefixes` 去重校验；权限收紧/软停用已拆出至 `BOT-32`，Token 管理已拆出至 `BOT-19`）。
 
@@ -500,20 +500,20 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-31` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-31` 已本地签名提交 `8d9d88bdc7e4`。）
 
-- [ ] `createBot` 在唯一 `slug` 与合法参数下创建 `status = "active"` 的 Bot 记录
-- [ ] `createBot` 对重复 `slug` 抛出冲突错误 `409 BOT_SLUG_CONFLICT`
-- [ ] `createBot` 对超出首期 6 类白名单的 `allowedScopes` 返回 `400`
-- [ ] `createBot` 对含 `..`/`.`/`//`/非 `/` 开头或控制字符的 `allowedPathPrefixes` 返回 `400`
-- [ ] `createBot` 允许纯 Docs/Channels Bot 使用空数组 `allowedPathPrefixes: []`
-- [ ] `getBot` 对不存在 ID 抛出 `MegaNotFoundError`
-- [ ] `listBots` 返回按创建时间倒序排列的脱敏 Bot 列表（不含任何密钥字段）
+- [x] `createBot` 在唯一 `slug` 与合法参数下创建 `status = "active"` 的 Bot 记录
+- [x] `createBot` 对重复 `slug` 抛出冲突错误 `409 BOT_SLUG_CONFLICT`
+- [x] `createBot` 对超出首期 6 类白名单的 `allowedScopes` 返回 `400`
+- [x] `createBot` 对含 `..`/`.`/`//`/非 `/` 开头或控制字符的 `allowedPathPrefixes` 返回 `400`
+- [x] `createBot` 允许纯 Docs/Channels Bot 使用空数组 `allowedPathPrefixes: []`
+- [x] `getBot` 对不存在 ID 抛出 `MegaNotFoundError`
+- [x] `listBots` 返回按创建时间倒序排列的脱敏 Bot 列表（不含任何密钥字段）
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/bots.test.ts --reporter=verbose`（新增 `(new)` DB 集成测试覆盖 `createBot`/`getBot`/`listBots` 正反向分支）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/engine`（确认导出类型零报错）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/bots.test.ts --reporter=verbose`（新增 `(new)` DB 集成测试覆盖 `createBot`/`getBot`/`listBots` 正反向分支）
+- [x] `pnpm turbo run typecheck --filter=@megaui/engine`（确认导出类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3617,7 +3617,8 @@
 | 任务 | 时间（UTC） | review 结论 | Verification 摘要（命中 / 通过 / 跳过） | 文档门逐文件核对 | 提交 SHA | 推送门（`ci.yml` / `quality` run ID 与结论） | 发布与其它（版本、tag、Release、两仓 `docker.yml` run ID） |
 |---|---|---|---|---|---|---|---|
 | `BOT-01` | `2026-12-05 12:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 基线 `3f33e7690d35`（`DEP-BOT-01`/`02`/`04` 全部已解除：`v0.45.4` + `mega2` `SPB-08` `b63e93389c66`）；`db:generate` 生成 `0033_bot_tables_and_doc_epochs.sql` + `0033_snapshot.json` 且二次运行零差异；`schema.test.ts` 6/6；`CI=true migrate.test.ts` 31/31；`typecheck --filter=@megaui/database` 2/2；命中 `T-1, T-3` 跑通全仓 `CMD-01` typecheck、`CMD-03` lint、`CMD-02` build 与 `CMD-05` 全量 Vitest（388 passed / 4 skipped，3596 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | `N/A`（数据库迁移与 Schema；GC-15 运维文档随 `BOT-31` 同步） | `5eed78c6adbf` | `47520339988` / `47534883570` / `47542718139` 因 `Omarch-Server` 宿主 btrfs/PG I/O 退化 120m 超时；`2026-12-06 01:50:28 UTC` 经用户批准改用 G-12 本地不推送窗口并落地授权修复 `6d87604eab89`（`tmpfs`），统一于 `BOT-16` 远端验证 | `REL-BOT-01` 成员（不改版本面） |
-| `BOT-31` | `2026-12-06 01:54:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `drizzle-kit generate --custom` 生成 `0034_bot_delete_triggers.sql` + `0034_snapshot.json`（`mega_forbid_bot_table_mutation()` 覆盖 3 表 `BEFORE DELETE`/`BEFORE TRUNCATE` + `mega_bot_grant_resources` `BEFORE TRUNCATE`，零硬编码角色）；`CI=true migrate.test.ts` 32/32；`CI=true role-scope.test.ts` 71/71（`rs_bot_runtime` 拒绝 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）；`check-docs-links.sh` 142 链接 OK；命中 `T-1, T-3` 跑通全仓 `CMD-01`/`03`/`02`/`05`（388 passed / 4 skipped，3598 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | 已成对同步 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`（142 链接 OK） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（前置 CI `tmpfs` 修复 `6d87604eab89`） |
+| `BOT-31` | `2026-12-06 01:54:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `drizzle-kit generate --custom` 生成 `0034_bot_delete_triggers.sql` + `0034_snapshot.json`（`mega_forbid_bot_table_mutation()` 覆盖 3 表 `BEFORE DELETE`/`BEFORE TRUNCATE` + `mega_bot_grant_resources` `BEFORE TRUNCATE`，零硬编码角色）；`CI=true migrate.test.ts` 32/32；`CI=true role-scope.test.ts` 71/71（`rs_bot_runtime` 拒绝 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）；`check-docs-links.sh` 142 链接 OK；命中 `T-1, T-3` 跑通全仓 `CMD-01`/`03`/`02`/`05`（388 passed / 4 skipped，3598 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | 已成对同步 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`（142 链接 OK） | `8d9d88bdc7e4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（前置 CI `tmpfs` 修复 `6d87604eab89`） |
+| `BOT-02` | `2026-12-06 01:57:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `packages/engine/src/services/bots/{types,bots,index}.ts` 并由 `packages/engine/src/index.ts` 导出（同步 `DEP-SPB-06` `bot_slug` `^[a-z0-9][a-z0-9._-]{1,62}$` 与 `<=64` 规范路径上限）；`CI=true bots.test.ts` 7/7（730ms，临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
