@@ -15,10 +15,22 @@ export {
   updateBot,
 } from "./bots";
 export {
+  assertGrantAllowsMega2Path,
+  hasGrantResourceAccess,
+  intersectPathPrefixes,
   isPathCoveredByAnyPrefix,
   isPathWithinPrefix,
   issueBotGrant,
+  listUserBotGrants,
+  mapBotGrantRow,
+  registerGrantResource,
+  revokeBotGrant,
   validateBotGrantRequest,
+  verifyBotGrant,
+  type DatabaseOrTx,
+  type DrizzleTx,
+  type RegisterGrantResourceInput,
+  type VerifiedBotGrant,
 } from "./grants";
 export {
   issueBotToken,
@@ -49,6 +61,7 @@ export {
   BotTokenLimitReachedError,
   type BotAppScope,
   type BotErrorCode,
+  type BotGrantRecord,
   type BotMega2Scope,
   type BotRecord,
   type BotScope,
@@ -57,6 +70,7 @@ export {
   type DeactivateBotResult,
   type IssueBotGrantInput,
   type IssueBotTokenInput,
+  type IssuedBotGrant,
   type IssuedBotToken,
   type UpdateBotInput,
   type ValidatedBotGrantRequest,

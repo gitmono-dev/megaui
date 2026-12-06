@@ -1,13 +1,16 @@
-// BOT-03 / BOT-33 (ADR-BOT-02): Dynamic short-lived bot grant issuance, SHA-256 storage, listing, and owner revocation.
+// BOT-03 / BOT-33 / BOT-26 (ADR-BOT-02): Dynamic short-lived bot grant issuance, SHA-256 storage,
+// owner listing/revocation, runtime grant ∩ bot intersection, and transactional resource registration.
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  megaBotGrantResources,
   megaBotGrants,
   megaBots,
   megaBotStatuses,
   type Database,
   type MegaBotGrant,
+  type MegaBotGrantResourceType,
 } from "@megaui/database";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   MegaBadRequestError,
   MegaForbiddenError,
@@ -19,12 +22,14 @@ import {
   normalizeBotPathPrefixes,
   normalizeBotScopes,
 } from "./bots";
-import { sha256Hex } from "./tokens";
+import { sha256Hex, timingSafeHexEqual } from "./tokens";
 import {
   BOT_GRANT_DEFAULT_TTL_SECONDS,
   BOT_GRANT_MAX_TTL_SECONDS,
   BOT_GRANT_PREFIX,
   BotDisabledError,
+  BotPathDeniedError,
+  BotScopeDeniedError,
   type BotGrantRecord,
   type BotRecord,
   type BotScope,
@@ -325,4 +330,209 @@ export async function revokeBotGrant(
     .returning();
 
   return mapBotGrantRow(updated!);
+}
+
+export type DrizzleTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type DatabaseOrTx = Database | DrizzleTx;
+
+export interface VerifiedBotGrant {
+  grant: BotGrantRecord;
+  bot: BotRecord;
+  effectiveScopes: BotScope[];
+  effectivePathPrefixes: string[];
+}
+
+export interface RegisterGrantResourceInput {
+  grantId: string;
+  resourceType: MegaBotGrantResourceType;
+  resourceId: string;
+}
+
+/**
+ * Component-boundary intersection of grant path prefixes and bot allowed path prefixes.
+ * Never allows `/app` to intersect with `/app2`.
+ */
+export function intersectPathPrefixes(
+  grantPrefixes: readonly string[],
+  botAllowedPrefixes: readonly string[],
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const g of grantPrefixes) {
+    for (const b of botAllowedPrefixes) {
+      let candidate: string | null = null;
+      if (isPathWithinPrefix(g, b)) {
+        candidate = g;
+      } else if (isPathWithinPrefix(b, g)) {
+        candidate = b;
+      }
+      if (candidate !== null && !seen.has(candidate)) {
+        seen.add(candidate);
+        result.push(candidate);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Guard helper for Mega2 path-scoped routes (ADR-BOT-02):
+ * rejects empty `effectivePathPrefixes` (or uncovered target path) with 403 BOT_PATH_DENIED.
+ */
+export function assertGrantAllowsMega2Path(
+  effectivePathPrefixes: readonly string[],
+  candidatePath?: string,
+): string[] {
+  if (effectivePathPrefixes.length === 0) {
+    throw new BotPathDeniedError(
+      "Effective path prefixes are empty for Mega2 repository access",
+    );
+  }
+  if (
+    candidatePath !== undefined &&
+    !isPathCoveredByAnyPrefix(candidatePath, effectivePathPrefixes)
+  ) {
+    throw new BotPathDeniedError(
+      `Path '${candidatePath}' is outside effective grant path prefixes`,
+    );
+  }
+  return [...effectivePathPrefixes];
+}
+
+export async function verifyBotGrant(
+  db: Database,
+  plaintextGrant: string,
+  expectedBotId?: string,
+  now = new Date(),
+): Promise<VerifiedBotGrant | null> {
+  if (
+    typeof plaintextGrant !== "string" ||
+    !plaintextGrant.startsWith(BOT_GRANT_PREFIX) ||
+    plaintextGrant.length < BOT_GRANT_PREFIX.length + 16
+  ) {
+    return null;
+  }
+
+  const computedHash = sha256Hex(plaintextGrant);
+  const [row] = await db
+    .select({
+      grant: megaBotGrants,
+      bot: megaBots,
+    })
+    .from(megaBotGrants)
+    .innerJoin(megaBots, eq(megaBotGrants.botId, megaBots.id))
+    .where(eq(megaBotGrants.grantHash, computedHash))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+  if (!timingSafeHexEqual(computedHash, row.grant.grantHash)) {
+    return null;
+  }
+  if (expectedBotId !== undefined && row.grant.botId !== expectedBotId) {
+    return null;
+  }
+  if (row.grant.revokedAt !== null) {
+    return null;
+  }
+  if (row.grant.expiresAt.getTime() <= now.getTime()) {
+    return null;
+  }
+  if (row.bot.status !== megaBotStatuses.ACTIVE) {
+    return null;
+  }
+
+  const bot = mapBotRow(row.bot);
+  const grant = mapBotGrantRow(row.grant, {
+    slug: bot.slug,
+    displayName: bot.displayName,
+  });
+
+  const botScopeSet = new Set<BotScope>(bot.allowedScopes);
+  const effectiveScopes = grant.scopes.filter((s) => botScopeSet.has(s));
+  if (effectiveScopes.length === 0) {
+    throw new BotScopeDeniedError(
+      "Effective grant scopes are empty after intersecting with bot allowedScopes",
+    );
+  }
+
+  const effectivePathPrefixes = intersectPathPrefixes(
+    grant.pathPrefixes,
+    bot.allowedPathPrefixes,
+  );
+
+  await db
+    .update(megaBotGrants)
+    .set({ lastUsedAt: now })
+    .where(eq(megaBotGrants.id, row.grant.id));
+
+  return {
+    grant: { ...grant, lastUsedAt: now.toISOString() },
+    bot,
+    effectiveScopes,
+    effectivePathPrefixes,
+  };
+}
+
+export async function registerGrantResource(
+  tx: DrizzleTx,
+  input: RegisterGrantResourceInput,
+): Promise<void> {
+  if (!input.grantId || !input.resourceId) {
+    throw new MegaBadRequestError("grantId and resourceId are required");
+  }
+  await tx
+    .insert(megaBotGrantResources)
+    .values({
+      id: `bgr_${randomUUID().replace(/-/g, "")}`,
+      grantId: input.grantId,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      createdAt: new Date(),
+    })
+    .onConflictDoNothing({
+      target: [
+        megaBotGrantResources.grantId,
+        megaBotGrantResources.resourceType,
+        megaBotGrantResources.resourceId,
+      ],
+    });
+}
+
+export async function hasGrantResourceAccess(
+  db: DatabaseOrTx,
+  grantId: string,
+  resourceType: MegaBotGrantResourceType,
+  resourceId: string,
+): Promise<boolean> {
+  if (!grantId || !resourceId) {
+    return false;
+  }
+  const [grantRow] = await db
+    .select({ resourceIds: megaBotGrants.resourceIds })
+    .from(megaBotGrants)
+    .where(eq(megaBotGrants.id, grantId))
+    .limit(1);
+
+  if (!grantRow) {
+    return false;
+  }
+  if (grantRow.resourceIds.includes(resourceId)) {
+    return true;
+  }
+
+  const [registered] = await db
+    .select({ id: megaBotGrantResources.id })
+    .from(megaBotGrantResources)
+    .where(
+      and(
+        eq(megaBotGrantResources.grantId, grantId),
+        eq(megaBotGrantResources.resourceType, resourceType),
+        eq(megaBotGrantResources.resourceId, resourceId),
+      ),
+    )
+    .limit(1);
+
+  return registered !== undefined;
 }

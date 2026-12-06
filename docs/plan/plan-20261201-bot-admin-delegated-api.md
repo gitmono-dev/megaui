@@ -831,7 +831,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：Phase 0 全部 8/8 活动卡本地验证全绿，`bots`/`tokens`/`grants` 16/16 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 实现 `verifyBotGrant` 运行时动态交集计算与 `registerGrantResource` 事务内资源登记：实时计算 `effectiveScopes = grant.scopes ∩ bot.allowedScopes` 与 `effectivePathPrefixes = grant.pathPrefixes ∩ bot.allowedPathPrefixes`（按路径组件边界求交）；`effectiveScopes` 为空恒拒 `BOT_SCOPE_DENIED`，`effectivePathPrefixes` 为空对纯 Docs/Channels 或混合 Grant 的应用内能力放行、仅在 `mega2` 路径校验 helper 拒 `BOT_PATH_DENIED`。
 
@@ -847,20 +847,20 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-33` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-33` 已本地签名提交 `8185396`。）
 
-- [ ] `verifyBotGrant` 经 `timingSafeEqual` 拒绝哈希不匹配、已吊销、已过期或所属 Bot 非活跃的 Grant
-- [ ] `verifyBotGrant` 实时计算 `effectiveScopes = grant.scopes ∩ bot.allowedScopes`，交集为空时拒绝 `BOT_SCOPE_DENIED`
-- [ ] `verifyBotGrant` 按组件边界实时计算 `effectivePathPrefixes`（`/app` 不匹配 `/app2`）
-- [ ] 纯 Docs/Channels Grant 在 `effectivePathPrefixes` 为空时通过 `verifyBotGrant`
-- [ ] 混合 Grant 路径收紧至空时通过 `verifyBotGrant`（保留 `docs:write`/`channels:write`），而路径校验 helper 返回 `BOT_PATH_DENIED`
-- [ ] `registerGrantResource(tx, ...)` 在外部 Drizzle 事务内写入 `mega_bot_grant_resources`（随外层回滚一起回滚）
-- [ ] `hasGrantResourceAccess` 仅在 `grant.resourceIds` 或 `mega_bot_grant_resources` 命中目标 ID 时返回 `true`
+- [x] `verifyBotGrant` 经 `timingSafeEqual` 拒绝哈希不匹配、已吊销、已过期或所属 Bot 非活跃的 Grant
+- [x] `verifyBotGrant` 实时计算 `effectiveScopes = grant.scopes ∩ bot.allowedScopes`，交集为空时拒绝 `BOT_SCOPE_DENIED`
+- [x] `verifyBotGrant` 按组件边界实时计算 `effectivePathPrefixes`（`/app` 不匹配 `/app2`）
+- [x] 纯 Docs/Channels Grant 在 `effectivePathPrefixes` 为空时通过 `verifyBotGrant`
+- [x] 混合 Grant 路径收紧至空时通过 `verifyBotGrant`（保留 `docs:write`/`channels:write`），而路径校验 helper 返回 `BOT_PATH_DENIED`
+- [x] `registerGrantResource(tx, ...)` 在外部 Drizzle 事务内写入 `mega_bot_grant_resources`（随外层回滚一起回滚）
+- [x] `hasGrantResourceAccess` 仅在 `grant.resourceIds` 或 `mega_bot_grant_resources` 命中目标 ID 时返回 `true`
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/grants.test.ts --reporter=verbose`（覆盖动态收紧交集、纯/混合 Grant 空路径分流与同事务资源登记回滚）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/engine`（确认类型检查通过）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/grants.test.ts --reporter=verbose`（覆盖动态收紧交集、纯/混合 Grant 空路径分流与同事务资源登记回滚）
+- [x] `pnpm turbo run typecheck --filter=@megaui/engine`（确认类型检查通过）
 
 **Full-suite trigger:** none
 
@@ -3622,7 +3622,8 @@
 | `BOT-32` | `2026-12-06 01:59:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `updateBot`/`deactivateBot`（单事务级联吊销活跃 Token 与 Grant）/`reactivateBot`（不复活旧凭据）；`CI=true bots.test.ts` 9/9（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `b194bdb` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-19` | `2026-12-06 02:01:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `tokens.ts`（`pg_advisory_xact_lock` 2 槽并发锁、`mbot_` 32B CSPRNG + SHA-256 落库、`timingSafeEqual` 校验、`revokeBotToken`/`listBotTokens` 脱敏）；`CI=true tokens.test.ts` 3/3（6 并发竞争仅成功 2 槽、临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `7f77db8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-03` | `2026-12-06 02:03:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `grants.ts`（`1800s` 默认 TTL、`(0, 86400]` 硬上限、活跃 Bot scope 子集、路径组件边界、纯 Docs/Channels 空路径）；`CI=true grants.test.ts` 2/2（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎校验） | `5f787cd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-33` | `2026-12-06 02:04:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `issueBotGrant` `mgrant_` 32B CSPRNG + SHA-256 持久化、`listUserBotGrants`（本人隔离脱敏倒序）与 `revokeBotGrant`（非所有者 `403`、缺失 `404`）；`CI=true grants.test.ts` 3/3（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-33` | `2026-12-06 02:04:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `issueBotGrant` `mgrant_` 32B CSPRNG + SHA-256 持久化、`listUserBotGrants`（本人隔离脱敏倒序）与 `revokeBotGrant`（非所有者 `403`、缺失 `404`）；`CI=true grants.test.ts` 3/3（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `8185396` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
