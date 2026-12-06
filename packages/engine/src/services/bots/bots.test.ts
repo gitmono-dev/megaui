@@ -2,7 +2,12 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDatabaseClient } from "@megaui/database";
+import {
+  createDatabaseClient,
+  megaBotGrants,
+  megaBotTokens,
+} from "@megaui/database";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -12,7 +17,14 @@ import {
 } from "../../errors";
 import { seedMegaDatabase } from "../../seed";
 import { USERS } from "../../testing/fixtures";
-import { createBot, getBot, listBots } from "./bots";
+import {
+  createBot,
+  deactivateBot,
+  getBot,
+  listBots,
+  reactivateBot,
+  updateBot,
+} from "./bots";
 import { BOT_ERROR_CODES, BOT_SCOPES, BotSlugConflictError } from "./types";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -306,6 +318,170 @@ describe.skipIf(!adminDatabaseUrl)("bots service: createBot / getBot / listBots 
         expect(Object.keys(item)).not.toContain("grantHash");
         expect(Object.keys(item)).not.toContain("secret");
       }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("updates scopes/prefixes while leaving existing grant rows intact (BOT-32)", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const bot = await createBot(
+        client.db,
+        {
+          slug: "tighten-bot-32",
+          displayName: "Tighten Bot",
+          allowedScopes: ["code:read", "cl:read", "docs:write"],
+          allowedPathPrefixes: ["/apps/web", "/packages/core"],
+        },
+        USERS.tianjing.id,
+      );
+
+      await client.db.insert(megaBotGrants).values({
+        id: "bgrant_keep_unchanged",
+        botId: bot.id,
+        userId: USERS.tianjing.id,
+        label: "Existing Grant",
+        grantPrefix: "mgrant_keep1234",
+        grantHash: "a".repeat(64),
+        scopes: ["code:read", "cl:read", "docs:write"],
+        pathPrefixes: ["/apps/web"],
+        resourceIds: [],
+        expiresAt: new Date(Date.now() + 1800_000),
+      });
+
+      await expect(
+        updateBot(client.db, bot.id, { allowedScopes: ["bad:scope"] }),
+      ).rejects.toThrow(MegaBadRequestError);
+
+      await expect(
+        updateBot(client.db, bot.id, { allowedPathPrefixes: ["/apps/../bad"] }),
+      ).rejects.toThrow(MegaBadRequestError);
+
+      const updated = await updateBot(client.db, bot.id, {
+        displayName: "Tightened Bot",
+        allowedScopes: ["docs:write"],
+        allowedPathPrefixes: [],
+      });
+      expect(updated.displayName).toBe("Tightened Bot");
+      expect(updated.allowedScopes).toEqual(["docs:write"]);
+      expect(updated.allowedPathPrefixes).toEqual([]);
+
+      // Existing grant row remains untouched; runtime intersection handles tightening.
+      const [grantRow] = await client.db
+        .select()
+        .from(megaBotGrants)
+        .where(eq(megaBotGrants.id, "bgrant_keep_unchanged"));
+      expect(grantRow?.scopes).toEqual(["code:read", "cl:read", "docs:write"]);
+      expect(grantRow?.pathPrefixes).toEqual(["/apps/web"]);
+      expect(grantRow?.revokedAt).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("deactivates bot and cascades revocation to active tokens & grants in one txn, and reactivateBot does not resurrect them (BOT-32)", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const bot = await createBot(
+        client.db,
+        {
+          slug: "cascade-bot-32",
+          displayName: "Cascade Bot",
+          allowedScopes: ["code:read", "docs:write"],
+          allowedPathPrefixes: ["/"],
+        },
+        USERS.tianjing.id,
+      );
+
+      const oldRevokedAt = new Date("2026-01-01T00:00:00.000Z");
+      await client.db.insert(megaBotTokens).values([
+        {
+          id: "btok_active_1",
+          botId: bot.id,
+          label: "active-1",
+          tokenPrefix: "mbot_act1",
+          tokenHash: "1".repeat(64),
+          createdBy: USERS.tianjing.id,
+          revokedAt: null,
+        },
+        {
+          id: "btok_already_revoked",
+          botId: bot.id,
+          label: "revoked-old",
+          tokenPrefix: "mbot_old1",
+          tokenHash: "2".repeat(64),
+          createdBy: USERS.tianjing.id,
+          revokedAt: oldRevokedAt,
+        },
+      ]);
+
+      await client.db.insert(megaBotGrants).values([
+        {
+          id: "bgrant_active_1",
+          botId: bot.id,
+          userId: USERS.tianjing.id,
+          label: "active-grant",
+          grantPrefix: "mgrant_act1",
+          grantHash: "3".repeat(64),
+          scopes: ["code:read"],
+          pathPrefixes: ["/"],
+          resourceIds: [],
+          expiresAt: new Date(Date.now() + 1800_000),
+          revokedAt: null,
+        },
+        {
+          id: "bgrant_already_revoked",
+          botId: bot.id,
+          userId: USERS.tianjing.id,
+          label: "old-grant",
+          grantPrefix: "mgrant_old1",
+          grantHash: "4".repeat(64),
+          scopes: ["code:read"],
+          pathPrefixes: ["/"],
+          resourceIds: [],
+          expiresAt: new Date(Date.now() + 1800_000),
+          revokedAt: oldRevokedAt,
+        },
+      ]);
+
+      const deactivated = await deactivateBot(client.db, bot.id);
+      expect(deactivated.bot.status).toBe("disabled");
+      expect(deactivated.bot.disabledAt).not.toBeNull();
+      expect(deactivated.revokedTokenCount).toBe(1);
+      expect(deactivated.revokedGrantCount).toBe(1);
+
+      const tokensAfterDeactivate = await client.db
+        .select()
+        .from(megaBotTokens)
+        .where(eq(megaBotTokens.botId, bot.id));
+      expect(tokensAfterDeactivate.every((t) => t.revokedAt !== null)).toBe(true);
+      expect(
+        tokensAfterDeactivate.find((t) => t.id === "btok_already_revoked")?.revokedAt?.toISOString(),
+      ).toBe(oldRevokedAt.toISOString());
+
+      const grantsAfterDeactivate = await client.db
+        .select()
+        .from(megaBotGrants)
+        .where(eq(megaBotGrants.botId, bot.id));
+      expect(grantsAfterDeactivate.every((g) => g.revokedAt !== null)).toBe(true);
+
+      const reactivated = await reactivateBot(client.db, bot.id);
+      expect(reactivated.status).toBe("active");
+      expect(reactivated.disabledAt).toBeNull();
+
+      // Historical tokens & grants stay revoked after reactivation.
+      const tokensAfterReactivate = await client.db
+        .select()
+        .from(megaBotTokens)
+        .where(eq(megaBotTokens.botId, bot.id));
+      expect(tokensAfterReactivate.every((t) => t.revokedAt !== null)).toBe(true);
+
+      const grantsAfterReactivate = await client.db
+        .select()
+        .from(megaBotGrants)
+        .where(eq(megaBotGrants.botId, bot.id));
+      expect(grantsAfterReactivate.every((g) => g.revokedAt !== null)).toBe(true);
     } finally {
       await client.close();
     }

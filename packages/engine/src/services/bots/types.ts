@@ -114,3 +114,16 @@ export interface CreateBotInput {
   allowedScopes: readonly string[];
   allowedPathPrefixes?: readonly string[];
 }
+
+export interface UpdateBotInput {
+  displayName?: string;
+  description?: string | null;
+  allowedScopes?: readonly string[];
+  allowedPathPrefixes?: readonly string[];
+}
+
+export interface DeactivateBotResult {
+  bot: BotRecord;
+  revokedTokenCount: number;
+  revokedGrantCount: number;
+}

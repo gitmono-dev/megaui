@@ -1,13 +1,15 @@
 // BOT-02 (ADR-BOT-01 / DEP-SPB-06): Bot registration, lookup, listing, and input normalization.
 import { randomUUID } from "node:crypto";
 import {
+  megaBotGrants,
   megaBots,
   megaBotStatuses,
+  megaBotTokens,
   type Database,
   type MegaBot,
   type MegaBotStatus,
 } from "@megaui/database";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { MegaBadRequestError, MegaNotFoundError } from "../../errors";
 import {
   BOT_MAX_PATH_PREFIXES,
@@ -18,6 +20,8 @@ import {
   type BotRecord,
   type BotScope,
   type CreateBotInput,
+  type DeactivateBotResult,
+  type UpdateBotInput,
 } from "./types";
 
 const BOT_SCOPE_SET = new Set<string>(BOT_SCOPES);
@@ -262,4 +266,126 @@ export async function listBots(db: Database): Promise<BotRecord[]> {
     .orderBy(desc(megaBots.createdAt), desc(megaBots.id));
 
   return rows.map(mapBotRow);
+}
+
+export async function updateBot(
+  db: Database,
+  botId: string,
+  input: UpdateBotInput,
+): Promise<BotRecord> {
+  const patch: Partial<typeof megaBots.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  let hasField = false;
+  if (input.displayName !== undefined) {
+    patch.displayName = normalizeBotDisplayName(input.displayName);
+    hasField = true;
+  }
+  if (input.description !== undefined) {
+    patch.description = normalizeBotDescription(input.description);
+    hasField = true;
+  }
+  if (input.allowedScopes !== undefined) {
+    patch.allowedScopes = normalizeBotScopes(input.allowedScopes);
+    hasField = true;
+  }
+  if (input.allowedPathPrefixes !== undefined) {
+    patch.allowedPathPrefixes = normalizeBotPathPrefixes(
+      input.allowedPathPrefixes,
+    );
+    hasField = true;
+  }
+
+  if (!hasField) {
+    throw new MegaBadRequestError("At least one updatable bot field is required");
+  }
+
+  const [updated] = await db
+    .update(megaBots)
+    .set(patch)
+    .where(eq(megaBots.id, botId))
+    .returning();
+
+  if (!updated) {
+    throw new MegaNotFoundError("Bot", botId);
+  }
+  return mapBotRow(updated);
+}
+
+export async function deactivateBot(
+  db: Database,
+  botId: string,
+): Promise<DeactivateBotResult> {
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(megaBots)
+      .where(eq(megaBots.id, botId))
+      .limit(1);
+
+    if (!existing) {
+      throw new MegaNotFoundError("Bot", botId);
+    }
+
+    const now = new Date();
+    const [updatedBot] = await tx
+      .update(megaBots)
+      .set({
+        status: megaBotStatuses.DISABLED,
+        disabledAt: existing.disabledAt ?? now,
+        updatedAt: now,
+      })
+      .where(eq(megaBots.id, botId))
+      .returning();
+
+    const revokedTokens = await tx
+      .update(megaBotTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(megaBotTokens.botId, botId),
+          isNull(megaBotTokens.revokedAt),
+        ),
+      )
+      .returning({ id: megaBotTokens.id });
+
+    const revokedGrants = await tx
+      .update(megaBotGrants)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(megaBotGrants.botId, botId),
+          isNull(megaBotGrants.revokedAt),
+        ),
+      )
+      .returning({ id: megaBotGrants.id });
+
+    return {
+      bot: mapBotRow(updatedBot!),
+      revokedTokenCount: revokedTokens.length,
+      revokedGrantCount: revokedGrants.length,
+    };
+  });
+}
+
+export async function reactivateBot(
+  db: Database,
+  botId: string,
+): Promise<BotRecord> {
+  const now = new Date();
+  const [updated] = await db
+    .update(megaBots)
+    .set({
+      status: megaBotStatuses.ACTIVE,
+      disabledAt: null,
+      updatedAt: now,
+    })
+    .where(eq(megaBots.id, botId))
+    .returning();
+
+  if (!updated) {
+    throw new MegaNotFoundError("Bot", botId);
+  }
+  return mapBotRow(updated);
 }
