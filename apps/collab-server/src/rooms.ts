@@ -15,6 +15,7 @@ export interface ContainerDocRoom {
   kind: "container";
   containerType: typeof CONTAINER_TYPE_DOC;
   containerId: string;
+  botWriteEpoch: number;
   documentName: string;
 }
 
@@ -27,14 +28,35 @@ export interface CollectionChannelRoom {
 
 export type ParsedRoom = ContainerDocRoom | CollectionChannelRoom;
 
-function parseTypeAndId(rest: string): { type: string; id: string } | null {
+const DOC_EPOCH_SUFFIX_REGEX = /^e([1-9]\d*)$/;
+
+function parseCollectionTypeAndId(rest: string): { type: string; id: string } | null {
   const colon = rest.indexOf(":");
   if (colon <= 0 || colon === rest.length - 1) return null;
   const type = rest.slice(0, colon).trim();
   const id = rest.slice(colon + 1).trim();
   if (!type || !id) return null;
-  if (type.includes("/") || id.includes("/")) return null;
+  if (type.includes("/") || id.includes("/") || id.includes(":")) return null;
   return { type, id };
+}
+
+function parseDocContainerRest(
+  rest: string,
+): { containerId: string; botWriteEpoch: number } | null {
+  const parts = rest.split(":");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const type = parts[0]!.trim();
+  const id = parts[1]!.trim();
+  if (type !== CONTAINER_TYPE_DOC || !id || id.includes("/")) return null;
+  if (parts.length === 2) {
+    return { containerId: id, botWriteEpoch: 1 };
+  }
+  const suffix = parts[2]!;
+  const match = DOC_EPOCH_SUFFIX_REGEX.exec(suffix);
+  if (!match?.[1]) return null;
+  const epoch = Number(match[1]);
+  if (!Number.isSafeInteger(epoch) || epoch < 2) return null;
+  return { containerId: id, botWriteEpoch: epoch };
 }
 
 /**
@@ -44,7 +66,7 @@ export function parseRoomName(documentName: string): ParsedRoom | null {
   const trimmed = documentName.trim();
 
   if (trimmed.startsWith(COLLECTION_ROOM_PREFIX)) {
-    const parsed = parseTypeAndId(trimmed.slice(COLLECTION_ROOM_PREFIX.length));
+    const parsed = parseCollectionTypeAndId(trimmed.slice(COLLECTION_ROOM_PREFIX.length));
     if (!parsed || parsed.type !== COLLECTION_TYPE_CHANNEL) return null;
     return {
       kind: "collection",
@@ -55,12 +77,13 @@ export function parseRoomName(documentName: string): ParsedRoom | null {
   }
 
   if (!trimmed.startsWith(CONTAINER_ROOM_PREFIX)) return null;
-  const parsed = parseTypeAndId(trimmed.slice(CONTAINER_ROOM_PREFIX.length));
-  if (!parsed || parsed.type !== CONTAINER_TYPE_DOC) return null;
+  const parsedDoc = parseDocContainerRest(trimmed.slice(CONTAINER_ROOM_PREFIX.length));
+  if (!parsedDoc) return null;
   return {
     kind: "container",
     containerType: CONTAINER_TYPE_DOC,
-    containerId: parsed.id,
+    containerId: parsedDoc.containerId,
+    botWriteEpoch: parsedDoc.botWriteEpoch,
     documentName: trimmed,
   };
 }

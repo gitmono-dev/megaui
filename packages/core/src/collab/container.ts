@@ -12,8 +12,20 @@ export function buildContainerRoomName(containerType: string, containerId: strin
   return `${CONTAINER_ROOM_PREFIX}${containerType}:${containerId}`
 }
 
-export function buildDocContainerRoomName(docId: string): string {
-  return buildContainerRoomName(CONTAINER_TYPE_DOC, docId)
+export function buildDocContainerRoomName(docId: string, botWriteEpoch?: number): string {
+  const base = buildContainerRoomName(CONTAINER_TYPE_DOC, docId)
+  if (botWriteEpoch === undefined) {
+    return base
+  }
+  if (!Number.isInteger(botWriteEpoch) || botWriteEpoch <= 0) {
+    throw new RangeError(
+      `botWriteEpoch must be a positive integer, received ${String(botWriteEpoch)}`,
+    )
+  }
+  if (botWriteEpoch === 1) {
+    return base
+  }
+  return `${base}:e${botWriteEpoch}`
 }
 
 /**

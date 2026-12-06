@@ -1843,7 +1843,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 落地 `ADR-BOT-04` 分代房间隔离基座：扩展 `@megaui/core` `buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`，在 `botWriteEpoch === 1`（或省略）保持既有 `container:doc:{id}`，在 Bot 写入后（`botWriteEpoch >= 2`）使用 `container:doc:{id}:e{N}` 跨重启物理隔离新旧 `Y.Doc`；同步新增 `apps/collab-server/tsconfig.test.json`（写锁端点已拆出至 `BOT-37`/`BOT-42`，`server.ts` 接入已拆出至 `BOT-28`）。
 
@@ -1862,19 +1862,19 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-09` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `buildDocContainerRoomName(docId)` 与 `buildDocContainerRoomName(docId, 1)` 均返回既有格式 `container:doc:{docId}`
-- [ ] `buildDocContainerRoomName(docId, N)` 对正整数 `N >= 2` 返回 `container:doc:{docId}:e{N}`
-- [ ] `buildDocContainerRoomName` 对 `botWriteEpoch <= 0` 或非整数抛出异常
-- [ ] `parseRoomName("container:doc:{id}")` 返回 `{ kind: "container", containerType: "doc", containerId: id, botWriteEpoch: 1, documentName }`
-- [ ] `parseRoomName("container:doc:{id}:e{N}")`（`N >= 2`）返回剥离后缀的 `containerId: id` 与 `botWriteEpoch: N`
-- [ ] `parseRoomName` 拒绝 `:e0`、`:e1`、负整数、非数字后缀或多余冒号并返回 `null`
-- [ ] `apps/collab-server/tsconfig.test.json` 覆盖测试文件并通过 `tsc --noEmit`
+- [x] `buildDocContainerRoomName(docId)` 与 `buildDocContainerRoomName(docId, 1)` 均返回既有格式 `container:doc:{docId}`
+- [x] `buildDocContainerRoomName(docId, N)` 对正整数 `N >= 2` 返回 `container:doc:{docId}:e{N}`
+- [x] `buildDocContainerRoomName` 对 `botWriteEpoch <= 0` 或非整数抛出异常
+- [x] `parseRoomName("container:doc:{id}")` 返回 `{ kind: "container", containerType: "doc", containerId: id, botWriteEpoch: 1, documentName }`
+- [x] `parseRoomName("container:doc:{id}:e{N}")`（`N >= 2`）返回剥离后缀的 `containerId: id` 与 `botWriteEpoch: N`
+- [x] `parseRoomName` 拒绝 `:e0`、`:e1`、负整数、非数字后缀或多余冒号并返回 `null`
+- [x] `apps/collab-server/tsconfig.test.json` 覆盖测试文件并通过 `tsc --noEmit`
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/core/src/collab/container.test.ts --reporter=verbose`（断言 epoch 1 兼容、epoch >= 2 格式与非法 epoch 抛错）
-- [ ] `pnpm vitest run apps/collab-server/src/rooms.test.ts --reporter=verbose`（断言分代房间解析、`containerId` 剥离与 `:e0`/`:e1` 拒收）
-- [ ] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认单测类型检查零报错）
+- [x] `pnpm vitest run packages/core/src/collab/container.test.ts --reporter=verbose`（断言 epoch 1 兼容、epoch >= 2 格式与非法 epoch 抛错）
+- [x] `pnpm vitest run apps/collab-server/src/rooms.test.ts --reporter=verbose`（断言分代房间解析、`containerId` 剥离与 `:e0`/`:e1` 拒收）
+- [x] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认单测类型检查零报错）
 
 **Full-suite trigger:** T-1: 修改 `packages/core/**`
 
@@ -3636,7 +3636,8 @@
 | `BOT-36` | `2026-12-06 02:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `GET /api/mega/bot/v1/whoami`（零凭据回显、`Cache-Control: no-store`、实时收紧、`HSG` `/api/auth/get-session` 隔离返回 `null`）；`CI=true bot-api-whoami.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（`whoami` 响应结构） | `d991916` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-08` | `2026-12-06 02:36:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/mega2-proxy.ts`（60s HS256 `X-Mega-Service-Assertion` 注入、客户端敏感头剥离、`503 BOT_UPSTREAM_UNCONFIGURED`、有界超时状态/正文透传）与 `apps/web/app/api/mega/bot/v1/code/[...path]/route.ts`（8 条 `code:read` 精确白名单、5 条写路由与 `..` 拒 `403 BOT_ROUTE_FORBIDDEN`、组件边界 `403 BOT_PATH_DENIED`）；`CI=true bot-api-code.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.2 `code:read` 8 条代理白名单与硬禁写路由） | `8d88665` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-22` | `2026-12-06 02:38:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/cls/[...path]/route.ts`（8 条 `cl:read` + 3 条 `cl:collab_write` 代理至 `mega2` `/api/v1/cl/**`、`status=closed/merged` 拒 `403 BOT_CL_STATUS_FORBIDDEN`、硬禁与 `DEFER-BOT-04` 路由拒 `403 BOT_ROUTE_FORBIDDEN`）；`CI=true bot-api-cls.spec.ts` 1/1（1.65s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.3 CL 8 只读 + 3 协作写路由与 `DEFER-BOT-04`） | `7fbad1c` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-09` | `2026-12-06 02:40:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/traces/[...path]/route.ts`（9 条 `traces:read` GET 白名单、非 GET 拒 `405`、原样透传同形 `404`、仅记录元数据日志零 transcript 泄露）；`CI=true bot-api-traces.spec.ts` 1/1（1.43s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.4 `traces:read` 9 条只读代理与同形 `404`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-09` | `2026-12-06 02:40:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/traces/[...path]/route.ts`（9 条 `traces:read` GET 白名单、非 GET 拒 `405`、原样透传同形 `404`、仅记录元数据日志零 transcript 泄露）；`CI=true bot-api-traces.spec.ts` 1/1（1.43s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.4 `traces:read` 9 条只读代理与同形 `404`） | `bac11d6` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

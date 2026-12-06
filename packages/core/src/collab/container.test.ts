@@ -18,8 +18,22 @@ describe('buildContainerRoomName', () => {
 })
 
 describe('buildDocContainerRoomName', () => {
-  it('uses the doc container type constant', () => {
+  it('uses the doc container type constant when epoch is omitted or 1', () => {
     expect(buildDocContainerRoomName('doc-1')).toBe(buildContainerRoomName(CONTAINER_TYPE_DOC, 'doc-1'))
+    expect(buildDocContainerRoomName('doc-1', 1)).toBe('container:doc:doc-1')
+  })
+
+  it('appends :e{N} suffix for botWriteEpoch >= 2', () => {
+    expect(buildDocContainerRoomName('doc-1', 2)).toBe('container:doc:doc-1:e2')
+    expect(buildDocContainerRoomName('doc-1', 42)).toBe('container:doc:doc-1:e42')
+  })
+
+  it('throws on zero, negative, or non-integer botWriteEpoch', () => {
+    expect(() => buildDocContainerRoomName('doc-1', 0)).toThrow()
+    expect(() => buildDocContainerRoomName('doc-1', -1)).toThrow()
+    expect(() => buildDocContainerRoomName('doc-1', 1.5)).toThrow()
+    expect(() => buildDocContainerRoomName('doc-1', Number.NaN)).toThrow()
+    expect(() => buildDocContainerRoomName('doc-1', Number.POSITIVE_INFINITY)).toThrow()
   })
 })
 
