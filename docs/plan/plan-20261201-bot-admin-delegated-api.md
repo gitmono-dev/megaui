@@ -1493,7 +1493,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-api-auth.spec.ts` + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `apps/web/lib/bot-api/` 实现 `/api/mega/bot/v1/**` 统一鉴权中间件 `authenticateBotRequest(request, requiredScope, opts)`：双凭据强校验（`Authorization: Bearer mbot_*` + `X-Mega-Bot-Grant: mgrant_*`）、完全忽略人类 Cookie 且不调用 Better Auth `getSession`、经无会话 FSL-156 映射解析有效 `delegatorUsername`（禁用/缺映射返 `403 BOT_DELEGATOR_UNAVAILABLE`），并落实纯 Docs/Channels 与混合 Grant 的空 `effectivePathPrefixes` 分流规则（`whoami` 端点已拆出至 `BOT-36`）。
 
@@ -1509,21 +1509,21 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-07` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-07` 已本地签名提交 `0fca060`。）
 
-- [ ] `authenticateBotRequest` 对缺失或无效 `Authorization: Bearer mbot_*` 返回 `401 BOT_TOKEN_INVALID`
-- [ ] `authenticateBotRequest` 对缺失、过期、已吊销或所属 Bot 不匹配的 `X-Mega-Bot-Grant` 返回 `401 BOT_GRANT_INVALID`
-- [ ] `authenticateBotRequest` 忽略人类 Cookie 且不调用 Better Auth `getSession`
-- [ ] `authenticateBotRequest` 经无会话数据库查询解析委托人账户状态与 FSL-156 `delegatorUsername`（禁用或无映射返 `403 BOT_DELEGATOR_UNAVAILABLE`）
-- [ ] `authenticateBotRequest` 在 `requiredScope` 不在 `effectiveScopes` 中时返回 `403 BOT_SCOPE_DENIED`
-- [ ] `authenticateBotRequest` 在 `requirePathPrefix: true` 且 `effectivePathPrefixes` 为空或未命中边界时返回 `403 BOT_PATH_DENIED`
-- [ ] `authenticateBotRequest` 在 `requirePathPrefix: false` 时对空 `effectivePathPrefixes` 的纯或混合 Grant 放行
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `/api/mega/bot/v1/**` 双凭据头、错误码与空路径分流契约
+- [x] `authenticateBotRequest` 对缺失或无效 `Authorization: Bearer mbot_*` 返回 `401 BOT_TOKEN_INVALID`
+- [x] `authenticateBotRequest` 对缺失、过期、已吊销或所属 Bot 不匹配的 `X-Mega-Bot-Grant` 返回 `401 BOT_GRANT_INVALID`
+- [x] `authenticateBotRequest` 忽略人类 Cookie 且不调用 Better Auth `getSession`
+- [x] `authenticateBotRequest` 经无会话数据库查询解析委托人账户状态与 FSL-156 `delegatorUsername`（禁用或无映射返 `403 BOT_DELEGATOR_UNAVAILABLE`）
+- [x] `authenticateBotRequest` 在 `requiredScope` 不在 `effectiveScopes` 中时返回 `403 BOT_SCOPE_DENIED`
+- [x] `authenticateBotRequest` 在 `requirePathPrefix: true` 且 `effectivePathPrefixes` 为空或未命中边界时返回 `403 BOT_PATH_DENIED`
+- [x] `authenticateBotRequest` 在 `requirePathPrefix: false` 时对空 `effectivePathPrefixes` 的纯或混合 Grant 放行
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `/api/mega/bot/v1/**` 双凭据头、错误码与空路径分流契约
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-auth.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖双凭据 `401`、忽略 Cookie、禁用委托人 `403`、`BOT_SCOPE_DENIED`、`BOT_PATH_DENIED` 与混合 Grant 分流）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/bot-delegated-api.md` 链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-auth.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖双凭据 `401`、忽略 Cookie、禁用委托人 `403`、`BOT_SCOPE_DENIED`、`BOT_PATH_DENIED` 与混合 Grant 分流）
+- [x] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/bot-delegated-api.md` 链接有效）
 
 **Full-suite trigger:** none
 
@@ -3631,7 +3631,8 @@
 | `BOT-06` | `2026-12-06 02:20:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/bot-grants/**` 4 路由（纯人类 Cookie、`Cache-Control: no-store`、跨用户 `403`、非 Cookie 凭据头 `401`、`400` 边界校验）；`CI=true bot-grants.spec.ts` 1/1；`@megaui/web` typecheck & lint 全绿 | `N/A`（实现文档随 `BOT-20` 新建 `docs/implementation/bot-delegated-api.md`） | `698b0be` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-20` | `2026-12-06 02:22:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册设置页第 8 分区 `"bot-grants"`、`BotGrantsSection`（列表/一键吊销/零明文/零 Bot Token）与 `zh-CN`/`en` 键集；`bot-grants-section.test.tsx` + `settings-section.test.ts` + `bot-keys.test.ts` 全绿；`check-docs-links.sh` OK；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | 新建 `docs/implementation/bot-delegated-api.md`（设置页 `"bot-grants"` 分区与委托机制） | `4bb987f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-35` | `2026-12-06 02:25:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotGrantDialog`（默认 `1800s`/上限 `86400s`/无续期/Bot 子集约束/一次性 `mgrant_` + 倒计时 + 关闭清零）与真实 Playwright E2E `workspace-bot-grants.spec.ts`；单测 5/5；Playwright `workspace-bot-grants.spec.ts` 1/1（5.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；build + lint 全绿（**Phase 1 全部 7/7 完成**） | 新增 `apps/web/tests/e2e/catalog/workspace-bot-grants.md` 并同步 `TEST-CATALOG.md` | `92e63c7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-07` | `2026-12-06 02:28:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `assertion-jwt.ts`（60s HS256、`DEP-SPB-06` 6 项上限、4-scope 交集剥离、>=32B 密钥）与 `env.ts::getMega2BotAssertionConfig` 懒读；`assertion-jwt.test.ts` + `env-sample.test.ts` 全绿；`check-env-placeholders.sh` / `check-env-comments.sh` / `check-secret-keys.sh` / `check-docs-links.sh` 全 0；typecheck & lint 全绿 | 已同步 `env.example`、`.env.test.example` 与 `docs/configuration.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-07` | `2026-12-06 02:28:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `assertion-jwt.ts`（60s HS256、`DEP-SPB-06` 6 项上限、4-scope 交集剥离、>=32B 密钥）与 `env.ts::getMega2BotAssertionConfig` 懒读；`assertion-jwt.test.ts` + `env-sample.test.ts` 全绿；`check-env-placeholders.sh` / `check-env-comments.sh` / `check-secret-keys.sh` / `check-docs-links.sh` 全 0；typecheck & lint 全绿 | 已同步 `env.example`、`.env.test.example` 与 `docs/configuration.md` | `0fca060` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-21` | `2026-12-06 02:30:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/{auth,errors}.ts`（双凭据无会话鉴权、忽略 Cookie 不调 `getSession`、无会话 FSL-156 + 封禁检查、混合 Grant 空路径分流）；`CI=true bot-api-auth.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（双凭据网关与错误码） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

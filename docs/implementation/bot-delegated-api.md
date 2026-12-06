@@ -16,3 +16,17 @@
   - `effectiveScopes = grant.scopes ∩ bot.allowedScopes`；为空时所有路由拒绝 `403 BOT_SCOPE_DENIED`。
   - `effectivePathPrefixes = grant.pathPrefixes ∩ bot.allowedPathPrefixes`（按路径组件边界求交，`/app` 不匹配 `/app2`）；为空时仅阻断需要 `mega2` 仓库路径的路由（返回 `403 BOT_PATH_DENIED`），纯 Docs/Channels Grant 或混合 Grant 调用应用内 Docs/Channels 路由正常放行。
 - **范围边界：** 首期仅支持人类在设置页同步签发；外部 Agent 异步发起 Grant 审批流延后至 `DEFER-BOT-03`。
+
+## 2. 专用 Bot HTTP API 鉴权网关 `/api/mega/bot/v1/**`（BOT-21）
+
+所有 `/api/mega/bot/v1/**` 端点统一通过 `apps/web/lib/bot-api/auth.ts::authenticateBotRequest` 进行双凭据无会话鉴权，彻底隔离人类 Cookie 与 Better Auth：
+
+- **强制请求头：**
+  - `Authorization: Bearer mbot_*`：校验活跃 Bot Token（缺失/无效/已吊销/Bot 停用 → `401 BOT_TOKEN_INVALID`）。
+  - `X-Mega-Bot-Grant: mgrant_*`：校验归属同一 `bot_id` 的有效短期 Grant（缺失/无效/过期/已吊销/跨 Bot → `401 BOT_GRANT_INVALID`）。
+- **零人类会话耦合：** 网关完全忽略 `Cookie` 请求头，不调用 Better Auth `getSession`。
+- **无会话 FSL-156 委托人解析：** 直接按 `grant.userId` 查询 `user` 与 `feishu_identities` 核验账号未封禁并派生 `delegatorUsername`（飞书用户按 `fs_<userId>` 并经冲突核验；legacy 用户按 REF-10 规则派生）；账号禁用、缺失或无法映射时返回 `403 BOT_DELEGATOR_UNAVAILABLE`。
+- **作用域与空路径前缀分流：**
+  - `effectiveScopes` 为空或缺少路由所需作用域 → `403 BOT_SCOPE_DENIED`。
+  - `requirePathPrefix: true`（Mega2 Code / CL / Traces 路由）且 `effectivePathPrefixes` 为空或未覆盖目标路径组件边界 → `403 BOT_PATH_DENIED`。
+  - `requirePathPrefix: false`（`whoami` 及应用内 Docs / Channels 路由）对空 `effectivePathPrefixes` 的纯或混合 Grant 正常放行。
