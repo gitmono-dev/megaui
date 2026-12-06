@@ -1,5 +1,6 @@
 export {
   createBot,
+  deactivateBot,
   getBot,
   isMega2BotScope,
   listBots,
@@ -10,14 +11,27 @@ export {
   normalizeBotScopes,
   normalizeBotSlug,
   normalizeCanonicalPathPrefix,
+  reactivateBot,
+  updateBot,
 } from "./bots";
+export {
+  issueBotToken,
+  listBotTokens,
+  mapBotTokenRow,
+  revokeBotToken,
+  sha256Hex,
+  timingSafeHexEqual,
+  verifyBotToken,
+} from "./tokens";
 export {
   BOT_APP_SCOPES,
   BOT_ERROR_CODES,
+  BOT_MAX_ACTIVE_TOKENS,
   BOT_MAX_PATH_PREFIXES,
   BOT_MEGA2_SCOPES,
   BOT_SCOPES,
   BOT_SLUG_REGEX,
+  BOT_TOKEN_PREFIX,
   BotDisabledError,
   BotDmForbiddenError,
   BotPathDeniedError,
@@ -29,5 +43,11 @@ export {
   type BotMega2Scope,
   type BotRecord,
   type BotScope,
+  type BotTokenRecord,
   type CreateBotInput,
+  type DeactivateBotResult,
+  type IssueBotTokenInput,
+  type IssuedBotToken,
+  type UpdateBotInput,
+  type VerifiedBotToken,
 } from "./types";

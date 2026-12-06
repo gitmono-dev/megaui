@@ -127,3 +127,31 @@ export interface DeactivateBotResult {
   revokedTokenCount: number;
   revokedGrantCount: number;
 }
+
+export const BOT_TOKEN_PREFIX = "mbot_";
+export const BOT_MAX_ACTIVE_TOKENS = 2;
+
+export interface BotTokenRecord {
+  id: string;
+  botId: string;
+  label: string | null;
+  tokenPrefix: string;
+  createdBy: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface IssueBotTokenInput {
+  label?: string | null;
+}
+
+export interface IssuedBotToken {
+  token: BotTokenRecord;
+  plaintextToken: string;
+}
+
+export interface VerifiedBotToken {
+  token: BotTokenRecord;
+  bot: BotRecord;
+}
