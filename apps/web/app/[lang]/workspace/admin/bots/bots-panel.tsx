@@ -3,6 +3,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { getTranslation, type SupportedLocale } from "@megaui/i18n";
 
+import { BotTokenOnceDialog } from "./bot-token-once-dialog";
+
+export interface AdminBotTokenRow {
+  id: string;
+  botId: string;
+  label: string | null;
+  tokenPrefix: string;
+  createdBy: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
 export const ALL_BOT_SCOPES = [
   "code:read",
   "cl:read",
@@ -61,6 +74,90 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
 
   // Deactivate confirmation state
   const [confirmingDeactivateId, setConfirmingDeactivateId] = useState<string | null>(null);
+
+  // Token management state (BOT-34) — plaintext kept only in local component memory
+  const [expandedTokensBotId, setExpandedTokensBotId] = useState<string | null>(null);
+  const [tokensByBot, setTokensByBot] = useState<Record<string, readonly AdminBotTokenRow[]>>({});
+  const [newTokenLabel, setNewTokenLabel] = useState("");
+  const [confirmingRevokeTokenId, setConfirmingRevokeTokenId] = useState<string | null>(null);
+  const [oneTimePlaintextToken, setOneTimePlaintextToken] = useState<string | null>(null);
+
+  const clearOneTimeToken = useCallback(() => {
+    setOneTimePlaintextToken(null);
+  }, []);
+
+  const loadTokens = useCallback(async (botId: string) => {
+    const response = await fetch(`/api/mega/system-admin/bots/${botId}/tokens`, {
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      setError(`${labels.errorPrefix}: ${response.status}`);
+      return;
+    }
+    const payload = (await response.json()) as {
+      data: { tokens: readonly AdminBotTokenRow[] };
+    };
+    setTokensByBot((prev) => ({ ...prev, [botId]: payload.data.tokens }));
+  }, [labels.errorPrefix]);
+
+  const toggleTokensPanel = async (botId: string) => {
+    if (expandedTokensBotId === botId) {
+      setExpandedTokensBotId(null);
+      return;
+    }
+    setExpandedTokensBotId(botId);
+    setConfirmingRevokeTokenId(null);
+    setNewTokenLabel("");
+    await loadTokens(botId);
+  };
+
+  const handleIssueToken = async (botId: string) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/mega/system-admin/bots/${botId}/tokens`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          label: newTokenLabel.trim() ? newTokenLabel.trim() : null,
+        }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setError(body?.error?.message ?? `${labels.errorPrefix}: ${response.status}`);
+        return;
+      }
+      const payload = (await response.json()) as {
+        data: { token: AdminBotTokenRow; plaintextToken: string };
+      };
+      setNewTokenLabel("");
+      setOneTimePlaintextToken(payload.data.plaintextToken);
+      await loadTokens(botId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRevokeToken = async (botId: string, tokenId: string) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/mega/system-admin/bots/${botId}/tokens/${tokenId}/revoke`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        setError(`${labels.errorPrefix}: ${response.status}`);
+        return;
+      }
+      setConfirmingRevokeTokenId(null);
+      await loadTokens(botId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const loadBots = useCallback(async () => {
     setLoading(true);
@@ -191,6 +288,9 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
       }
       setConfirmingDeactivateId(null);
       await loadBots();
+      if (expandedTokensBotId === botId) {
+        await loadTokens(botId);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -351,6 +451,14 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  data-testid={`manage-tokens-btn-${bot.id}`}
+                  onClick={() => void toggleTokensPanel(bot.id)}
+                  className="rounded border px-2.5 py-1 text-xs"
+                >
+                  {expandedTokensBotId === bot.id ? labels.tokensHide : labels.tokensShow}
+                </button>
+                <button
+                  type="button"
                   onClick={() => startEdit(bot)}
                   className="rounded border px-2.5 py-1 text-xs"
                 >
@@ -475,9 +583,116 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
                 </div>
               </form>
             ) : null}
+
+            {expandedTokensBotId === bot.id ? (() => {
+              const tokens = tokensByBot[bot.id] ?? [];
+              const activeCount = tokens.filter((tk) => tk.revokedAt === null).length;
+              const slotsFull = activeCount >= 2;
+              const disabledBot = bot.status !== "active";
+              return (
+                <div
+                  data-testid={`bot-tokens-panel-${bot.id}`}
+                  className="space-y-3 rounded border bg-muted/15 p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-medium">
+                      {labels.tokensTitle}{" "}
+                      <span data-testid={`bot-token-slots-${bot.id}`} className="text-xs text-muted-foreground">
+                        ({activeCount}/2)
+                      </span>
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        name="tokenLabel"
+                        value={newTokenLabel}
+                        onChange={(e) => setNewTokenLabel(e.target.value)}
+                        placeholder={labels.tokenLabelPlaceholder}
+                        className="rounded border px-2 py-1 text-xs"
+                      />
+                      <button
+                        type="button"
+                        data-testid={`issue-token-btn-${bot.id}`}
+                        disabled={submitting || slotsFull || disabledBot}
+                        onClick={() => void handleIssueToken(bot.id)}
+                        className="rounded bg-primary px-2.5 py-1 text-xs text-primary-foreground disabled:opacity-50"
+                      >
+                        {labels.tokenIssue}
+                      </button>
+                    </div>
+                  </div>
+                  {slotsFull ? (
+                    <p data-testid={`slots-full-hint-${bot.id}`} className="text-xs text-amber-600">
+                      {labels.tokenSlotsFullHint}
+                    </p>
+                  ) : null}
+                  {disabledBot ? (
+                    <p className="text-xs text-muted-foreground">{labels.tokenBotDisabledHint}</p>
+                  ) : null}
+                  {tokens.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">{labels.tokensEmpty}</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs">
+                      {tokens.map((tk) => (
+                        <li
+                          key={tk.id}
+                          data-token-id={tk.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-1.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code className="font-mono">{tk.tokenPrefix}…</code>
+                            {tk.label ? <span>{tk.label}</span> : null}
+                            <span data-testid={`token-status-${tk.id}`} className="rounded bg-muted px-1.5 py-0.5">
+                              {tk.revokedAt ? labels.tokenStatusRevoked : labels.tokenStatusActive}
+                            </span>
+                            <span className="text-muted-foreground">{tk.createdAt}</span>
+                          </div>
+                          {tk.revokedAt === null ? (
+                            confirmingRevokeTokenId === tk.id ? (
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  data-testid={`confirm-revoke-token-${tk.id}`}
+                                  disabled={submitting}
+                                  onClick={() => void handleRevokeToken(bot.id, tk.id)}
+                                  className="rounded bg-destructive px-2 py-0.5 text-destructive-foreground"
+                                >
+                                  {labels.tokenRevokeConfirm}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmingRevokeTokenId(null)}
+                                  className="rounded border px-2 py-0.5"
+                                >
+                                  {labels.cancel}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`revoke-token-btn-${tk.id}`}
+                                onClick={() => setConfirmingRevokeTokenId(tk.id)}
+                                className="rounded border px-2 py-0.5 text-destructive"
+                              >
+                                {labels.tokenRevoke}
+                              </button>
+                            )
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })() : null}
           </article>
         ))}
       </section>
+
+      <BotTokenOnceDialog
+        locale={locale}
+        plaintextToken={oneTimePlaintextToken}
+        onClose={clearOneTimeToken}
+      />
     </main>
   );
 }

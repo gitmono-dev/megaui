@@ -1124,7 +1124,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-token-once-dialog.test.tsx` + `workspace-admin-bots.spec.ts` 真实 Playwright E2E + `check-docs-links.sh` + build/lint 全绿）
 
 **Description:** 为 `/[lang]/workspace/admin/bots` 补齐 2 槽 Token 管理面板与一次性明文展示弹窗（支持复制、关闭即清组件内存态、严禁写入 storage/URL/Query 缓存），并交付 Playwright E2E 及 `catalog/workspace-admin-bots.md` + `TEST-CATALOG.md` 同步（彻底承接 `DEFER-ADM-02` 展示要求）。
 
@@ -1140,23 +1140,23 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-05` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-05` 已本地签名提交 `a1a5a97`。）
 
-- [ ] Token 面板展示当前 Bot 活跃与已吊销 Token 的脱敏前缀、创建时间与状态
-- [ ] 活跃 Token 达到 2 槽上限时禁用签发按钮并提示先吊销旧槽位
-- [ ] 签发成功后一次性弹窗展示完整 `mbot_` 令牌
-- [ ] 一次性弹窗提供一键复制按钮以便管理员复制当次令牌
-- [ ] 关闭弹窗或卸载组件后立即清空内存态明文（刷新或重开不可复现）
-- [ ] 一次性明文绝不写入 `localStorage`、`sessionStorage`、URL 或 React Query 缓存
-- [ ] 吊销按钮确认后调用 `POST /api/mega/system-admin/bots/:id/tokens/:tokenId/revoke` 刷新槽位计数
-- [ ] Playwright E2E `workspace-admin-bots.spec.ts` 端到端跑通建 Bot、2 槽轮换、一次性弹窗关闭不可见与软停用级联
-- [ ] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-admin-bots.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
+- [x] Token 面板展示当前 Bot 活跃与已吊销 Token 的脱敏前缀、创建时间与状态
+- [x] 活跃 Token 达到 2 槽上限时禁用签发按钮并提示先吊销旧槽位
+- [x] 签发成功后一次性弹窗展示完整 `mbot_` 令牌
+- [x] 一次性弹窗提供一键复制按钮以便管理员复制当次令牌
+- [x] 关闭弹窗或卸载组件后立即清空内存态明文（刷新或重开不可复现）
+- [x] 一次性明文绝不写入 `localStorage`、`sessionStorage`、URL 或 React Query 缓存
+- [x] 吊销按钮确认后调用 `POST /api/mega/system-admin/bots/:id/tokens/:tokenId/revoke` 刷新槽位计数
+- [x] Playwright E2E `workspace-admin-bots.spec.ts` 端到端跑通建 Bot、2 槽轮换、一次性弹窗关闭不可见与软停用级联
+- [x] （ER-06 强制门，不计入 AC 上限）新增 `apps/web/tests/e2e/catalog/workspace-admin-bots.md` 并同步更新 `apps/web/tests/e2e/TEST-CATALOG.md`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/bot-token-once-dialog.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖关闭清内存与零 storage 落盘）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-admin-bots.spec.ts`（新增 `(new)` Playwright E2E 全绿）
-- [ ] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
+- [x] `pnpm vitest run apps/web/tests/unit/bot-token-once-dialog.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖关闭清内存与零 storage 落盘）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-admin-bots.spec.ts`（新增 `(new)` Playwright E2E 全绿）
+- [x] `bash scripts/check-docs-links.sh`（确认 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
 
 **Full-suite trigger:** none
 
@@ -3626,7 +3626,8 @@
 | `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | `49fbd57` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-04` | `2026-12-06 02:10:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/**` 5 路由（并补齐 `[...segments]/route.ts` `PATCH` 与 `Response` 透传 + `engine.ts::getBotsDomain`）；`CI=true system-admin-bots.spec.ts` 1/1（覆盖 CRUD/停用/启用/4 类审计/`401`/`403`/`409`）；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Bot 生命周期 BFF 与审计事件） | `9b8cb9a` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-27` | `2026-12-06 02:12:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/:id/tokens/**` 3 路由（2 槽轮换、`Cache-Control: no-store`、零明文/哈希审计）；`CI=true system-admin-bot-tokens.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Token 2 槽轮换与零明文审计） | `7ed72f8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-05` | `2026-12-06 02:14:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `/[lang]/workspace/admin/bots` 页面、`BotsPanel`（列表/创建/编辑/软停用确认/启用/403 守卫）、管理导航入口与 `zh-CN`/`en` 键集；`admin-bots-panel.test.tsx` 2/2；`bot-keys.test.ts` 1/1；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | `N/A`（E2E 目录随 `BOT-34` 同步） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-05` | `2026-12-06 02:14:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `/[lang]/workspace/admin/bots` 页面、`BotsPanel`（列表/创建/编辑/软停用确认/启用/403 守卫）、管理导航入口与 `zh-CN`/`en` 键集；`admin-bots-panel.test.tsx` 2/2；`bot-keys.test.ts` 1/1；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | `N/A`（E2E 目录随 `BOT-34` 同步） | `a1a5a97` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-34` | `2026-12-06 02:18:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotTokenOnceDialog`、2 槽轮换面板与真实 Next standalone + 隔离 PG Playwright E2E `workspace-admin-bots.spec.ts`；`bot-token-once-dialog.test.tsx` 2/2；`bot-keys.test.ts` 1/1；Playwright `workspace-admin-bots.spec.ts` 1/1（7.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；`@megaui/web` build + lint 全绿 | 新增 `apps/web/tests/e2e/catalog/workspace-admin-bots.md` 并同步 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（`DEFER-ADM-02` 管理端闭环） |
 
 ## Review log
 
