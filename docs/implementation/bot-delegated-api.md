@@ -80,4 +80,8 @@
 
 - **`POST /api/mega/bot/v1/docs`：** 仅要求 `docs:write`（纯/混合 Grant 空 `effectivePathPrefixes` 均可调用）；在单一 PostgreSQL 事务内执行 `createDoc(..., { tx, actorBotId })` 与 `registerGrantResource(tx, { resourceType: "doc" })`，成功返回 `201`（`Cache-Control: no-store`）及含 `id`、`bodyRevision: 1`、`botWriteEpoch: 1`、`actorBotId` 的文档对象。
 - **`GET /api/mega/bot/v1/docs/[id]`：** 校验 `docs:write`、当前 Grant 资源集（`mega_bot_grant_resources`）与委托人文档读权限（任一不满足返 `403`），返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`。
+- **`PUT /api/mega/bot/v1/docs/[id]`：** Bot 文档正文编辑端点（`BOT-23`）：
+  - 必填正整数 `expectedBodyRevision`（缺失或非法返 `400`），且需同时通过 `docs:write` 作用域、Grant 资源集与委托人写 ACL（缺任一项返 `403`）。
+  - 双层防覆盖围栏：写前经 `room-lock-client` 获取 `collab-server` 按 `docId` 写锁（遇活跃人类协作会话返 `409 DOC_ACTIVE_COLLAB_SESSION`，冲突锁返 `409 DOC_WRITE_LOCKED`，已配置但不可达 fail-closed 返 `503`）；PG `FOR UPDATE` 事务内执行 `SET LOCAL statement_timeout = 2000`、`expectedBodyRevision` 双列原子 CAS（过期回滚返 `409 DOC_REVISION_CONFLICT`）、`beforeCommit` 校验 `verifyRoomLock(docId, leaseId, 1500)` 及 `deadlineAt`（2500ms，任一失败回滚返 `409 DOC_WRITE_LOCK_LOST`）。
+  - 无论调用方是否传入 `summary`，成功均递增 `body_revision` 与 `bot_write_epoch`、写入 `actor_bot_id` 并强制落盘带 `actor_bot_id` 的 `mega_doc_versions` 快照（返回 `200`）；成功与失败路径均在 `finally` 调用 `releaseRoomLock`（成功时透传新 `committedBotWriteEpoch` 驱逐旧分代房间）。
 - **`DELETE /api/mega/bot/v1/docs/[id]`：** 永久禁止，返回 `405`（`Allow: GET, PUT`）。

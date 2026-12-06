@@ -2762,7 +2762,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true bot-api-docs-edit.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/web` typecheck/lint/depcruise 全绿）
 
 **Description:** 交付 `PUT /api/mega/bot/v1/docs/[id]`：强制调用方提供正整数 `expectedBodyRevision`（省略返 `400`），经 `BOT-38` 获取 `collab-server` 写锁（活跃人类在线返 `409 DOC_ACTIVE_COLLAB_SESSION`），在 PG `FOR UPDATE` 事务内执行 `beforeCommit` `verifyRoomLock(1500)`、`deadlineAt`（2500ms）与 `BOT-29` `expectedBodyRevision` 原子 CAS（更新正文、递增双列、强制落盘带 `actor_bot_id` 的 `mega_doc_versions` 快照），并在 `finally` 释放锁时传入 `committedBotWriteEpoch`。
 
@@ -2778,22 +2778,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-38` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-38` 已本地签名提交 `b3abdbd`。）
 
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 对缺失或非法 `expectedBodyRevision` 返回 `400`
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 缺少 `docs:write`、委托人文档写权限或 Grant 资源权限时返回 `403`
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 遇活跃人类协作会话时返回 `409 DOC_ACTIVE_COLLAB_SESSION` 且数据库零修改
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 在 `beforeCommit` 校验 `verifyRoomLock(docId, leaseId, 1500)` 失败或超 `deadlineAt` 时回滚返 `409 DOC_WRITE_LOCK_LOST`
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 当 `expectedBodyRevision` 过期时回滚返回 `409 DOC_REVISION_CONFLICT`
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 成功与失败路径均在 `finally` 调用 `releaseRoomLock`（成功时传新 `committedBotWriteEpoch`）
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 成功返回 `200`（含更新后的 `bodyRevision`、`botWriteEpoch`、`actorBotId`）
-- [ ] `PUT /api/mega/bot/v1/docs/[id]` 即使调用方省略 `summary` 也强制落盘带 `actorBotId` 的 `mega_doc_versions` 记录
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `PUT /docs/[id]` 必填 `expectedBodyRevision`、双层围栏与强制版本快照
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 对缺失或非法 `expectedBodyRevision` 返回 `400`
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 缺少 `docs:write`、委托人文档写权限或 Grant 资源权限时返回 `403`
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 遇活跃人类协作会话时返回 `409 DOC_ACTIVE_COLLAB_SESSION` 且数据库零修改
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 在 `beforeCommit` 校验 `verifyRoomLock(docId, leaseId, 1500)` 失败或超 `deadlineAt` 时回滚返 `409 DOC_WRITE_LOCK_LOST`
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 当 `expectedBodyRevision` 过期时回滚返回 `409 DOC_REVISION_CONFLICT`
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 成功与失败路径均在 `finally` 调用 `releaseRoomLock`（成功时传新 `committedBotWriteEpoch`）
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 成功返回 `200`（含更新后的 `bodyRevision`、`botWriteEpoch`、`actorBotId`）
+- [x] `PUT /api/mega/bot/v1/docs/[id]` 即使调用方省略 `summary` 也强制落盘带 `actorBotId` 的 `mega_doc_versions` 记录
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `PUT /docs/[id]` 必填 `expectedBodyRevision`、双层围栏与强制版本快照
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-edit.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖缺 `expectedBodyRevision` `400`、活跃房间 `409`、`verify` 失败回滚、并发人类抢写 `409`、强制版本快照与 `finally` 释放）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-edit.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖缺 `expectedBodyRevision` `400`、活跃房间 `409`、`verify` 失败回滚、并发人类抢写 `409`、强制版本快照与 `finally` 释放）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3649,7 +3649,8 @@
 | `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | `73e1410` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | `bee5a3f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-11` | `2026-12-06 03:13:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `POST /api/mega/bot/v1/docs`（单事务 `createDoc(tx, actorBotId)` + `registerGrantResource(tx)` 返回 `201`）与 `GET`/`DELETE` `/api/mega/bot/v1/docs/[id]`（校验 Grant 资源集 + 委托人 ACL、`DELETE` 返 `405`）；`CI=true bot-api-docs-create-read.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 Bot 文档新建与读取） | `123094b` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-38` | `2026-12-06 03:17:22 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `internal-bridge.ts` 新增 `postInternalJson<T>` 并新建 `room-lock-client.ts`（`acquireRoomLock`/`verifyRoomLock`/`releaseRoomLock`，`1500ms` 单次超时、透传 `409`、配置异常/5xx/超时 fail-closed 且零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`）并经 `@megaui/engine` 导出；`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22（28/28）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（内部引擎桥接，遵循 GC-02 单一事实源） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-38` | `2026-12-06 03:17:22 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `internal-bridge.ts` 新增 `postInternalJson<T>` 并新建 `room-lock-client.ts`（`acquireRoomLock`/`verifyRoomLock`/`releaseRoomLock`，`1500ms` 单次超时、透传 `409`、配置异常/5xx/超时 fail-closed 且零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`）并经 `@megaui/engine` 导出；`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22（28/28）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（内部引擎桥接，遵循 GC-02 单一事实源） | `b3abdbd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-23` | `2026-12-06 03:22:34 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `PUT /api/mega/bot/v1/docs/[id]`（必填正整数 `expectedBodyRevision`、scope/Grant/ACL 校验、`acquireRoomLock` 活跃会话 `409 DOC_ACTIVE_COLLAB_SESSION`、`beforeCommit` `verifyRoomLock(1500)`/`deadlineAt(2500)` 失败回滚 `409 DOC_WRITE_LOCK_LOST`、双列 CAS 过期 `409 DOC_REVISION_CONFLICT`、强制带 `actorBotId` 版本快照与 `finally` `releaseRoomLock` 透传新分代）；`CI=true bot-api-docs-edit.spec.ts` 1/1（2.68s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 `PUT /docs/[id]`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
