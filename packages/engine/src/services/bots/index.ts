@@ -15,6 +15,12 @@ export {
   updateBot,
 } from "./bots";
 export {
+  isPathCoveredByAnyPrefix,
+  isPathWithinPrefix,
+  issueBotGrant,
+  validateBotGrantRequest,
+} from "./grants";
+export {
   issueBotToken,
   listBotTokens,
   mapBotTokenRow,
@@ -26,6 +32,9 @@ export {
 export {
   BOT_APP_SCOPES,
   BOT_ERROR_CODES,
+  BOT_GRANT_DEFAULT_TTL_SECONDS,
+  BOT_GRANT_MAX_TTL_SECONDS,
+  BOT_GRANT_PREFIX,
   BOT_MAX_ACTIVE_TOKENS,
   BOT_MAX_PATH_PREFIXES,
   BOT_MEGA2_SCOPES,
@@ -46,8 +55,10 @@ export {
   type BotTokenRecord,
   type CreateBotInput,
   type DeactivateBotResult,
+  type IssueBotGrantInput,
   type IssueBotTokenInput,
   type IssuedBotToken,
   type UpdateBotInput,
+  type ValidatedBotGrantRequest,
   type VerifiedBotToken,
 } from "./types";

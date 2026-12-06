@@ -155,3 +155,27 @@ export interface VerifiedBotToken {
   token: BotTokenRecord;
   bot: BotRecord;
 }
+
+export const BOT_GRANT_PREFIX = "mgrant_";
+export const BOT_GRANT_DEFAULT_TTL_SECONDS = 1800; // 30m
+export const BOT_GRANT_MAX_TTL_SECONDS = 86400; // 24h
+
+export interface IssueBotGrantInput {
+  botId: string;
+  label?: string | null;
+  scopes: readonly string[];
+  pathPrefixes?: readonly string[];
+  resourceIds?: readonly string[];
+  ttlSeconds?: number;
+}
+
+export interface ValidatedBotGrantRequest {
+  bot: BotRecord;
+  userId: string;
+  label: string | null;
+  scopes: BotScope[];
+  pathPrefixes: string[];
+  resourceIds: string[];
+  ttlSeconds: number;
+  expiresAt: Date;
+}

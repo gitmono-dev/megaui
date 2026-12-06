@@ -692,7 +692,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`grants.test.ts` 2/2 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 在 `services/bots/grants.ts` 实现 `issueBotGrant` 的前置校验：默认 TTL `30m`、硬上限 `24h`（无续期接口）、`scopes` 非空且严格为活跃 Bot `allowedScopes` 子集、含 `mega2` 作用域时 `pathPrefixes` 非空且落于 Bot 组件边界内（纯 Docs/Channels Grant 允许空 `pathPrefixes`；持久化/列举/吊销已拆出至 `BOT-33`，运行时交集已拆出至 `BOT-26`）。
 
@@ -709,20 +709,20 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-19` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-19` 已本地签名提交 `7f77db8`。）
 
-- [ ] `issueBotGrant` 在省略 `ttlSeconds` 时默认设置 `1800` 秒（`30m`）有效期
-- [ ] `issueBotGrant` 对 `ttlSeconds <= 0` 返回 `400`
-- [ ] `issueBotGrant` 对 `ttlSeconds > 86400`（`24h`）返回 `400`
-- [ ] `issueBotGrant` 对空 `scopes` 或越出目标 Bot `allowedScopes` 的项返回 `400`
-- [ ] `issueBotGrant` 对已停用目标 Bot 返回 `409 BOT_DISABLED`
-- [ ] `issueBotGrant` 对含任一 `mega2` 作用域的请求校验 `pathPrefixes` 非空且处于 Bot `allowedPathPrefixes` 组件边界内
-- [ ] `issueBotGrant` 允许纯 Docs/Channels Grant 使用空数组 `pathPrefixes: []`
+- [x] `issueBotGrant` 在省略 `ttlSeconds` 时默认设置 `1800` 秒（`30m`）有效期
+- [x] `issueBotGrant` 对 `ttlSeconds <= 0` 返回 `400`
+- [x] `issueBotGrant` 对 `ttlSeconds > 86400`（`24h`）返回 `400`
+- [x] `issueBotGrant` 对空 `scopes` 或越出目标 Bot `allowedScopes` 的项返回 `400`
+- [x] `issueBotGrant` 对已停用目标 Bot 返回 `409 BOT_DISABLED`
+- [x] `issueBotGrant` 对含任一 `mega2` 作用域的请求校验 `pathPrefixes` 非空且处于 Bot `allowedPathPrefixes` 组件边界内
+- [x] `issueBotGrant` 允许纯 Docs/Channels Grant 使用空数组 `pathPrefixes: []`
 
 **Verification:**
 
-- [ ] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/grants.test.ts --reporter=verbose`（新增 `(new)` 测试覆盖 TTL、scope 子集、路径边界与纯 Docs/Channels 空路径校验）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/engine`（确认类型检查通过）
+- [x] `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run packages/engine/src/services/bots/grants.test.ts --reporter=verbose`（新增 `(new)` 测试覆盖 TTL、scope 子集、路径边界与纯 Docs/Channels 空路径校验）
+- [x] `pnpm turbo run typecheck --filter=@megaui/engine`（确认类型检查通过）
 
 **Full-suite trigger:** none
 
@@ -3620,7 +3620,8 @@
 | `BOT-31` | `2026-12-06 01:54:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `drizzle-kit generate --custom` 生成 `0034_bot_delete_triggers.sql` + `0034_snapshot.json`（`mega_forbid_bot_table_mutation()` 覆盖 3 表 `BEFORE DELETE`/`BEFORE TRUNCATE` + `mega_bot_grant_resources` `BEFORE TRUNCATE`，零硬编码角色）；`CI=true migrate.test.ts` 32/32；`CI=true role-scope.test.ts` 71/71（`rs_bot_runtime` 拒绝 `DELETE`/`TRUNCATE`/`DISABLE TRIGGER`）；`check-docs-links.sh` 142 链接 OK；命中 `T-1, T-3` 跑通全仓 `CMD-01`/`03`/`02`/`05`（388 passed / 4 skipped，3598 passed / 6 skipped，0 failed，临时 PG 按 ER-14 销毁） | 已成对同步 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md`（142 链接 OK） | `8d9d88bdc7e4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（前置 CI `tmpfs` 修复 `6d87604eab89`） |
 | `BOT-02` | `2026-12-06 01:57:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `packages/engine/src/services/bots/{types,bots,index}.ts` 并由 `packages/engine/src/index.ts` 导出（同步 `DEP-SPB-06` `bot_slug` `^[a-z0-9][a-z0-9._-]{1,62}$` 与 `<=64` 规范路径上限）；`CI=true bots.test.ts` 7/7（730ms，临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `cad6c17` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-32` | `2026-12-06 01:59:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `updateBot`/`deactivateBot`（单事务级联吊销活跃 Token 与 Grant）/`reactivateBot`（不复活旧凭据）；`CI=true bots.test.ts` 9/9（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `b194bdb` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-19` | `2026-12-06 02:01:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `tokens.ts`（`pg_advisory_xact_lock` 2 槽并发锁、`mbot_` 32B CSPRNG + SHA-256 落库、`timingSafeEqual` 校验、`revokeBotToken`/`listBotTokens` 脱敏）；`CI=true tokens.test.ts` 3/3（6 并发竞争仅成功 2 槽、临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-19` | `2026-12-06 02:01:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `tokens.ts`（`pg_advisory_xact_lock` 2 槽并发锁、`mbot_` 32B CSPRNG + SHA-256 落库、`timingSafeEqual` 校验、`revokeBotToken`/`listBotTokens` 脱敏）；`CI=true tokens.test.ts` 3/3（6 并发竞争仅成功 2 槽、临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `7f77db8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-03` | `2026-12-06 02:03:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `grants.ts`（`1800s` 默认 TTL、`(0, 86400]` 硬上限、活跃 Bot scope 子集、路径组件边界、纯 Docs/Channels 空路径）；`CI=true grants.test.ts` 2/2（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎校验） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
