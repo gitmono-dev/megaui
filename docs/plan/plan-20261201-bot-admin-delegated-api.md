@@ -1985,7 +1985,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 在 `room-lock.ts` 与 `internal-api.ts` 补齐 `POST /internal/room-lock/verify`（接受 `minRemainingMs` 并返回 `{ valid, remainingMs, expiresAt }`）与 `POST /internal/room-lock/release`（幂等释放匹配 `leaseId`；携带 `committedBotWriteEpoch` 时单调推进 `minBotWriteEpoch[docId]` 并主动断开旧分代残留连接），同样复用 `internal-api.ts:32` `timingSafeTokenEqual`。
 
@@ -2003,17 +2003,17 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-37` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `POST /internal/room-lock/verify` 当租约匹配且 `remainingMs >= minRemainingMs` 时返回 `{ valid: true, remainingMs, expiresAt }`
-- [ ] `POST /internal/room-lock/verify` 当租约缺失、不匹配、已过期或 `remainingMs < minRemainingMs` 时返回 `valid: false` 及 `remainingMs`（下限 `0`）
-- [ ] `POST /internal/room-lock/release` 释放匹配 `leaseId` 的活跃锁返回 `200`（不匹配或已过期时不误删他人租约）
-- [ ] `POST /internal/room-lock/release` 携带 `committedBotWriteEpoch` 时将 `minBotWriteEpoch[docId]` 单调推进至 `max(prev, committedBotWriteEpoch)`
-- [ ] `POST /internal/room-lock/release` 携带 `committedBotWriteEpoch` 时主动断开该 `docId` 下分代低于该值的残留连接
-- [ ] `verify` 与 `release` 经 `internal-api.ts:32` `timingSafeTokenEqual` 拒绝缺失或错误 Bearer 头返回 `401`
+- [x] `POST /internal/room-lock/verify` 当租约匹配且 `remainingMs >= minRemainingMs` 时返回 `{ valid: true, remainingMs, expiresAt }`
+- [x] `POST /internal/room-lock/verify` 当租约缺失、不匹配、已过期或 `remainingMs < minRemainingMs` 时返回 `valid: false` 及 `remainingMs`（下限 `0`）
+- [x] `POST /internal/room-lock/release` 释放匹配 `leaseId` 的活跃锁返回 `200`（不匹配或已过期时不误删他人租约）
+- [x] `POST /internal/room-lock/release` 携带 `committedBotWriteEpoch` 时将 `minBotWriteEpoch[docId]` 单调推进至 `max(prev, committedBotWriteEpoch)`
+- [x] `POST /internal/room-lock/release` 携带 `committedBotWriteEpoch` 时主动断开该 `docId` 下分代低于该值的残留连接
+- [x] `verify` 与 `release` 经 `internal-api.ts:32` `timingSafeTokenEqual` 拒绝缺失或错误 Bearer 头返回 `401`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/collab-server/tests/unit/room-lock.test.ts --reporter=verbose`（覆盖 `verify` 余量边界、`release` 幂等、单调 `minBotWriteEpoch` 与旧分代连接驱逐）
-- [ ] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认类型检查通过）
+- [x] `pnpm vitest run apps/collab-server/tests/unit/room-lock.test.ts --reporter=verbose`（覆盖 `verify` 余量边界、`release` 幂等、单调 `minBotWriteEpoch` 与旧分代连接驱逐）
+- [x] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认类型检查通过）
 
 **Full-suite trigger:** none
 
@@ -3638,7 +3638,8 @@
 | `BOT-22` | `2026-12-06 02:38:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/cls/[...path]/route.ts`（8 条 `cl:read` + 3 条 `cl:collab_write` 代理至 `mega2` `/api/v1/cl/**`、`status=closed/merged` 拒 `403 BOT_CL_STATUS_FORBIDDEN`、硬禁与 `DEFER-BOT-04` 路由拒 `403 BOT_ROUTE_FORBIDDEN`）；`CI=true bot-api-cls.spec.ts` 1/1（1.65s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.3 CL 8 只读 + 3 协作写路由与 `DEFER-BOT-04`） | `7fbad1c` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-09` | `2026-12-06 02:40:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/traces/[...path]/route.ts`（9 条 `traces:read` GET 白名单、非 GET 拒 `405`、原样透传同形 `404`、仅记录元数据日志零 transcript 泄露）；`CI=true bot-api-traces.spec.ts` 1/1（1.43s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.4 `traces:read` 9 条只读代理与同形 `404`） | `bac11d6` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `f96bbe4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `055f984` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

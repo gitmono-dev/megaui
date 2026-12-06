@@ -13,11 +13,19 @@ interface FakeDocument {
   getConnectionsCount: () => number;
 }
 
-function makeFakeHocuspocus(entries: Array<[string, number]> = []): Hocuspocus {
+function makeFakeHocuspocus(
+  entries: Array<[string, number]> = [],
+  closedRooms: string[] = [],
+): Hocuspocus {
   const documents = new Map<string, FakeDocument>(
     entries.map(([name, count]) => [name, { getConnectionsCount: () => count }]),
   );
-  return { documents } as unknown as Hocuspocus;
+  return {
+    documents,
+    closeConnections: (documentName?: string) => {
+      if (documentName) closedRooms.push(documentName);
+    },
+  } as unknown as Hocuspocus;
 }
 
 async function invokeInternalPost(input: {
@@ -181,5 +189,153 @@ describe("BOT-37 POST /internal/room-lock/acquire & DocRoomLockManager", () => {
     });
     expect(afterExpiry.status).toBe(200);
     expect((afterExpiry.json.data as { leaseId: string }).leaseId).toBe("lease-2");
+  });
+});
+
+describe("BOT-42 POST /internal/room-lock/{verify,release} & epoch eviction", () => {
+  it("rejects missing or invalid Bearer token on verify and release with 401", async () => {
+    const roomLocks = new DocRoomLockManager();
+    for (const path of ["/internal/room-lock/verify", "/internal/room-lock/release"]) {
+      const missing = await invokeInternalPost({
+        path,
+        body: { docId: "doc-1", leaseId: "lease-1" },
+        roomLocks,
+      });
+      expect(missing.status).toBe(401);
+
+      const wrong = await invokeInternalPost({
+        path,
+        body: { docId: "doc-1", leaseId: "lease-1" },
+        authorization: "Bearer bad",
+        roomLocks,
+      });
+      expect(wrong.status).toBe(401);
+    }
+  });
+
+  it("verifies lease remainingMs against minRemainingMs and handles missing/mismatched/expired leases", async () => {
+    let nowMs = 1_700_000_000_000;
+    const roomLocks = new DocRoomLockManager({ now: () => nowMs });
+    const auth = `Bearer ${INTERNAL_TOKEN}`;
+
+    // Missing lease -> valid: false, remainingMs: 0
+    const missing = await invokeInternalPost({
+      path: "/internal/room-lock/verify",
+      body: { docId: "doc-v", leaseId: "lease-1", minRemainingMs: 1000 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(missing.status).toBe(200);
+    expect(missing.json.data).toEqual({ valid: false, remainingMs: 0, expiresAt: null });
+
+    // Acquire 5000ms lease
+    await invokeInternalPost({
+      path: "/internal/room-lock/acquire",
+      body: { docId: "doc-v", leaseId: "lease-1", ttlMs: 5000 },
+      authorization: auth,
+      roomLocks,
+    });
+
+    // Matching lease with enough remainingMs -> valid: true
+    nowMs += 1500;
+    const ok = await invokeInternalPost({
+      path: "/internal/room-lock/verify",
+      body: { docId: "doc-v", leaseId: "lease-1", minRemainingMs: 2500 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.json.data).toMatchObject({ valid: true, remainingMs: 3500 });
+
+    // Mismatched leaseId -> valid: false, remainingMs: 0
+    const mismatch = await invokeInternalPost({
+      path: "/internal/room-lock/verify",
+      body: { docId: "doc-v", leaseId: "lease-other", minRemainingMs: 100 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(mismatch.json.data).toEqual({ valid: false, remainingMs: 0, expiresAt: null });
+
+    // RemainingMs < minRemainingMs -> valid: false with remainingMs >= 0
+    nowMs += 2000; // 1500ms left
+    const tooShort = await invokeInternalPost({
+      path: "/internal/room-lock/verify",
+      body: { docId: "doc-v", leaseId: "lease-1", minRemainingMs: 2500 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(tooShort.json.data).toMatchObject({ valid: false, remainingMs: 1500 });
+
+    // Expired -> valid: false, remainingMs: 0
+    nowMs += 2000;
+    const expired = await invokeInternalPost({
+      path: "/internal/room-lock/verify",
+      body: { docId: "doc-v", leaseId: "lease-1", minRemainingMs: 0 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(expired.json.data).toEqual({ valid: false, remainingMs: 0, expiresAt: null });
+  });
+
+  it("releases matching lease safely, advances minBotWriteEpoch monotonically, and evicts stale epoch rooms", async () => {
+    const roomLocks = new DocRoomLockManager();
+    const auth = `Bearer ${INTERNAL_TOKEN}`;
+
+    await invokeInternalPost({
+      path: "/internal/room-lock/acquire",
+      body: { docId: "doc-r", leaseId: "lease-owner", ttlMs: 5000 },
+      authorization: auth,
+      roomLocks,
+    });
+
+    // Wrong leaseId does NOT release owner's lock
+    const wrongRelease = await invokeInternalPost({
+      path: "/internal/room-lock/release",
+      body: { docId: "doc-r", leaseId: "lease-attacker" },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(wrongRelease.status).toBe(200);
+    expect((wrongRelease.json.data as { released: boolean }).released).toBe(false);
+    expect(roomLocks.hasActiveLock("doc-r")).toBe(true);
+
+    // Owner release with committedBotWriteEpoch = 3 evicts epoch 1 & 2 rooms, leaves epoch 3 & unrelated doc untouched
+    const closedRooms: string[] = [];
+    const fakeHp = makeFakeHocuspocus(
+      [
+        ["container:doc:doc-r", 1],
+        ["container:doc:doc-r:e2", 1],
+        ["container:doc:doc-r:e3", 1],
+        ["container:doc:other-doc", 1],
+      ],
+      closedRooms,
+    );
+    const ownerRelease = await invokeInternalPost({
+      path: "/internal/room-lock/release",
+      body: { docId: "doc-r", leaseId: "lease-owner", committedBotWriteEpoch: 3 },
+      authorization: auth,
+      hocuspocus: fakeHp,
+      roomLocks,
+    });
+    expect(ownerRelease.status).toBe(200);
+    expect(ownerRelease.json.data).toEqual({
+      released: true,
+      minBotWriteEpoch: 3,
+      evictedRooms: ["container:doc:doc-r", "container:doc:doc-r:e2"],
+    });
+    expect(closedRooms).toEqual(["container:doc:doc-r", "container:doc:doc-r:e2"]);
+    expect(roomLocks.hasActiveLock("doc-r")).toBe(false);
+    expect(roomLocks.getMinBotWriteEpoch("doc-r")).toBe(3);
+
+    // Monotonicity: smaller committedBotWriteEpoch=2 cannot regress minBotWriteEpoch below 3
+    const monotonicCheck = await invokeInternalPost({
+      path: "/internal/room-lock/release",
+      body: { docId: "doc-r", leaseId: "lease-owner", committedBotWriteEpoch: 2 },
+      authorization: auth,
+      roomLocks,
+    });
+    expect(monotonicCheck.status).toBe(200);
+    expect((monotonicCheck.json.data as { minBotWriteEpoch: number }).minBotWriteEpoch).toBe(3);
+    expect(roomLocks.getMinBotWriteEpoch("doc-r")).toBe(3);
   });
 });

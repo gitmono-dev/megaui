@@ -29,15 +29,55 @@ export type AcquireRoomLockResult =
 
 export interface LockInspectableHocuspocus {
   readonly documents: Pick<Hocuspocus["documents"], "entries">;
+  closeConnections?: (documentName?: string) => void;
 }
+
+export type VerifyRoomLockResult =
+  | {
+      readonly ok: true;
+      readonly valid: boolean;
+      readonly remainingMs: number;
+      readonly expiresAt: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly status: 400;
+      readonly code: "BAD_REQUEST";
+      readonly message: string;
+    };
+
+export type ReleaseRoomLockResult =
+  | {
+      readonly ok: true;
+      readonly released: boolean;
+      readonly minBotWriteEpoch: number;
+      readonly evictedRooms: string[];
+    }
+  | {
+      readonly ok: false;
+      readonly status: 400;
+      readonly code: "BAD_REQUEST";
+      readonly message: string;
+    };
 
 export class DocRoomLockManager {
   private readonly locks = new Map<string, DocWriteLockRecord>();
   private readonly inFlightAdmissions = new Map<string, Map<string, number>>();
+  private readonly minBotWriteEpochs = new Map<string, number>();
   private readonly now: () => number;
 
   constructor(options: { now?: () => number } = {}) {
     this.now = options.now ?? (() => Date.now());
+  }
+
+  getMinBotWriteEpoch(docId: string): number {
+    return this.minBotWriteEpochs.get(docId) ?? 1;
+  }
+
+  resetAll(): void {
+    this.locks.clear();
+    this.inFlightAdmissions.clear();
+    this.minBotWriteEpochs.clear();
   }
 
   private pruneDoc(docId: string, nowMs: number): void {
@@ -196,6 +236,137 @@ export class DocRoomLockManager {
       ok: true,
       leaseId,
       expiresAt: new Date(expiresAtMs).toISOString(),
+    };
+  }
+
+  verify(input: {
+    docId: unknown;
+    leaseId: unknown;
+    minRemainingMs?: unknown;
+  }): VerifyRoomLockResult {
+    const docId = typeof input.docId === "string" ? input.docId.trim() : "";
+    const leaseId = typeof input.leaseId === "string" ? input.leaseId.trim() : "";
+    if (!docId || !leaseId) {
+      return {
+        ok: false,
+        status: 400,
+        code: "BAD_REQUEST",
+        message: "docId and leaseId must be non-empty strings",
+      };
+    }
+
+    let minRemainingMs = 0;
+    if (input.minRemainingMs !== undefined) {
+      if (
+        typeof input.minRemainingMs !== "number" ||
+        !Number.isFinite(input.minRemainingMs) ||
+        input.minRemainingMs < 0
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          code: "BAD_REQUEST",
+          message: "minRemainingMs must be a non-negative number",
+        };
+      }
+      minRemainingMs = input.minRemainingMs;
+    }
+
+    const nowMs = this.now();
+    this.pruneDoc(docId, nowMs);
+    const active = this.locks.get(docId);
+    if (!active || active.leaseId !== leaseId) {
+      return {
+        ok: true,
+        valid: false,
+        remainingMs: 0,
+        expiresAt: null,
+      };
+    }
+
+    const remainingMs = Math.max(0, active.expiresAtMs - nowMs);
+    const valid = remainingMs > 0 && remainingMs >= minRemainingMs;
+    return {
+      ok: true,
+      valid,
+      remainingMs,
+      expiresAt: new Date(active.expiresAtMs).toISOString(),
+    };
+  }
+
+  release(
+    input: {
+      docId: unknown;
+      leaseId: unknown;
+      committedBotWriteEpoch?: unknown;
+    },
+    hocuspocus: LockInspectableHocuspocus,
+  ): ReleaseRoomLockResult {
+    const docId = typeof input.docId === "string" ? input.docId.trim() : "";
+    const leaseId = typeof input.leaseId === "string" ? input.leaseId.trim() : "";
+    if (!docId || !leaseId) {
+      return {
+        ok: false,
+        status: 400,
+        code: "BAD_REQUEST",
+        message: "docId and leaseId must be non-empty strings",
+      };
+    }
+
+    let committedEpoch: number | undefined;
+    if (input.committedBotWriteEpoch !== undefined) {
+      if (
+        typeof input.committedBotWriteEpoch !== "number" ||
+        !Number.isInteger(input.committedBotWriteEpoch) ||
+        input.committedBotWriteEpoch < 1
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          code: "BAD_REQUEST",
+          message: "committedBotWriteEpoch must be a positive integer",
+        };
+      }
+      committedEpoch = input.committedBotWriteEpoch;
+    }
+
+    const nowMs = this.now();
+    this.pruneDoc(docId, nowMs);
+
+    let released = false;
+    const active = this.locks.get(docId);
+    if (active && active.leaseId === leaseId) {
+      this.locks.delete(docId);
+      released = true;
+    }
+
+    const prevMin = this.minBotWriteEpochs.get(docId) ?? 1;
+    let nextMin = prevMin;
+    const evictedRooms: string[] = [];
+
+    if (committedEpoch !== undefined) {
+      nextMin = Math.max(prevMin, committedEpoch);
+      this.minBotWriteEpochs.set(docId, nextMin);
+
+      for (const [roomName] of hocuspocus.documents.entries()) {
+        const parsed = parseRoomName(roomName);
+        if (
+          parsed &&
+          parsed.kind === "container" &&
+          parsed.containerId === docId &&
+          parsed.botWriteEpoch < nextMin
+        ) {
+          evictedRooms.push(roomName);
+          hocuspocus.closeConnections?.(roomName);
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      released,
+      minBotWriteEpoch: nextMin,
+      evictedRooms,
     };
   }
 }

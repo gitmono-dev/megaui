@@ -24,6 +24,8 @@ const INTERNAL_POST_PATHS: ReadonlySet<string> = new Set([
   "/internal/collection/append",
   "/internal/collection/bump",
   "/internal/room-lock/acquire",
+  "/internal/room-lock/verify",
+  "/internal/room-lock/release",
 ]);
 
 function readBearer(header: string | undefined): string | null {
@@ -273,6 +275,71 @@ export async function handleInternalRequest(
       data: {
         leaseId: result.leaseId,
         expiresAt: result.expiresAt,
+      },
+    });
+    return true;
+  }
+
+  if (request.method === "POST" && path === "/internal/room-lock/verify") {
+    const body = await readJsonBody(request);
+    const record = asRecord(body);
+    if (!record) {
+      sendJson(response, 400, {
+        error: { code: "BAD_REQUEST", message: "Invalid JSON body" },
+      });
+      return true;
+    }
+    const lockManager = options.roomLocks ?? new DocRoomLockManager();
+    const result = lockManager.verify({
+      docId: record.docId,
+      leaseId: record.leaseId,
+      minRemainingMs: record.minRemainingMs,
+    });
+    if (!result.ok) {
+      sendJson(response, result.status, {
+        error: { code: result.code, message: result.message },
+      });
+      return true;
+    }
+    sendJson(response, 200, {
+      data: {
+        valid: result.valid,
+        remainingMs: result.remainingMs,
+        expiresAt: result.expiresAt,
+      },
+    });
+    return true;
+  }
+
+  if (request.method === "POST" && path === "/internal/room-lock/release") {
+    const body = await readJsonBody(request);
+    const record = asRecord(body);
+    if (!record) {
+      sendJson(response, 400, {
+        error: { code: "BAD_REQUEST", message: "Invalid JSON body" },
+      });
+      return true;
+    }
+    const lockManager = options.roomLocks ?? new DocRoomLockManager();
+    const result = lockManager.release(
+      {
+        docId: record.docId,
+        leaseId: record.leaseId,
+        committedBotWriteEpoch: record.committedBotWriteEpoch,
+      },
+      hocuspocus,
+    );
+    if (!result.ok) {
+      sendJson(response, result.status, {
+        error: { code: result.code, message: result.message },
+      });
+      return true;
+    }
+    sendJson(response, 200, {
+      data: {
+        released: result.released,
+        minBotWriteEpoch: result.minBotWriteEpoch,
+        evictedRooms: result.evictedRooms,
       },
     });
     return true;
