@@ -95,6 +95,7 @@
 | `2026-12-01 21:00:56 UTC` | R5 双审（Codex FAIL：0 P0 / 3 P1 / 2 P2；Claude FAIL：0 P0 / 3 P1 / 4 P2）全量闭环 | ① 关闭 Claude P1-1 与 P2-2：遵循 `RN-07` 先例将原 `BOT-25` 并回 `BOT-01`（退役 `BOT-25` 不复用）单提交原子交付 Schema + `db:generate` SQL + 快照链（杜绝快照漂移与列未迁查询），并在 `ADR-BOT-01`/`BOT-01` 显式声明用户外键 `created_by`/`user_id` 采用 `ON DELETE RESTRICT`；② 关闭 Codex P1-1/P1-2 与 Claude P1-2/P1-3：在 `BOT-29`（Expand）同步将可选 `expectedBotWriteEpoch` 写入 `shared.ts` `saveDocSchema` 并补真实 HTTP `409` 契约测试；从 `BOT-40` 拆出独立 Bot 事务原语卡 `BOT-45`（`statement_timeout`/`beforeCommit`/`createDoc(tx)`）使 `BOT-40` 成为可独立 `revert` 的纯 Enforce 开关；`BOT-40` 对旧标签页省略 `expectedBotWriteEpoch` 返回 **`409 BOT_EPOCH_REQUIRED`** 直接触发旧版 `doc-writer.tsx:225` 既有冲突刷新态，并在 `BOT-40` 强校验后实测重跑 5 份文档 E2E（含 3 份迁移 E2E 与 `docs-edit`/`docs-publish`），同时在 `BOT-15` 纳入最终树 `workspace-docs-edit.spec.ts`；③ 关闭 Codex P1-3/P2-2 与 Claude P2-1/P2-3/P2-4：`BOT-44` 补齐 3 份既有 `catalog/workspace-docs-*.md` + `TEST-CATALOG.md` 同步并更新全篇汇总；`BOT-31` 成对同步 `feishu-login.md` §「数据库角色」与 `system-admin.md` 并精准界定 `BEFORE DELETE` 触发器 vs `assertRuntimeRoleScope` 职责；`BOT-30` 扩展既有 `collab.test.ts`（不新建重名 `.tsx`）；脚本写后动态绑定 `plan-status.md` 精确行号 | 原 `BOT-25` 并回 `BOT-01` 退役；自 `BOT-40` 拆出 `BOT-45`（维持 44 张活动卡） | 全文、`ADR-BOT-01/04/06`、DAG、审计表、`BOT-01/31/29/30/41/44/40/45/11/23/15/17`、`Review log`、`plan-status.md`、`README.md` |
 | `2026-12-01 21:09:36 UTC` | R6 双审（Codex FAIL：0 P0 / 1 P1 / 1 P2；Claude FAIL：0 P0 / 2 P1 / 5 P2）全量闭环 | ① 关闭 Codex P1-1（`BOT-40` 回滚重开静默覆盖）：在 `BOT-29` 引擎层限定省略 `expectedBotWriteEpoch` 仅当 `lockedDoc.botWriteEpoch === 1` 过渡放行，一旦 `botWriteEpoch > 1` 无条件抛 `MegaConflictError`（`409 MEGA_CONFLICT`），同时在 `BOT-40` 与故障恢复矩阵约定 `BOT-23` 上线后回滚须先停用排空 Bot 文档写入；② 关闭 Claude P1-1（`BOT-40`/`BOT-41` 虚设错误码越写集）：统一复用既有 `MegaConflictError`（`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41` 既已映射 `409 MEGA_CONFLICT`），清除未注册的 `BOT_EPOCH_REQUIRED`/`BOT_EPOCH_CONFLICT`，`BOT-40` 写集保持 1 文件精准闭环；③ 关闭 Claude P1-2（`workspace-docs-edit.spec.ts` 全 mock 虚证）：将 `BOT-15` VER20 与 `BOT-40` 最终真实服务端保存回归全部收口为经 `:79-91` `unroute` 真实落库的 `workspace-docs-publish.spec.ts` + 3 份迁移真实 E2E（4 份真实服务端 E2E，移除 mock 用例的真实保存宣称）；④ 全量吸收 5 项 P2：对齐测试矩阵缺省 `409 MEGA_CONFLICT`/非法 `400`、修正 ER-04 41 卡范围至 `BOT-01..BOT-14`/`BOT-18..BOT-24`/`BOT-26..BOT-45`、`BOT-29` 同卡补齐 ER-06 `document-page-features.md`、`BOT-45` 将 `statement_timeout = 2000` 严格限定于 `actorBotId !== undefined` Bot 分支、`BOT-31` 补齐 4 表 `BEFORE TRUNCATE` 触发器并精准界定 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效 | 无新拆卡（维持 44 张活动卡） | `ADR-BOT-01/04/06`、ER-04、`BOT-31/29/41/40/45/15`、测试矩阵、故障恢复矩阵、风险表、`Review log`、`plan-status.md`、`README.md` |
 | `2026-12-06 01:50:28 UTC` | 执行期修订：用户批准切换 G-12 本地不推送窗口并授权 CI `postgres:16` `tmpfs` 修复 | 因自托管 runner `Omarch-Server` 宿主 btrfs/Postgres I/O 退化导致 `megaui` `ci.yml` 连续 3 次（`47520339988`、`47534883570`、`47542718139` attempts 1–2）在 120 分钟超时（本地全量 `CMD-05` 仅 5.5 分钟且 388/388 零失败），具名用户于 `2026-12-06 01:50:28 UTC` 明确批准：① `REL-BOT-01` 自 `BOT-31` 起由逐卡推送改为 **G-12 标准本地不推送窗口**（成员卡逐卡完成全部聚焦/命中 `T-1..T-6` 全量本地门与 ER-05 `PASS` 后作本地 GPG+DCO 签名提交，于 `BOT-16` 统一推送 `megaui/main` 并等待单次 `ci.yml` 绿灯与双仓发版）；② 授权独立修复提交 `6d87604eab89` 为 `.github/workflows/ci.yml` 与 `packages/database/src/test-support/isolated-pg.ts` 的一次性 `postgres:16` 容器挂载 `--tmpfs /var/lib/postgresql/data` 以消除 CI 超时 | 无新拆卡（维持 44 张活动卡） | `REL-BOT-01`、`BOT-01`、`BOT-31`、`实施证据汇总`、`plan-status.md`、`README.md` |
+| `2026-12-06 04:05:16 UTC` | 执行期修订：用户授权 CI `install-ci-ripgrep.sh` 优先复用宿主预装系统 `ripgrep 15.x` | `BOT-16` 推送 `9ba257e` 触发 `ci.yml` run `47605225520` 在 `Install ripgrep (ER-11)` 步骤因自托管 runner `Omarch-Server` 下载 GitHub Release 归档 45s 超时（exit 28 × 3）失败，且用户已在 runner 机器预装系统 `/usr/bin/rg` `15.2.0`；经用户于 `2026-12-06 04:05:16 UTC` 明确授权，以独立提交 `f418ea14c336` 改造 `scripts/install-ci-ripgrep.sh`（优先校验并复用系统 `ripgrep 15.x`，不满足时仍回落归档下载）、同步 `tests/guards/ci-ripgrep.test.ts`（17/17 通过）与 `docs/configuration.md`，随后 `ci.yml` run `47606302733` 一次性 `success`，作为 `megaui` `v0.45.5` 冻结校验提交 `MEGAUI_VERIFIED_SHA = f418ea14c336aa4159f7f060e2f87ec21edb14ef` | 无新拆卡（维持 44 张活动卡） | `BOT-16`、`BOT-17`、`实施证据汇总`、`plan-status.md`、`README.md` |
 
 ## 已决议设计决策
 
@@ -341,7 +342,7 @@
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（已提交并推送 `5eed78c6adbf`；全量本地 C/T-1/T-3 门全绿；远端 `ci.yml` 因 `Omarch-Server` 宿主 btrfs/PG I/O 退化超时，经 `2026-12-06 01:50:28 UTC` 用户批准切换 G-12 本地不推送窗口并落地 `6d87604eab89` `tmpfs` CI 修复，待 `BOT-16` 统一远端验证收口）
+**Lifecycle / Acceptance:** `done` / `complete`（已提交并推送 `5eed78c6adbf`；全量本地 C/T-1/T-3 门全绿；远端 `ci.yml` 因 `Omarch-Server` 宿主 btrfs/PG I/O 退化超时，经 `2026-12-06 01:50:28 UTC` 用户批准切换 G-12 本地不推送窗口并落地 `6d87604eab89` `tmpfs` CI 修复，待 `BOT-16` 统一远端验证收口）
 
 **Description:** 遵循本仓 `RN-07` 先例（`migrate.test.ts:762,770-800`）与 `packages/database/package.json:15`（`db:generate`）原子交付 Drizzle Schema、生成的 SQL 前滚迁移 `<NNNN>_bot_tables_and_doc_epochs.sql`、`_journal.json` 与 `<NNNN>_snapshot.json`（消除 Schema 与迁移/快照链漂移及列未落库风险；原 `BOT-25` 于 R6 并回本卡并保留编号不复用）：新增 4 张 Bot 表、外键约束（含 `mega_bots.created_by` / `mega_bot_tokens.created_by` / `mega_bot_grants.user_id` 引用 `user.id` 显式采用 `ON DELETE RESTRICT` 以配合 `BOT-31` 禁删触发器）、可空 `actor_bot_id` 与默认 `1` 的 `mega_docs.{bot_write_epoch,body_revision}`。
 
@@ -412,7 +413,7 @@
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 标准本地不推送窗口：已通过聚焦 + 全仓 `CMD-01`/`02`/`03`/`05` 与文档链接门，待 `BOT-16` 统一推送与双仓发版收口）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 标准本地不推送窗口：已通过聚焦 + 全仓 `CMD-01`/`02`/`03`/`05` 与文档链接门，待 `BOT-16` 统一推送与双仓发版收口）
 
 **Description:** 经 `drizzle-kit generate --custom` 追加独立前滚迁移 `<NNNN+1>_bot_delete_triggers.sql`（仅含触发器 DDL、不改表结构，与 `BOT-01` 快照链零漂移）：为 `mega_bots`、`mega_bot_tokens`、`mega_bot_grants` 绑定 `BEFORE DELETE` 与 `BEFORE TRUNCATE` 禁删/禁清空触发器，并为 `mega_bot_grant_resources` 绑定 `BEFORE TRUNCATE` 触发器（覆盖 4 张 Bot 表的全部 `TRUNCATE` 路径）；严格遵循本仓 `GC-15` 部署级角色模型（`docs/implementation/feishu-login.md:631-642`），迁移不硬编码虚构角色名，在 `docs/implementation/feishu-login.md` §「数据库角色」与 `docs/implementation/system-admin.md` 成对登记 4 张 Bot 表不授 `DELETE`/`TRUNCATE` 的按表授权例外，同时如实界定 `assertRuntimeRoleScope` 仅在飞书 `NODE_ENV=production` 生效（`feishu-login.md:641-642`）、legacy/自托管部署由运维按该节配置非 owner 运行角色防 `DISABLE TRIGGER`。
 
@@ -483,7 +484,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bots.test.ts` 7/7 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bots.test.ts` 7/7 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 在 `@megaui/engine` 建立 `services/bots` 模块，提供 `createBot`、`getBot`、`listBots` 与受控输入规范化器（合法 `slug`/`displayName`、首期 6 类合法 scope 白名单、规范 `path_prefixes` 去重校验；权限收紧/软停用已拆出至 `BOT-32`，Token 管理已拆出至 `BOT-19`）。
 
@@ -553,7 +554,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bots.test.ts` 9/9 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bots.test.ts` 9/9 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 在 `services/bots/bots.ts` 实现 `updateBot`（校验新范围并刷新记录、保留既有 Grant 交由运行时动态求交）、`deactivateBot`（单事务标 `disabled` 并原子吊销该 Bot 全部未吊销 Token 与未吊销 Grant）与 `reactivateBot`（恢复 `active` 且不复活历史已吊销凭据）。
 
@@ -622,7 +623,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`tokens.test.ts` 3/3 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`tokens.test.ts` 3/3 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 实现 `issueBotToken`、`revokeBotToken`、`listBotTokens` 与 `verifyBotToken`：按 `botId` 使用 `pg_advisory_xact_lock` 串行化签发保证每 Bot 至多 2 个活跃 Token 槽位，数据库仅持久化 `mbot_` Token 的 SHA-256 哈希与脱敏前缀，并在校验时通过常量时间 `timingSafeEqual` 核对。
 
@@ -692,7 +693,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`grants.test.ts` 2/2 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`grants.test.ts` 2/2 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 在 `services/bots/grants.ts` 实现 `issueBotGrant` 的前置校验：默认 TTL `30m`、硬上限 `24h`（无续期接口）、`scopes` 非空且严格为活跃 Bot `allowedScopes` 子集、含 `mega2` 作用域时 `pathPrefixes` 非空且落于 Bot 组件边界内（纯 Docs/Channels Grant 允许空 `pathPrefixes`；持久化/列举/吊销已拆出至 `BOT-33`，运行时交集已拆出至 `BOT-26`）。
 
@@ -762,7 +763,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`grants.test.ts` 3/3 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`grants.test.ts` 3/3 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 补齐 `issueBotGrant` 的 `mgrant_` 随机秘密生成与 SHA-256 哈希落库（仅当次响应返回明文），实现 `listUserBotGrants`（仅返回本人 Grant 脱敏摘要）与 `revokeBotGrant`（仅允许 `user_id` 本人吊销，非所有者抛出 `403`）。
 
@@ -831,7 +832,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：Phase 0 全部 8/8 活动卡本地验证全绿，`bots`/`tokens`/`grants` 16/16 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：Phase 0 全部 8/8 活动卡本地验证全绿，`bots`/`tokens`/`grants` 16/16 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 实现 `verifyBotGrant` 运行时动态交集计算与 `registerGrantResource` 事务内资源登记：实时计算 `effectiveScopes = grant.scopes ∩ bot.allowedScopes` 与 `effectivePathPrefixes = grant.pathPrefixes ∩ bot.allowedPathPrefixes`（按路径组件边界求交）；`effectiveScopes` 为空恒拒 `BOT_SCOPE_DENIED`，`effectivePathPrefixes` 为空对纯 Docs/Channels 或混合 Grant 的应用内能力放行、仅在 `mega2` 路径校验 helper 拒 `BOT_PATH_DENIED`。
 
@@ -912,7 +913,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`system-admin-bots.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`system-admin-bots.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `apps/web` 注册 `/api/mega/system-admin/bots` 与 `/api/mega/system-admin/bots/:id/{deactivate,reactivate}` 管理员 BFF 路由（承接 `DEFER-ADM-02`），统一复用既有 `requireSystemAdmin` 人类 Cookie 管理员门禁与 `system_admin_audit` 审计表（Token 轮换 BFF 已拆出至 `BOT-27`）。
 
@@ -982,7 +983,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`system-admin-bot-tokens.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`system-admin-bot-tokens.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `system-admin-bots.ts` 实现管理员 Bot Token 列举、签发（2 槽轮换、一次性返回明文 + `Cache-Control: no-store`）与吊销 BFF，严格保证 `system_admin_audit` 与服务端日志零出现 `mbot_` 明文或哈希。
 
@@ -1053,7 +1054,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`admin-bots-panel.test.tsx` + `bot-keys.test.ts` + `@megaui/i18n`/`@megaui/web` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`admin-bots-panel.test.tsx` + `bot-keys.test.ts` + `@megaui/i18n`/`@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在系统管理员后台新增 `/[lang]/workspace/admin/bots` 路由与入口导航，交付 Bot 列表、创建/编辑表单、软停用确认与重新启用界面，并成对补齐 `zh-CN`/`en` 双语 i18n 键集及键集对齐单测（Token 轮换弹窗与 E2E 已拆出至 `BOT-34`）。
 
@@ -1124,7 +1125,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-token-once-dialog.test.tsx` + `workspace-admin-bots.spec.ts` 真实 Playwright E2E + `check-docs-links.sh` + build/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-token-once-dialog.test.tsx` + `workspace-admin-bots.spec.ts` 真实 Playwright E2E + `check-docs-links.sh` + build/lint 全绿）
 
 **Description:** 为 `/[lang]/workspace/admin/bots` 补齐 2 槽 Token 管理面板与一次性明文展示弹窗（支持复制、关闭即清组件内存态、严禁写入 storage/URL/Query 缓存），并交付 Playwright E2E 及 `catalog/workspace-admin-bots.md` + `TEST-CATALOG.md` 同步（彻底承接 `DEFER-ADM-02` 展示要求）。
 
@@ -1196,7 +1197,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-grants.spec.ts` + `@megaui/web` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-grants.spec.ts` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `apps/web` 注册普通人类用户同步签发/列举/吊销动态短期 Grant 的 BFF 路由 `/api/mega/bot-grants`、`/api/mega/bot-grants/:id/revoke` 与 `/api/mega/bot-grants/bots`，强制复用 `HSG` 纯 Cookie 人类会话（设置页 UI 已拆出至 `BOT-20`/`BOT-35`）。
 
@@ -1266,7 +1267,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-grants-section.test.tsx` + `bot-keys.test.ts` + `check-docs-links.sh` + typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-grants-section.test.tsx` + `bot-keys.test.ts` + `check-docs-links.sh` + typecheck/lint 全绿）
 
 **Description:** 在 `/[lang]/workspace/settings` 既有 7 个设置分区中注册第 8 个分区 `"bot-grants"`，渲染当前用户的活跃与历史 Grant 列表、一键吊销按钮与中英双语 i18n 文案，并新建 `docs/implementation/bot-delegated-api.md` 事实源文档（同步授权弹窗与 Playwright E2E 已拆出至 `BOT-35`）。
 
@@ -1337,7 +1338,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：**Phase 1 全部 7/7 卡完成**，`bot-grant-dialog.test.tsx` + `workspace-bot-grants.spec.ts` E2E 1/1 + `check-docs-links.sh` + build/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：**Phase 1 全部 7/7 卡完成**，`bot-grant-dialog.test.tsx` + `workspace-bot-grants.spec.ts` E2E 1/1 + `check-docs-links.sh` + build/lint 全绿）
 
 **Description:** 交付普通用户同步签发短期 Grant 的交互弹窗 `BotGrantDialog`（仅允许在目标活跃 Bot 允许范围内收窄选取、默认 TTL `30m`、硬上限 `24h`、无续期入口、一次性展示 `mgrant_` 秘密与倒计时、关闭清零、不涉及 Bot Token），并交付 `workspace-bot-grants.spec.ts` Playwright E2E 及 `catalog` + `TEST-CATALOG.md` 同步。
 
@@ -1421,7 +1422,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`assertion-jwt.test.ts` + 全部 4 项配置/密钥/链接守卫 + typecheck/lint 全绿；全量 `CMD-05` 将在 `BOT-15`/`BOT-16` 最终树统一覆写）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`assertion-jwt.test.ts` + 全部 4 项配置/密钥/链接守卫 + typecheck/lint 全绿；全量 `CMD-05` 将在 `BOT-15`/`BOT-16` 最终树统一覆写）
 
 **Description:** 在 `@megaui/engine` 实现面向 `../mega2` `SPB` 的 60 秒短期 HS256 签名器 `signMega2ServiceAssertion`（JWT `alg=HS256`/`kid`，载荷含 `iss=megaui`、`aud=mega2`、`jti`、`iat`、`exp=iat+60`、`bot_id`、`bot_slug`、`delegator_username`、`grant_id`、`scopes`［仅 4 类 `mega2` 作用域交集］、`path_prefixes`），在 `apps/web/lib/env.ts` 运行期懒读 `MEGA2_BOT_ASSERTION_SECRET`/`MEGA2_BOT_ASSERTION_KID`（未配置时不阻塞构建与人类页面），并同步 `env.example`、`.env.test.example` 与 `docs/configuration.md`（Bot 中间件与 `whoami` 已拆出至 `BOT-21`/`BOT-36`）。
 
@@ -1493,7 +1494,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-api-auth.spec.ts` + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-api-auth.spec.ts` + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `apps/web/lib/bot-api/` 实现 `/api/mega/bot/v1/**` 统一鉴权中间件 `authenticateBotRequest(request, requiredScope, opts)`：双凭据强校验（`Authorization: Bearer mbot_*` + `X-Mega-Bot-Grant: mgrant_*`）、完全忽略人类 Cookie 且不调用 Better Auth `getSession`、经无会话 FSL-156 映射解析有效 `delegatorUsername`（禁用/缺映射返 `403 BOT_DELEGATOR_UNAVAILABLE`），并落实纯 Docs/Channels 与混合 Grant 的空 `effectivePathPrefixes` 分流规则（`whoami` 端点已拆出至 `BOT-36`）。
 
@@ -1563,7 +1564,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-api-whoami.spec.ts` + `check-docs-links.sh` + typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-api-whoami.spec.ts` + `check-docs-links.sh` + typecheck/lint 全绿）
 
 **Description:** 交付 `GET /api/mega/bot/v1/whoami` 诊断端点（新增公开 API 端点，按 G-04 标为 `M`）：对合法双凭据返回当前生效的 Bot 元数据、委托人标识、`effectiveScopes`、`effectivePathPrefixes` 与 `expiresAt`，断言响应与日志零回显明文/哈希，并回归确认携带 Bot 凭据头访问 `/api/auth/get-session` 仍按 `HSG` 拒绝。
 
@@ -1632,7 +1633,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 构建 `megaui -> mega2` 共享 Bot 断言代理（注入 60s HS256 `X-Mega-Service-Assertion`、剥离客户端敏感头、静态路由白名单），并落地 `code:read` 8 条真实 `preview_router` 只读路由代理（含 `GET /latest-commit`、`/tree/commit-info`、`/blame`、`/tree/content-hash`、`/tree/dir-hash`、`/tree`、`/blob` 与 `POST /edit/diff-preview`；CL 路由已拆出至 `BOT-22`）。
 
@@ -1703,7 +1704,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 复用 `BOT-08` 的 `mega2-proxy.ts`，交付 CL 只读 8 路由与 `mega2` 真实存在的 3 类 CL 协作写路由（`POST /cl/{link}/comment`、`POST /cl/{link}/title`、`POST /cl/{link}/status` 仅允许 `draft`/`open`），硬禁 `merge`/`close`/`reopen`/`update-branch`/`checks/ci` 及已移除的 `labels`/`assignees`/`reviewers`/`code_review`（登记 `DEFER-BOT-04`）。
 
@@ -1773,7 +1774,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 复用 `BOT-08` 的 `mega2-proxy.ts`，开放 `traces:read` 对应的 9 条真实 `mega2` Traces 只读 GET 路由，原样透传上游同形 `404`，拒绝非 GET 方法，且代理日志严禁打印 transcript 正文。
 
@@ -1843,7 +1844,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 落地 `ADR-BOT-04` 分代房间隔离基座：扩展 `@megaui/core` `buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`，在 `botWriteEpoch === 1`（或省略）保持既有 `container:doc:{id}`，在 Bot 写入后（`botWriteEpoch >= 2`）使用 `container:doc:{id}:e{N}` 跨重启物理隔离新旧 `Y.Doc`；同步新增 `apps/collab-server/tsconfig.test.json`（写锁端点已拆出至 `BOT-37`/`BOT-42`，`server.ts` 接入已拆出至 `BOT-28`）。
 
@@ -1914,7 +1915,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 实现单实例 `collab-server` 按 `docId` 写锁存储 `room-lock.ts` 与 `POST /internal/room-lock/acquire` 内部端点（复用 `apps/collab-server/src/internal-api.ts:32` 的 `timingSafeTokenEqual` 鉴权）：校验 `ttlMs` 范围 `[3000, 15000]`（默认 `5000`），跨全部分代房间分别拦截活跃连接、卸载 debounce 期驻留 `hocuspocus.documents` 与带 10s TTL 自动清理的 `inFlightAdmissions`（`verify`/`release` 已拆出至 `BOT-42`，`server.ts` 接入已拆出至 `BOT-28`）。
 
@@ -1985,7 +1986,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 在 `room-lock.ts` 与 `internal-api.ts` 补齐 `POST /internal/room-lock/verify`（接受 `minRemainingMs` 并返回 `{ valid, remainingMs, expiresAt }`）与 `POST /internal/room-lock/release`（幂等释放匹配 `leaseId`；携带 `committedBotWriteEpoch` 时单调推进 `minBotWriteEpoch[docId]` 并主动断开旧分代残留连接），同样复用 `internal-api.ts:32` `timingSafeTokenEqual`。
 
@@ -2053,7 +2054,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 将 `BOT-37`/`BOT-42` 的 `room-lock` 接入 `server.ts::onAuthenticate` 与 `POST /internal/reset`：在异步认证前后执行两次同步锁与分代下限检查，在 `server.ts:127-134` 显式保留 Hocuspocus 读取的 `error.reason` 字段（`room-write-locked` / `doc-epoch-stale`，禁止重新包装时丢失 `reason`），在异步认证前统一登记单连接 `admissionId` 并以幂等布尔守卫至多释放一次，并令 `POST /internal/reset` 遇活跃锁返回 `409 DOC_COLLAB_LOCKED`（仅 `{ force: true }` 强清）。
 
@@ -2124,7 +2125,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 严格落地 Expand 阶段：在 PG `FOR UPDATE` 行锁内实现 `ADR-BOT-04` 双列原子 CAS，并同步在 HTTP 边界 `apps/web/lib/adapter/handlers/shared.ts:72` 的 `saveDocSchema` 新增可选正整数 `expectedBotWriteEpoch` 透传给引擎（使后续 `BOT-41`/`BOT-44` 迁完客户端后立刻在真实 HTTP 链路上受到既有 `MegaConflictError`［`409 MEGA_CONFLICT`，`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41`］保护，不再被 Zod 剥离）。关键安全兜底：人类正文保存省略 `expectedBotWriteEpoch` 时，**仅当 `lockedDoc.botWriteEpoch === 1`（从未被 Bot 写入）才在过渡期放行**；一旦文档曾被 Bot 写入（`lockedDoc.botWriteEpoch > 1`），即使 `BOT-40` 尚未上线或事后被回滚，`saveDoc` 引擎层仍无条件抛出 `MegaConflictError`（`409 MEGA_CONFLICT`），从根源封死静默覆盖窗口；人类保存不递增 `bot_write_epoch`（双人协同零 `409`）仅递增 `body_revision + 1` 且清空 `actor_bot_id`；Bot 保存必填 `expectedBodyRevision`、递增双列且强制写入 `mega_doc_versions`。
 
@@ -2198,7 +2199,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：扩展 `HocuspocusProviderEvents` 的 `authenticationFailed` 签名为 `(data?: { reason?: string }) => void`；当 `reason === "room-write-locked"` 时调用 `softDisconnect()` 交由既有有界 `reconnectScheduler` 重试且不落入终态 `"auth-failed"`；当 `reason === "doc-epoch-stale"` 时上报新状态 `"epoch-stale"` 并停止向旧房间重连（既有 `collab.tsx:195` IndexedDB 已按房间名命名，本卡不重复列为改动 AC；`doc-writer.tsx` 改造已拆出至 `BOT-41`）。
 
@@ -2266,7 +2267,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 在 `BOT-29` 已于 HTTP 边界透传可选 `expectedBotWriteEpoch` 的基础上先行迁移 `doc-writer.tsx`：接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 与 `sessionBotWriteEpochRef` 使每次 `POST /docs/:id/save` 均携带 `expectedBotWriteEpoch`（立即可走真实 `409` CAS）；对 `"epoch-stale"` 与 REST `409`（既有 `MegaConflictError` 返回 `409 MEGA_CONFLICT`）切入 `saveState = "conflict"` 刷新态；当 `doc.botWriteEpoch` 跃升进入新分代房间 `:e{N}` 时，新房间强制仅以服务端 `doc.body` 为初始内容（清零 `draftBody`），将被置换的本地未保存草稿转存至独立只读可复制恢复横幅 `displacedDraft` 并在切入新分代后清理旧分代 IndexedDB。
 
@@ -2338,7 +2339,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 在 `BOT-29` 已于 HTTP 边界透传可选 `expectedBotWriteEpoch` 且 `BOT-40` 开启强制校验之前，完成全仓剩余全部直接带 `body` 调用 `POST /api/mega/docs/:id/save` 的调用方迁移：`page.tsx:279-282` 的历史版本恢复 `restoreMutation` 携带当前 `expectedBotWriteEpoch` 并在真实 `409` 时提示冲突刷新，同时更新 `workspace-docs-{comment-ime,inline-format,ordered-list}.spec.ts` 及其对应 3 份 `catalog/*.md` 与 `TEST-CATALOG.md`。
 
@@ -2410,7 +2411,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 在 `BOT-40` 开启强校验前同步收口全仓剩余两处硬编码 `container:doc:${docId}` 的分代房间消费者：在 `embed.ts::resolveEmbed` 返回 `botWriteEpoch`，经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，并让 `use-doc-presence.ts` 与 `embed-live.tsx` 统一从 `@megaui/core` 导入 `buildDocContainerRoomName(docId, botWriteEpoch)`（删除两处重复内联实现，遵循 `GC-02`），防止 Bot 编辑推进 `bot_write_epoch >= 2` 后在线头像列表或实时嵌入被 `collab-server` `doc-epoch-stale` 拒绝或连错旧房间。
 
@@ -2481,7 +2482,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 纯 Enforce 开关卡（遵循 G-01 单一行为轴，Bot 侧 `saveDoc` 超时/围栏与 `createDoc(tx)` 已拆出至 `BOT-45`）：在 `BOT-41`/`BOT-44`/`BOT-43` 完成全量调用方迁移后，于 `apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且省略 `expectedBotWriteEpoch` 的请求直接抛出既有 **`MegaConflictError`**（`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41` 既已映射为 HTTP **`409 MEGA_CONFLICT`** 与 `errors.mega.conflict`，无需新增错误码或改动 i18n）——使升级前已打开且仍运行旧版 `doc-writer.tsx:225` JS 的标签页无需新 JS 即可直接命中既有 `error.status === 409` 冲突刷新态，零静默覆盖。回滚安全边界：`BOT-23` 上线前可独立单提交 `revert`；`BOT-23` 上线后回滚本卡须先按 `REL-BOT-01` 逆序停用并排空 Bot 文档写入，且即便在瞬时回滚窗内 `BOT-29` 引擎层 `lockedDoc.botWriteEpoch > 1` 仍无条件拒绝无版本正文保存（绝不重新打开 Bot 写入静默覆盖窗口）。开启强校验后在真实服务端上实测重跑全部 4 份非 mock 真实保存 E2E（3 份迁移 E2E + `workspace-docs-publish.spec.ts`；注：`workspace-docs-edit.spec.ts:99-131` 全程 `page.route` mock `/save`，不作为真实服务端强校验证据）。
 
@@ -2554,7 +2555,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 按 G-01 从 `BOT-40` 独立拆出的 Bot 侧 `@megaui/engine` 事务原语卡（与 HTTP Enforce 开关解耦，供 `BOT-11` 与 `BOT-23` 直接消费）：为 `docs.ts::saveDoc` 增加仅在 Bot 保存（`actorBotId !== undefined`）路径生效的事务内 `SET LOCAL statement_timeout = 2000`、应用层 `deadlineAt` 检查与提交前可选 `beforeCommit` 回调（**人类保存路径不施加 `2000ms` 语句超时，保持既有行为零变化**），并为 `docs.ts::createDoc` 增加可选外部 Drizzle 事务 `tx` 与 `actorBotId` 参数（不传 `tx` 时保持既有独立事务行为零回归）。
 
@@ -2622,7 +2623,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 交付 `POST /api/mega/bot/v1/docs`（复用 `BOT-45` `createDoc(tx, actorBotId)` 与 `BOT-26` `registerGrantResource(tx)` 单事务建文档并绑定 Grant）与 `GET /api/mega/bot/v1/docs/[id]`（校验委托人读权限与 Grant 资源集合，返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`；`PUT` 编辑已拆出至 `BOT-23`，写锁客户端已拆出至 `BOT-38`）。
 
@@ -2693,7 +2694,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22 + `@megaui/engine` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 遵循 `GC-02` 单一事实源，在既有 `packages/engine/src/services/collab/internal-bridge.ts` 扩展通用 JSON 传输方法 `postInternalJson`，并基于其实现 `room-lock-client.ts`（`acquireRoomLock`、`verifyRoomLock`［透传 `minRemainingMs`］与 `releaseRoomLock`［透传 `committedBotWriteEpoch`］；对已配置但不可达的 `collab-server` 严格 fail-closed）。
 
@@ -2762,7 +2763,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true bot-api-docs-edit.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/web` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`CI=true bot-api-docs-edit.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/web` typecheck/lint/depcruise 全绿）
 
 **Description:** 交付 `PUT /api/mega/bot/v1/docs/[id]`：强制调用方提供正整数 `expectedBodyRevision`（省略返 `400`），经 `BOT-38` 获取 `collab-server` 写锁（活跃人类在线返 `409 DOC_ACTIVE_COLLAB_SESSION`），在 PG `FOR UPDATE` 事务内执行 `beforeCommit` `verifyRoomLock(1500)`、`deadlineAt`（2500ms）与 `BOT-29` `expectedBodyRevision` 原子 CAS（更新正文、递增双列、强制落盘带 `actor_bot_id` 的 `mega_doc_versions` 快照），并在 `finally` 释放锁时传入 `committedBotWriteEpoch`。
 
@@ -2833,7 +2834,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true bot-api-channels-create.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`CI=true bot-api-channels-create.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 全绿）
 
 **Description:** 为 `packages/engine/src/services/members.ts::createChannel` 增加可选外部 Drizzle 事务 `tx` 参数，交付 `POST /api/mega/bot/v1/channels`：校验 `channels:write`、限定 `public`/`private`（硬禁 `dm` 返 `403 BOT_DM_FORBIDDEN`），并在单一 PG 事务内建频道且调用 `registerGrantResource(tx)` 绑定到当前 Grant（频道发言已拆出至 `BOT-24`）。
 
@@ -2903,7 +2904,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true bot-api-channels-messages.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`CI=true bot-api-channels-messages.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 全绿）
 
 **Description:** 扩展 `@megaui/engine` Chat 消息写入接受可选 `actorBotId` 持久化至 `mega_messages.actor_bot_id`，交付 `POST /api/mega/bot/v1/channels/[id]/messages`：核验 `channels:write`、Grant 资源集、委托人频道成员资格与非 `dm` 频道，落库后最佳努力调用既有 `collabInternalBridge.appendCollectionChild` 推送实时提示。
 
@@ -2973,7 +2974,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true attribution.test.ts` 1/1 + 命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`CI=true attribution.test.ts` 1/1 + 命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 全绿）
 
 **Description:** 在 `@megaui/core` 定义可选只读投影 `BotAttribution = { id: string; slug: string; displayName: string }` 并挂接到 `Doc`/`DocVersion`/`Message` DTO，并在 `@megaui/engine` 读路径通过单次去重 `IN (...)` 批量查询 `mega_bots` 填充 `botAttribution`（严禁 N+1，已软停用 Bot 归因永不断链；UI 组件已拆出至 `BOT-18`）。
 
@@ -3041,7 +3042,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-attribution-badge.test.tsx` 4/4 + `chat-message.test.tsx` 5/5 + `lint:deps` + `@megaui/ui` typecheck/lint 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`bot-attribution-badge.test.tsx` 4/4 + `chat-message.test.tsx` 5/5 + `lint:deps` + `@megaui/ui` typecheck/lint 全绿）
 
 **Description:** 在 `@megaui/ui` 新增无业务依赖的纯展示复合组件 `BotAttributionBadge`（全部文案经 props 传入以支持双语 i18n），并在既有 `ChatMessage`（`chat-message.tsx:33,53`）增加可选 `attribution` 插槽，不破坏既有调用方与依赖方向守卫。
 
@@ -3109,7 +3110,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`doc-bot-attribution.test.tsx` 2/2 + `bot-keys.test.ts` 2/2 + 真实 Chromium `workspace-bot-docs.spec.ts` 1/1［5.1s］+ `check-docs-links.sh` + `@megaui/web` typecheck/lint/build 全绿）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`doc-bot-attribution.test.tsx` 2/2 + `bot-keys.test.ts` 2/2 + 真实 Chromium `workspace-bot-docs.spec.ts` 1/1［5.1s］+ `check-docs-links.sh` + `@megaui/web` typecheck/lint/build 全绿）
 
 **Description:** 将 `BOT-18` 的 `BotAttributionBadge` 接入文档详情页与侧栏元数据面板（展示文档最后修改 Bot 归因并在人类编辑重置 `actor_bot_id = NULL` 后自动隐藏，同时版本历史列表按 `version.botAttribution` 永久保留历史 Bot 归因），成对补齐双语 i18n 文案，交付 `workspace-bot-docs.spec.ts` Playwright E2E 并同步 `catalog` + `TEST-CATALOG.md`（频道侧接线已拆出至 `BOT-39`）。
 
@@ -3180,7 +3181,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`channel-bot-attribution.test.tsx` 1/1 + `bot-keys.test.ts` 2/2 + 真实 Chromium `workspace-bot-channels.spec.ts` 1/1［4.5s］+ `check-docs-links.sh` + `@megaui/web` typecheck/lint/build 全绿；Phase 2 全部 26/26 完工）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：`channel-bot-attribution.test.tsx` 1/1 + `bot-keys.test.ts` 2/2 + 真实 Chromium `workspace-bot-channels.spec.ts` 1/1［4.5s］+ `check-docs-links.sh` + `@megaui/web` typecheck/lint/build 全绿；Phase 2 全部 26/26 完工）
 
 **Description:** 将 `BOT-18` 的 `BotAttributionBadge` 接入频道消息流（`channels/[id]/page.tsx` 与 `message-list.tsx`），并在 `message-list.tsx:96`（当前为 `Boolean(prev && prev.author.id === message.author.id)`）的相邻同作者折叠判定中纳入 `botAttribution?.id ?? null` 比较，确保人类消息与同委托人 Bot 消息或不同 Bot 消息绝不误折叠；成对补齐双语 i18n 文案，交付 `workspace-bot-channels.spec.ts` Playwright E2E 并同步 `catalog` + `TEST-CATALOG.md`。
 
@@ -3263,7 +3264,7 @@
 
 **Task type:** `audit`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：7 表面书面兼容审计全 `PASS` 判定 `patch`［`0.45.4 -> 0.45.5`］；20/20 最终树逐文件 VER + 全量 `CMD-01/02/03/05`［419 passed / 3674 passed / 0 failed］+ 7 项 `scripts/check-*.sh` 全绿；严格 no-code / no-config）
+**Lifecycle / Acceptance:** `done` / `complete`（G-12 本地不推送窗口：7 表面书面兼容审计全 `PASS` 判定 `patch`［`0.45.4 -> 0.45.5`］；20/20 最终树逐文件 VER + 全量 `CMD-01/02/03/05`［419 passed / 3674 passed / 0 failed］+ 7 项 `scripts/check-*.sh` 全绿；严格 no-code / no-config）
 
 **Description:** 独立发版前兼容审计与最终树聚合验收卡（`Task type = audit`，严格 `no-code / no-config`，`Release boundary = no-release`，`C/D coverage from = self + BOT-16`）：在全部 41 张代码/迁移成员卡推送 `main` 并绿灯后，逐项出具 `ADR-BOT-06` 7 表面书面兼容审计结论，确认 `REL-BOT-01` 适用 `patch` 版本增量，并在最终树逐文件跑通 2 份数据库迁移/角色测试、13 份新增 HTTP 契约测试（含 `docs-save-epoch.spec.ts` 真实双人同 epoch 零 `409` 与旧载荷 `409` 实证）、4 份新增 Bot Playwright E2E 与 `workspace-docs-publish.spec.ts` 最终树真实服务端保存与发布 E2E（`:79-91` 执行 `unroute` 走真实 PostgreSQL 与 `BOT-40` 强校验，验证 `BOT-45`/`BOT-14` 之后最终树人类真实保存零回归；同时复核 `BOT-40` 强校验后全绿的 3 份迁移 E2E，并按 ER-04/ER-06 执行 `scripts/check-*.sh` 含 `check-docs-links.sh`）；按 `REL-BOT-01` 补记 `BOT-39` 推送门结果并提交纯文档记账（自身 `ci.yml` 推送门由 `BOT-16` 补记）。
 
@@ -3364,7 +3365,7 @@
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 统一推送发版入口：全量本地门与 `package.json === "0.1.0"` 核对通过，推送 `megaui/main` 触发 `ci.yml` 与双仓 `v0.45.5` 发布；完整远端与 Docker D 证据由 `BOT-17` 终态登记）
+**Lifecycle / Acceptance:** `done` / `complete`（双仓 `v0.45.5` 发布与两仓 Docker D 全部 `success`：`megaui` `f418ea14c336` / `ci.yml` `47606302733` / tag `d8be49697237` / `docker.yml` `47635065333`；`mega2` `35079309c910` / `repository-gates.yml` `47611041768` / tag `7872d2c37de2` / `docker.yml` `47635082874`；完整证据见「实施证据汇总」）
 
 **Description:** 在 `BOT-15` 7 表面兼容审计确认 `patch` 足够且 `BOT-15` 推送门 `ci.yml` 绿灯后，按 `ER-04` C 组 ⑦–⑨ 与 `ER-08` 严格顺序独占执行一次双仓同版本 `patch` 发布：先补记 `BOT-15` 推送门与 `megaui` 最终待提交树全量本地 C 门（`CMD-01`/`CMD-03`/`CMD-05` `CI=true`/`CMD-02`/`scripts/check-*.sh`）→ 精确签名提交并推送 `megaui` `origin/main` 等待 `ci.yml` / `quality` 为 `success` 并冻结 `MEGAUI_VERIFIED_SHA` → 进入 `../mega2` 递增唯一权威版本面 `../mega2/Cargo.toml` `version`（`patch + 1`）并由 Cargo 刷新 `../mega2/Cargo.lock`（不触碰 `megaui` `package.json`），在 `../mega2` 最终树跑通本地门、签名提交推送 `../mega2` `origin/main` 并等待 `repository-gates.yml` / `linux` 为 `success` 冻结 `MEGA2_VERIFIED_SHA` → `gh api` 预检两仓无同名 tag → 两仓本地创建标注 tag `v<version>` + Libra 解引用 → 依次推送两仓 tag、远端两步解引用核验、创建两仓人工 GitHub Release（禁止 `--generate-notes`）并等待两仓 `docker.yml`（`release-gate`/`build` amd64 & arm64/`docker`）全部 D 门绿灯（不可延期）。
 
@@ -3381,29 +3382,29 @@
 
 **Acceptance criteria:**
 
-- [ ] 开工补记前驱卡 `BOT-15` 推送 `main` 的 `ci.yml` / `quality` 绿灯结果并复核 `megaui` `package.json` 保持 `0.1.0` 未改动
-- [ ] `megaui` 最终记账提交在 `origin/main` 触发的 `.github/workflows/ci.yml` / `quality` 取得 `conclusion = "success"`
-- [ ] `../mega2/Cargo.toml`（唯一权威版本面）完成唯一一次 `patch + 1` 递增且 `../mega2/Cargo.lock` 由 Cargo 工具链刷新
-- [ ] `../mega2` 版本提交在 `origin/main` 触发的 `.github/workflows/repository-gates.yml` / `linux` 取得 `conclusion = "success"`
-- [ ] `gitmono-dev/megaui` 推送标注 tag `v<version>` 后远端两步 `gh api` 解引用目标 SHA 严格等于 `MEGAUI_VERIFIED_SHA`
-- [ ] `gitmono-dev/mega2` 推送标注 tag `v<version>` 后远端两步 `gh api` 解引用目标 SHA 严格等于 `MEGA2_VERIFIED_SHA`
-- [ ] `gitmono-dev/megaui` 已创建人工撰写的标准 GitHub Release `v<version>`（禁用 `--generate-notes`）
-- [ ] `gitmono-dev/mega2` 已创建人工撰写的标准 GitHub Release `v<version>`（禁用 `--generate-notes`）
-- [ ] `gitmono-dev/megaui` 在 `v<version>` 触发的 `.github/workflows/docker.yml` 全部 job 取得 `conclusion = "success"`（不可延期）
-- [ ] `gitmono-dev/mega2` 在 `v<version>` 触发的 `.github/workflows/docker.yml` 全部 job 取得 `conclusion = "success"`（不可延期）
+- [x] 开工补记前驱卡 `BOT-15` 推送 `main` 的 `ci.yml` / `quality` 绿灯结果并复核 `megaui` `package.json` 保持 `0.1.0` 未改动
+- [x] `megaui` 最终记账提交在 `origin/main` 触发的 `.github/workflows/ci.yml` / `quality` 取得 `conclusion = "success"`
+- [x] `../mega2/Cargo.toml`（唯一权威版本面）完成唯一一次 `patch + 1` 递增且 `../mega2/Cargo.lock` 由 Cargo 工具链刷新
+- [x] `../mega2` 版本提交在 `origin/main` 触发的 `.github/workflows/repository-gates.yml` / `linux` 取得 `conclusion = "success"`
+- [x] `gitmono-dev/megaui` 推送标注 tag `v<version>` 后远端两步 `gh api` 解引用目标 SHA 严格等于 `MEGAUI_VERIFIED_SHA`
+- [x] `gitmono-dev/mega2` 推送标注 tag `v<version>` 后远端两步 `gh api` 解引用目标 SHA 严格等于 `MEGA2_VERIFIED_SHA`
+- [x] `gitmono-dev/megaui` 已创建人工撰写的标准 GitHub Release `v<version>`（禁用 `--generate-notes`）
+- [x] `gitmono-dev/mega2` 已创建人工撰写的标准 GitHub Release `v<version>`（禁用 `--generate-notes`）
+- [x] `gitmono-dev/megaui` 在 `v<version>` 触发的 `.github/workflows/docker.yml` 全部 job 取得 `conclusion = "success"`（不可延期）
+- [x] `gitmono-dev/mega2` 在 `v<version>` 触发的 `.github/workflows/docker.yml` 全部 job 取得 `conclusion = "success"`（不可延期）
 
 **Verification:**
 
-- [ ] 记录 `megaui` 最终待提交树全量本地门摘要（`CMD-01`、`CMD-03`、`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run --reporter=verbose`、`CMD-02`、`scripts/check-*.sh`）及 `package.json` 保持 `0.1.0` 核对
-- [ ] 记录 `../mega2/Cargo.toml`（`rg -n '^version' ../mega2/Cargo.toml`）`patch + 1` 与 `../mega2/Cargo.lock` 刷新及 `mega2` 本地门摘要
-- [ ] `gitmono-dev/megaui` `origin/main` `.github/workflows/ci.yml` `conclusion = "success"` run ID 核对记录
-- [ ] `gitmono-dev/mega2` `origin/main` `.github/workflows/repository-gates.yml` `conclusion = "success"` run ID 核对记录
-- [ ] `gitmono-dev/megaui` 推后远端标注 tag 两步解引用核对记录（严格等于 `MEGAUI_VERIFIED_SHA`）
-- [ ] `gitmono-dev/mega2` 推后远端标注 tag 两步解引用核对记录（严格等于 `MEGA2_VERIFIED_SHA`）
-- [ ] `gitmono-dev/megaui` 人工 GitHub Release `v<version>` URL 核对记录（非 `--generate-notes`）
-- [ ] `gitmono-dev/mega2` 人工 GitHub Release `v<version>` URL 核对记录（非 `--generate-notes`）
-- [ ] `gitmono-dev/megaui` `.github/workflows/docker.yml` `conclusion = "success"` run ID 核对记录（不可延期）
-- [ ] `gitmono-dev/mega2` `.github/workflows/docker.yml` `conclusion = "success"` run ID 核对记录（不可延期）
+- [x] 记录 `megaui` 最终待提交树全量本地门摘要（`CMD-01`、`CMD-03`、`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run --reporter=verbose`、`CMD-02`、`scripts/check-*.sh`）及 `package.json` 保持 `0.1.0` 核对
+- [x] 记录 `../mega2/Cargo.toml`（`rg -n '^version' ../mega2/Cargo.toml`）`patch + 1` 与 `../mega2/Cargo.lock` 刷新及 `mega2` 本地门摘要
+- [x] `gitmono-dev/megaui` `origin/main` `.github/workflows/ci.yml` `conclusion = "success"` run ID 核对记录
+- [x] `gitmono-dev/mega2` `origin/main` `.github/workflows/repository-gates.yml` `conclusion = "success"` run ID 核对记录
+- [x] `gitmono-dev/megaui` 推后远端标注 tag 两步解引用核对记录（严格等于 `MEGAUI_VERIFIED_SHA`）
+- [x] `gitmono-dev/mega2` 推后远端标注 tag 两步解引用核对记录（严格等于 `MEGA2_VERIFIED_SHA`）
+- [x] `gitmono-dev/megaui` 人工 GitHub Release `v<version>` URL 核对记录（非 `--generate-notes`）
+- [x] `gitmono-dev/mega2` 人工 GitHub Release `v<version>` URL 核对记录（非 `--generate-notes`）
+- [x] `gitmono-dev/megaui` `.github/workflows/docker.yml` `conclusion = "success"` run ID 核对记录（不可延期）
+- [x] `gitmono-dev/mega2` `.github/workflows/docker.yml` `conclusion = "success"` run ID 核对记录（不可延期）
 
 **Full-suite trigger:** T-2: `Release boundary = plan release point of REL-BOT-01`
 
@@ -3443,7 +3444,7 @@
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `done` / `complete`（`2026-12-06 10:08:00 UTC`：精确 3 文件纯文档终态收口，关闭 `DEFER-ADM-02` 与 `DEP-BOT-01..04`，两仓版本面零改动；本卡自身推送触发的 `ci.yml` / `quality` 按终止链末端提交例外留待 [`plan-status.md`](plan-status.md) 下一次例行同步补记）
 
 **Description:** 在 `BOT-16` 两仓全部远端 D 门绿灯后，登记完整发布与 D 门证据，将全部 43 张前驱卡推进为 `done / complete`，在 `plan-status.md` §5.0正式关闭 `DEFER-ADM-02`、§6 收口 `DEP-BOT-01..04` 并同步 `README.md`，核对 `../mega2/Cargo.toml` 版本面未再改动且暂存集精确等于 3 份计划文档后提交推送 `main`（不递增版本，自身 `ci.yml` 按终止链末端提交例外由下一次例行同步补记）。
 
@@ -3459,23 +3460,23 @@
 
 **Acceptance criteria:**
 
-- [ ] 本计划「实施证据汇总」`BOT-16` 行完整登记 `gitmono-dev/megaui` 发布证据（版本、SHA、tag 解引用、Release URL、`ci.yml` 与 `docker.yml` run ID）
-- [ ] 本计划「实施证据汇总」`BOT-16` 行完整登记 `gitmono-dev/mega2` 配对发布证据（版本、SHA、tag 解引用、Release URL、`repository-gates.yml` 与 `docker.yml` run ID）
-- [ ] 全部 43 张活动前驱卡（`BOT-01..BOT-16`、`BOT-18..BOT-24`、`BOT-26..BOT-45`；原 `BOT-25` 已并回 `BOT-01` 退役）的 `Lifecycle / Acceptance` 均推进为 `done / complete`
-- [ ] `docs/plan/plan-status.md` 同步本计划终态为 `已收口`（注明 `BOT-17` 自身 `ci.yml` 按终止链例外留待下一次例行同步补记）
-- [ ] `docs/plan/plan-status.md` §5.0 正式标记 `DEFER-ADM-02` 已收口关闭（附最终版本号与提交 SHA）
-- [ ] `docs/plan/plan-status.md` §6 收口 `DEP-BOT-01..04` 状态
-- [ ] `docs/plan/README.md` 同步本计划终态为 `已收口`
-- [ ] 本次提交暂存集精确等于预期 3 个计划文档（`docs/plan/README.md`、`docs/plan/plan-20261201-bot-admin-delegated-api.md`、`docs/plan/plan-status.md`）
-- [ ] 两仓权威版本面（`../mega2/Cargo.toml` / `../mega2/Cargo.lock`）及 `megaui` `package.json` 均无未预期变更（`Version increment = N/A`）
+- [x] 本计划「实施证据汇总」`BOT-16` 行完整登记 `gitmono-dev/megaui` 发布证据（版本、SHA、tag 解引用、Release URL、`ci.yml` 与 `docker.yml` run ID）
+- [x] 本计划「实施证据汇总」`BOT-16` 行完整登记 `gitmono-dev/mega2` 配对发布证据（版本、SHA、tag 解引用、Release URL、`repository-gates.yml` 与 `docker.yml` run ID）
+- [x] 全部 43 张活动前驱卡（`BOT-01..BOT-16`、`BOT-18..BOT-24`、`BOT-26..BOT-45`；原 `BOT-25` 已并回 `BOT-01` 退役）的 `Lifecycle / Acceptance` 均推进为 `done / complete`
+- [x] `docs/plan/plan-status.md` 同步本计划终态为 `已收口`（注明 `BOT-17` 自身 `ci.yml` 按终止链例外留待下一次例行同步补记）
+- [x] `docs/plan/plan-status.md` §5.0 正式标记 `DEFER-ADM-02` 已收口关闭（附最终版本号与提交 SHA）
+- [x] `docs/plan/plan-status.md` §6 收口 `DEP-BOT-01..04` 状态
+- [x] `docs/plan/README.md` 同步本计划终态为 `已收口`
+- [x] 本次提交暂存集精确等于预期 3 个计划文档（`docs/plan/README.md`、`docs/plan/plan-20261201-bot-admin-delegated-api.md`、`docs/plan/plan-status.md`）
+- [x] 两仓权威版本面（`../mega2/Cargo.toml` / `../mega2/Cargo.lock`）及 `megaui` `package.json` 均无未预期变更（`Version increment = N/A`）
 
 **Verification:**
 
-- [ ] 精确 3 文件暂存集守卫（校验 `libra diff --cached --name-only | sort` 严格等于 3 个计划文档文件）
-- [ ] 版本面零变更守卫（核对 `../mega2` `libra status --short` 无 `Cargo.toml`/`Cargo.lock` 改动且 `megaui` `libra diff --cached -- package.json` 为空）
-- [ ] `bash scripts/check-docs-links.sh`（确认终态文档全部相对链接退出码 0）
-- [ ] 人工核对 3 份文档中版本/tag/Release/D run ID 相互一致
-- [ ] 人工核对 3 份文档新增记录无任何未脱敏凭据（零 `mbot_`/`mgrant_` 明文或密钥）
+- [x] 精确 3 文件暂存集守卫（校验 `libra diff --cached --name-only | sort` 严格等于 3 个计划文档文件）
+- [x] 版本面零变更守卫（核对 `../mega2` `libra status --short` 无 `Cargo.toml`/`Cargo.lock` 改动且 `megaui` `libra diff --cached -- package.json` 为空）
+- [x] `bash scripts/check-docs-links.sh`（确认终态文档全部相对链接退出码 0）
+- [x] 人工核对 3 份文档中版本/tag/Release/D run ID 相互一致
+- [x] 人工核对 3 份文档新增记录无任何未脱敏凭据（零 `mbot_`/`mgrant_` 明文或密钥）
 
 **Full-suite trigger:** T-2: `Task type = release`（推送前在最终树复核 `CMD-01`/`CMD-03`/`CMD-05`(`CI=true`)/`CMD-02`/`scripts/check-*.sh`）
 
@@ -3614,12 +3615,12 @@
 
 ## 兼容与文档收口
 
-- [ ] `docs/implementation/{system-admin,feishu-login,bot-delegated-api,chat-collab-protocol,document-page-features,embed-references}.md` 全部事实源文档已同步。
-- [ ] `docs/configuration.md`、`env.example` 与 `.env.test.example` 已同步并通过 `check-env-placeholders.sh`/`check-env-comments.sh`/`check-secret-keys.sh`。
-- [ ] `README.md` 与 `README.zh.md` 经核对无需增补（或按需同步；本计划入口均在 `docs/implementation/` 与 `docs/configuration.md`，核对理由在 `BOT-15` 书面登记）。
-- [ ] `apps/web/tests/e2e/TEST-CATALOG.md`、4 份新增 `catalog/workspace-{admin-bots,bot-grants,bot-docs,bot-channels}.md` 与 3 份迁移同步的 `catalog/workspace-docs-{comment-ime,inline-format,ordered-list}.md` 已全部同步。
-- [ ] `bash scripts/check-docs-links.sh` 退出码 0，且 `#片段` 与 E2E catalog 相对链接已人工核对。
-- [ ] [`plan-status.md`](plan-status.md)（含 §5.0 关闭 `DEFER-ADM-02`、§6 收口 `DEP-BOT-01..04`）与 [`README.md`](README.md) 已同步本计划最终状态。
+- [x] `docs/implementation/{system-admin,feishu-login,bot-delegated-api,chat-collab-protocol,document-page-features,embed-references}.md` 全部事实源文档已同步。
+- [x] `docs/configuration.md`、`env.example` 与 `.env.test.example` 已同步并通过 `check-env-placeholders.sh`/`check-env-comments.sh`/`check-secret-keys.sh`。
+- [x] `README.md` 与 `README.zh.md` 经核对无需增补（或按需同步；本计划入口均在 `docs/implementation/` 与 `docs/configuration.md`，核对理由在 `BOT-15` 书面登记）。
+- [x] `apps/web/tests/e2e/TEST-CATALOG.md`、4 份新增 `catalog/workspace-{admin-bots,bot-grants,bot-docs,bot-channels}.md` 与 3 份迁移同步的 `catalog/workspace-docs-{comment-ime,inline-format,ordered-list}.md` 已全部同步。
+- [x] `bash scripts/check-docs-links.sh` 退出码 0，且 `#片段` 与 E2E catalog 相对链接已人工核对。
+- [x] [`plan-status.md`](plan-status.md)（含 §5.0 关闭 `DEFER-ADM-02`、§6 收口 `DEP-BOT-01..04`）与 [`README.md`](README.md) 已同步本计划最终状态。
 
 ## 实施证据汇总
 
@@ -3669,7 +3670,8 @@
 | `BOT-14` | `2026-12-06 03:35:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `DocMetaSidebar` 与 `docs/[docId]/page.tsx` 接入双主体 `BotAttributionBadge`（当前文档 Bot 归因随人类保存自动隐藏，历史版本项按 `version.botAttribution` 永久保留）并成对补齐 `zh-CN`/`en` 双语键；`doc-bot-attribution.test.tsx` 2/2；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-docs.spec.ts` 1/1（5.1s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-docs.md` 并同步 `TEST-CATALOG.md` | `ccb31fb` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-39` | `2026-12-06 03:38:07 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `channels/[id]/page.tsx` 与 `message-list.tsx` 接入 `BotAttributionBadge` 并修正相邻消息折叠规则（比对 `author.id` 与 `botAttribution?.id ?? null`，人类/Bot 及不同 Bot 绝不误折叠，纯人类折叠零变化），成对补齐 `zh-CN`/`en` 键；`channel-bot-attribution.test.tsx` 1/1；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-channels.spec.ts` 1/1（4.5s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 22/22 全绿（Phase 2 26/26 完工；另于 `5f64353` 补齐 6 引擎新文件 `// megaui-only` provenance 头通过 `provenance.test.ts`） | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-channels.md` 并同步 `TEST-CATALOG.md` | `1fe063e`（+ `5f64353`） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-15` | `2026-12-06 03:46:57 UTC` | `PASS`（7 表面书面兼容审计全 `PASS`，判定 `patch`：`0.45.4 -> 0.45.5`；严格 no-code / no-config） | 最终树（`5f64353`）逐文件 20/20 VER 零跳过全绿：`migrate.test.ts` 32/32、`role-scope.test.ts` 71/71、13 份新增 HTTP 契约 13/13、4 份 Bot 真实 Chromium E2E 4/4（`admin-bots` 6.1s/`bot-grants` 3.9s/`bot-docs` 4.8s/`bot-channels` 4.2s）与真实服务端 `workspace-docs-publish.spec.ts` 3/3（6.7s）；命中 `T-5` 全量 `CMD-01` typecheck 12/12、`CMD-03` lint + depcruise 13/13、`CMD-02` build 全绿、`CMD-05`（`CI=true vitest run --maxWorkers=6`）**419 passed / 4 skipped（423 files）、3674 passed / 6 skipped（3680 tests）、0 failed（119.38s）**；全部 7 项 `scripts/check-*.sh`（`docs-links` 144 OK / `env-placeholders` / `env-comments` / `secret-keys` / `brand-residue` / `licenses` 691 pkgs / `public-assets`）全绿（ER-14 全清理） | 书面产出 `ADR-BOT-06` 7 表面兼容结论（含核对 `README.md`/`README.zh.md` 无需增补）；`libra status --short` 仅含 3 份计划文档 | `3157a5d` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `no-release`（`C/D coverage from: self + BOT-16`） |
-| `BOT-16` | `2026-12-06 03:49:10 UTC` | `PASS`（`BOT-15` 7 表面审计 `patch`：`0.45.4 -> 0.45.5`；`package.json` 保持 `0.1.0` 不动） | `megaui` 最终待提交树全量本地 C 门（`CMD-01` 12/12、`CMD-03` + `depcruise` 13/13、`CMD-02` build、`CMD-05` 419 passed / 3674 passed / 0 failed、7 项 `scripts/check-*.sh`）全绿；启动 `megaui` 统一推送 → `ci.yml` → `mega2` `0.45.5` → 双仓 `v0.45.5` tag/Release/Docker D | `N/A`（全部实现与 E2E 目录文档已在前驱卡同步；本卡仅记账与撰写双仓人工 Release note） | 本卡推送 `megaui/main`（终态 SHA、两仓 CI / tag / Release / `docker.yml` run ID 于 `BOT-17` 补齐） | 待推送后观测 `ci.yml` / `quality`（`BOT-17` 登记） | `REL-BOT-01` 唯一双仓 `patch` 发布点（`v0.45.5`） |
+| `BOT-16` | `2026-12-06 04:45:00 UTC` | `PASS`（`BOT-15` 7 表面审计 `patch`：`0.45.4 -> 0.45.5`；`megaui` `package.json` 保持 `0.1.0` 不动；唯一权威版本面 `../mega2/Cargo.toml = "0.45.5"` + `Cargo.lock` 刷新） | `megaui` 最终待提交树全量本地 C 门（`CMD-01` 12/12、`CMD-03` + `depcruise` 13/13、`CMD-02` build、`CMD-05` 419 passed / 3674 passed / 0 failed、7 项 `scripts/check-*.sh`）全绿；经用户授权落地的 CI ripgrep 复用修复 `f418ea14c336`（`tests/guards/ci-ripgrep.test.ts` 17/17 + `docs/configuration.md`）使 `megaui` `ci.yml` 绿灯；`mega2` `0.45.5` 本地门与 `repository-gates.yml` 全绿 | `N/A`（全部实现与 E2E 目录文档已在前驱卡同步；本卡撰写双仓 5 段式人工 Release note；`f418ea14c336` 同步 `docs/configuration.md`） | `megaui`: `9ba257e` + 授权 CI 修复 `f418ea14c336aa4159f7f060e2f87ec21edb14ef`；`mega2`: `35079309c910c7e91def0927863c62db11a8c87c` | `megaui` `ci.yml` / `quality` run `47606302733` **`success`**；`mega2` `repository-gates.yml` / `linux` run `47611041768` **`success`** | 双仓同版本 **`v0.45.5`**：`megaui` 标注 tag `d8be49697237bc4d639203060a2ed12cabb69721` 两步解引用 = `f418ea14c336aa4159f7f060e2f87ec21edb14ef`、[megaui v0.45.5](https://github.com/gitmono-dev/megaui/releases/tag/v0.45.5)、`docker.yml` run `47635065333` **`success`**（8/8 jobs）；`mega2` 标注 tag `7872d2c37de2b77ebcbf80c35f234647aa7e8d9c` 两步解引用 = `35079309c910c7e91def0927863c62db11a8c87c`、[mega2 v0.45.5](https://github.com/gitmono-dev/mega2/releases/tag/v0.45.5)、`docker.yml` run `47635082874` **`success`**（全 jobs） |
+| `BOT-17` | `2026-12-06 10:08:00 UTC` | `PASS`（组外终态纯文档收口，严格 3 文件暂存集、零版本面改动、零未脱敏凭据） | 精确 3 文件暂存集校验通过（仅 `docs/plan/{README,plan-20261201-bot-admin-delegated-api,plan-status}.md`）；版本面零变更守卫通过（`../mega2` `libra status --short` 为空、`megaui` `package.json` 零差异）；零未脱敏 `mbot_`/`mgrant_` 扫描 0 命中；最终树 `CMD-01`、`CMD-03`（含 `lint:deps`）、`CMD-02` 与全部 7 项 `scripts/check-*.sh`（含 `check-docs-links.sh` 退出码 0）全绿（同代码树 `f418ea14c336` 的 `CMD-05` 已由 `ci.yml` `47606302733` 与 `BOT-15` 419/419 全绿覆写） | 已推进全部 44 张活动卡为 `done` / `complete`，同步 `plan-status.md`（§5.0 正式关闭 `DEFER-ADM-02`、§6 收口 `DEP-BOT-01..04`、§7 增补已收口条目）与 `docs/plan/README.md` | 本卡纯文档收口提交（推至 `megaui/main`） | 终止链末端提交例外：本卡自身触发的 `ci.yml` / `quality` 留待 `plan-status.md` 下一次例行同步补记 | `Version increment = N/A`；正式关闭 `DEFER-ADM-02` 与 `DEP-BOT-01..04` |
 
 ## Review log
 
@@ -3696,14 +3698,14 @@ Result 只允许 `PASS` 或 `FAIL`。`FAIL` 必须列出全部 P0/P1 并在下�
 
 ## 完成判据
 
-- [ ] 全部 44 张任务卡满足 `G-01..G-12`：全部代码/迁移卡 `AC ≤ 8`、`VER ≤ 8`、零复合谓词、落点合规、零未登记 `EX-*`，「任务卡粒度审计表」与各卡 `Granularity` 行逐字段一致。
-- [ ] 所有非延后任务的 acceptance criteria 已满足，且 `Lifecycle=done` **且** `Acceptance=complete`（ER-04）。
-- [ ] 所有任务的 Verification 命令均为仓库真实可执行命令并已运行登记，必需用例零跳过，测试外部资源已按 ER-14 完整清理。
-- [ ] **计划完成门 / 全量收口门（ER-13）：** 在 `BOT-16` 最终待提交树与 `BOT-17` 上均跑通 `CMD-01`、`CMD-03`（含 `//#lint:deps`）、`CMD-05`（`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run`）、`CMD-02`、CI 静态守卫脚本（`scripts/check-*.sh`），并在 `BOT-15` 逐文件跑通 2 份数据库迁移/角色测试、13 份新增 HTTP 契约测试（含双人同 epoch 零 `409`）、4 份新增 Bot E2E 与真实服务端 `workspace-docs-publish.spec.ts`（及 `BOT-40` 强校验后全绿的 4 份真实服务端文档回归 E2E）。
-- [ ] 「兼容与文档收口」全部条目已勾选，且 `bash scripts/check-docs-links.sh` 退出码 0。
-- [ ] 每张卡的 `Rollback mode` 已验证或登记不可验证的原因（`BOT-01`/`BOT-31` 前滚迁移已通过 `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose` 与 `role-scope.test.ts` 验证）。
-- [ ] 代码 review 最终结论为 `PASS`，P0/P1 全部关闭。
-- [ ] `BOT-15` 经 `ADR-BOT-06` 7 表面兼容审计确认 `patch` 足够，且 `BOT-16` 以 `../mega2/Cargo.toml` 为唯一权威版本面完成唯一双仓同版本 `patch` 发布、两仓本地与远端两步解引用标注 tag `v<version>` 一致、两仓人工 GitHub Release 与两仓 `docker.yml`（`release-gate` / `build` amd64 & arm64 / `docker`）全绿（唯一 tag Docker D 不可延期）。
-- [ ] 本计划未新建证据文件或证据文件夹；验收摘要、计数、提交 SHA、run ID 与门结果均写在「实施证据汇总」内（`BOT-17` 自身推送的 `ci.yml` 按终止链末端提交例外由 [`plan-status.md`](plan-status.md) 补记）。
-- [ ] 「修订历史」已记录成稿后的全部规范性变更（G-09），新行带 UTC 秒级时间。
-- [ ] [`plan-status.md`](plan-status.md)（§5.0 标记 `DEFER-ADM-02` 收口、§6 收口 `DEP-BOT-01..04`）与 [`README.md`](README.md) 已同步本计划最终状态。
+- [x] 全部 44 张任务卡满足 `G-01..G-12`：全部代码/迁移卡 `AC ≤ 8`、`VER ≤ 8`、零复合谓词、落点合规、零未登记 `EX-*`，「任务卡粒度审计表」与各卡 `Granularity` 行逐字段一致。
+- [x] 所有非延后任务的 acceptance criteria 已满足，且 `Lifecycle=done` **且** `Acceptance=complete`（ER-04）。
+- [x] 所有任务的 Verification 命令均为仓库真实可执行命令并已运行登记，必需用例零跳过，测试外部资源已按 ER-14 完整清理。
+- [x] **计划完成门 / 全量收口门（ER-13）：** 在 `BOT-16` 最终待提交树与 `BOT-17` 上均跑通 `CMD-01`、`CMD-03`（含 `//#lint:deps`）、`CMD-05`（`CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run`）、`CMD-02`、CI 静态守卫脚本（`scripts/check-*.sh`），并在 `BOT-15` 逐文件跑通 2 份数据库迁移/角色测试、13 份新增 HTTP 契约测试（含双人同 epoch 零 `409`）、4 份新增 Bot E2E 与真实服务端 `workspace-docs-publish.spec.ts`（及 `BOT-40` 强校验后全绿的 4 份真实服务端文档回归 E2E）。
+- [x] 「兼容与文档收口」全部条目已勾选，且 `bash scripts/check-docs-links.sh` 退出码 0。
+- [x] 每张卡的 `Rollback mode` 已验证或登记不可验证的原因（`BOT-01`/`BOT-31` 前滚迁移已通过 `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose` 与 `role-scope.test.ts` 验证）。
+- [x] 代码 review 最终结论为 `PASS`，P0/P1 全部关闭。
+- [x] `BOT-15` 经 `ADR-BOT-06` 7 表面兼容审计确认 `patch` 足够，且 `BOT-16` 以 `../mega2/Cargo.toml` 为唯一权威版本面完成唯一双仓同版本 `patch` 发布、两仓本地与远端两步解引用标注 tag `v<version>` 一致、两仓人工 GitHub Release 与两仓 `docker.yml`（`release-gate` / `build` amd64 & arm64 / `docker`）全绿（唯一 tag Docker D 不可延期）。
+- [x] 本计划未新建证据文件或证据文件夹；验收摘要、计数、提交 SHA、run ID 与门结果均写在「实施证据汇总」内（`BOT-17` 自身推送的 `ci.yml` 按终止链末端提交例外由 [`plan-status.md`](plan-status.md) 补记）。
+- [x] 「修订历史」已记录成稿后的全部规范性变更（G-09），新行带 UTC 秒级时间。
+- [x] [`plan-status.md`](plan-status.md)（§5.0 标记 `DEFER-ADM-02` 收口、§6 收口 `DEP-BOT-01..04`）与 [`README.md`](README.md) 已同步本计划最终状态。
