@@ -72,6 +72,7 @@
 
 - `doc-writer.tsx` 统一调用 `@megaui/core` `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 构建协作房间名，并维护 `sessionBotWriteEpochRef` 在每次 `POST /api/mega/docs/:id/save` 携带 `expectedBotWriteEpoch`（同分代连续队列保存共用同一基线，双人协同零 `409`）。
 - 应用内重载进入更高 `doc.botWriteEpoch` 时，新分代房间强制仅以服务端 `doc.body` 初始化（绝不将旧 `draftBody` 灌入新房间），将被置换的本地未保存草稿转存至独立只读可复制恢复区（`data-mega-docs="displaced-draft-banner"`），并尽力删除旧分代 IndexedDB 库（`indexedDB.deleteDatabase`）；常规人类保存不递增 `bot_write_epoch`，零 IDB 膨胀。
+- **HTTP Enforce 与回滚时序（`BOT-40`）：** `POST /api/mega/docs/:id/save` 对 `body !== undefined` 且省略 `expectedBotWriteEpoch` 的请求直接抛出既有 `MegaConflictError`（HTTP `409 MEGA_CONFLICT`），令升级前已打开的旧版标签页直接命中既有冲突刷新态（纯元数据非正文保存仍允许省略返回 `200`）。`BOT-23` 上线后若需回滚 `BOT-40`，必须先停用并排空 Bot 文档写入；且即便在回滚窗口内，`BOT-29` 引擎层 `lockedDoc.botWriteEpoch > 1` 仍无条件拒绝无版本正文保存，不重开静默覆盖窗口。
 
 ## 写后推送与失败回退
 

@@ -1,4 +1,4 @@
-// BOT-29: HTTP contract tests for POST /api/mega/docs/:id/save optional expectedBotWriteEpoch passthrough, 400 validation, 409 MEGA_CONFLICT, and dual-human same-epoch zero-409.
+// BOT-29 / BOT-40: HTTP contract tests for POST /api/mega/docs/:id/save Enforce expectedBotWriteEpoch (missing -> 409 MEGA_CONFLICT, invalid -> 400, non-body -> 200, dual-human same-epoch -> both 200).
 import { afterAll, describe, expect, it } from "vitest";
 
 import { closeDatabaseClient, getPool } from "@megaui/database";
@@ -130,19 +130,23 @@ describe("BOT-29 HTTP /api/mega/docs/:id/save expectedBotWriteEpoch Expand contr
       expect(badRes.status).toBe(400);
     }
 
-    // 2. Expand transition: omitting expectedBotWriteEpoch at epoch=1 succeeds
-    const expandSave = await megaPost(
+    // 2. Enforce (BOT-40): omitting expectedBotWriteEpoch on body save at epoch=1 returns 409 MEGA_CONFLICT and leaves DB body unchanged
+    const legacyOmitted = await megaPost(
       new Request(`${ORIGIN}/api/mega/docs/${docId}/save`, {
         method: "POST",
         headers: aliceHeaders,
-        body: JSON.stringify({ body: makeDocBody("expand-v2") }),
+        body: JSON.stringify({ body: makeDocBody("legacy-unversioned-overwrite") }),
       }),
       { params: Promise.resolve({ segments: ["docs", docId, "save"] }) },
     );
-    expect(expandSave.status).toBe(200);
-    expect((await expandSave.json()).data).toMatchObject({ botWriteEpoch: 1, bodyRevision: 2 });
+    expect(legacyOmitted.status).toBe(409);
+    expect((await legacyOmitted.json()).error.code).toBe("MEGA_CONFLICT");
+    const untouchedDoc = await getDocsDomain().docs.getDoc(docId, alice.userId);
+    expect(untouchedDoc.body).toContain("initial");
+    expect(untouchedDoc.bodyRevision).toBe(1);
+    expect(untouchedDoc.botWriteEpoch).toBe(1);
 
-    // 3. Dual-human concurrent saves with expectedBotWriteEpoch = 1 -> BOTH 200 (zero 409)
+    // 3. Dual-human concurrent saves with expectedBotWriteEpoch = 1 -> BOTH 200 (zero 409; botWriteEpoch stays 1, bodyRevision advances to 3)
     const [resA, resB] = await Promise.all([
       megaPost(
         new Request(`${ORIGIN}/api/mega/docs/${docId}/save`, {
@@ -163,6 +167,9 @@ describe("BOT-29 HTTP /api/mega/docs/:id/save expectedBotWriteEpoch Expand contr
     ]);
     expect(resA.status).toBe(200);
     expect(resB.status).toBe(200);
+    const afterDual = await getDocsDomain().docs.getDoc(docId, alice.userId);
+    expect(afterDual.botWriteEpoch).toBe(1);
+    expect(afterDual.bodyRevision).toBe(3);
 
     // 4. Bot bumps epoch to 2 via engine saveDoc
     const bot = await getBotsDomain().createBot(
@@ -176,11 +183,11 @@ describe("BOT-29 HTTP /api/mega/docs/:id/save expectedBotWriteEpoch Expand contr
     );
     const afterBot = await getDocsDomain().docs.saveDoc(
       docId,
-      { body: makeDocBody("bot-edit"), expectedBodyRevision: 4, actorBotId: bot.id },
+      { body: makeDocBody("bot-edit"), expectedBodyRevision: 3, actorBotId: bot.id },
       alice.userId,
     );
     expect(afterBot.botWriteEpoch).toBe(2);
-    expect(afterBot.bodyRevision).toBe(5);
+    expect(afterBot.bodyRevision).toBe(4);
 
     // 5. Stale expectedBotWriteEpoch=1 -> 409 MEGA_CONFLICT
     const staleRes = await megaPost(
@@ -216,7 +223,7 @@ describe("BOT-29 HTTP /api/mega/docs/:id/save expectedBotWriteEpoch Expand contr
       { params: Promise.resolve({ segments: ["docs", docId, "save"] }) },
     );
     expect(metaRes.status).toBe(200);
-    expect((await metaRes.json()).data).toMatchObject({ botWriteEpoch: 2, bodyRevision: 5 });
+    expect((await metaRes.json()).data).toMatchObject({ botWriteEpoch: 2, bodyRevision: 4 });
 
     // 8. Human save with matching expectedBotWriteEpoch=2 -> 200
     const freshRes = await megaPost(
@@ -228,6 +235,6 @@ describe("BOT-29 HTTP /api/mega/docs/:id/save expectedBotWriteEpoch Expand contr
       { params: Promise.resolve({ segments: ["docs", docId, "save"] }) },
     );
     expect(freshRes.status).toBe(200);
-    expect((await freshRes.json()).data).toMatchObject({ botWriteEpoch: 2, bodyRevision: 6 });
+    expect((await freshRes.json()).data).toMatchObject({ botWriteEpoch: 2, bodyRevision: 5 });
   }, 180_000);
 });

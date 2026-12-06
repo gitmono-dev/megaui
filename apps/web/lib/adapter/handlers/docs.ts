@@ -14,6 +14,7 @@ import {
   listBacklinks,
   listDocBacklinks,
   listDocUnlinked,
+  MegaConflictError,
   MegaUnauthorizedError,
   resolveEmbed,
   resolveBlockReference,
@@ -144,7 +145,15 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
   }
   if (segments[0] === "docs" && segments[2] === "save" && segments.length === 3) {
     const docId = segmentText(segments[1]);
-    return domain.docs.saveDoc(docId, saveDocSchema.parse(body), actorUserId);
+    const input = saveDocSchema.parse(body);
+    if (input.body !== undefined && input.expectedBotWriteEpoch === undefined) {
+      // BOT-40 (Enforce): Legacy or unversioned body saves receive 409 MEGA_CONFLICT
+      // so pre-upgrade DocWriter tabs hit their existing 409 conflict refresh flow.
+      throw new MegaConflictError(
+        "expectedBotWriteEpoch is required for document body saves",
+      );
+    }
+    return domain.docs.saveDoc(docId, input, actorUserId);
   }
   if (segments[0] === "docs" && segments[2] === "rename" && segments.length === 3) {
     const input = z.object({ title: z.string().trim().min(1) }).parse(body);

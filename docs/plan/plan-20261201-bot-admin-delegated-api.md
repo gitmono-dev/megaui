@@ -2481,7 +2481,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 纯 Enforce 开关卡（遵循 G-01 单一行为轴，Bot 侧 `saveDoc` 超时/围栏与 `createDoc(tx)` 已拆出至 `BOT-45`）：在 `BOT-41`/`BOT-44`/`BOT-43` 完成全量调用方迁移后，于 `apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且省略 `expectedBotWriteEpoch` 的请求直接抛出既有 **`MegaConflictError`**（`packages/engine/src/errors.ts:47-49` + `apps/web/lib/adapter/errors.ts:41` 既已映射为 HTTP **`409 MEGA_CONFLICT`** 与 `errors.mega.conflict`，无需新增错误码或改动 i18n）——使升级前已打开且仍运行旧版 `doc-writer.tsx:225` JS 的标签页无需新 JS 即可直接命中既有 `error.status === 409` 冲突刷新态，零静默覆盖。回滚安全边界：`BOT-23` 上线前可独立单提交 `revert`；`BOT-23` 上线后回滚本卡须先按 `REL-BOT-01` 逆序停用并排空 Bot 文档写入，且即便在瞬时回滚窗内 `BOT-29` 引擎层 `lockedDoc.botWriteEpoch > 1` 仍无条件拒绝无版本正文保存（绝不重新打开 Bot 写入静默覆盖窗口）。开启强校验后在真实服务端上实测重跑全部 4 份非 mock 真实保存 E2E（3 份迁移 E2E + `workspace-docs-publish.spec.ts`；注：`workspace-docs-edit.spec.ts:99-131` 全程 `page.route` mock `/save`，不作为真实服务端强校验证据）。
 
@@ -2499,22 +2499,22 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-43` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `POST /api/mega/docs/:id/save` 在 `body !== undefined` 且省略 `expectedBotWriteEpoch` 时抛出既有 `MegaConflictError` 返回 HTTP `409 MEGA_CONFLICT`（直接命中旧版 `doc-writer.tsx:225` 既有冲突刷新态）
-- [ ] `POST /api/mega/docs/:id/save` 在 `expectedBotWriteEpoch` 非法（`<= 0` 或非整数）时返回 `400`
-- [ ] `POST /api/mega/docs/:id/save` 在 `body === undefined`（纯标题/摘要保存）时允许省略 `expectedBotWriteEpoch` 并返回 `200`
-- [ ] HTTP 契约测试以未升级旧载荷 `{ body }` 对强校验服务端实证返回 `409 MEGA_CONFLICT` 且数据库正文零修改
-- [ ] HTTP 契约测试实证两名人类携带同一 `expectedBotWriteEpoch = 1` 并发调用 `POST /api/mega/docs/:id/save` 均返回 `200`（`bot_write_epoch` 恒为 `1`，`body_revision` 推进至 `3`）
-- [ ] 强校验生效后，4 份打到真实服务端的文档 E2E（3 份迁移 E2E 与 `workspace-docs-publish.spec.ts`）全部绿灯零回归
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 登记升级窗口旧标签页省略 `expectedBotWriteEpoch` 收到既有 `409 MEGA_CONFLICT` 触发冲突刷新态，以及 `BOT-23` 上线后回滚须先排空 Bot 写入且 `BOT-29` `botWriteEpoch > 1` 引擎防线兜底的时序规则
+- [x] `POST /api/mega/docs/:id/save` 在 `body !== undefined` 且省略 `expectedBotWriteEpoch` 时抛出既有 `MegaConflictError` 返回 HTTP `409 MEGA_CONFLICT`（直接命中旧版 `doc-writer.tsx:225` 既有冲突刷新态）
+- [x] `POST /api/mega/docs/:id/save` 在 `expectedBotWriteEpoch` 非法（`<= 0` 或非整数）时返回 `400`
+- [x] `POST /api/mega/docs/:id/save` 在 `body === undefined`（纯标题/摘要保存）时允许省略 `expectedBotWriteEpoch` 并返回 `200`
+- [x] HTTP 契约测试以未升级旧载荷 `{ body }` 对强校验服务端实证返回 `409 MEGA_CONFLICT` 且数据库正文零修改
+- [x] HTTP 契约测试实证两名人类携带同一 `expectedBotWriteEpoch = 1` 并发调用 `POST /api/mega/docs/:id/save` 均返回 `200`（`bot_write_epoch` 恒为 `1`，`body_revision` 推进至 `3`）
+- [x] 强校验生效后，4 份打到真实服务端的文档 E2E（3 份迁移 E2E 与 `workspace-docs-publish.spec.ts`）全部绿灯零回归
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 登记升级窗口旧标签页省略 `expectedBotWriteEpoch` 收到既有 `409 MEGA_CONFLICT` 触发冲突刷新态，以及 `BOT-23` 上线后回滚须先排空 Bot 写入且 `BOT-29` `botWriteEpoch > 1` 引擎防线兜底的时序规则
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`（覆盖旧载荷 `{ body }` 返回 `409 MEGA_CONFLICT`、非法值 `400`、过期 `409 MEGA_CONFLICT`、非正文 `200` 与双人并发同 epoch 零 `409`）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-comment-ime.spec.ts`（强校验生效后真实服务端零回归）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（强校验生效后真实服务端零回归）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-ordered-list.spec.ts`（强校验生效后真实服务端零回归）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-publish.spec.ts`（强校验生效后 `unroute` 真实服务端保存与发布零回归）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `chat-collab-protocol.md` 链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`（覆盖旧载荷 `{ body }` 返回 `409 MEGA_CONFLICT`、非法值 `400`、过期 `409 MEGA_CONFLICT`、非正文 `200` 与双人并发同 epoch 零 `409`）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-comment-ime.spec.ts`（强校验生效后真实服务端零回归）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（强校验生效后真实服务端零回归）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-ordered-list.spec.ts`（强校验生效后真实服务端零回归）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-publish.spec.ts`（强校验生效后 `unroute` 真实服务端保存与发布零回归）
+- [x] `bash scripts/check-docs-links.sh`（确认 `chat-collab-protocol.md` 链接有效）
 
 **Full-suite trigger:** none
 
@@ -3645,7 +3645,8 @@
 | `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `27c8b17` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | `06a83f7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | `ce82f33` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | `f71947e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
