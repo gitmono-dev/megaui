@@ -1632,7 +1632,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 构建 `megaui -> mega2` 共享 Bot 断言代理（注入 60s HS256 `X-Mega-Service-Assertion`、剥离客户端敏感头、静态路由白名单），并落地 `code:read` 8 条真实 `preview_router` 只读路由代理（含 `GET /latest-commit`、`/tree/commit-info`、`/blame`、`/tree/content-hash`、`/tree/dir-hash`、`/tree`、`/blob` 与 `POST /edit/diff-preview`；CL 路由已拆出至 `BOT-22`）。
 
@@ -1651,19 +1651,19 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-36` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `mega2-proxy.ts` 发往 `mega2` 前剥离客户端 `Cookie`、`Authorization`、`X-Mega-Bot-Grant` 并仅注入当次 60s `X-Mega-Service-Assertion`
-- [ ] `mega2-proxy.ts` 在 `MEGA2_BOT_ASSERTION_SECRET` 未配置时返回 `503 BOT_UPSTREAM_UNCONFIGURED`
-- [ ] `/api/mega/bot/v1/code/[...path]` 白名单放行全部 8 条 `code:read` 路由（含 `GET /tree/content-hash`、`GET /tree/dir-hash`、`POST /edit/diff-preview`）
-- [ ] `/api/mega/bot/v1/code/[...path]` 目标路径未命中 `effectivePathPrefixes` 组件边界时返回 `403 BOT_PATH_DENIED`
-- [ ] `/api/mega/bot/v1/code/[...path]` 对非白名单路径（含 5 条写路由与 `..`）在发往下游前返回 `403 BOT_ROUTE_FORBIDDEN`
-- [ ] `/api/mega/bot/v1/code/[...path]` 缺少 `code:read` 作用域时返回 `403 BOT_SCOPE_DENIED`
-- [ ] `mega2-proxy.ts` 以有界超时透传 `mega2` 上游响应状态与内容（不吞掉 `403`/`404`）
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `code:read` 8 条代理白名单路由与硬禁写入清单
+- [x] `mega2-proxy.ts` 发往 `mega2` 前剥离客户端 `Cookie`、`Authorization`、`X-Mega-Bot-Grant` 并仅注入当次 60s `X-Mega-Service-Assertion`
+- [x] `mega2-proxy.ts` 在 `MEGA2_BOT_ASSERTION_SECRET` 未配置时返回 `503 BOT_UPSTREAM_UNCONFIGURED`
+- [x] `/api/mega/bot/v1/code/[...path]` 白名单放行全部 8 条 `code:read` 路由（含 `GET /tree/content-hash`、`GET /tree/dir-hash`、`POST /edit/diff-preview`）
+- [x] `/api/mega/bot/v1/code/[...path]` 目标路径未命中 `effectivePathPrefixes` 组件边界时返回 `403 BOT_PATH_DENIED`
+- [x] `/api/mega/bot/v1/code/[...path]` 对非白名单路径（含 5 条写路由与 `..`）在发往下游前返回 `403 BOT_ROUTE_FORBIDDEN`
+- [x] `/api/mega/bot/v1/code/[...path]` 缺少 `code:read` 作用域时返回 `403 BOT_SCOPE_DENIED`
+- [x] `mega2-proxy.ts` 以有界超时透传 `mega2` 上游响应状态与内容（不吞掉 `403`/`404`）
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `code:read` 8 条代理白名单路由与硬禁写入清单
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-code.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 8 条白名单、头剥离、`503` 未配置、写路径 `403` 与路径前缀边界）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-code.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 8 条白名单、头剥离、`503` 未配置、写路径 `403` 与路径前缀边界）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3633,7 +3633,8 @@
 | `BOT-35` | `2026-12-06 02:25:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotGrantDialog`（默认 `1800s`/上限 `86400s`/无续期/Bot 子集约束/一次性 `mgrant_` + 倒计时 + 关闭清零）与真实 Playwright E2E `workspace-bot-grants.spec.ts`；单测 5/5；Playwright `workspace-bot-grants.spec.ts` 1/1（5.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；build + lint 全绿（**Phase 1 全部 7/7 完成**） | 新增 `apps/web/tests/e2e/catalog/workspace-bot-grants.md` 并同步 `TEST-CATALOG.md` | `92e63c7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-07` | `2026-12-06 02:28:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `assertion-jwt.ts`（60s HS256、`DEP-SPB-06` 6 项上限、4-scope 交集剥离、>=32B 密钥）与 `env.ts::getMega2BotAssertionConfig` 懒读；`assertion-jwt.test.ts` + `env-sample.test.ts` 全绿；`check-env-placeholders.sh` / `check-env-comments.sh` / `check-secret-keys.sh` / `check-docs-links.sh` 全 0；typecheck & lint 全绿 | 已同步 `env.example`、`.env.test.example` 与 `docs/configuration.md` | `0fca060` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-21` | `2026-12-06 02:30:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/{auth,errors}.ts`（双凭据无会话鉴权、忽略 Cookie 不调 `getSession`、无会话 FSL-156 + 封禁检查、混合 Grant 空路径分流）；`CI=true bot-api-auth.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（双凭据网关与错误码） | `7909de9` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-36` | `2026-12-06 02:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `GET /api/mega/bot/v1/whoami`（零凭据回显、`Cache-Control: no-store`、实时收紧、`HSG` `/api/auth/get-session` 隔离返回 `null`）；`CI=true bot-api-whoami.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（`whoami` 响应结构） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-36` | `2026-12-06 02:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `GET /api/mega/bot/v1/whoami`（零凭据回显、`Cache-Control: no-store`、实时收紧、`HSG` `/api/auth/get-session` 隔离返回 `null`）；`CI=true bot-api-whoami.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（`whoami` 响应结构） | `d991916` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-08` | `2026-12-06 02:36:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/mega2-proxy.ts`（60s HS256 `X-Mega-Service-Assertion` 注入、客户端敏感头剥离、`503 BOT_UPSTREAM_UNCONFIGURED`、有界超时状态/正文透传）与 `apps/web/app/api/mega/bot/v1/code/[...path]/route.ts`（8 条 `code:read` 精确白名单、5 条写路由与 `..` 拒 `403 BOT_ROUTE_FORBIDDEN`、组件边界 `403 BOT_PATH_DENIED`）；`CI=true bot-api-code.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.2 `code:read` 8 条代理白名单与硬禁写路由） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

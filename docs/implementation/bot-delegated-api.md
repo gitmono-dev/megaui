@@ -37,3 +37,11 @@
 - 返回结构：`{ data: { bot: { id, slug, displayName }, delegator: { userId, username }, grant: { id, expiresAt }, effectiveScopes, effectivePathPrefixes } }`。
 - 响应体与日志严禁回显 `mbot_`、`mgrant_`、`tokenHash` 或 `grantHash`，并实时反映管理员对 Bot 范围的收紧。
 - 携带 Bot 双凭据访问 `/api/auth/get-session` 仍由 `HSG` 人类会话守卫拦截返回 `null`。
+
+### 2.2 Mega2 共享代理与 Code 只读白名单 `/api/mega/bot/v1/code/[...path]`（BOT-08）
+
+- **头剥离与断言注入（`apps/web/lib/bot-api/mega2-proxy.ts`）：** 转发至 `mega2` 前剥离客户端 `Cookie`、`Authorization`、`X-Mega-Bot-Grant` 及任意客户端伪造的 `X-Mega-Service-Assertion`，仅注入当次 60 秒 HS256 `X-Mega-Service-Assertion`；未配置 `MEGA2_BOT_ASSERTION_SECRET` 时返回 `503 BOT_UPSTREAM_UNCONFIGURED`。
+- **允许的 8 条 `code:read` 白名单路由：**
+  - `GET /latest-commit`、`GET /tree/commit-info`、`GET /blame`、`GET /tree/content-hash`、`GET /tree/dir-hash`、`GET /tree`、`GET /blob`
+  - `POST /edit/diff-preview`
+- **硬禁写入清单（发往下游前恒拒 `403 BOT_ROUTE_FORBIDDEN`）：** `create-entry`、`delete-entry`、`move-entry`、`edit/save`、`path/provision`、`..` / 编码穿越及一切非白名单方法与路径。目标 `path` 未命中 `effectivePathPrefixes` 组件边界返回 `403 BOT_PATH_DENIED`。
