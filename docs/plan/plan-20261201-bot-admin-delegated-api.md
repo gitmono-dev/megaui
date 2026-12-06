@@ -982,7 +982,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`system-admin-bot-tokens.spec.ts` 全绿 + `check-docs-links.sh` + `@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在 `system-admin-bots.ts` 实现管理员 Bot Token 列举、签发（2 槽轮换、一次性返回明文 + `Cache-Control: no-store`）与吊销 BFF，严格保证 `system_admin_audit` 与服务端日志零出现 `mbot_` 明文或哈希。
 
@@ -998,22 +998,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-04` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-04` 已本地签名提交 `9b8cb9a`。）
 
-- [ ] `GET /api/mega/system-admin/bots/:id/tokens` 返回脱敏 Token 列表（不含 `tokenHash` 与明文）
-- [ ] `POST /api/mega/system-admin/bots/:id/tokens` 当次响应一次性返回 `mbot_` 明文
-- [ ] `POST /api/mega/system-admin/bots/:id/tokens` 响应头携带 `Cache-Control: no-store`
-- [ ] `POST /api/mega/system-admin/bots/:id/tokens` 活跃槽位已满 2 个时返回 `409 BOT_TOKEN_LIMIT_REACHED`
-- [ ] `POST /api/mega/system-admin/bots/:id/tokens/:tokenId/revoke` 吊销目标 Token 并写入 `bot.token.revoked` 审计记录
-- [ ] Token 签发写入 `bot.token.issued` 审计记录且审计载荷与日志零含 `mbot_` 明文或 `tokenHash`
-- [ ] 非管理员用户请求 Token 端点返回 `403`
-- [ ] 未登录请求 Token 端点返回 `401`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/system-admin.md` 登记 Token 2 槽轮换接口、`no-store` 约束与零明文审计规范
+- [x] `GET /api/mega/system-admin/bots/:id/tokens` 返回脱敏 Token 列表（不含 `tokenHash` 与明文）
+- [x] `POST /api/mega/system-admin/bots/:id/tokens` 当次响应一次性返回 `mbot_` 明文
+- [x] `POST /api/mega/system-admin/bots/:id/tokens` 响应头携带 `Cache-Control: no-store`
+- [x] `POST /api/mega/system-admin/bots/:id/tokens` 活跃槽位已满 2 个时返回 `409 BOT_TOKEN_LIMIT_REACHED`
+- [x] `POST /api/mega/system-admin/bots/:id/tokens/:tokenId/revoke` 吊销目标 Token 并写入 `bot.token.revoked` 审计记录
+- [x] Token 签发写入 `bot.token.issued` 审计记录且审计载荷与日志零含 `mbot_` 明文或 `tokenHash`
+- [x] 非管理员用户请求 Token 端点返回 `403`
+- [x] 未登录请求 Token 端点返回 `401`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/system-admin.md` 登记 Token 2 槽轮换接口、`no-store` 约束与零明文审计规范
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bot-tokens.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 2 槽轮换、`no-store`、审计零明文、`401`/`403`/`409`）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bot-tokens.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 2 槽轮换、`no-store`、审计零明文、`401`/`403`/`409`）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3624,7 +3624,8 @@
 | `BOT-03` | `2026-12-06 02:03:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `grants.ts`（`1800s` 默认 TTL、`(0, 86400]` 硬上限、活跃 Bot scope 子集、路径组件边界、纯 Docs/Channels 空路径）；`CI=true grants.test.ts` 2/2（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎校验） | `5f787cd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-33` | `2026-12-06 02:04:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `issueBotGrant` `mgrant_` 32B CSPRNG + SHA-256 持久化、`listUserBotGrants`（本人隔离脱敏倒序）与 `revokeBotGrant`（非所有者 `403`、缺失 `404`）；`CI=true grants.test.ts` 3/3（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `8185396` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | `49fbd57` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-04` | `2026-12-06 02:10:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/**` 5 路由（并补齐 `[...segments]/route.ts` `PATCH` 与 `Response` 透传 + `engine.ts::getBotsDomain`）；`CI=true system-admin-bots.spec.ts` 1/1（覆盖 CRUD/停用/启用/4 类审计/`401`/`403`/`409`）；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Bot 生命周期 BFF 与审计事件） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-04` | `2026-12-06 02:10:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/**` 5 路由（并补齐 `[...segments]/route.ts` `PATCH` 与 `Response` 透传 + `engine.ts::getBotsDomain`）；`CI=true system-admin-bots.spec.ts` 1/1（覆盖 CRUD/停用/启用/4 类审计/`401`/`403`/`409`）；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Bot 生命周期 BFF 与审计事件） | `9b8cb9a` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-27` | `2026-12-06 02:12:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/:id/tokens/**` 3 路由（2 槽轮换、`Cache-Control: no-store`、零明文/哈希审计）；`CI=true system-admin-bot-tokens.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Token 2 槽轮换与零明文审计） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

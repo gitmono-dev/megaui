@@ -7,7 +7,14 @@ import { z } from "zod";
 import { getBotsDomain } from "@/lib/engine";
 import { requireSystemAdmin } from "@/lib/system-admin/gate";
 import { registerMegaRoute } from "../dispatch";
+import { megaSuccessResponse } from "../envelope";
 import { only } from "./shared";
+
+const issueBotTokenBodySchema = z
+  .object({
+    label: z.string().nullable().optional(),
+  })
+  .strict();
 
 const createBotBodySchema = z
   .object({
@@ -159,5 +166,76 @@ registerMegaRoute({
       targetRef: bot.id,
     });
     return { bot };
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) =>
+    method === "GET" &&
+    segments.length === 4 &&
+    segments[0] === "system-admin" &&
+    segments[1] === "bots" &&
+    Boolean(segments[2]) &&
+    segments[3] === "tokens",
+  handle: async (context) => {
+    assertNoNonHumanCredentialHeaders(context.headers);
+    await requireSystemAdmin(context.headers);
+    const botId = context.segments[2]!;
+    const tokens = await getBotsDomain().listBotTokens(botId);
+    return { tokens };
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) =>
+    method === "POST" &&
+    segments.length === 4 &&
+    segments[0] === "system-admin" &&
+    segments[1] === "bots" &&
+    Boolean(segments[2]) &&
+    segments[3] === "tokens",
+  handle: async (context) => {
+    assertNoNonHumanCredentialHeaders(context.headers);
+    const actor = await requireSystemAdmin(context.headers);
+    const botId = context.segments[2]!;
+    const input = issueBotTokenBodySchema.parse(context.body ?? {});
+    const issued = await getBotsDomain().issueBotToken(
+      botId,
+      input,
+      actor.userId,
+    );
+    await recordBotAdminAudit({
+      actorUserId: actor.userId,
+      action: "bot.token.issued",
+      targetRef: `${botId}:${issued.token.id}`,
+    });
+    return megaSuccessResponse(issued, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) =>
+    method === "POST" &&
+    segments.length === 6 &&
+    segments[0] === "system-admin" &&
+    segments[1] === "bots" &&
+    Boolean(segments[2]) &&
+    segments[3] === "tokens" &&
+    Boolean(segments[4]) &&
+    segments[5] === "revoke",
+  handle: async (context) => {
+    assertNoNonHumanCredentialHeaders(context.headers);
+    const actor = await requireSystemAdmin(context.headers);
+    const botId = context.segments[2]!;
+    const tokenId = context.segments[4]!;
+    const token = await getBotsDomain().revokeBotToken(botId, tokenId);
+    await recordBotAdminAudit({
+      actorUserId: actor.userId,
+      action: "bot.token.revoked",
+      targetRef: `${botId}:${token.id}`,
+    });
+    return { token };
   },
 });

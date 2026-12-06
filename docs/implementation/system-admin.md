@@ -198,3 +198,9 @@ BFF 转发 `GET /v1/attempts/{attempt_id}/logs`，使用 `log.read`。未配置�
 - `PATCH /api/mega/system-admin/bots/:id`：更新 Bot 名称、描述、允许作用域与路径前缀（既有 Grant 保留，运行时按 `grant ∩ bot` 实时收紧），写入审计事件 `bot.updated`。
 - `POST /api/mega/system-admin/bots/:id/deactivate`：单事务软停用 Bot 并级联吊销该 Bot 全部未吊销 Token 与 Grant，写入审计事件 `bot.deactivated`。
 - `POST /api/mega/system-admin/bots/:id/reactivate`：恢复 Bot 为 `active`（不复活历史已吊销凭据），写入审计事件 `bot.reactivated`。
+
+### Bot Token 2 槽轮换与零明文审计（BOT-27）
+
+- `GET /api/mega/system-admin/bots/:id/tokens`：返回该 Bot 的脱敏 Token 元数据列表（仅含 `id`、`label`、`tokenPrefix`、`lastUsedAt`、`revokedAt`、`createdAt`，绝不包含 `tokenHash` 与 `mbot_` 明文）。
+- `POST /api/mega/system-admin/bots/:id/tokens`：通过 PG `pg_advisory_xact_lock` 保证每 Bot 至多 2 个未吊销活跃槽位（满 2 槽返回 `409 BOT_TOKEN_LIMIT_REACHED`，停用 Bot 返回 `409 BOT_DISABLED`）；签发当次响应一次性返回 `plaintextToken`（`mbot_*`）并强制携带响应头 `Cache-Control: no-store`，同时写入审计事件 `bot.token.issued`（`target_ref = "<botId>:<tokenId>"`，审计与日志严禁出现 `mbot_` 明文或 SHA-256 `tokenHash`）。
+- `POST /api/mega/system-admin/bots/:id/tokens/:tokenId/revoke`：立即写入 `revoked_at` 释放活跃槽位，写入审计事件 `bot.token.revoked`。
