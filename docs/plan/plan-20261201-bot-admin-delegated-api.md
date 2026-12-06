@@ -1703,7 +1703,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 复用 `BOT-08` 的 `mega2-proxy.ts`，交付 CL 只读 8 路由与 `mega2` 真实存在的 3 类 CL 协作写路由（`POST /cl/{link}/comment`、`POST /cl/{link}/title`、`POST /cl/{link}/status` 仅允许 `draft`/`open`），硬禁 `merge`/`close`/`reopen`/`update-branch`/`checks/ci` 及已移除的 `labels`/`assignees`/`reviewers`/`code_review`（登记 `DEFER-BOT-04`）。
 
@@ -1721,19 +1721,19 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-08` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `/api/mega/bot/v1/cls/[...path]` 在 `cl:read` 下白名单放行全部 8 条真实 CL 只读查询路由
-- [ ] `/api/mega/bot/v1/cls/[...path]` 在 `cl:collab_write` 下白名单放行 `POST /cl/{link}/comment` 与 `POST /cl/{link}/title`
-- [ ] `/api/mega/bot/v1/cls/[...path]` 对 `POST /cl/{link}/status` 放行目标状态 `draft` 与 `open`
-- [ ] `/api/mega/bot/v1/cls/[...path]` 对 `POST /cl/{link}/status` 设置 `closed` 或 `merged` 返回 `403 BOT_CL_STATUS_FORBIDDEN`
-- [ ] `/api/mega/bot/v1/cls/[...path]` 对 `merge`/`close`/`reopen`/`update-branch`/`checks/ci`/创建 CL 返回 `403 BOT_ROUTE_FORBIDDEN`
-- [ ] `/api/mega/bot/v1/cls/[...path]` 对已移除的 `labels`/`assignees`/`reviewers`/`code_review` 返回 `403 BOT_ROUTE_FORBIDDEN`
-- [ ] `/api/mega/bot/v1/cls/[...path]` 缺少对应 `cl:read` 或 `cl:collab_write` 作用域时返回 `403 BOT_SCOPE_DENIED`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 CL 只读 8 路由、真实 3 类协作写路由与 `DEFER-BOT-04` 边界
+- [x] `/api/mega/bot/v1/cls/[...path]` 在 `cl:read` 下白名单放行全部 8 条真实 CL 只读查询路由
+- [x] `/api/mega/bot/v1/cls/[...path]` 在 `cl:collab_write` 下白名单放行 `POST /cl/{link}/comment` 与 `POST /cl/{link}/title`
+- [x] `/api/mega/bot/v1/cls/[...path]` 对 `POST /cl/{link}/status` 放行目标状态 `draft` 与 `open`
+- [x] `/api/mega/bot/v1/cls/[...path]` 对 `POST /cl/{link}/status` 设置 `closed` 或 `merged` 返回 `403 BOT_CL_STATUS_FORBIDDEN`
+- [x] `/api/mega/bot/v1/cls/[...path]` 对 `merge`/`close`/`reopen`/`update-branch`/`checks/ci`/创建 CL 返回 `403 BOT_ROUTE_FORBIDDEN`
+- [x] `/api/mega/bot/v1/cls/[...path]` 对已移除的 `labels`/`assignees`/`reviewers`/`code_review` 返回 `403 BOT_ROUTE_FORBIDDEN`
+- [x] `/api/mega/bot/v1/cls/[...path]` 缺少对应 `cl:read` 或 `cl:collab_write` 作用域时返回 `403 BOT_SCOPE_DENIED`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 CL 只读 8 路由、真实 3 类协作写路由与 `DEFER-BOT-04` 边界
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-cls.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 8 只读、3 协作写、`closed`/`merged` `403`、硬禁路由 `403` 与作用域拒绝）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-cls.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 8 只读、3 协作写、`closed`/`merged` `403`、硬禁路由 `403` 与作用域拒绝）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3634,7 +3634,8 @@
 | `BOT-07` | `2026-12-06 02:28:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `assertion-jwt.ts`（60s HS256、`DEP-SPB-06` 6 项上限、4-scope 交集剥离、>=32B 密钥）与 `env.ts::getMega2BotAssertionConfig` 懒读；`assertion-jwt.test.ts` + `env-sample.test.ts` 全绿；`check-env-placeholders.sh` / `check-env-comments.sh` / `check-secret-keys.sh` / `check-docs-links.sh` 全 0；typecheck & lint 全绿 | 已同步 `env.example`、`.env.test.example` 与 `docs/configuration.md` | `0fca060` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-21` | `2026-12-06 02:30:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/{auth,errors}.ts`（双凭据无会话鉴权、忽略 Cookie 不调 `getSession`、无会话 FSL-156 + 封禁检查、混合 Grant 空路径分流）；`CI=true bot-api-auth.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（双凭据网关与错误码） | `7909de9` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-36` | `2026-12-06 02:32:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `GET /api/mega/bot/v1/whoami`（零凭据回显、`Cache-Control: no-store`、实时收紧、`HSG` `/api/auth/get-session` 隔离返回 `null`）；`CI=true bot-api-whoami.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/bot-delegated-api.md`（`whoami` 响应结构） | `d991916` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-08` | `2026-12-06 02:36:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/mega2-proxy.ts`（60s HS256 `X-Mega-Service-Assertion` 注入、客户端敏感头剥离、`503 BOT_UPSTREAM_UNCONFIGURED`、有界超时状态/正文透传）与 `apps/web/app/api/mega/bot/v1/code/[...path]/route.ts`（8 条 `code:read` 精确白名单、5 条写路由与 `..` 拒 `403 BOT_ROUTE_FORBIDDEN`、组件边界 `403 BOT_PATH_DENIED`）；`CI=true bot-api-code.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.2 `code:read` 8 条代理白名单与硬禁写路由） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-08` | `2026-12-06 02:36:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/mega2-proxy.ts`（60s HS256 `X-Mega-Service-Assertion` 注入、客户端敏感头剥离、`503 BOT_UPSTREAM_UNCONFIGURED`、有界超时状态/正文透传）与 `apps/web/app/api/mega/bot/v1/code/[...path]/route.ts`（8 条 `code:read` 精确白名单、5 条写路由与 `..` 拒 `403 BOT_ROUTE_FORBIDDEN`、组件边界 `403 BOT_PATH_DENIED`）；`CI=true bot-api-code.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.2 `code:read` 8 条代理白名单与硬禁写路由） | `8d88665` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-22` | `2026-12-06 02:38:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/cls/[...path]/route.ts`（8 条 `cl:read` + 3 条 `cl:collab_write` 代理至 `mega2` `/api/v1/cl/**`、`status=closed/merged` 拒 `403 BOT_CL_STATUS_FORBIDDEN`、硬禁与 `DEFER-BOT-04` 路由拒 `403 BOT_ROUTE_FORBIDDEN`）；`CI=true bot-api-cls.spec.ts` 1/1（1.65s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.3 CL 8 只读 + 3 协作写路由与 `DEFER-BOT-04`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

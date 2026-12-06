@@ -45,3 +45,16 @@
   - `GET /latest-commit`、`GET /tree/commit-info`、`GET /blame`、`GET /tree/content-hash`、`GET /tree/dir-hash`、`GET /tree`、`GET /blob`
   - `POST /edit/diff-preview`
 - **硬禁写入清单（发往下游前恒拒 `403 BOT_ROUTE_FORBIDDEN`）：** `create-entry`、`delete-entry`、`move-entry`、`edit/save`、`path/provision`、`..` / 编码穿越及一切非白名单方法与路径。目标 `path` 未命中 `effectivePathPrefixes` 组件边界返回 `403 BOT_PATH_DENIED`。
+
+### 2.3 Bot CL 只读与 3 类协作写代理 `/api/mega/bot/v1/cls/[...path]`（BOT-22）
+
+复用 `apps/web/lib/bot-api/mega2-proxy.ts`，将白名单路径映射至 `mega2` `/api/v1/cl/**`：
+
+- **允许的 8 条 `cl:read` 白名单路由：**
+  - `POST /list`、`POST /{link}/files-changed`
+  - `GET /{link}/detail`、`GET /{link}/merge-box`、`GET /{link}/mui-tree`、`GET /{link}/files-list`、`GET /{link}/update-status`、`GET /{link}/commits`
+- **允许的 3 条真实 `cl:collab_write` 协作写路由：**
+  - `POST /{link}/comment`、`POST /{link}/title`、`POST /{link}/status`（仅放行目标状态 `draft` / `open`；传入 `closed` 或 `merged` 在代理层即拒 `403 BOT_CL_STATUS_FORBIDDEN`）
+- **硬禁与延后路由（`403 BOT_ROUTE_FORBIDDEN`）：**
+  - 永久禁止：`merge`、`close`、`reopen`、`update-branch`、`checks/ci`、创建 CL 及一切非 `GET`/`POST` 方法。
+  - `DEFER-BOT-04`（`mega2` 已移除对应 HTTP 路由）：`labels`、`assignees`、`reviewers`、`code_review` 一律在代理层拒绝 `403 BOT_ROUTE_FORBIDDEN`。
