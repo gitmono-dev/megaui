@@ -850,6 +850,8 @@ export const en = {
         edit: "Edit",
         cancelEdit: "Cancel",
         saveEdit: "Save",
+        botTagLabel: "Bot",
+        botDelegatedBy: "delegated by {user}",
         day: {
           today: "Today",
           yesterday: "Yesterday"

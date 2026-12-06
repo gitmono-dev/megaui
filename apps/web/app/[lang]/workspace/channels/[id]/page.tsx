@@ -275,6 +275,8 @@ export default function ChannelPage() {
       <div style={{ display: "flex", flex: 1, gap: MEGA_SPACING_TOKENS[8], minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, flexDirection: "column", minWidth: 0 }}>
           <MessageList
+            botDelegatedBy={chat.list.botDelegatedBy}
+            botTagLabel={chat.list.botTagLabel}
             cancelEditLabel={chat.list.cancelEdit}
             editedLabel={chat.list.edited}
             editLabel={chat.list.edit}

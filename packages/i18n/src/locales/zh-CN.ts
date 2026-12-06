@@ -850,6 +850,8 @@ export const zhCN = {
         edit: "编辑",
         cancelEdit: "取消",
         saveEdit: "保存",
+        botTagLabel: "机器人",
+        botDelegatedBy: "由 {user} 委托",
         day: {
           today: "今天",
           yesterday: "昨天"

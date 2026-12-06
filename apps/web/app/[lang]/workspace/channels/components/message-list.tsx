@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ChatMessage as ChatMessageModel, Reaction } from "@megaui/core";
-import { ChatMessage } from "@megaui/ui/composites";
+import { BotAttributionBadge, ChatMessage } from "@megaui/ui/composites";
 import { useFixedRowVirtualizer } from "@megaui/ui/file-tree";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -24,6 +24,8 @@ function formatTime(iso: string): string {
 }
 
 export function MessageList({
+  botDelegatedBy,
+  botTagLabel,
   cancelEditLabel,
   editedLabel,
   editLabel,
@@ -39,6 +41,8 @@ export function MessageList({
   threadRepliesLabel,
   threadRoots,
 }: {
+  botDelegatedBy?: string;
+  botTagLabel?: string;
   cancelEditLabel?: string;
   editedLabel: string;
   editLabel?: string;
@@ -93,7 +97,13 @@ export function MessageList({
 
   const renderRow = (message: ChatMessageModel, index: number) => {
     const prev = index > 0 ? messages[index - 1] : undefined;
-    const grouped = Boolean(prev && prev.author.id === message.author.id);
+    // ADR-BOT-05 (BOT-39): compare both author.id AND botAttribution?.id so human vs Bot
+    // or distinct Bots acting for the same delegator never collapse into one grouped header.
+    const grouped = Boolean(
+      prev &&
+        prev.author.id === message.author.id &&
+        (prev.botAttribution?.id ?? null) === (message.botAttribution?.id ?? null),
+    );
     const replyCount = threadRoots?.get(message.id) ?? 0;
     const reactions = {
       reactions: message.reactions as Reaction[],
@@ -180,6 +190,18 @@ export function MessageList({
               >
                 {threadRepliesLabel(0)}
               </button>
+            ) : undefined
+          }
+          attribution={
+            message.botAttribution ? (
+              <BotAttributionBadge
+                botDisplayName={message.botAttribution.displayName}
+                botTagLabel={botTagLabel ?? "Bot"}
+                delegatedLabel={(botDelegatedBy ?? "{user}").replace(
+                  "{user}",
+                  message.author.displayName,
+                )}
+              />
             ) : undefined
           }
           author={{
