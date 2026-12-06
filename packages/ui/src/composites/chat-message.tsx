@@ -32,6 +32,8 @@ export type ChatMessageReactionsProps = ReactionsBarProps
 
 export interface ChatMessageProps {
   after?: ReactNode
+  /** Optional dual-principal attribution badge rendered next to the author name (BOT-18). */
+  attribution?: ReactNode
   author: ChatMessageAuthor
   body: ReactNode
   className?: string
@@ -52,6 +54,7 @@ export interface ChatMessageProps {
 /** One workspace-chat message row (CE-81 parity: chrome + body slot). */
 export function ChatMessage({
   after,
+  attribution,
   author,
   body,
   className,
@@ -84,6 +87,7 @@ export function ChatMessage({
         {!grouped && (
           <header className="flex flex-wrap items-baseline gap-1.5">
             <strong className="text-sm">{author.displayName}</strong>
+            {attribution !== undefined && attribution}
             {roleLabel !== undefined && <Badge variant="secondary">{roleLabel}</Badge>}
             <span className="text-xs text-muted-foreground">
               {timestampLabel}
