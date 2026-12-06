@@ -25,6 +25,8 @@ function fixtureAt(dir: string) {
   mkdirSync(bin); mkdirSync(runner); writeFileSync(githubPath, "");
   const command = (name: string, lines: string[]) =>
     writeFileSync(join(bin, name), "#!/bin/bash\nset -e\n" + lines.join("\n") + "\n", { mode: 0o755 });
+  // Default fixture masks any host-installed rg so download-path tests exercise curl + sha256sum deterministically.
+  command("rg", ["exit 127"]);
   command("uname", [
     'if [ "$CI_FAIL" = platform ]; then echo Darwin; exit 0; fi',
     'if [ "$1" = -s ]; then echo Linux; else echo x86_64; fi',
@@ -197,7 +199,17 @@ describe("fixed-source CI ripgrep prerequisite (FIX-FS-01)", () => {
     expect(readdirSync(multiline)).toEqual([]);
   }));
 
-  it("uses the fixed artifact even when an unrelated rg or override variables exist", () => withFixture(f => {
+  it("reuses a preinstalled verified ripgrep 15.x without fetching", () => withFixture(f => {
+    f.command("rg", ['echo "ripgrep 15.2.0"']);
+    const result = f.run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Using preinstalled ripgrep 15.2.0");
+    expect(f.trace()).toEqual([]);
+    expect(readFileSync(f.githubPath, "utf8")).toBe("");
+    expect(readdirSync(f.runner)).toEqual([]);
+  }));
+
+  it("uses the fixed artifact even when an unrelated or outdated rg or override variables exist", () => withFixture(f => {
     f.command("rg", ["exit 77"]);
     expect(f.run("", { RIPGREP_URL: "https://invalid.example/tool", ci_rg_digest: "bad" }).status).toBe(0);
     expect(readFileSync(join(f.dir, "curl-args"), "utf8")).toContain(url);

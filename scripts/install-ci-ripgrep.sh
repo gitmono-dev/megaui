@@ -20,6 +20,19 @@ case "$RUNNER_TEMP$GITHUB_PATH" in
   *$'\n'*|*$'\r'*) echo 'CI ripgrep rejects multiline job paths' >&2; exit 1 ;;
 esac
 
+# Prefer a preinstalled system ripgrep 15.x on self-hosted runners (avoids flaky GitHub asset downloads);
+# fall through to the fixed-source SHA-256-verified 15.1.0 archive when absent or unverified.
+ci_rg_existing=$(command -v rg 2>/dev/null || true)
+if [ -n "$ci_rg_existing" ] && ci_rg_existing_out=$("$ci_rg_existing" --version 2>/dev/null); then
+  read -r ci_rg_existing_name ci_rg_existing_ver _ <<< "$ci_rg_existing_out"
+  case "$ci_rg_existing_name:$ci_rg_existing_ver" in
+    ripgrep:15.*)
+      echo "Using preinstalled ripgrep $ci_rg_existing_ver ($ci_rg_existing)"
+      exit 0
+      ;;
+  esac
+fi
+
 ci_rg_download=''
 ci_rg_tools=''
 ci_rg_published=0

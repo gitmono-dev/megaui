@@ -58,7 +58,7 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 ## CI 守卫工具
 
-quality 在安装项目依赖前，通过 `scripts/install-ci-ripgrep.sh` 取得官方 ripgrep 15.1.0 Linux x86_64 归档（`ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz`）并验证固定 SHA-256，再供后续秘密与品牌守卫使用。安装不依赖 APT、不写系统目录；下载最多45秒，整个步骤最多2分钟，下载、摘要、解压、版本或 PATH 发布任一步失败都会阻止后续步骤。排障应先核对到固定官方资产的网络可达性与实际归档摘要，不要改用任意镜像、放宽摘要或关闭检查。测试见 `tests/guards/ci-ripgrep.test.ts`。
+quality 在安装项目依赖前，通过 `scripts/install-ci-ripgrep.sh` 准备 `rg` 供后续秘密与品牌守卫使用：在自托管 runner 已预装且通过 `ripgrep 15.*` 版本校验时直接复用系统 `rg`；否则从固定官方源取得 ripgrep 15.1.0 Linux x86_64 归档（`ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz`）并验证固定 SHA-256。安装不依赖 APT、不写系统目录；下载最多45秒，整个步骤最多2分钟，下载、摘要、解压、版本或 PATH 发布任一步失败都会阻止后续步骤。排障应先核对预装 `rg` 版本或到固定官方资产的网络可达性与实际归档摘要，不要改用任意镜像、放宽摘要或关闭检查。测试见 `tests/guards/ci-ripgrep.test.ts`。
 
 ## 人类会话纯 Cookie 隔离与反向代理要求（HSG-03）
 
