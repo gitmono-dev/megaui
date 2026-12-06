@@ -73,8 +73,8 @@
 | Phase 2 | `BOT-11` | Bot 文档新建（同事务登记 Grant 资源）与读取 API | `implementation` | `in-progress` / `locally-accepted` | `123094b`（`2026-12-06 03:13:10 UTC`）：`bot-api-docs-create-read.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-38` | 复用 `internal-bridge.ts` 实现 `room-lock-client.ts` 写锁客户端 | `implementation` | `in-progress` / `locally-accepted` | `b3abdbd`（`2026-12-06 03:17:22 UTC`）：`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22 + typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-23` | Bot 文档编辑 `PUT /docs/[id]`（必填 `expectedBodyRevision` + 双层围栏 + 版本快照） | `implementation` | `in-progress` / `locally-accepted` | `3ea955c`（`2026-12-06 03:22:34 UTC`）：`bot-api-docs-edit.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
-| Phase 2 | `BOT-12` | Bot Channels 新建 `POST /channels`（同事务登记 Grant 资源、禁 `dm`） | `implementation` | `in-progress` / `locally-accepted` | `2026-12-06 03:24:30 UTC`：`bot-api-channels-create.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
-| Phase 2 | `BOT-24` | Bot Channels 发言 `POST /channels/[id]/messages`（`actorBotId` + 实时提示） | `implementation` | `pending` / 空 | 依赖 `BOT-12`（自 `BOT-12` 拆出） |
+| Phase 2 | `BOT-12` | Bot Channels 新建 `POST /channels`（同事务登记 Grant 资源、禁 `dm`） | `implementation` | `in-progress` / `locally-accepted` | `7e251ab`（`2026-12-06 03:24:30 UTC`）：`bot-api-channels-create.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
+| Phase 2 | `BOT-24` | Bot Channels 发言 `POST /channels/[id]/messages`（`actorBotId` + 实时提示） | `implementation` | `in-progress` / `locally-accepted` | `2026-12-06 03:26:51 UTC`：`bot-api-channels-messages.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-13` | `@megaui/core` `BotAttribution` DTO 与 `@megaui/engine` 批量投影（无 N+1） | `implementation` | `pending` / 空 | 依赖 `BOT-24` |
 | Phase 2 | `BOT-18` | `@megaui/ui` `BotAttributionBadge` 与 `ChatMessage` 归因插槽 | `implementation` | `pending` / 空 | 依赖 `BOT-13`（自 `BOT-13` 拆出） |
 | Phase 2 | `BOT-14` | Docs 前端双主体归因徽标接线、i18n 与 Docs 归因 E2E | `implementation` | `pending` / 空 | 依赖 `BOT-18` |

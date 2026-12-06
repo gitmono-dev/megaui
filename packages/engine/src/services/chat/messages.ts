@@ -155,11 +155,13 @@ export function createMessagesRepo(database: Database, members: MembersService) 
 
     const id = newMessageId("message");
     const now = new Date();
+    const resolvedActorBotId = input.actorBotId?.trim() || null;
     await database.transaction(async (tx) => {
       await tx.insert(megaMessages).values({
         id,
         channelId: input.channelId,
         authorId,
+        actorBotId: resolvedActorBotId,
         reactions: [],
         createdAt: now,
         updatedAt: now,
@@ -262,11 +264,13 @@ export function createMessagesRepo(database: Database, members: MembersService) 
       : [...context.participantIds, authorId];
     const now = new Date();
     const id = newMessageId("thread_message");
+    const resolvedActorBotId = input.actorBotId?.trim() || null;
     await database.transaction(async (tx) => {
       await tx.insert(megaMessages).values({
         id,
         channelId: context.channelId,
         authorId,
+        actorBotId: resolvedActorBotId,
         reactions: [],
         createdAt: now,
         updatedAt: now,

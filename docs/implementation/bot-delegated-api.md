@@ -91,3 +91,6 @@
 - **`POST /api/mega/bot/v1/channels`：** 仅要求 `channels:write`（纯/混合 Grant 空 `effectivePathPrefixes` 均可调用；缺该作用域返 `403 BOT_SCOPE_DENIED`）。
 - **频道类型限制：** 仅允许创建 `type = "public"` 或 `type = "private"` 频道；任何 `type = "dm"` 请求硬性拒绝返回 `403 BOT_DM_FORBIDDEN`。
 - **单事务建频道 + 资源绑定：** 在单一 PostgreSQL 事务内调用 `members.createChannel(..., { tx })`（委托人自动成为频道管理员）与 `registerGrantResource(tx, { resourceType: "channel" })`，任一步失败整事务回滚；成功返回 `201`（`Cache-Control: no-store`）及含 `createdBy === delegatorUserId` 的频道元数据。
+- **`POST /api/mega/bot/v1/channels/[id]/messages`（BOT-24）：** Bot 频道发言端点：
+  - 三重门禁：要求 `channels:write`（缺则 `403 BOT_SCOPE_DENIED`）、硬禁 `dm` 频道（`403 BOT_DM_FORBIDDEN`）、核验 Grant 资源集（不在资源集返 `403`）与委托人频道访问/成员资格（非私有频道成员返 `403`）。
+  - 写入 `mega_messages`（`author_id = delegatorUserId`、`actor_bot_id = bot.id`，人类发消息保持 `actor_bot_id = NULL`），落库后经既有 `collabInternalBridge.appendCollectionChild` 最佳努力推送实时提示（桥接失败不回滚已提交消息）；成功返回 `201`（`Cache-Control: no-store`）。
