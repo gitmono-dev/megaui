@@ -78,8 +78,8 @@
 | Phase 2 | `BOT-13` | `@megaui/core` `BotAttribution` DTO 与 `@megaui/engine` 批量投影（无 N+1） | `implementation` | `in-progress` / `locally-accepted` | `ba2570e`（`2026-12-06 03:29:56 UTC`）：`attribution.test.ts` 1/1 + T-1 全仓 typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-18` | `@megaui/ui` `BotAttributionBadge` 与 `ChatMessage` 归因插槽 | `implementation` | `in-progress` / `locally-accepted` | `c3435ee`（`2026-12-06 03:31:29 UTC`）：`bot-attribution-badge.test.tsx` 4/4 + `lint:deps` + `@megaui/ui` typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-14` | Docs 前端双主体归因徽标接线、i18n 与 Docs 归因 E2E | `implementation` | `in-progress` / `locally-accepted` | `ccb31fb`（`2026-12-06 03:35:40 UTC`）：`doc-bot-attribution.test.tsx` 2/2 + `bot-keys.test.ts` + 真实 E2E `workspace-bot-docs.spec.ts` 1/1（5.1s）+ catalog/build/lint 全绿，G-12 本地签名提交 |
-| Phase 2 | `BOT-39` | Channels 前端双主体归因徽标、`message-list.tsx` 分组修正与 E2E | `implementation` | `in-progress` / `locally-accepted` | `2026-12-06 03:38:07 UTC`：`channel-bot-attribution.test.tsx` 1/1 + `bot-keys.test.ts` + 真实 E2E `workspace-bot-channels.spec.ts` 1/1（4.5s）+ catalog/build/lint 全绿（Phase 2 完工），G-12 本地签名提交 |
-| Phase 3 | `BOT-15` | `ADR-BOT-06` 7 表面兼容审计与最终树 20 项逐文件聚合验收（no-code） | `audit` | `pending` / 空 | 依赖 `BOT-39`（自 `BOT-16` 拆出） |
+| Phase 2 | `BOT-39` | Channels 前端双主体归因徽标、`message-list.tsx` 分组修正与 E2E | `implementation` | `in-progress` / `locally-accepted` | `1fe063e`（+ `5f64353` provenance 修复，`2026-12-06 03:38:07 UTC`）：`channel-bot-attribution.test.tsx` 1/1 + 真实 E2E 1/1 + build/lint 全绿（Phase 2 完工），G-12 本地签名提交 |
+| Phase 3 | `BOT-15` | `ADR-BOT-06` 7 表面兼容审计与最终树 20 项逐文件聚合验收（no-code） | `audit` | `in-progress` / `locally-accepted` | `2026-12-06 03:46:57 UTC`：7 表面兼容审计全 `PASS`（判定 `patch`：`0.45.4 -> 0.45.5`）；20/20 VER + 全量 `CMD-01/02/03/05`（419 passed / 3674 passed / 0 failed）+ 7 项 `scripts/check-*.sh` 全绿；严格 no-code 3 文件签名提交 |
 | Phase 3 | `BOT-16` | `REL-BOT-01` 唯一双仓 `patch` 发布（`../mega2/Cargo.toml` 权威版本面）与两仓 D 门 | `release` | `pending` / 空 | 唯一双仓 `patch` 发布点（`../mega2/Cargo.toml`） |
 | Phase 3 | `BOT-17` | 组外终态证据与状态收口（无版本，关闭 `DEFER-ADM-02`） | `release` | `pending` / 空 | `BOT-16` 两仓 Docker D 全绿后收口关闭 `DEFER-ADM-02` |
 

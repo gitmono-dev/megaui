@@ -3263,7 +3263,7 @@
 
 **Task type:** `audit`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：7 表面书面兼容审计全 `PASS` 判定 `patch`［`0.45.4 -> 0.45.5`］；20/20 最终树逐文件 VER + 全量 `CMD-01/02/03/05`［419 passed / 3674 passed / 0 failed］+ 7 项 `scripts/check-*.sh` 全绿；严格 no-code / no-config）
 
 **Description:** 独立发版前兼容审计与最终树聚合验收卡（`Task type = audit`，严格 `no-code / no-config`，`Release boundary = no-release`，`C/D coverage from = self + BOT-16`）：在全部 41 张代码/迁移成员卡推送 `main` 并绿灯后，逐项出具 `ADR-BOT-06` 7 表面书面兼容审计结论，确认 `REL-BOT-01` 适用 `patch` 版本增量，并在最终树逐文件跑通 2 份数据库迁移/角色测试、13 份新增 HTTP 契约测试（含 `docs-save-epoch.spec.ts` 真实双人同 epoch 零 `409` 与旧载荷 `409` 实证）、4 份新增 Bot Playwright E2E 与 `workspace-docs-publish.spec.ts` 最终树真实服务端保存与发布 E2E（`:79-91` 执行 `unroute` 走真实 PostgreSQL 与 `BOT-40` 强校验，验证 `BOT-45`/`BOT-14` 之后最终树人类真实保存零回归；同时复核 `BOT-40` 强校验后全绿的 3 份迁移 E2E，并按 ER-04/ER-06 执行 `scripts/check-*.sh` 含 `check-docs-links.sh`）；按 `REL-BOT-01` 补记 `BOT-39` 推送门结果并提交纯文档记账（自身 `ci.yml` 推送门由 `BOT-16` 补记）。
 
@@ -3277,43 +3277,54 @@
 |---|---|
 | `ADR-BOT-06` 定义 7 表面兼容性清单，`plan-template.md:228,257,402` 规定 `audit` 卡必须严格 no-code 且 G-12 随组 `no-release` 卡写 `C/D coverage from: self + BOT-16` | `docs/plan/plan-20261201-bot-admin-delegated-api.md`（ADR-BOT-06）；`docs/plan/plan-template.md:228,257,402` |
 
+**`ADR-BOT-06` 7 表面书面兼容审计结论（`2026-12-06 03:46:57 UTC`，最终代码树 `5f64353`）：**
+
+1. **表面 ①（4 张 Bot 表、禁删触发器、GC-15 运维授权规范与双版本列前滚迁移）：`PASS（patch）`** — `0033_bot_tables_and_doc_epochs.sql` 与 `0034_bot_delete_triggers.sql` 严格前滚无破坏性变更，新增列具备向后兼容默认值（`bot_write_epoch = 1`、`body_revision = 1`、`actor_bot_id = NULL`），4 表禁删/禁清空触发器零硬编码角色并成对同步 `docs/implementation/{feishu-login,system-admin}.md`；`migrate.test.ts` 32/32、`role-scope.test.ts` 71/71 全绿。
+2. **表面 ②（`/[lang]/workspace/admin/bots` 与 `/api/mega/system-admin/bots/**`）：`PASS（patch）`** — 纯新增管理员子页与 BFF 处理器，复用 `requireSystemAdmin` 与零明文 `system_admin_audit`，对既有管理员页与 `HSG` `get-session` 隔离零回归（`system-admin-bots.spec.ts` 1/1、`system-admin-bot-tokens.spec.ts` 1/1、`workspace-admin-bots.spec.ts` 1/1）。
+3. **表面 ③（设置页第 8 分区 `"bot-grants"` 与 `/api/mega/bot-grants/**`）：`PASS（patch）`** — 尾部追加第 8 分区，既有 7 个设置分区深链、顺序与校验零回归（`bot-grants.spec.ts` 1/1、`workspace-bot-grants.spec.ts` 1/1、`settings-section.test.ts` 2/2）。
+4. **表面 ④（`/api/mega/bot/v1/**` 独立命名空间与 `MEGA2_BOT_ASSERTION_*` 懒读）：`PASS（patch）`** — 独立命名空间完全绕开 Better Auth `getSession`；`MEGA2_BOT_ASSERTION_SECRET`/`KID` 运行期懒读，未配置时零阻断构建与人类流量、仅 Bot 代理调 `mega2` 返 `503`（`bot-api-{auth,whoami,code,cls,traces}.spec.ts` 5/5 全绿，`check-env-placeholders.sh`/`check-env-comments.sh`/`check-secret-keys.sh` 全绿）。
+5. **表面 ⑤（`Doc`/`DocVersion`/`ChatMessage` 可选 `botAttribution` 与视觉/分组兼容）：`PASS（patch）`** — 纯可选增量字段，既有字段零变化；单次去重 `IN (...)` 批量投影（纯人类记录 0 额外查询），人类手写文档与纯人类连续消息分组视觉零变化（`attribution.test.ts` 1/1、`workspace-bot-docs.spec.ts` 1/1、`workspace-bot-channels.spec.ts` 1/1）。
+6. **表面 ⑥（双层文档防覆盖与 Expand → Migrate → Enforce 升级/回滚兼容）：`PASS（patch）`** — 双人同 epoch 零 `409`（`docs-save-epoch.spec.ts` 1/1）；`doc-writer.tsx`、`use-doc-presence.ts`、`embed-live.tsx` 与版本恢复 `page.tsx` 全量迁至 `buildDocContainerRoomName`（epoch=1 保持 `container:doc:{docId}`）；强校验下 4 份真实服务端文档 E2E（含最终树 `workspace-docs-publish.spec.ts` 3/3）全绿；分代跃升强制以服务端正文初始化并转存只读恢复横幅；旧标签页缺字段命中既有 `409 MEGA_CONFLICT` 冲突刷新态且引擎层 `botWriteEpoch > 1` 兜底安全。
+7. **表面 ⑦（跨仓 `../mega2` `SPB` 一致性）：`PASS（patch）`** — 60s HS256 `X-Mega-Service-Assertion`（4-scope 剥离）、Code 8 读 / CL 8 读 + 3 写 / Traces 9 读同形 `404` 及 `DEFER-BOT-04` 与 `../mega2` `v0.45.4`（`SPB-08` `b63e93389c66`）完全一致。
+- **综合版本增量判定：** 全部 7 表面无任何破坏性接口、Schema、配置或视觉变更，`REL-BOT-01` 明确适用 **`patch` 增量（`0.45.4 -> 0.45.5`）**。同时核对根 `README.md` 与 `README.zh.md` 均不罗列内部路由明细（本计划全部说明已落盘至 `docs/implementation/*.md` 与 `docs/configuration.md`），无需改动。
+
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-39` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-39` 已本地签名提交 `1fe063e`，并补齐 6 引擎新文件 `// megaui-only` provenance 头 `5f64353`。）
 
-- [ ] 出具 `ADR-BOT-06` 表面 ① 书面兼容审计（4 张 Bot 表、禁删触发器、`GC-15` 非 owner 运维授权规范与双版本列前滚迁移零破坏）
-- [ ] 出具 `ADR-BOT-06` 表面 ② 书面兼容审计（`/[lang]/workspace/admin/bots` 与 `/api/mega/system-admin/bots/**` 对既有管理员页与 `HSG` 隔离零回归）
-- [ ] 出具 `ADR-BOT-06` 表面 ③ 书面兼容审计（设置页第 8 分区 `"bot-grants"` 与 `/api/mega/bot-grants/**` 对既有 7 个设置分区深链零回归）
-- [ ] 出具 `ADR-BOT-06` 表面 ④ 书面兼容审计（`/api/mega/bot/v1/**` 独立命名空间与 `MEGA2_BOT_ASSERTION_*` 懒读在未启用 Bot 时对人类流量零影响）
-- [ ] 出具 `ADR-BOT-06` 表面 ⑤ 书面兼容审计（`Doc`/`DocVersion`/`Message` 可选 `botAttribution` 与双版本列完全向后兼容，人类视觉与消息分组零变化）
-- [ ] 出具 `ADR-BOT-06` 表面 ⑥ 书面兼容审计（双人协同零 `409`、全量分代房间迁移、强校验后 4 份真实服务端文档 E2E 零回归、分代重载草稿隔离、旧标签页缺字段收既有 `409 MEGA_CONFLICT` 命中冲突刷新态与 `BOT-29` `botWriteEpoch > 1` 回滚兜底）
-- [ ] 出具 `ADR-BOT-06` 表面 ⑦ 书面兼容审计（与 `../mega2` `SPB` 路由集、60s HS256 断言及 `DEFER-BOT-04` 一致）
-- [ ] 书面汇总 7 表面审计结论，明确判定 `REL-BOT-01` 适用 `patch` 版本增量
-- [ ] 最终树逐文件通过 2 份数据库迁移/角色测试、13 份新增 HTTP 契约套件、4 份新增 Bot E2E 与真实服务端 `workspace-docs-publish.spec.ts`（零跳过全绿）
-- [ ] 工作区保持严格 no-code / no-config（`libra status --short --branch` 仅含 3 份计划文档，且 `bash scripts/check-docs-links.sh` 退出码 0）
+- [x] 出具 `ADR-BOT-06` 表面 ① 书面兼容审计（4 张 Bot 表、禁删触发器、`GC-15` 非 owner 运维授权规范与双版本列前滚迁移零破坏）
+- [x] 出具 `ADR-BOT-06` 表面 ② 书面兼容审计（`/[lang]/workspace/admin/bots` 与 `/api/mega/system-admin/bots/**` 对既有管理员页与 `HSG` 隔离零回归）
+- [x] 出具 `ADR-BOT-06` 表面 ③ 书面兼容审计（设置页第 8 分区 `"bot-grants"` 与 `/api/mega/bot-grants/**` 对既有 7 个设置分区深链零回归）
+- [x] 出具 `ADR-BOT-06` 表面 ④ 书面兼容审计（`/api/mega/bot/v1/**` 独立命名空间与 `MEGA2_BOT_ASSERTION_*` 懒读在未启用 Bot 时对人类流量零影响）
+- [x] 出具 `ADR-BOT-06` 表面 ⑤ 书面兼容审计（`Doc`/`DocVersion`/`Message` 可选 `botAttribution` 与双版本列完全向后兼容，人类视觉与消息分组零变化）
+- [x] 出具 `ADR-BOT-06` 表面 ⑥ 书面兼容审计（双人协同零 `409`、全量分代房间迁移、强校验后 4 份真实服务端文档 E2E 零回归、分代重载草稿隔离、旧标签页缺字段收既有 `409 MEGA_CONFLICT` 命中冲突刷新态与 `BOT-29` `botWriteEpoch > 1` 回滚兜底）
+- [x] 出具 `ADR-BOT-06` 表面 ⑦ 书面兼容审计（与 `../mega2` `SPB` 路由集、60s HS256 断言及 `DEFER-BOT-04` 一致）
+- [x] 书面汇总 7 表面审计结论，明确判定 `REL-BOT-01` 适用 `patch` 版本增量
+- [x] 最终树逐文件通过 2 份数据库迁移/角色测试、13 份新增 HTTP 契约套件、4 份新增 Bot E2E 与真实服务端 `workspace-docs-publish.spec.ts`（零跳过全绿）
+- [x] 工作区保持严格 no-code / no-config（`libra status --short --branch` 仅含 3 份计划文档，且 `bash scripts/check-docs-links.sh` 退出码 0）
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bots.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bot-tokens.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-grants.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-auth.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-whoami.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-code.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-cls.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-traces.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-create-read.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-edit.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-create.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-messages.spec.ts --reporter=verbose`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-admin-bots.spec.ts`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-grants.spec.ts`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-docs.spec.ts`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-channels.spec.ts`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-publish.spec.ts`（最终树强校验下经 `:79-91` `unroute` 实测真实服务端保存与发布零回归；`check-docs-links.sh` 与全量 `scripts/check-*.sh` 随 ER-04 C 门与 `Full-suite trigger` 一并执行并写入「实施证据汇总」）
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bots.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/system-admin-bot-tokens.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-grants.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-auth.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-whoami.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-code.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-cls.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-traces.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/docs-save-epoch.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-create-read.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-edit.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-create.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-messages.spec.ts --reporter=verbose`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-admin-bots.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-grants.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-docs.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-bot-channels.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-publish.spec.ts`（最终树强校验下经 `:79-91` `unroute` 实测真实服务端保存与发布零回归；`check-docs-links.sh` 与全量 `scripts/check-*.sh` 随 ER-04 C 门与 `Full-suite trigger` 一并执行并写入「实施证据汇总」）
 
 **Full-suite trigger:** T-5: 审计卡在发布前执行最终树全量回归复核（含 `CI=true DATABASE_URL="<一次性隔离 PG>" pnpm vitest run` 与全量 `scripts/check-*.sh`）
 
@@ -3656,7 +3667,8 @@
 | `BOT-13` | `2026-12-06 03:29:56 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/core` 新增 `BotAttribution` 与 `Doc`/`DocVersion`/`ChatMessage` 可选 `botAttribution` 字段；`docs.ts` 与 `messages.ts` 读路径单次去重 `WHERE id IN (...)` 批量投影（无 N+1、人类记录零 `mega_bots` 查询、软停用历史 Bot 归因保留）；`CI=true attribution.test.ts` 1/1（2.18s）；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 25/25 0 错误 | `N/A`（可选 DTO 增量字段，向后兼容） | `ba2570e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-18` | `2026-12-06 03:31:29 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `@megaui/ui` 新增无业务依赖纯展示组件 `BotAttributionBadge`（`data-testid="bot-attribution-badge"` + `aria-label`）并在 `ChatMessage` 增设可选 `attribution` 插槽（缺省 DOM 零变化）；`bot-attribution-badge.test.tsx` 4/4 + `chat-message.test.tsx` 5/5（9/9）；`pnpm run lint:deps` 0 违规（1390 modules）；`@megaui/ui` typecheck & lint 0 错误 | `N/A`（内部 UI 复合组件；页面接线随 `BOT-14`/`BOT-39` 同步） | `c3435ee` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-14` | `2026-12-06 03:35:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `DocMetaSidebar` 与 `docs/[docId]/page.tsx` 接入双主体 `BotAttributionBadge`（当前文档 Bot 归因随人类保存自动隐藏，历史版本项按 `version.botAttribution` 永久保留）并成对补齐 `zh-CN`/`en` 双语键；`doc-bot-attribution.test.tsx` 2/2；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-docs.spec.ts` 1/1（5.1s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-docs.md` 并同步 `TEST-CATALOG.md` | `ccb31fb` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-39` | `2026-12-06 03:38:07 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `channels/[id]/page.tsx` 与 `message-list.tsx` 接入 `BotAttributionBadge` 并修正相邻消息折叠规则（比对 `author.id` 与 `botAttribution?.id ?? null`，人类/Bot 及不同 Bot 绝不误折叠，纯人类折叠零变化），成对补齐 `zh-CN`/`en` 键；`channel-bot-attribution.test.tsx` 1/1；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-channels.spec.ts` 1/1（4.5s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 22/22 全绿（Phase 2 26/26 完工） | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-channels.md` 并同步 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-39` | `2026-12-06 03:38:07 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `channels/[id]/page.tsx` 与 `message-list.tsx` 接入 `BotAttributionBadge` 并修正相邻消息折叠规则（比对 `author.id` 与 `botAttribution?.id ?? null`，人类/Bot 及不同 Bot 绝不误折叠，纯人类折叠零变化），成对补齐 `zh-CN`/`en` 键；`channel-bot-attribution.test.tsx` 1/1；`bot-keys.test.ts` 2/2；真实 Next standalone + tmpfs PG + Chromium `workspace-bot-channels.spec.ts` 1/1（4.5s，ER-14 全清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 22/22 全绿（Phase 2 26/26 完工；另于 `5f64353` 补齐 6 引擎新文件 `// megaui-only` provenance 头通过 `provenance.test.ts`） | 已新增 `apps/web/tests/e2e/catalog/workspace-bot-channels.md` 并同步 `TEST-CATALOG.md` | `1fe063e`（+ `5f64353`） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-15` | `2026-12-06 03:46:57 UTC` | `PASS`（7 表面书面兼容审计全 `PASS`，判定 `patch`：`0.45.4 -> 0.45.5`；严格 no-code / no-config） | 最终树（`5f64353`）逐文件 20/20 VER 零跳过全绿：`migrate.test.ts` 32/32、`role-scope.test.ts` 71/71、13 份新增 HTTP 契约 13/13、4 份 Bot 真实 Chromium E2E 4/4（`admin-bots` 6.1s/`bot-grants` 3.9s/`bot-docs` 4.8s/`bot-channels` 4.2s）与真实服务端 `workspace-docs-publish.spec.ts` 3/3（6.7s）；命中 `T-5` 全量 `CMD-01` typecheck 12/12、`CMD-03` lint + depcruise 13/13、`CMD-02` build 全绿、`CMD-05`（`CI=true vitest run --maxWorkers=6`）**419 passed / 4 skipped（423 files）、3674 passed / 6 skipped（3680 tests）、0 failed（119.38s）**；全部 7 项 `scripts/check-*.sh`（`docs-links` 144 OK / `env-placeholders` / `env-comments` / `secret-keys` / `brand-residue` / `licenses` 691 pkgs / `public-assets`）全绿（ER-14 全清理） | 书面产出 `ADR-BOT-06` 7 表面兼容结论（含核对 `README.md`/`README.zh.md` 无需增补）；`libra status --short` 仅含 3 份计划文档 | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `no-release`（`C/D coverage from: self + BOT-16`） |
 
 ## Review log
 
