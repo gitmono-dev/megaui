@@ -330,6 +330,7 @@ export function createMembersService(database: Database) {
   async function createChannel(
     input: CreateChannelInput,
     actorUserId: string | null | undefined,
+    options?: { tx?: Database },
   ): Promise<WorkspaceChannel> {
     const adminUserId = actorUserId?.trim();
     if (!adminUserId) throw new MegaUnauthorizedError("A signed-in session is required");
@@ -345,7 +346,8 @@ export function createMembersService(database: Database) {
       input.visibility === "private"
         ? megaChannelKinds.PRIVATE
         : megaChannelKinds.PUBLIC;
-    await database.transaction(async (tx) => {
+
+    const runInsert = async (tx: Pick<Database, "insert">) => {
       await tx.insert(megaChannels).values({
         id,
         kind,
@@ -363,7 +365,13 @@ export function createMembersService(database: Database) {
         muted: false,
         joinedAt: now,
       });
-    });
+    };
+
+    if (options?.tx) {
+      await runInsert(options.tx);
+    } else {
+      await database.transaction(runInsert);
+    }
     return {
       id,
       name,

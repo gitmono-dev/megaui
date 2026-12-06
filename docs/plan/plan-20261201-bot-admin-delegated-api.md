@@ -2833,9 +2833,9 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`CI=true bot-api-channels-create.spec.ts` 1/1 + `check-docs-links.sh` + `@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 全绿）
 
-**Description:** 为 `packages/engine/src/services/chat/members.ts::createChannel` 增加可选外部 Drizzle 事务 `tx` 参数，交付 `POST /api/mega/bot/v1/channels`：校验 `channels:write`、限定 `public`/`private`（硬禁 `dm` 返 `403 BOT_DM_FORBIDDEN`），并在单一 PG 事务内建频道且调用 `registerGrantResource(tx)` 绑定到当前 Grant（频道发言已拆出至 `BOT-24`）。
+**Description:** 为 `packages/engine/src/services/members.ts::createChannel` 增加可选外部 Drizzle 事务 `tx` 参数，交付 `POST /api/mega/bot/v1/channels`：校验 `channels:write`、限定 `public`/`private`（硬禁 `dm` 返 `403 BOT_DM_FORBIDDEN`），并在单一 PG 事务内建频道且调用 `registerGrantResource(tx)` 绑定到当前 Grant（频道发言已拆出至 `BOT-24`）。
 
 **Out of scope:**
 - Bot 向频道发言 `POST /api/mega/bot/v1/channels/[id]/messages`（已拆出至 `BOT-24`）
@@ -2845,25 +2845,25 @@
 
 | 事实 | 证据 |
 |---|---|
-| `packages/engine/src/services/chat/members.ts:330-366` 当前在 `createChannel` 内自开事务，需支持可选外部 `tx` | `packages/engine/src/services/chat/members.ts:330-366` |
+| `packages/engine/src/services/members.ts:330-366` 当前在 `createChannel` 内自开事务，需支持可选外部 `tx` | `packages/engine/src/services/members.ts:330-366` |
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-23` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-23` 已本地签名提交 `3ea955c`。）
 
-- [ ] `members.ts::createChannel` 支持可选外部 `tx` 并在未传 `tx` 时保持既有独立事务行为零回归
-- [ ] `POST /api/mega/bot/v1/channels` 要求 `channels:write` 作用域（纯/混合 Grant 空路径均可调用）
-- [ ] `POST /api/mega/bot/v1/channels` 放行创建 `type = "public"` 或 `type = "private"` 频道
-- [ ] `POST /api/mega/bot/v1/channels` 对 `type = "dm"` 返回 `403 BOT_DM_FORBIDDEN`
-- [ ] `POST /api/mega/bot/v1/channels` 在单一 PG 事务内创建频道并写入 `mega_bot_grant_resources`（任一步失败整事务回滚）
-- [ ] `POST /api/mega/bot/v1/channels` 成功返回 `201` 及新建频道元数据（`createdBy === delegatorUserId`）
-- [ ] `POST /api/mega/bot/v1/channels` 缺少 `channels:write` 作用域时返回 `403 BOT_SCOPE_DENIED`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `POST /channels` 契约与禁止 `dm` 规则
+- [x] `members.ts::createChannel` 支持可选外部 `tx` 并在未传 `tx` 时保持既有独立事务行为零回归
+- [x] `POST /api/mega/bot/v1/channels` 要求 `channels:write` 作用域（纯/混合 Grant 空路径均可调用）
+- [x] `POST /api/mega/bot/v1/channels` 放行创建 `type = "public"` 或 `type = "private"` 频道
+- [x] `POST /api/mega/bot/v1/channels` 对 `type = "dm"` 返回 `403 BOT_DM_FORBIDDEN`
+- [x] `POST /api/mega/bot/v1/channels` 在单一 PG 事务内创建频道并写入 `mega_bot_grant_resources`（任一步失败整事务回滚）
+- [x] `POST /api/mega/bot/v1/channels` 成功返回 `201` 及新建频道元数据（`createdBy === delegatorUserId`）
+- [x] `POST /api/mega/bot/v1/channels` 缺少 `channels:write` 作用域时返回 `403 BOT_SCOPE_DENIED`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `POST /channels` 契约与禁止 `dm` 规则
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-create.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 `public`/`private`、`dm` `403`、同事务回滚与作用域拒绝）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-channels-create.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖 `public`/`private`、`dm` `403`、同事务回滚与作用域拒绝）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3650,7 +3650,8 @@
 | `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | `bee5a3f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-11` | `2026-12-06 03:13:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `POST /api/mega/bot/v1/docs`（单事务 `createDoc(tx, actorBotId)` + `registerGrantResource(tx)` 返回 `201`）与 `GET`/`DELETE` `/api/mega/bot/v1/docs/[id]`（校验 Grant 资源集 + 委托人 ACL、`DELETE` 返 `405`）；`CI=true bot-api-docs-create-read.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 Bot 文档新建与读取） | `123094b` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-38` | `2026-12-06 03:17:22 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `internal-bridge.ts` 新增 `postInternalJson<T>` 并新建 `room-lock-client.ts`（`acquireRoomLock`/`verifyRoomLock`/`releaseRoomLock`，`1500ms` 单次超时、透传 `409`、配置异常/5xx/超时 fail-closed 且零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`）并经 `@megaui/engine` 导出；`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22（28/28）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（内部引擎桥接，遵循 GC-02 单一事实源） | `b3abdbd` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-23` | `2026-12-06 03:22:34 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `PUT /api/mega/bot/v1/docs/[id]`（必填正整数 `expectedBodyRevision`、scope/Grant/ACL 校验、`acquireRoomLock` 活跃会话 `409 DOC_ACTIVE_COLLAB_SESSION`、`beforeCommit` `verifyRoomLock(1500)`/`deadlineAt(2500)` 失败回滚 `409 DOC_WRITE_LOCK_LOST`、双列 CAS 过期 `409 DOC_REVISION_CONFLICT`、强制带 `actorBotId` 版本快照与 `finally` `releaseRoomLock` 透传新分代）；`CI=true bot-api-docs-edit.spec.ts` 1/1（2.68s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 `PUT /docs/[id]`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-23` | `2026-12-06 03:22:34 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `PUT /api/mega/bot/v1/docs/[id]`（必填正整数 `expectedBodyRevision`、scope/Grant/ACL 校验、`acquireRoomLock` 活跃会话 `409 DOC_ACTIVE_COLLAB_SESSION`、`beforeCommit` `verifyRoomLock(1500)`/`deadlineAt(2500)` 失败回滚 `409 DOC_WRITE_LOCK_LOST`、双列 CAS 过期 `409 DOC_REVISION_CONFLICT`、强制带 `actorBotId` 版本快照与 `finally` `releaseRoomLock` 透传新分代）；`CI=true bot-api-docs-edit.spec.ts` 1/1（2.68s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 `PUT /docs/[id]`） | `3ea955c` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-12` | `2026-12-06 03:24:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `packages/engine/src/services/members.ts::createChannel` 支持可选外部 `tx` 并新增 `POST /api/mega/bot/v1/channels`（`channels:write`、仅 `public`/`private`、`dm` 返 `403 BOT_DM_FORBIDDEN`、单事务建频道 + `registerGrantResource(tx)` 返回 `201` 含 `createdBy === delegatorUserId`）；`CI=true bot-api-channels-create.spec.ts` 1/1（2.84s）；`check-docs-links.sh` 144 链接 OK；`@megaui/engine` & `@megaui/web` typecheck/lint/depcruise 13/13 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.6 `POST /channels`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
