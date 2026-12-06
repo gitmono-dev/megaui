@@ -1,4 +1,16 @@
 export {
+  MEGA2_BOT_ASSERTION_AUDIENCE,
+  MEGA2_BOT_ASSERTION_ISSUER,
+  MEGA2_BOT_ASSERTION_MAX_BYTES,
+  MEGA2_BOT_ASSERTION_MAX_ID_LEN,
+  MEGA2_BOT_ASSERTION_MIN_SECRET_BYTES,
+  MEGA2_BOT_ASSERTION_TTL_SECONDS,
+  MEGA2_RESERVED_ANONYMOUS_USER,
+  signMega2ServiceAssertion,
+  type SignMega2ServiceAssertionInput,
+  type SignedMega2ServiceAssertion,
+} from "./assertion-jwt";
+export {
   createBot,
   deactivateBot,
   getBot,

@@ -67,3 +67,14 @@ quality 在安装项目依赖前，通过 `scripts/install-ci-ripgrep.sh` 取得
 - 仅凭浏览器会话 `Cookie` 鉴别人类身份；向 Better Auth `auth.api.getSession` 转发前通过 `@megaui/auth` 的 `extractHumanCookieOnlyHeaders` 剥离除 `cookie` 外的全部请求头。
 - 凡请求携带任一禁止的非人类凭据头（大小写不敏感：`Authorization`、`Proxy-Authorization`、`x-api-key`、`x-mega-grant-id`、`x-mega-service-assertion`），即便同时携带有效浏览器 `Cookie`，亦默认 fail-closed 短路拒绝（`/api/auth/get-session` 返回 `200 null` + `cache-control: no-store`，受保护页面重定向 `302` 至登录页，非公开 API 与 `/api/mega/**` 返回 `401`），且不回显任何头值到日志。
 - **反向代理 / 网关运维要求：** 若部署入口前置了 Nginx / Envoy / Ingress / 企业认证网关，反向代理**不得**向认证路由（`/api/auth/*`）、工作区页面或 `/api/mega/**` 注入上游 `Authorization` / `Proxy-Authorization` 或 API Key 请求头；若网关侧启用了外层 Basic Auth 等保护，必须在转发至 `megaui` 前显式剥离这些请求头，否则合法浏览器会话将被安全短路拒绝。详见 [飞书邮箱验证码登录](./implementation/feishu-login.md)。
+
+## 委托 Bot 跨仓断言配置（BOT-07）
+
+当启用 `/api/mega/bot/v1/**` 代理访问 `mega2` Code / CL / Traces 路由时，`megaui` 运行期懒读以下环境变量并与 `mega2` `bot_auth` 对称配置（未配置时不阻塞 `next build` 与人类页面流量，仅在 Bot 代理调用 `mega2` 时返回 `503 BOT_UPSTREAM_UNCONFIGURED`）：
+
+| 环境变量 | 说明 | 要求 |
+|---|---|---|
+| `MEGA2_BOT_ASSERTION_SECRET` | 签发 60 秒 HS256 `X-Mega-Service-Assertion` JWT 的共享密钥 | ≥ 32 字节高熵随机值，与 `mega2` `bot_auth.hmac_secret` 保持一致；严禁落入前端 bundle 或日志 |
+| `MEGA2_BOT_ASSERTION_KID` | 写入 JWT Header `kid` 的密钥槽标识 | 默认 `v1`，须命中 `mega2` `bot_auth.kid` 或轮换期 `previous_kid` |
+
+更多线协议与 4-scope 交集约束见 [Bot 委托 API 实现说明](./implementation/bot-delegated-api.md)。

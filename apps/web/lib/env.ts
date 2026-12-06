@@ -61,3 +61,24 @@ export function getRuntimeSecrets() {
     s3PublicUrl: process.env.S3_PUBLIC_URL?.trim(),
   };
 }
+
+export interface Mega2BotAssertionRuntimeConfig {
+  readonly secret: string;
+  readonly kid: string;
+}
+
+/**
+ * BOT-07: Lazily reads `MEGA2_BOT_ASSERTION_SECRET` & `MEGA2_BOT_ASSERTION_KID`
+ * at request time so unset values never block `next build` or human traffic.
+ * Returns `null` when unconfigured or when the secret is shorter than 32 bytes.
+ */
+export function getMega2BotAssertionConfig(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): Mega2BotAssertionRuntimeConfig | null {
+  const secret = source.MEGA2_BOT_ASSERTION_SECRET?.trim();
+  const kid = source.MEGA2_BOT_ASSERTION_KID?.trim() || "v1";
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    return null;
+  }
+  return { secret, kid };
+}
