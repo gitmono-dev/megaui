@@ -2338,7 +2338,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 在 `BOT-29` 已于 HTTP 边界透传可选 `expectedBotWriteEpoch` 且 `BOT-40` 开启强制校验之前，完成全仓剩余全部直接带 `body` 调用 `POST /api/mega/docs/:id/save` 的调用方迁移：`page.tsx:279-282` 的历史版本恢复 `restoreMutation` 携带当前 `expectedBotWriteEpoch` 并在真实 `409` 时提示冲突刷新，同时更新 `workspace-docs-{comment-ime,inline-format,ordered-list}.spec.ts` 及其对应 3 份 `catalog/*.md` 与 `TEST-CATALOG.md`。
 
@@ -2356,21 +2356,21 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-41` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `docs/[docId]/page.tsx:279-282` `restoreMutation` 发送 `POST /api/mega/docs/:id/save` 时始终携带 `expectedBotWriteEpoch: docQuery.data.botWriteEpoch`
-- [ ] `restoreMutation` 收到真实 `409` 冲突响应时展示冲突提示并触发文档查询刷新
-- [ ] `workspace-docs-comment-ime.spec.ts:20` 直接 POST `/save` 携带合法 `expectedBotWriteEpoch` 并全绿通过
-- [ ] `workspace-docs-inline-format.spec.ts:127,175` 两处直接 POST `/save` 均携带合法 `expectedBotWriteEpoch` 并全绿通过
-- [ ] `workspace-docs-ordered-list.spec.ts:391` 直接 POST `/save` 携带合法 `expectedBotWriteEpoch` 并全绿通过
-- [ ] 全仓 `rg` 核对无任何遗漏的不带 `expectedBotWriteEpoch` 的生产或 E2E `/docs/:id/save` 正文调用方
-- [ ] （ER-06 强制门，不计入 AC 上限）同步更新 `docs/implementation/document-page-features.md`、`apps/web/tests/e2e/catalog/workspace-docs-{comment-ime,inline-format,ordered-list}.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md`
+- [x] `docs/[docId]/page.tsx:279-282` `restoreMutation` 发送 `POST /api/mega/docs/:id/save` 时始终携带 `expectedBotWriteEpoch: docQuery.data.botWriteEpoch`
+- [x] `restoreMutation` 收到真实 `409` 冲突响应时展示冲突提示并触发文档查询刷新
+- [x] `workspace-docs-comment-ime.spec.ts:20` 直接 POST `/save` 携带合法 `expectedBotWriteEpoch` 并全绿通过
+- [x] `workspace-docs-inline-format.spec.ts:127,175` 两处直接 POST `/save` 均携带合法 `expectedBotWriteEpoch` 并全绿通过
+- [x] `workspace-docs-ordered-list.spec.ts:391` 直接 POST `/save` 携带合法 `expectedBotWriteEpoch` 并全绿通过
+- [x] 全仓 `rg` 核对无任何遗漏的不带 `expectedBotWriteEpoch` 的生产或 E2E `/docs/:id/save` 正文调用方
+- [x] （ER-06 强制门，不计入 AC 上限）同步更新 `docs/implementation/document-page-features.md`、`apps/web/tests/e2e/catalog/workspace-docs-{comment-ime,inline-format,ordered-list}.md` 与 `apps/web/tests/e2e/TEST-CATALOG.md`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/doc-restore-epoch.test.tsx --reporter=verbose`（新增 `(new)` 单测断言版本恢复携带 `expectedBotWriteEpoch` 与 `409` 刷新处理）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-comment-ime.spec.ts`（断言迁移后零回归）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（断言迁移后零回归）
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-ordered-list.spec.ts`（断言迁移后零回归）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档、3 份 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
+- [x] `pnpm vitest run apps/web/tests/unit/doc-restore-epoch.test.tsx --reporter=verbose`（新增 `(new)` 单测断言版本恢复携带 `expectedBotWriteEpoch` 与 `409` 刷新处理）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-comment-ime.spec.ts`（断言迁移后零回归）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`（断言迁移后零回归）
+- [x] `pnpm exec playwright test apps/web/tests/e2e/workspace-docs-ordered-list.spec.ts`（断言迁移后零回归）
+- [x] `bash scripts/check-docs-links.sh`（确认文档、3 份 E2E catalog 与 `TEST-CATALOG.md` 相对链接有效）
 
 **Full-suite trigger:** none
 
@@ -3643,7 +3643,8 @@
 | `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | `411d98e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | `e76d43f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `27c8b17` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | `06a83f7` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

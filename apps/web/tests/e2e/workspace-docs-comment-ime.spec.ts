@@ -17,7 +17,7 @@ for (const mode of ['full document', 'focused block', 'sidebar'] as const) {
       direction: null, format: '', indent: 0,
     }));
     const body = JSON.stringify({ root: { type: 'root', version: 1, children, direction: null, format: '', indent: 0 } });
-    expect((await page.request.post(`/api/mega/docs/${doc.id}/save`, { headers: csrfHeaders, data: { body } })).ok()).toBe(true);
+    expect((await page.request.post(`/api/mega/docs/${doc.id}/save`, { headers: csrfHeaders, data: { body, expectedBotWriteEpoch: doc.botWriteEpoch ?? 1 } })).ok()).toBe(true);
     const cdp = await context.newCDPSession(page);
     try {
       await page.goto(`/en/workspace/docs/${doc.id}${mode === 'focused block' ? '?block=commentRow00' : ''}`);

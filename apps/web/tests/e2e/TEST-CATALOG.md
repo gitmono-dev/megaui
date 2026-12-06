@@ -1,6 +1,6 @@
 # E2E TEST-CATALOG
 
-- 评论中文输入焦点：[workspace-docs-comment-ime](catalog/workspace-docs-comment-ime.md)（组合输入、滚动位置、块聚焦、侧栏）
+- 评论中文输入焦点：[workspace-docs-comment-ime](catalog/workspace-docs-comment-ime.md)（组合输入、滚动位置、块聚焦、侧栏；`BOT-44` `/save` 携带 `expectedBotWriteEpoch`）
 
 - 文档可编辑侧栏：[workspace-docs-sidebar](catalog/workspace-docs-sidebar.md)（真实协作、中英文、分栏拖拽与本地回退）
 
@@ -45,7 +45,7 @@
 | `workspace-docs-outdent-focus.spec.ts` | [workspace-docs-outdent-focus.md](./catalog/workspace-docs-outdent-focus.md) | Roam Shift+Tab focus regression | stub | ran (compose `:17001`) |
 | `workspace-docs-block-focus.spec.ts` | [workspace-docs-block-focus.md](./catalog/workspace-docs-block-focus.md) | Focused outline Enter regression | stub | compose `:17001` |
 | `workspace-docs-short-id.spec.ts` | [workspace-docs-short-id.md](./catalog/workspace-docs-short-id.md) | 12-character block identity | real BFF + collaboration | compose `:17001/:17002` |
-| `workspace-docs-inline-format.spec.ts` | [workspace-docs-inline-format.md](./catalog/workspace-docs-inline-format.md) | RN-02 document inline marks | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
+| `workspace-docs-inline-format.spec.ts` | [workspace-docs-inline-format.md](./catalog/workspace-docs-inline-format.md) | RN-02 document inline marks + BOT-44 `expectedBotWriteEpoch` | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
 | `workspace-docs-publish.spec.ts` | [workspace-docs-publish.md](./catalog/workspace-docs-publish.md) | Document publication lifecycle | real BFF + collaboration | compose `:17001/:17002` |
 | `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 / RN-06 / RN-37 | stub | ran |
 | `workspace-docs-backlinks.spec.ts` | [workspace-docs-backlinks.md](./catalog/workspace-docs-backlinks.md) | RN-37 backlinks source path & deep-link navigation | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
@@ -104,6 +104,6 @@ That command starts a private Compose stack for this invocation, checks that the
 
 - 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为、代码块保存字面量保留与代码上下文空格免前缀转换，以及代码块内候选菜单与搜索请求抑制。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10`、`RN-26-03`、`RN-26-13` 与 `RN-36-05` 均在该文件，现为 16 例。
 
-- 编号列表显示与键盘编辑：[workspace-docs-ordered-list.spec.ts](workspace-docs-ordered-list.spec.ts)；[catalog](catalog/workspace-docs-ordered-list.md)登记 `listKind="ordered"` 编号项在编辑视图、阅读视图、版本快照、聚焦视图与可写侧栏中的序号计算与可见展示、六类块容器中断与行内内容不中断、DONE/TODO 复选框并存、动态重排/插删表重算、旧版 `$insertNestedMegaListItem("ordered")` 兼容正文与不落库序号，以及块首 `1.` 加空格转换、七类免触发守卫、非行首/行首退格与光标落位。`RN-05-01` 至 `RN-05-06`、`RN-05-09` 与 `RN-41-01`、`RN-41-02`、`RN-41-07` 至 `RN-41-09` 均在该文件，现为 12 例。
+- 编号列表显示与键盘编辑：[workspace-docs-ordered-list.spec.ts](workspace-docs-ordered-list.spec.ts)；[catalog](catalog/workspace-docs-ordered-list.md)登记 `listKind="ordered"` 编号项在编辑视图、阅读视图、版本快照、聚焦视图与可写侧栏中的序号计算与可见展示、六类块容器中断与行内内容不中断、DONE/TODO 复选框并存、动态重排/插删表重算、旧版 `$insertNestedMegaListItem("ordered")` 兼容正文与不落库序号，以及块首 `1.` 加空格转换、七类免触发守卫、非行首/行首退格与光标落位（`BOT-44` S-04 `/save` 携带 `expectedBotWriteEpoch`）。`RN-05-01` 至 `RN-05-06`、`RN-05-09` 与 `RN-41-01`、`RN-41-02`、`RN-41-07` 至 `RN-41-09` 均在该文件，现为 12 例。
 
 - 反向链接来源块路径与跳转：[workspace-docs-backlinks.spec.ts](workspace-docs-backlinks.spec.ts)；[catalog](catalog/workspace-docs-backlinks.md)登记 Linked References 逐条点击跳转不同来源块、编辑者聚焦子树与折叠祖先展开（隐藏无关兄弟）、只读用户阅读视图滚动入视口与临时展开折叠祖先高亮（不写回文档，重开仍保持折叠）以及空摘要/仅被引用块摘要/双摘要/单上下文摘要链接形态。`RN-37-06` 至 `RN-37-12` 均在该文件，共 7 例。

@@ -123,10 +123,14 @@ async function seedVersions(page: Page): Promise<string> {
     data: { title: `Inline versions ${Date.now()}`, body: versionBody("版本一独有", 2) },
   });
   if (!created.ok()) throw new Error(`create doc failed: ${created.status()} ${await created.text()}`);
-  const { data: doc } = await created.json() as { data: { id: string } };
+  const { data: doc } = await created.json() as { data: { id: string; botWriteEpoch?: number } };
   const saved = await page.request.post(`/api/mega/docs/${doc.id}/save`, {
     headers: csrfHeaders,
-    data: { body: versionBody("最新独有", 4), summary: "Latest formatted snapshot" },
+    data: {
+      body: versionBody("最新独有", 4),
+      summary: "Latest formatted snapshot",
+      expectedBotWriteEpoch: doc.botWriteEpoch ?? 1,
+    },
   });
   if (!saved.ok()) throw new Error(`save doc failed: ${saved.status()} ${await saved.text()}`);
   return doc.id;
@@ -172,7 +176,10 @@ test("RN-33-13 bold italic text is heavy and italic in the reader", async ({ pag
         }],
       },
     });
-    const saved = await page.request.post(`/api/mega/docs/${id}/save`, { headers: csrfHeaders, data: { body } });
+    const saved = await page.request.post(`/api/mega/docs/${id}/save`, {
+      headers: csrfHeaders,
+      data: { body, expectedBotWriteEpoch: 1 },
+    });
     expect(saved.ok()).toBe(true);
     await page.goto(`/en/workspace/docs/${id}?v=0`);
     const strong = page.locator('[data-mega-content="reader"] strong', { hasText: "样式" });

@@ -390,7 +390,7 @@ test.describe("workspace docs ordered list display (RN-05)", () => {
     try {
       const saved = await page.request.post(`/api/mega/docs/${docId}/save`, {
         headers: csrfHeaders,
-        data: { body: v2Body, summary: "Reordered current version" },
+        data: { body: v2Body, summary: "Reordered current version", expectedBotWriteEpoch: 1 },
       });
       expect(saved.ok()).toBe(true);
 

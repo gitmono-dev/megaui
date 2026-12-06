@@ -274,11 +274,19 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   });
 
   const restoreMutation = useMutation({
-    mutationFn: async (origin: { body: string; docId: string; contextKey: string; pathname: string; versionNumber: number | undefined }) => {
+    mutationFn: async (origin: {
+      body: string;
+      docId: string;
+      contextKey: string;
+      pathname: string;
+      versionNumber: number | undefined;
+      expectedBotWriteEpoch: number;
+    }) => {
       if (currentContext.current !== origin.contextKey) throw new Error("Navigation context is unavailable");
       const doc = await megaPost<Doc>(["docs", origin.docId, "save"], {
         body: origin.body,
         summary: `Restored v${origin.versionNumber ?? ""}`,
+        expectedBotWriteEpoch: origin.expectedBotWriteEpoch,
       });
       // React Query may replace pending mutation options on a later render.
       // Preserve the action's origin both before admission and after completion.
@@ -290,7 +298,12 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
       setToast({ tone: "success", message: detail.restoreSuccess });
       if (currentContext.current === origin.contextKey) router.replace(origin.pathname);
     },
-    onError: (error) => {
+    onError: (error, origin) => {
+      if (error instanceof MegaApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: megaQueryKeys.doc(origin.docId) });
+        setToast({ tone: "error", message: t.errors.mega.conflict });
+        return;
+      }
       const message =
         error instanceof MegaApiError && error.status === 403
           ? t.errors.mega.forbidden
@@ -495,7 +508,16 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                 data-mega-docs="restore"
                 disabled={restoreMutation.isPending}
                 onClick={() => {
-                  if (snapshot.body) restoreMutation.mutate({ body: snapshot.body, docId, contextKey, pathname, versionNumber });
+                  if (snapshot.body) {
+                    restoreMutation.mutate({
+                      body: snapshot.body,
+                      docId,
+                      contextKey,
+                      pathname,
+                      versionNumber,
+                      expectedBotWriteEpoch: doc.botWriteEpoch ?? 1,
+                    });
+                  }
                 }}
                 style={{
                   background: "transparent",
