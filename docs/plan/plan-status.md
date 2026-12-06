@@ -70,8 +70,8 @@
 | Phase 2 | `BOT-43` | Presence (`use-doc-presence.ts`) 与 Live Embed (`embed-live.tsx`) 迁移至分代房间名 | `implementation` | `in-progress` / `locally-accepted` | `f71947e`（`2026-12-06 03:05:50 UTC`）：`embed.test.ts` 11/11 + `use-doc-presence.test.tsx` 1/1 + `embed-live.test.tsx` 8/8 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-40` | Enforce：HTTP `/docs/:id/save` 强制必填（抛既有 `409 MEGA_CONFLICT` 兼容旧标签页）与真实 E2E 回归 | `implementation` | `in-progress` / `locally-accepted` | `73e1410`（`2026-12-06 03:08:30 UTC`）：`docs-save-epoch.spec.ts` 1/1 + 4 份真实文档 E2E 27/27（24.6s）+ docs + build/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-45` | Bot 文档事务原语：`saveDoc` Bot 专用超时/`beforeCommit` 与 `createDoc(tx, actorBotId)` | `implementation` | `in-progress` / `locally-accepted` | `bee5a3f`（`2026-12-06 03:10:55 UTC`）：`docs.test.ts` 33/33 + typecheck/lint 全绿，G-12 本地签名提交 |
-| Phase 2 | `BOT-11` | Bot 文档新建（同事务登记 Grant 资源）与读取 API | `implementation` | `in-progress` / `locally-accepted` | `2026-12-06 03:13:10 UTC`：`bot-api-docs-create-read.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
-| Phase 2 | `BOT-38` | 复用 `internal-bridge.ts` 实现 `room-lock-client.ts` 写锁客户端 | `implementation` | `pending` / 空 | 依赖 `BOT-11`（自 `BOT-23` 拆出） |
+| Phase 2 | `BOT-11` | Bot 文档新建（同事务登记 Grant 资源）与读取 API | `implementation` | `in-progress` / `locally-accepted` | `123094b`（`2026-12-06 03:13:10 UTC`）：`bot-api-docs-create-read.spec.ts` 1/1 + docs + typecheck/lint 全绿，G-12 本地签名提交 |
+| Phase 2 | `BOT-38` | 复用 `internal-bridge.ts` 实现 `room-lock-client.ts` 写锁客户端 | `implementation` | `in-progress` / `locally-accepted` | `2026-12-06 03:17:22 UTC`：`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22 + typecheck/lint 全绿，G-12 本地签名提交 |
 | Phase 2 | `BOT-23` | Bot 文档编辑 `PUT /docs/[id]`（必填 `expectedBodyRevision` + 双层围栏 + 版本快照） | `implementation` | `pending` / 空 | 依赖 `BOT-38`（自 `BOT-11` 拆出） |
 | Phase 2 | `BOT-12` | Bot Channels 新建 `POST /channels`（同事务登记 Grant 资源、禁 `dm`） | `implementation` | `pending` / 空 | 依赖 `BOT-23` |
 | Phase 2 | `BOT-24` | Bot Channels 发言 `POST /channels/[id]/messages`（`actorBotId` + 实时提示） | `implementation` | `pending` / 空 | 依赖 `BOT-12`（自 `BOT-12` 拆出） |

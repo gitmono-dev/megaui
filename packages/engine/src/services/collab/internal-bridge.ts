@@ -53,6 +53,23 @@ export interface CollabInternalBridgeResult {
   status?: number;
 }
 
+export interface CollabInternalJsonOptions {
+  /** Override request timeout in milliseconds. */
+  timeoutMs?: number;
+  /** Max HTTP attempts (defaults to 1 — single bounded attempt without retry). */
+  maxAttempts?: number;
+}
+
+export interface CollabInternalJsonResult<T = unknown> {
+  ok: boolean;
+  /** True when the bridge isn't configured. */
+  skipped: boolean;
+  status?: number;
+  data?: T;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
 function trimTrailingSlashes(url: string): string {
   let end = url.length;
   while (end > 0 && url.charCodeAt(end - 1) === 47) end -= 1;
@@ -250,6 +267,110 @@ export function createCollabInternalBridge(
     return { ok: false, skipped: false };
   }
 
+  async function postInternalJson<T = unknown>(
+    path: string,
+    body: unknown,
+    options?: CollabInternalJsonOptions,
+  ): Promise<CollabInternalJsonResult<T>> {
+    const target = resolved();
+    if (!target) return { ok: false, skipped: true };
+
+    const timeoutMs =
+      options?.timeoutMs ?? config?.timeoutMs ?? DEFAULT_INTERNAL_BRIDGE_TIMEOUT_MS;
+    const maxAttempts = Math.max(1, options?.maxAttempts ?? 1);
+    const baseDelayMs = config?.retry?.baseDelayMs ?? DEFAULT_INTERNAL_BRIDGE_BASE_DELAY_MS;
+    const maxDelayMs = config?.retry?.maxDelayMs ?? DEFAULT_INTERNAL_BRIDGE_MAX_DELAY_MS;
+    const maxTotalDelayMs =
+      config?.retry?.maxTotalDelayMs ?? DEFAULT_INTERNAL_BRIDGE_MAX_TOTAL_DELAY_MS;
+
+    let elapsedDelayMs = 0;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      let response: Response | undefined;
+      let thrown: unknown;
+      try {
+        response = await target.fetchImpl(`${target.baseUrl}${path}`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${target.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body ?? {}),
+          signal: controller.signal,
+        });
+      } catch (error) {
+        thrown = error;
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      const transient = response
+        ? !response.ok && isRetryableStatus(response.status)
+        : isTransientFetchError(thrown);
+      const isLastAttempt = attempt >= maxAttempts;
+      const delayMs = backoffDelayMs(attempt, baseDelayMs, maxDelayMs);
+      const withinBudget = elapsedDelayMs + delayMs <= maxTotalDelayMs;
+
+      if (!transient || isLastAttempt || !withinBudget) {
+        if (!response) {
+          return {
+            ok: false,
+            skipped: false,
+            errorCode: isAbortOrTimeoutError(thrown) ? "TIMEOUT" : "UNREACHABLE",
+            errorMessage: isAbortOrTimeoutError(thrown)
+              ? "Collab internal request timed out"
+              : "Collab internal request failed",
+          };
+        }
+
+        let parsed: unknown = null;
+        try {
+          parsed = await response.json();
+        } catch {
+          // non-JSON error/empty body
+        }
+        const record =
+          parsed !== null && typeof parsed === "object"
+            ? (parsed as Record<string, unknown>)
+            : null;
+
+        if (response.ok) {
+          const payload = record && "data" in record ? record.data : parsed;
+          return {
+            ok: true,
+            skipped: false,
+            status: response.status,
+            data: payload as T,
+          };
+        }
+
+        const errObj =
+          record?.error !== null && typeof record?.error === "object"
+            ? (record?.error as Record<string, unknown>)
+            : null;
+        const rawErrorCode = typeof errObj?.code === "string" ? errObj.code : undefined;
+        const rawErrorMessage =
+          typeof errObj?.message === "string" ? errObj.message : undefined;
+        // Defensive sanitization: never echo the configured internal token back in error messages.
+        const sanitizedMessage = rawErrorMessage?.includes(target.token)
+          ? "Collab internal request rejected"
+          : rawErrorMessage;
+        return {
+          ok: false,
+          skipped: false,
+          status: response.status,
+          errorCode: rawErrorCode,
+          errorMessage: sanitizedMessage,
+        };
+      }
+
+      elapsedDelayMs += delayMs;
+      await sleep(delayMs);
+    }
+    return { ok: false, skipped: false, errorCode: "UNREACHABLE" };
+  }
+
   function isConfigured(): boolean {
     return resolved() !== null;
   }
@@ -273,7 +394,13 @@ export function createCollabInternalBridge(
     });
   }
 
-  return { postInternal, appendCollectionChild, bumpCollectionRevision, isConfigured };
+  return {
+    postInternal,
+    postInternalJson,
+    appendCollectionChild,
+    bumpCollectionRevision,
+    isConfigured,
+  };
 }
 
 export type CollabInternalBridge = ReturnType<typeof createCollabInternalBridge>;

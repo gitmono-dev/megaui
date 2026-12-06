@@ -375,14 +375,20 @@ export {
   type ListThreadsResult,
 } from "./services/agent";
 export {
+  acquireRoomLock,
   createCollabAuthzService,
   createCollabDomain,
   createCollabInternalBridge,
   createCollabTokenService,
+  DEFAULT_ROOM_LOCK_TIMEOUT_MS,
+  DEFAULT_ROOM_LOCK_TTL_MS,
   isCollabBridgeConfigured,
+  releaseRoomLock,
   resolveCollabInternalToken,
   resolveCollabInternalUrl,
   verifyInternalBridgeToken,
+  verifyRoomLock,
+  type AcquireRoomLockClientResult,
   type CollabAuthzService,
   type CollabBridgeEnv,
   type CollabDocAccessReason,
@@ -391,11 +397,14 @@ export {
   type CollabInternalBridge,
   type CollabInternalBridgeConfig,
   type CollabInternalBridgeResult,
+  type CollabInternalJsonOptions,
+  type CollabInternalJsonResult,
   type CollabInternalRetryConfig,
   type CollabTokenConfig,
   type CollabTokenEnv,
   type CollabTokenService,
   type MintedCollabToken,
+  type ReleaseRoomLockClientResult,
 } from "./services/collab";
 // FSL-150: the Feishu login issue service (FSL-122, FSL-154) and the code cleanup scheduler
 // (FSL-146), wired by the Web in Feishu mode. The issue input is exported as

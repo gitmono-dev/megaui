@@ -30,8 +30,19 @@ export {
   type CollabInternalBridge,
   type CollabInternalBridgeConfig,
   type CollabInternalBridgeResult,
+  type CollabInternalJsonOptions,
+  type CollabInternalJsonResult,
   type CollabInternalRetryConfig,
 } from "./internal-bridge";
+export {
+  acquireRoomLock,
+  DEFAULT_ROOM_LOCK_TIMEOUT_MS,
+  DEFAULT_ROOM_LOCK_TTL_MS,
+  releaseRoomLock,
+  verifyRoomLock,
+  type AcquireRoomLockClientResult,
+  type ReleaseRoomLockClientResult,
+} from "./room-lock-client";
 
 export interface CollabDomain {
   acl: AclService;

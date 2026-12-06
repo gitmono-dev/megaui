@@ -2693,7 +2693,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22 + `@megaui/engine` typecheck/lint/depcruise 全绿）
 
 **Description:** 遵循 `GC-02` 单一事实源，在既有 `packages/engine/src/services/collab/internal-bridge.ts` 扩展通用 JSON 传输方法 `postInternalJson`，并基于其实现 `room-lock-client.ts`（`acquireRoomLock`、`verifyRoomLock`［透传 `minRemainingMs`］与 `releaseRoomLock`［透传 `committedBotWriteEpoch`］；对已配置但不可达的 `collab-server` 严格 fail-closed）。
 
@@ -2709,20 +2709,20 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-11` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-11` 已本地签名提交 `123094b`。）
 
-- [ ] `internal-bridge.ts` 新增 `postInternalJson<T>` 复用既有 Bearer 头与超时控制且既有 `postInternal` 零回归
-- [ ] `acquireRoomLock(docId, ttlMs)` 调用 `/internal/room-lock/acquire`（超时 `1500ms`、不重试 `409`）成功返回 `{ acquired: true, leaseId, expiresAt }`
-- [ ] `acquireRoomLock` 透传 `409 DOC_ACTIVE_COLLAB_SESSION` 与 `409 DOC_WRITE_LOCKED` 错误码
-- [ ] `acquireRoomLock` 在 `collab-server` 已配置但不可达/超时/`5xx` 时 fail-closed 返回锁定失败
-- [ ] `verifyRoomLock(docId, leaseId, minRemainingMs)` 仅当 `valid === true` 且 `remainingMs >= minRemainingMs` 时返回 `true`（超时 `1500ms`、单次不重试）
-- [ ] `releaseRoomLock(docId, leaseId, committedBotWriteEpoch?)` 调用 `/internal/room-lock/release` 透传新分代
-- [ ] 全部写锁请求日志与错误消息零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`
+- [x] `internal-bridge.ts` 新增 `postInternalJson<T>` 复用既有 Bearer 头与超时控制且既有 `postInternal` 零回归
+- [x] `acquireRoomLock(docId, ttlMs)` 调用 `/internal/room-lock/acquire`（超时 `1500ms`、不重试 `409`）成功返回 `{ acquired: true, leaseId, expiresAt }`
+- [x] `acquireRoomLock` 透传 `409 DOC_ACTIVE_COLLAB_SESSION` 与 `409 DOC_WRITE_LOCKED` 错误码
+- [x] `acquireRoomLock` 在 `collab-server` 已配置但不可达/超时/`5xx` 时 fail-closed 返回锁定失败
+- [x] `verifyRoomLock(docId, leaseId, minRemainingMs)` 仅当 `valid === true` 且 `remainingMs >= minRemainingMs` 时返回 `true`（超时 `1500ms`、单次不重试）
+- [x] `releaseRoomLock(docId, leaseId, committedBotWriteEpoch?)` 调用 `/internal/room-lock/release` 透传新分代
+- [x] 全部写锁请求日志与错误消息零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/engine/src/services/collab/room-lock-client.test.ts --reporter=verbose`（新增 `(new)` 单测覆盖 `acquire` 成功/`409`/故障 fail-closed、`verify` 余量判定、`release` 透传与 `postInternal` 回归）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/engine`（确认桥接类型零报错）
+- [x] `pnpm vitest run packages/engine/src/services/collab/room-lock-client.test.ts --reporter=verbose`（新增 `(new)` 单测覆盖 `acquire` 成功/`409`/故障 fail-closed、`verify` 余量判定、`release` 透传与 `postInternal` 回归）
+- [x] `pnpm turbo run typecheck --filter=@megaui/engine`（确认桥接类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3648,7 +3648,8 @@
 | `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | `f71947e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | `73e1410` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | `bee5a3f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-11` | `2026-12-06 03:13:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `POST /api/mega/bot/v1/docs`（单事务 `createDoc(tx, actorBotId)` + `registerGrantResource(tx)` 返回 `201`）与 `GET`/`DELETE` `/api/mega/bot/v1/docs/[id]`（校验 Grant 资源集 + 委托人 ACL、`DELETE` 返 `405`）；`CI=true bot-api-docs-create-read.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 Bot 文档新建与读取） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-11` | `2026-12-06 03:13:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `POST /api/mega/bot/v1/docs`（单事务 `createDoc(tx, actorBotId)` + `registerGrantResource(tx)` 返回 `201`）与 `GET`/`DELETE` `/api/mega/bot/v1/docs/[id]`（校验 Grant 资源集 + 委托人 ACL、`DELETE` 返 `405`）；`CI=true bot-api-docs-create-read.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 Bot 文档新建与读取） | `123094b` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-38` | `2026-12-06 03:17:22 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `internal-bridge.ts` 新增 `postInternalJson<T>` 并新建 `room-lock-client.ts`（`acquireRoomLock`/`verifyRoomLock`/`releaseRoomLock`，`1500ms` 单次超时、透传 `409`、配置异常/5xx/超时 fail-closed 且零泄露 `MEGA_COLLAB_INTERNAL_TOKEN`）并经 `@megaui/engine` 导出；`room-lock-client.test.ts` 6/6 + `internal-bridge.test.ts` 22/22（28/28）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（内部引擎桥接，遵循 GC-02 单一事实源） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
