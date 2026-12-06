@@ -5,6 +5,8 @@
 [English](README.md) · 中文
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#许可证)
+[![Docker Image](https://img.shields.io/badge/docker-genedna%2Fmegaui-2496ED.svg)](https://hub.docker.com/r/genedna/megaui)
+[![Website](https://img.shields.io/badge/website-gitmega.ai-0A7BBB.svg)](https://gitmega.ai/zh-CN/megaui)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A524-339933.svg)](.nvmrc)
 [![pnpm](https://img.shields.io/badge/pnpm-10.32.1-F69220.svg)](package.json)
 
@@ -19,13 +21,15 @@ megaui 目前是**预发布版本（`0.x`）**：核心工作区已可使用，�
 | 项目 | 说明 |
 |---|---|
 | 定位 | mega2 monorepo 服务端的 Web 工作区 |
+| 官网 | [gitmega.ai/zh-CN/megaui](https://gitmega.ai/zh-CN/megaui) |
 | 语言 | TypeScript（严格模式）、Node.js 24、pnpm workspaces + Turborepo |
 | Web 应用 | Next.js（App Router），服务端 BFF 位于 `apps/web/app/api/mega/**` |
 | 实时协作 | Hocuspocus 协作服务（`apps/collab-server`，默认端口 `7002`） |
 | 数据 | 通过 Drizzle ORM 使用 PostgreSQL；上传使用 S3 兼容对象存储 |
+| 镜像 | Docker Hub [`genedna/megaui`](https://hub.docker.com/r/genedna/megaui)、[`genedna/megaui-db-init`](https://hub.docker.com/r/genedna/megaui-db-init)、[`genedna/megaui-collab`](https://hub.docker.com/r/genedna/megaui-collab) |
 | 认证 | [Better Auth](https://www.better-auth.com)：邮箱密码，可选 Google 与 GitHub；**飞书登录**（`AUTH_MODE=enterprise`、`AUTH_PROVIDER=feishu`）以飞书发送的邮箱验证码登录 |
 | 语言 | 英文与简体中文（`en`、`zh-CN`） |
-| 后端 | [mega2](https://github.com/gitmono-dev/mega2)（OpenAPI 契约） |
+| 后端 | [mega2](https://github.com/gitmono-dev/mega2)（OpenAPI 契约；配合 `review` 模式支持变更列表） |
 | 测试 | Vitest 单元与契约测试，Playwright E2E |
 | 许可证 | MIT OR Apache-2.0 |
 
@@ -59,6 +63,24 @@ megaui 目前是**预发布版本（`0.x`）**：核心工作区已可使用，�
 包依赖方向是单向的：`core` ← `{content, database, i18n, storage, auth, email}` ← `engine` ← `apps/web`，`ui` 只依赖 `core`、`content` 和 `i18n`，由 `pnpm run lint:deps` 强制。
 
 ## 快速开始
+
+### 用 Docker Compose 启动全栈（推荐）
+
+最快体验 MegaUI 与预配置 [mega2](https://github.com/gitmono-dev/mega2) 后端（`review` 模式，支持代码浏览、变更列表、Issue、实时协作文档与聊天）的方式是使用 `mega2` 仓库中的全栈 Compose 文件，直接从 Docker Hub 拉取正式发布镜像（`genedna/mega2`、`genedna/megaui`、`genedna/megaui-db-init`、`genedna/megaui-collab`），无需本地构建：
+
+```bash
+git clone https://github.com/gitmono-dev/mega2.git
+cd mega2
+
+# macOS + OrbStack
+docker compose -f macos-orbstack-megaui-compose.yml up -d --wait
+# Linux Docker
+docker compose -f linux-megaui-compose.yml up -d --wait
+```
+
+启动后在浏览器访问 `http://127.0.0.1:7001/en/signin`（Mega2 API 位于 `http://127.0.0.1:9000`，协作服务位于 `http://127.0.0.1:7002`）。详细验收步骤见 [gitmega.ai 上的 MegaUI 指南](https://gitmega.ai/zh-CN/docs/megaui)。
+
+### 从源码本地运行
 
 需要 Node.js 24 与 pnpm 10.32.1、一个 PostgreSQL 数据库；要使用完整工作区还需要一个运行中的 [mega2](https://github.com/gitmono-dev/mega2) 实例。
 

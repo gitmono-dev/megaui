@@ -5,6 +5,8 @@
 English · [中文](README.zh.md)
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![Docker Image](https://img.shields.io/badge/docker-genedna%2Fmegaui-2496ED.svg)](https://hub.docker.com/r/genedna/megaui)
+[![Website](https://img.shields.io/badge/website-gitmega.ai-0A7BBB.svg)](https://gitmega.ai/en/megaui)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A524-339933.svg)](.nvmrc)
 [![pnpm](https://img.shields.io/badge/pnpm-10.32.1-F69220.svg)](package.json)
 
@@ -19,13 +21,15 @@ Start with the [Quick start](#quick-start), then see the [Configuration referenc
 | Item | Details |
 |---|---|
 | What it is | Web workspace for a mega2 monorepo server |
+| Website | [gitmega.ai/en/megaui](https://gitmega.ai/en/megaui) |
 | Language | TypeScript (strict), Node.js 24, pnpm workspaces + Turborepo |
 | Web app | Next.js (App Router) with a server-side BFF under `apps/web/app/api/mega/**` |
 | Real-time | Hocuspocus collaboration server (`apps/collab-server`, default port `7002`) |
 | Data | PostgreSQL via Drizzle ORM; S3-compatible object storage for uploads |
+| Images | Docker Hub [`genedna/megaui`](https://hub.docker.com/r/genedna/megaui), [`genedna/megaui-db-init`](https://hub.docker.com/r/genedna/megaui-db-init), [`genedna/megaui-collab`](https://hub.docker.com/r/genedna/megaui-collab) |
 | Authentication | [Better Auth](https://www.better-auth.com): email and password, optional Google and GitHub; **Feishu sign-in** (`AUTH_MODE=enterprise`, `AUTH_PROVIDER=feishu`) with an email code sent over Feishu |
 | Languages | English and Simplified Chinese (`en`, `zh-CN`) |
-| Backend | [mega2](https://github.com/gitmono-dev/mega2) (OpenAPI contract) |
+| Backend | [mega2](https://github.com/gitmono-dev/mega2) (OpenAPI contract; `review` mode for Change Lists) |
 | Tests | Vitest unit and contract tests, Playwright E2E |
 | License | MIT OR Apache-2.0 |
 
@@ -59,6 +63,24 @@ The workspace is a single shell with a left rail, a command palette (`⌘K`), an
 Package dependencies point one way: `core` ← `{content, database, i18n, storage, auth, email}` ← `engine` ← `apps/web`, and `ui` depends only on `core`, `content`, and `i18n`. `pnpm run lint:deps` enforces this rule.
 
 ## Quick start
+
+### Full stack with Docker Compose (recommended)
+
+The fastest way to try MegaUI together with a preconfigured [mega2](https://github.com/gitmono-dev/mega2) backend (`review` mode, enabling Change Lists alongside code browsing, Issues, collaborative documents, and chat) is the full-stack Compose file in the `mega2` repository. It pulls the official release images (`genedna/mega2`, `genedna/megaui`, `genedna/megaui-db-init`, `genedna/megaui-collab`) from Docker Hub — no local source build required:
+
+```bash
+git clone https://github.com/gitmono-dev/mega2.git
+cd mega2
+
+# macOS with OrbStack
+docker compose -f macos-orbstack-megaui-compose.yml up -d --wait
+# Linux Docker
+docker compose -f linux-megaui-compose.yml up -d --wait
+```
+
+Open MegaUI at `http://127.0.0.1:7001/en/signin` (Mega2 API at `http://127.0.0.1:9000`, collaboration server at `http://127.0.0.1:7002`). See the [MegaUI guide on gitmega.ai](https://gitmega.ai/en/docs/megaui) for verification steps.
+
+### Run from source
 
 You need Node.js 24 and pnpm 10.32.1, a PostgreSQL database, and (for the full workspace) a running [mega2](https://github.com/gitmono-dev/mega2) instance.
 
