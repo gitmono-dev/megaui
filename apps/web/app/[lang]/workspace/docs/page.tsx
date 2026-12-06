@@ -13,11 +13,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Doc } from "@megaui/core";
-import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
+import { isMegaDocLinksQueryKey, MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 
+import { DocDeleteDialog } from "./components/doc-delete-dialog";
+import { deleteStaleCollabIndexedDb } from "./components/doc-writer";
 import {
   catalogsFromDocs,
   filterDocs,
@@ -50,6 +52,8 @@ function DocsLibraryContent() {
   const workspaceBase = `/${locale}/workspace`;
   const [now] = useState(() => new Date().toISOString());
   const [dialogOpen, setDialogOpen] = useState(searchParams?.get("new") === "1");
+  const [deleteTarget, setDeleteTarget] = useState<Doc | null>(null);
+  const [deleteToast, setDeleteToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -127,6 +131,52 @@ function DocsLibraryContent() {
     },
   });
 
+  const deleteDialogLabels = t.workspace.docDetail.toolbar.deleteDialog;
+  const deleteMutation = useMutation({
+    mutationFn: (doc: Doc) =>
+      megaPost<{
+        deleted: boolean;
+        unlinkedDocIds?: string[];
+        unlinkedReferenceCount?: number;
+      }>(["docs", doc.id, "delete"]),
+    onSuccess: (result, doc) => {
+      deleteStaleCollabIndexedDb(doc.id, doc.botWriteEpoch ?? 1);
+      queryClient.setQueryData<Doc[]>(megaQueryKeys.docs(), (current) =>
+        current?.filter((row) => row.id !== doc.id) ?? current,
+      );
+      queryClient.removeQueries({ queryKey: megaQueryKeys.doc(doc.id) });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docs() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.home() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.workspace() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.titleIndex() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.contentLinkGraph() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
+      for (const refDocId of result.unlinkedDocIds ?? []) {
+        void queryClient.invalidateQueries({ queryKey: megaQueryKeys.doc(refDocId) });
+      }
+      void queryClient.invalidateQueries({
+        predicate: (query) => isMegaDocLinksQueryKey(query.queryKey),
+      });
+      setDeleteTarget(null);
+      const count = result.unlinkedReferenceCount ?? 0;
+      setDeleteToast({
+        tone: "success",
+        message:
+          count > 0
+            ? deleteDialogLabels.deletedWithUnlink.replace("{count}", String(count))
+            : deleteDialogLabels.deleted,
+      });
+    },
+    onError: (error) => {
+      setDeleteTarget(null);
+      const message =
+        error instanceof MegaApiError && error.status === 403
+          ? t.errors.mega.forbidden
+          : deleteDialogLabels.deleteFailed;
+      setDeleteToast({ tone: "error", message });
+    },
+  });
+
   const createError = createMutation.error instanceof MegaApiError && createMutation.error.code === "TITLE_CONFLICT"
     ? docsText.apiErrors.TITLE_CONFLICT
     : null;
@@ -201,6 +251,21 @@ function DocsLibraryContent() {
           sort={sort}
           title={scopeTitle}
         />
+        {deleteToast ? (
+          <div
+            data-mega-docs="toast"
+            data-mega-toast={deleteToast.tone}
+            role="status"
+            style={{
+              background: deleteToast.tone === "error" ? MEGA_TOKENS.danger : MEGA_TOKENS.success,
+              color: MEGA_TOKENS.accentForeground,
+              fontSize: "calc(var(--mega-density-font-size) - 1px)",
+              padding: `${MEGA_SPACING_TOKENS[6]} calc(${MEGA_SPACING_TOKENS[8]} * 3)`,
+            }}
+          >
+            {deleteToast.message}
+          </div>
+        ) : null}
         <div
           style={{
             flex: 1,
@@ -225,6 +290,10 @@ function DocsLibraryContent() {
               labels={docsText.card}
               locale={locale}
               now={now}
+              onDelete={(doc) => {
+                setDeleteToast(null);
+                setDeleteTarget(doc);
+              }}
               onOpen={openDoc}
               onToggleStar={(doc) => starMutation.mutate(doc.id)}
             />
@@ -247,6 +316,16 @@ function DocsLibraryContent() {
         open={dialogOpen}
         submitting={createMutation.isPending}
       />
+
+      {deleteTarget ? (
+        <DocDeleteDialog
+          deleting={deleteMutation.isPending}
+          docTitle={deleteTarget.title}
+          labels={deleteDialogLabels}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => deleteMutation.mutate(deleteTarget)}
+        />
+      ) : null}
     </div>
   );
 }

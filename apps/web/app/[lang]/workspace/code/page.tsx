@@ -13,7 +13,7 @@ import { useMemo, type CSSProperties } from "react";
 import type { ProseBlock, RootEntry } from "@megaui/core";
 import { megaGet, megaQueryKeys } from "@megaui/ui/query";
 
-import { getSiteName } from "@/lib/site-name";
+import { useSiteName } from "@/lib/site-name-context";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
@@ -40,6 +40,7 @@ function sortEntries(entries: readonly RootEntry[]): RootEntry[] {
 
 export default function CodeRootPage() {
   const { locale, t } = useTranslation();
+  const siteName = useSiteName();
   const workspaceBase = `/${locale}/workspace`;
   const code = t.workspace.code;
 
@@ -112,7 +113,7 @@ export default function CodeRootPage() {
       <header data-mega-code="header" style={sectionStyle}>
         <div style={{ alignItems: "baseline", display: "flex", gap: MEGA_SPACING_TOKENS[8] }}>
           <h1 data-mega-code="workspace-name" style={{ fontSize: "1.35rem", fontWeight: 650, margin: 0 }}>
-            {getSiteName()}
+            {siteName}
           </h1>
           <span style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 1px)" }}>
             {code.header.monorepoChip}

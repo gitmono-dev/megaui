@@ -12,8 +12,12 @@ import type { ReactNode } from "react";
 import { ThemeScript } from "@/components/theme-script";
 import { i18n } from "@/lib/i18n-config";
 import { applySiteName, getSiteName } from "@/lib/site-name";
+import { SiteNameProvider } from "@/lib/site-name-context";
 
 type LangParams = { params: Promise<{ lang: string }> };
+
+/** Always request-time so runtime `MEGA_SITE_NAME` updates titles and brand copy in prebuilt images. */
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return i18n.locales.map((lang) => ({ lang }));
@@ -21,22 +25,26 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: LangParams): Promise<Metadata> {
   const { lang } = await params;
-  if (!isValidLocale(lang)) return { title: getSiteName() };
+  const siteName = getSiteName();
+  if (!isValidLocale(lang)) return { title: siteName };
 
   const { title, description } = getTranslation(lang).home.metadata;
-  return { title: applySiteName(title), description: applySiteName(description) };
+  return { title: applySiteName(title, siteName), description: applySiteName(description, siteName) };
 }
 
 export default async function LangLayout({ children, params }: LangParams & { children: ReactNode }) {
   const { lang } = await params;
   if (!isValidLocale(lang)) notFound();
+  const siteName = getSiteName();
 
   return (
     <html lang={lang} suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>
-      <body className={`${GeistSans.className} antialiased`}>{children}</body>
+      <body className={`${GeistSans.className} antialiased`}>
+        <SiteNameProvider siteName={siteName}>{children}</SiteNameProvider>
+      </body>
     </html>
   );
 }

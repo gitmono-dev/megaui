@@ -11,6 +11,7 @@ import { DocsIcon } from "./docs-icons";
 export interface DocToolbarLabels {
   breadcrumbDocs: string;
   deferredTooltip: string;
+  delete?: string;
   edit: string;
   exportDoc: string;
   history: string;
@@ -25,11 +26,13 @@ export interface DocToolbarLabels {
 
 export interface DocToolbarProps {
   crumbTag?: string;
+  deleting?: boolean;
   docsHref: string;
   editHref: string;
   isStarred: boolean;
   labels: DocToolbarLabels;
   publication?: { label: string; busy: boolean; disabled: boolean; onClick(): void };
+  onDelete?(): void;
   onRename?(title: string): Promise<void>;
   onShare(): void;
   onStar(): void;
@@ -64,10 +67,12 @@ const statusChipStyle = {
 /** DC-02 toolbar: breadcrumb, fail-closed share, star, deferred history/export, edit-entry. */
 export function DocToolbar({
   crumbTag,
+  deleting = false,
   docsHref,
   editHref,
   isStarred,
   labels,
+  onDelete,
   onRename,
   publication,
   onShare,
@@ -223,6 +228,24 @@ export function DocToolbar({
       <button data-mega-docs="share" onClick={onShare} style={chipStyle} type="button">
         {labels.share}
       </button>
+      {onDelete && labels.delete ? (
+        <button
+          data-mega-docs="delete-entry"
+          disabled={deleting}
+          onClick={onDelete}
+          style={{
+            ...chipStyle,
+            color: MEGA_TOKENS.danger,
+            borderColor: `color-mix(in srgb, ${MEGA_TOKENS.danger} 35%, ${MEGA_TOKENS.border})`,
+            opacity: deleting ? 0.6 : 1,
+            cursor: deleting ? "not-allowed" : "pointer",
+          }}
+          type="button"
+        >
+          <DocsIcon aria-hidden="true" color="currentColor" name="trash" size={13} />
+          {labels.delete}
+        </button>
+      ) : null}
       <button disabled style={{ ...chipStyle, cursor: "not-allowed", opacity: 0.5 }} title={labels.deferredTooltip} type="button">
         {labels.history}
       </button>

@@ -440,6 +440,120 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     }
   });
 
+  it("deleteDoc unlinks incoming wikilinks, block refs, and embeds in referring docs while keeping text", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const target = await docs.createDoc(
+        {
+          title: "Referenced Spec",
+          body: JSON.stringify({
+            root: {
+              type: "root",
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "blk_tgt12345",
+                  variant: "text",
+                  children: [{ type: "text", text: "Key decision from target", detail: 0, format: 0, mode: "normal", style: "", version: 1 }],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const referrer = await docs.createDoc(
+        {
+          title: "Overview Doc",
+          body: JSON.stringify({
+            root: {
+              type: "root",
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "blk_ref_a123",
+                  variant: "text",
+                  children: [
+                    { type: "text", text: "See ", detail: 0, format: 0, mode: "normal", style: "", version: 1 },
+                    { type: "mega-ref", version: 1, ref: { kind: "doc", targetId: target.id, targetTitle: target.title } },
+                    { type: "text", text: " and ", detail: 0, format: 0, mode: "normal", style: "", version: 1 },
+                    {
+                      type: "mega-block-ref",
+                      version: 1,
+                      blockRef: { targetDocId: target.id, targetBlockId: "blk_tgt12345", label: "Key decision from target", status: "ok" },
+                    },
+                  ],
+                },
+                {
+                  type: "mega-block",
+                  blockId: "blk_ref_b123",
+                  variant: "text",
+                  children: [
+                    {
+                      type: "mega-embed",
+                      version: 1,
+                      text: `{{[[embed]]: [[${target.title}]]}}`,
+                      targetDocId: target.id,
+                      label: target.title,
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      expect(await linksRepo.listBySource("doc", referrer.id)).toHaveLength(2);
+      expect(target.canDelete).toBe(true);
+
+      const result = await docs.deleteDoc(target.id, USERS.tianjing.id);
+      expect(result.deletedId).toBe(target.id);
+      expect(result.unlinkedReferenceCount).toBe(3);
+      expect(result.unlinkedDocs).toEqual([
+        { docId: referrer.id, unlinkedCount: 3, botWriteEpoch: 2 },
+      ]);
+
+      const updatedReferrer = await docs.getDoc(referrer.id, USERS.tianjing.id);
+      expect(updatedReferrer.botWriteEpoch).toBe(2);
+      expect(updatedReferrer.bodyRevision).toBe(2);
+      const parsed = JSON.parse(updatedReferrer.body);
+      expect(parsed.root.children[0].children).toEqual([
+        {
+          type: "text",
+          text: "See Referenced Spec and Key decision from target",
+          detail: 0,
+          format: 0,
+          mode: "normal",
+          style: "",
+          version: 1,
+        },
+      ]);
+      expect(parsed.root.children[1].children).toEqual([
+        {
+          type: "text",
+          text: "Referenced Spec",
+          detail: 0,
+          format: 0,
+          mode: "normal",
+          style: "",
+          version: 1,
+        },
+      ]);
+      expect(await linksRepo.listBySource("doc", referrer.id)).toEqual([]);
+      expect(await linksRepo.listByTarget("doc", target.id)).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("listDocs exposes docs to every signed-in workspace user", async () => {
     const client = createDatabaseClient({ connectionString });
     try {

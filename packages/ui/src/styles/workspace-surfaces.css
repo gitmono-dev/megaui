@@ -316,13 +316,20 @@
   [data-mega-settings="ssh-empty"], [data-mega-settings="gpg-empty"],
   [data-mega-agent="citations-empty"],
   [data-mega-chat="members-empty"],
-  [data-mega-shell="rail-empty"],
   [data-mega-palette="empty"],
   [data-slot="empty-state"][data-tone="empty"] :is(h3, p)
 ) {
   color: var(--mega-text) !important;
   font-size: var(--mega-density-font-size) !important;
   font-weight: 400 !important;
+}
+
+/* Rail empty hints stay smaller and muted so they do not compete with adjacent actions like New channel / New chat. */
+[data-mega-shell="rail-empty"] {
+  color: var(--mega-muted);
+  font-size: calc(var(--mega-density-font-size) - 2px);
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 [data-mega-inbox="list"] { list-style: none; margin: 0; padding: 0; }

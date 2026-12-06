@@ -3,6 +3,9 @@
 // megaui:libs/react-shared/components/mega/shell/rail.tsx@0ff3a9d
 // (behavior contract ported from upstream@0ff3a9d's tests/unit/mega/shell.test.ts).
 import "@testing-library/jest-dom/vitest"
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -139,10 +142,38 @@ describe("WorkspaceRail (UI-05 AC1)", () => {
 
   it("shows explanatory empty states when there are no channels/DMs", () => {
     renderRail({ channels: [], channelsState: "success" })
-    expect(screen.getByText(englishLabels.noChannels)).toBeInTheDocument()
-    expect(screen.getByText(englishLabels.noChats)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: englishLabels.newChannel })).toHaveAttribute("href", "/en/workspace/channels/new")
-    expect(screen.getByRole("link", { name: englishLabels.newChat })).toHaveAttribute("href", "/en/workspace/dm/new")
+    const noChannels = screen.getByText(englishLabels.noChannels)
+    const noChats = screen.getByText(englishLabels.noChats)
+    const favoritesEmpty = screen.getByText(englishLabels.favoritesEmpty)
+    const newChannel = screen.getByRole("link", { name: englishLabels.newChannel })
+    const newChat = screen.getByRole("link", { name: englishLabels.newChat })
+    expect(noChannels).toBeInTheDocument()
+    expect(noChats).toBeInTheDocument()
+    expect(newChannel).toHaveAttribute("href", "/en/workspace/channels/new")
+    expect(newChat).toHaveAttribute("href", "/en/workspace/dm/new")
+
+    for (const hint of [favoritesEmpty, noChannels, noChats]) {
+      expect(hint).toHaveAttribute("data-mega-shell", "rail-empty")
+      expect(hint.style.color).toBe("var(--mega-muted)")
+      expect(hint.style.fontSize).toBe("calc(var(--mega-density-font-size) - 2px)")
+    }
+    expect(newChat.style.color).toBe("var(--mega-text)")
+    expect(newChat.style.fontSize).toBe("var(--mega-density-font-size)")
+
+    const surfacesCss = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), "../styles/workspace-surfaces.css"),
+      "utf8",
+    )
+    const railEmptyBlocks = Array.from(
+      surfacesCss.matchAll(/([^{}]*\[data-mega-shell="rail-empty"\][^{}]*)\{([^}]*)\}/g),
+      ([, , body]) => body,
+    )
+    expect(railEmptyBlocks.length).toBeGreaterThan(0)
+    for (const body of railEmptyBlocks) {
+      expect(body).toContain("color: var(--mega-muted)")
+      expect(body).toContain("font-size: calc(var(--mega-density-font-size) - 2px)")
+      expect(body).not.toMatch(/color:\s*var\(--mega-text\)/)
+    }
   })
 
   it("clicking the search trigger invokes onSearch and shows the ⌘K hint", async () => {

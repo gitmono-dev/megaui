@@ -10,6 +10,7 @@ import { RelativeTime } from "./relative-time";
 
 export interface DocCardLabels {
   commentsAriaLabel: string;
+  deleteAriaLabel?: string;
   starAriaLabel: string;
   unstarAriaLabel: string;
 }
@@ -19,6 +20,7 @@ export interface DocCardProps {
   labels: DocCardLabels;
   locale: string;
   now: string;
+  onDelete?(doc: Doc): void;
   onOpen(doc: Doc): void;
   onToggleStar(doc: Doc): void;
 }
@@ -65,7 +67,7 @@ function Hero({ doc }: { doc: Doc }) {
 }
 
 /** Masonry card: tag + relative time, title, optional hero, preview, author/comments/star. */
-export function DocCard({ doc, labels, locale, now, onOpen, onToggleStar }: DocCardProps) {
+export function DocCard({ doc, labels, locale, now, onDelete, onOpen, onToggleStar }: DocCardProps) {
   const tag = doc.tags[0];
   const tagColor = tag?.color ?? MEGA_TOKENS.accent;
   const lines = previewLines(doc);
@@ -230,6 +232,29 @@ export function DocCard({ doc, labels, locale, now, onOpen, onToggleStar }: DocC
         >
           <DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="chat" size={11} /> {doc.commentCount}
         </span>
+        {doc.canDelete === true && onDelete && labels.deleteAriaLabel ? (
+          <button
+            aria-label={labels.deleteAriaLabel.replace("{title}", doc.title)}
+            className="mega-doc-delete"
+            data-mega-control="doc-card-delete"
+            data-mega-docs="card-delete"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(doc);
+            }}
+            style={{
+              alignItems: "center",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+              display: "inline-flex",
+              padding: 0,
+            }}
+            type="button"
+          >
+            <DocsIcon color={MEGA_TOKENS.danger} name="trash" size={13} />
+          </button>
+        ) : null}
         <button
           aria-label={(doc.starred ? labels.unstarAriaLabel : labels.starAriaLabel).replace("{title}", doc.title)}
           aria-pressed={doc.starred}

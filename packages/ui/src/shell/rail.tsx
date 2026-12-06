@@ -69,6 +69,8 @@ interface WorkspaceRailBaseProps {
   /** Bottom-left account control. When set, it replaces the profile link. */
   accountMenu?: ReactNode
   workspaceBase: string
+  /** Optional project/workspace display name rendered at the top of the rail. */
+  workspaceName?: string
 }
 
 type WorkspaceRailChannelsProps =
@@ -127,12 +129,15 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
     renderLink,
     userLoading = false,
     workspaceBase,
+    workspaceName,
   } = props
   const selectedNavId = activeNavId(pathname, workspaceBase)
   const railChannels = selectRailChannels(channels)
   const directMessages = selectRailDirectMessages(channels)
   const displayName = currentUser?.displayName.trim() || labels.currentUser
   const initials = currentUser?.initials?.trim() || getInitials(displayName)
+  const brandName = workspaceName?.trim() || ""
+  const brandInitial = brandName ? brandName.slice(0, 1).toUpperCase() : ""
   const profileHref = workspaceHref(workspaceBase, "settings")
   const profileActive = isExactRailRoute(pathname, profileHref)
 
@@ -141,6 +146,66 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
       data-mega-shell="workspace-rail"
       style={{ background: MEGA_TOKENS.bg, borderRight: `1px solid ${MEGA_TOKENS.border}`, color: MEGA_TOKENS.text, display: "flex", flexDirection: "column", flexShrink: 0, height: "100%", maxWidth: 220, minWidth: 220, overflow: "hidden", width: 220 }}
     >
+      {brandName ? (
+        <div
+          data-mega-shell="rail-brand-wrap"
+          style={{
+            borderBottom: `1px solid ${MEGA_TOKENS.border}`,
+            padding: `${MEGA_SPACING_TOKENS[8]} calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[1]} + ${MEGA_SPACING_TOKENS[1]})`,
+          }}
+        >
+          {renderLink({
+            children: (
+              <>
+                <span
+                  aria-hidden="true"
+                  data-mega-shell="rail-brand-mark"
+                  style={{
+                    alignItems: "center",
+                    background: "linear-gradient(135deg, var(--mega-accent), color-mix(in srgb, var(--mega-accent) 67%, transparent))",
+                    borderRadius: MEGA_RADIUS_TOKENS.md,
+                    color: MEGA_TOKENS.accentForeground,
+                    display: "inline-flex",
+                    flexShrink: 0,
+                    fontSize: "calc(var(--mega-density-font-size) - 2px)",
+                    fontWeight: 700,
+                    height: 20,
+                    justifyContent: "center",
+                    width: 20,
+                  }}
+                >
+                  {brandInitial}
+                </span>
+                <span
+                  data-mega-shell="rail-brand-name"
+                  style={{
+                    flex: 1,
+                    fontSize: "var(--mega-density-font-size)",
+                    fontWeight: 650,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {brandName}
+                </span>
+              </>
+            ),
+            "data-mega-shell": "rail-brand",
+            href: workspaceBase,
+            style: {
+              alignItems: "center",
+              color: MEGA_TOKENS.text,
+              display: "flex",
+              gap: MEGA_SPACING_TOKENS[6],
+              minWidth: 0,
+              textDecoration: "none",
+            },
+            title: brandName,
+          })}
+        </div>
+      ) : null}
       <nav aria-busy={channelsState === "loading" || countsState === "loading" || undefined} aria-label={labels.ariaLabel} style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <div data-mega-shell="rail-search-wrap" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[1]} + ${MEGA_SPACING_TOKENS[1]}) calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[1]} + ${MEGA_SPACING_TOKENS[1]}) ${MEGA_SPACING_TOKENS[8]}` }}>
           <button

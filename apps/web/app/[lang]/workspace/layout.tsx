@@ -11,9 +11,12 @@ import { getTranslation, isValidLocale } from "@megaui/i18n";
 import { MegaQueryProvider } from "@megaui/ui/query";
 
 import { MegaSettingsProvider } from "@/lib/mega-settings/provider";
-import { applySiteName } from "@/lib/site-name";
+import { applySiteName, getSiteName } from "@/lib/site-name";
 
 import { WorkspaceShellClient } from "./workspace-shell-client";
+
+/** Always request-time so runtime `MEGA_SITE_NAME` updates workspace titles and shell branding. */
+export const dynamic = "force-dynamic";
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
@@ -33,21 +36,23 @@ export async function generateMetadata({
   const { lang } = await params;
   const locale = isValidLocale(lang) ? lang : "en";
   const t = getTranslation(locale);
+  const siteName = getSiteName();
   return {
-    title: applySiteName(t.workspace.metadata.title),
-    description: applySiteName(t.workspace.metadata.description),
-    keywords: applySiteName(t.workspace.metadata.keywords),
+    title: applySiteName(t.workspace.metadata.title, siteName),
+    description: applySiteName(t.workspace.metadata.description, siteName),
+    keywords: applySiteName(t.workspace.metadata.keywords, siteName),
   };
 }
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
+  const siteName = getSiteName();
   return (
     <MegaQueryProvider>
       <MegaSettingsProvider
         className={jetbrainsMono.variable}
         style={{ ...workspaceFontStyle, height: "100dvh" }}
       >
-        <WorkspaceShellClient>{children}</WorkspaceShellClient>
+        <WorkspaceShellClient siteName={siteName}>{children}</WorkspaceShellClient>
       </MegaSettingsProvider>
     </MegaQueryProvider>
   );

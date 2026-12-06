@@ -48,11 +48,13 @@ function resolveMapperOptions(options: MapperOptions = {}) {
   const envDirs = process.env.MEGA_MONOREPO_ROOT_DIRS?.split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
+  const envWorkspaceName =
+    process.env.MEGA_WORKSPACE_NAME?.trim() || process.env.MEGA_SITE_NAME?.trim();
   return {
-    workspaceName: options.workspaceName ?? process.env.MEGA_WORKSPACE_NAME?.trim() ?? "mega2",
+    workspaceName: options.workspaceName ?? (envWorkspaceName || "mega2"),
     workspaceDescription: options.workspaceDescription ?? process.env.MEGA_WORKSPACE_DESCRIPTION?.trim() ?? "",
     monorepoRootDirs: options.monorepoRootDirs ?? envDirs ?? DEFAULT_MONOREPO_ROOT_DIRS,
-    authorPlaceholder: options.authorPlaceholder ?? process.env.MEGA_WORKSPACE_NAME?.trim() ?? "mega2",
+    authorPlaceholder: options.authorPlaceholder ?? (envWorkspaceName || "mega2"),
   };
 }
 

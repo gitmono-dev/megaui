@@ -16,6 +16,7 @@ import {
   listDocUnlinked,
   MegaConflictError,
   MegaUnauthorizedError,
+  releaseRoomLock,
   resolveEmbed,
   resolveBlockReference,
   resolveOrCreateDoc,
@@ -178,8 +179,21 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
     return domain.docs.updateDocMeta(segmentText(segments[1]), input, actorUserId);
   }
   if (segments[0] === "docs" && segments[2] === "delete" && segments.length === 3) {
-    await domain.docs.deleteDoc(segmentText(segments[1]), actorUserId);
-    return { deleted: true };
+    const docId = segmentText(segments[1]);
+    const result = await domain.docs.deleteDoc(docId, actorUserId);
+    // Best-effort collab epoch eviction so stale Yjs rooms / IndexedDB caches
+    // for the deleted doc and any referring docs reload the unlinked body from PG.
+    await Promise.allSettled([
+      releaseRoomLock(result.deletedId, "doc-delete", result.deletedBotWriteEpoch),
+      ...result.unlinkedDocs.map((entry) =>
+        releaseRoomLock(entry.docId, "doc-delete-unlink", entry.botWriteEpoch),
+      ),
+    ]);
+    return {
+      deleted: true,
+      unlinkedDocIds: result.unlinkedDocs.map((entry) => entry.docId),
+      unlinkedReferenceCount: result.unlinkedReferenceCount,
+    };
   }
 
   return invalidRoute(segments);

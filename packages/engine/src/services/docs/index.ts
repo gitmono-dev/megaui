@@ -79,7 +79,18 @@ export {
   type ContentGraphNodeKind,
   type ContentLinkGraph,
 } from "./content-link-graph";
-export { createDocsService, type DocsService } from "./docs";
+export {
+  createDocsService,
+  type DeleteDocResult,
+  type DocsService,
+  type UnlinkedReferringDoc,
+} from "./docs";
+export {
+  extractBlockInlineTexts,
+  unlinkDeletedDocReferences,
+  type DeletedDocReferenceTarget,
+  type UnlinkReferencesResult,
+} from "./unlink-references";
 
 export interface DocsDomain {
   acl: AclService;

@@ -37,6 +37,7 @@ import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
 import { CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
+import { OutlinePastePlugin } from "./plugins/outline-paste";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
 import { TagReferencesPlugin } from "../tag-references";
@@ -289,6 +290,7 @@ export function MegaContentEditor({
         <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"} orderedListInput={preset === "document"} protectCodeSpace={preset === "document"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
         {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
+        {preset === "document" && !readOnly ? <OutlinePastePlugin /> : null}
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}

@@ -10,6 +10,8 @@ import { use } from "react";
 
 import { getSiteName } from "@/lib/site-name";
 
+export const dynamic = "force-dynamic";
+
 export default function AuthLayout({
   children,
   params,

@@ -26,6 +26,7 @@ import { authClient } from "@/lib/auth-client";
 
 import { DocArticle } from "../components/doc-article";
 import { DocComments } from "../components/doc-comments";
+import { DocDeleteDialog } from "../components/doc-delete-dialog";
 import { DocMetaSidebar } from "../components/doc-meta-sidebar";
 import { DocReferences, type DocLinkedRefItem } from "../components/doc-references";
 import { readingMinutes, tocFromBody, type TocEntry } from "../components/doc-outline";
@@ -33,7 +34,12 @@ import { DocShareDialog } from "../components/doc-share-dialog";
 import { DocSplitPane } from "../components/doc-split-pane";
 import { DocToc } from "../components/doc-toc";
 import { DocToolbar } from "../components/doc-toolbar";
-import { canMountDocWriter, DocWriter, type DocWriterChrome } from "../components/doc-writer";
+import {
+  canMountDocWriter,
+  deleteStaleCollabIndexedDb,
+  DocWriter,
+  type DocWriterChrome,
+} from "../components/doc-writer";
 
 const HEADING_SELECTOR =
   '[data-mega-block="h1"], [data-mega-block="h2"], [data-mega-block="h3"], .mega-doc-h1, .mega-doc-h2, .mega-doc-h3';
@@ -121,6 +127,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const [now] = useState(() => new Date().toISOString());
   const [toast, setToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [writerChrome, setWriterChrome] = useState<DocWriterChrome | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -312,6 +319,45 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => {
+      assertCurrentContext();
+      return megaPost<{
+        deleted: boolean;
+        unlinkedDocIds?: string[];
+        unlinkedReferenceCount?: number;
+      }>(["docs", docId, "delete"]);
+    },
+    onSuccess: (result) => {
+      deleteStaleCollabIndexedDb(docId, docQuery.data?.botWriteEpoch ?? 1);
+      queryClient.removeQueries({ queryKey: megaQueryKeys.doc(docId) });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docs() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.home() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.workspace() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.titleIndex() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.contentLinkGraph() });
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
+      for (const refDocId of result.unlinkedDocIds ?? []) {
+        void queryClient.invalidateQueries({ queryKey: megaQueryKeys.doc(refDocId) });
+      }
+      void queryClient.invalidateQueries({
+        predicate: (query) => isMegaDocLinksQueryKey(query.queryKey),
+      });
+      setDeleteOpen(false);
+      router.push(`${workspaceBase}/docs`);
+    },
+    onError: (error) => {
+      setDeleteOpen(false);
+      setToast({
+        tone: "error",
+        message: megaErrorMessage(error, detail.toolbar.deleteDialog.deleteFailed, {
+          ...t.errors.mega,
+          internal: detail.toolbar.deleteDialog.deleteFailed,
+        }),
+      });
+    },
+  });
+
   const notFound =
     !docId ||
     (docQuery.isError && docQuery.error instanceof MegaApiError && docQuery.error.status === 404);
@@ -355,6 +401,9 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
   const doc = docQuery.data;
   const canWrite = Boolean(session?.user?.id) && doc.canEdit !== false;
+  const canDelete =
+    Boolean(session?.user?.id) &&
+    (doc.canDelete === true || (doc.canDelete === undefined && doc.author.id === session?.user?.id));
   const canWritePage = canWrite && canMountDocWriter(session?.user?.id, searchParams.has("v"));
   const viewingSnapshot = searchParams.has("v") && snapshot != null;
   const viewedDoc = snapshot?.body ? { ...doc, body: snapshot.body } : doc;
@@ -439,12 +488,14 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
         <DocToolbar
           crumbTag={doc.tags[0]?.name}
+          deleting={deleteMutation.isPending}
           docsHref={`${workspaceBase}/docs`}
           editHref={editHref}
           isStarred={doc.starred}
           labels={{
             breadcrumbDocs: detail.toolbar.breadcrumbDocs,
             deferredTooltip: detail.toolbar.deferredTooltip,
+            delete: detail.toolbar.delete,
             edit: detail.toolbar.edit,
             exportDoc: detail.toolbar.exportDoc,
             history: detail.toolbar.history,
@@ -456,6 +507,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
             starAriaLabel: detail.metaEditor.starAriaLabel,
             unstarAriaLabel: detail.metaEditor.unstarAriaLabel,
           }}
+          onDelete={canDelete ? () => setDeleteOpen(true) : undefined}
           onRename={
             canWrite
               ? async (title) => {
@@ -657,6 +709,17 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
               message: ok ? detail.toolbar.shareDialog.copied : detail.toolbar.shareDialog.copyFailed,
             })
           }
+        />
+      ) : null}
+
+      {deleteOpen ? (
+        <DocDeleteDialog
+          deleting={deleteMutation.isPending}
+          docTitle={doc.title}
+          labels={detail.toolbar.deleteDialog}
+          onCancel={() => setDeleteOpen(false)}
+          onConfirm={() => deleteMutation.mutate()}
+          referenceCount={Array.isArray(backlinksQuery.data?.items) ? backlinksQuery.data.items.length : 0}
         />
       ) : null}
     </main>

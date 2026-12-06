@@ -24,13 +24,14 @@
 // - `linkedCLs` / `linkedIssues` stay `[]` on the `Doc` shape, matching the
 //   upstream `docs-repo.ts` behavior exactly (never derived from links).
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   megaBots,
   megaContent,
   megaContentBlocks,
   megaContentContainerTypes,
   megaContentLinks,
+  megaContentLinkTargetKinds,
   megaDocCollaboratorRoles,
   megaDocCollaborators,
   megaDocs,
@@ -59,7 +60,21 @@ import {
 import { addDocComment, countDocComments, listDocComments } from "./comments";
 import { replaceLinksForSourceOnTx, type LinksRepo } from "./links";
 import type { CreateDocInput, SaveDocInput, UpdateDocMetaInput } from "./types";
+import { extractBlockInlineTexts, unlinkDeletedDocReferences } from "./unlink-references";
 import { validateDocBodyJson, validateDocSummary, validateDocTitle } from "./validation";
+
+export interface UnlinkedReferringDoc {
+  docId: string;
+  unlinkedCount: number;
+  botWriteEpoch: number;
+}
+
+export interface DeleteDocResult {
+  deletedId: string;
+  deletedBotWriteEpoch: number;
+  unlinkedDocs: UnlinkedReferringDoc[];
+  unlinkedReferenceCount: number;
+}
 
 /** Advisory-lock namespace for per-doc derived index rebuilds (links + blocks). */
 const DOC_DERIVED_INDEX_LOCK_NS = 1_296_386_881;
@@ -298,6 +313,7 @@ export function createDocsService(
       preview: [],
       status: statusFromRow(row.status),
       canEdit: dbOrTx === database ? (await acl.canWrite(id, actorUserId)).allow : true,
+      canDelete: dbOrTx === database ? (await acl.canManage(id, actorUserId)).allow : true,
       viewCount: row.viewCount,
       commentCount,
       botWriteEpoch: row.botWriteEpoch,
@@ -706,19 +722,200 @@ export function createDocsService(
     return loadDoc(id, actorUserId);
   }
 
-  async function deleteDoc(id: string, actorUserId: string | null | undefined): Promise<void> {
+  async function deleteDoc(
+    id: string,
+    actorUserId: string | null | undefined,
+  ): Promise<DeleteDocResult> {
     await acl.assert(id, actorUserId, "manage");
-    // Soft-delete + index clear share the derived-index advisory lock so a
-    // concurrent body save cannot re-insert rows for a deleted doc.
-    await database.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
-      const result = await tx
-        .update(megaDocs)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
+    const blockTargetPrefix = `${id}:`;
+
+    // Discover live referring docs ahead of advisory locking so we can acquire
+    // all per-doc locks in a deterministic sorted order (deadlock-free).
+    const [linkReferrers, bodyReferrers] = await Promise.all([
+      database
+        .selectDistinct({ sourceId: megaContentLinks.sourceId })
+        .from(megaContentLinks)
+        .where(
+          and(
+            eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC),
+            ne(megaContentLinks.sourceId, id),
+            or(
+              and(
+                eq(megaContentLinks.targetKind, megaContentLinkTargetKinds.DOC),
+                eq(megaContentLinks.targetId, id),
+              ),
+              and(
+                eq(megaContentLinks.targetKind, megaContentLinkTargetKinds.BLOCK),
+                sql`left(${megaContentLinks.targetId}, ${blockTargetPrefix.length}) = ${blockTargetPrefix}`,
+              ),
+            ),
+          ),
+        ),
+      database
+        .select({ docId: megaDocs.id })
+        .from(megaDocs)
+        .innerJoin(
+          megaContent,
+          and(
+            eq(megaContent.containerType, megaContentContainerTypes.DOC),
+            eq(megaContent.containerId, megaDocs.id),
+          ),
+        )
+        .where(
+          and(
+            isNull(megaDocs.deletedAt),
+            ne(megaDocs.id, id),
+            sql`strpos(${megaContent.bodyJson}::text, ${id}) > 0`,
+          ),
+        ),
+    ]);
+
+    const candidateRefIds = [
+      ...new Set([
+        ...linkReferrers.map((row) => row.sourceId),
+        ...bodyReferrers.map((row) => row.docId),
+      ]),
+    ].sort();
+    const lockOrder = [...new Set([id, ...candidateRefIds])].sort();
+
+    // Soft-delete + reference unlink + derived index clear share advisory locks
+    // so concurrent body saves cannot re-insert rows for a deleted doc or race unlinks.
+    return database.transaction(async (tx) => {
+      for (const lockId of lockOrder) {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${lockId}))`,
+        );
+      }
+
+      const [lockedTarget] = await tx
+        .select({
+          id: megaDocs.id,
+          title: megaDocs.title,
+          botWriteEpoch: megaDocs.botWriteEpoch,
+        })
+        .from(megaDocs)
         .where(and(eq(megaDocs.id, id), isNull(megaDocs.deletedAt)))
-        .returning({ id: megaDocs.id });
-      if (!result.length) throw new MegaNotFoundError("Document", id);
+        .for("update")
+        .limit(1);
+      if (!lockedTarget) throw new MegaNotFoundError("Document", id);
+
+      const [targetContent] = await tx
+        .select({ bodyJson: megaContent.bodyJson })
+        .from(megaContent)
+        .where(
+          and(
+            eq(megaContent.containerType, megaContentContainerTypes.DOC),
+            eq(megaContent.containerId, id),
+          ),
+        )
+        .limit(1);
+      const blockTexts = targetContent
+        ? extractBlockInlineTexts(JSON.stringify(targetContent.bodyJson))
+        : new Map<string, string>();
+
+      const now = new Date();
+      const deletedBotWriteEpoch = lockedTarget.botWriteEpoch + 1;
+      await tx
+        .update(megaDocs)
+        .set({
+          deletedAt: now,
+          updatedAt: now,
+          botWriteEpoch: deletedBotWriteEpoch,
+        })
+        .where(and(eq(megaDocs.id, id), isNull(megaDocs.deletedAt)));
+      await tx.delete(megaDocStars).where(eq(megaDocStars.docId, id));
       await rebuildDerivedIndexesOnTx(tx, id, null);
+
+      const unlinkedDocs: UnlinkedReferringDoc[] = [];
+      let unlinkedReferenceCount = 0;
+
+      for (const refDocId of candidateRefIds) {
+        const [lockedRef] = await tx
+          .select({
+            id: megaDocs.id,
+            botWriteEpoch: megaDocs.botWriteEpoch,
+            bodyRevision: megaDocs.bodyRevision,
+          })
+          .from(megaDocs)
+          .where(and(eq(megaDocs.id, refDocId), isNull(megaDocs.deletedAt)))
+          .for("update")
+          .limit(1);
+        if (!lockedRef) continue;
+
+        const [refContent] = await tx
+          .select({ bodyJson: megaContent.bodyJson })
+          .from(megaContent)
+          .where(
+            and(
+              eq(megaContent.containerType, megaContentContainerTypes.DOC),
+              eq(megaContent.containerId, refDocId),
+            ),
+          )
+          .limit(1);
+        if (!refContent) continue;
+
+        const unlinked = unlinkDeletedDocReferences(JSON.stringify(refContent.bodyJson), {
+          docId: id,
+          docTitle: lockedTarget.title,
+          blockTexts,
+        });
+        if (!unlinked.changed) continue;
+
+        validateDocBodyJson(unlinked.bodyJson);
+        const nextEpoch = lockedRef.botWriteEpoch + 1;
+        await tx
+          .update(megaContent)
+          .set({
+            bodyJson: JSON.parse(unlinked.bodyJson) as Record<string, unknown>,
+            ydocState: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(megaContent.containerType, megaContentContainerTypes.DOC),
+              eq(megaContent.containerId, refDocId),
+            ),
+          );
+        await tx
+          .update(megaDocs)
+          .set({
+            botWriteEpoch: nextEpoch,
+            bodyRevision: lockedRef.bodyRevision + 1,
+            updatedAt: now,
+          })
+          .where(and(eq(megaDocs.id, refDocId), isNull(megaDocs.deletedAt)));
+        await rebuildDerivedIndexesOnTx(tx, refDocId, unlinked.bodyJson);
+
+        unlinkedDocs.push({
+          docId: refDocId,
+          unlinkedCount: unlinked.unlinkedCount,
+          botWriteEpoch: nextEpoch,
+        });
+        unlinkedReferenceCount += unlinked.unlinkedCount;
+      }
+
+      // Remove any remaining incoming link index rows pointing at the deleted doc.
+      await tx
+        .delete(megaContentLinks)
+        .where(
+          or(
+            and(
+              eq(megaContentLinks.targetKind, megaContentLinkTargetKinds.DOC),
+              eq(megaContentLinks.targetId, id),
+            ),
+            and(
+              eq(megaContentLinks.targetKind, megaContentLinkTargetKinds.BLOCK),
+              sql`left(${megaContentLinks.targetId}, ${blockTargetPrefix.length}) = ${blockTargetPrefix}`,
+            ),
+          ),
+        );
+
+      return {
+        deletedId: id,
+        deletedBotWriteEpoch,
+        unlinkedDocs,
+        unlinkedReferenceCount,
+      };
     });
   }
 

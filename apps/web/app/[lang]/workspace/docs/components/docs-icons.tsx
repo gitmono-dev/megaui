@@ -13,6 +13,7 @@ const LOCAL_ICON_NAMES = [
   "layers",
   "share",
   "stack",
+  "trash",
   "users",
 ] as const;
 
@@ -122,6 +123,16 @@ export function DocsIcon({ name, size = 16, color = "currentColor", ...props }: 
           <rect height="5" rx="1" width="16" x="4" y="4" />
           <rect height="5" rx="1" width="16" x="4" y="10" />
           <rect height="5" rx="1" width="16" x="4" y="16" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...common}>
+          <path d="M3 6h18" />
+          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+          <path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
         </svg>
       );
     case "users":

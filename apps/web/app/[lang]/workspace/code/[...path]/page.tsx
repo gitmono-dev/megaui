@@ -14,6 +14,7 @@ import type { FileTreeNode } from "@megaui/ui/file-tree";
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
 
 import { useTranslation } from "@/hooks/use-translation";
+import { useSiteName } from "@/lib/site-name-context";
 
 import { CodePathContent, type CodePathContentState } from "./components/code-path-content";
 import { CodePathHeader } from "./components/code-path-header";
@@ -39,6 +40,7 @@ function ReadyCodePathPage({ params, searchParams }: {
   const router = useRouter();
   const { locale, t } = useTranslation();
   const code = t.workspace.code;
+  const siteName = useSiteName();
   const workspaceBase = `/${locale}/workspace`;
   const pathSegments = (params.path ?? []).map((segment) => decodeURIComponent(segment));
   const fullPath = pathSegments.join("/");
@@ -212,7 +214,7 @@ function ReadyCodePathPage({ params, searchParams }: {
           selectedTab={tab}
           tabsAriaLabel={code.file.header.tabsAriaLabel}
           workspaceBase={workspaceBase}
-          workspaceName={workspaceQuery.data?.name ?? "code"}
+          workspaceName={workspaceQuery.data?.name ?? siteName}
         />
         <CodePathContent fullPath={fullPath} state={contentState} workspaceBase={workspaceBase} />
       </section>

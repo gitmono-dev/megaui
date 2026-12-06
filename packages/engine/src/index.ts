@@ -65,6 +65,7 @@ export {
   createLinksRepo,
   decodeBlockTargetId,
   encodeBlockTargetId,
+  extractBlockInlineTexts,
   extractBlocksFromEditorState,
   extractEmbedsFromEditorState,
   countReadableBlockReferences,
@@ -79,6 +80,7 @@ export {
   resolveEmbed,
   resolveOrCreateDoc,
   searchDocTitleIndex,
+  unlinkDeletedDocReferences,
   validateDocBodyJson,
   validateDocSummary,
   validateDocTitle,
@@ -91,6 +93,8 @@ export {
   type ContentGraphNode,
   type ContentLinkGraph,
   type CreateDocInput,
+  type DeletedDocReferenceTarget,
+  type DeleteDocResult,
   type DocsDomain,
   type DocsService,
   type EmbedResolveResult,
@@ -100,6 +104,8 @@ export {
   type ResolveOrCreateResult,
   type SaveDocInput,
   type UnlinkedItem,
+  type UnlinkedReferringDoc,
+  type UnlinkReferencesResult,
   type UpdateDocMetaInput,
 } from "./services/docs";
 export {

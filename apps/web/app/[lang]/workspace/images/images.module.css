@@ -1,0 +1,888 @@
+.page {
+  padding: var(--mega-page-gutter);
+  max-width: 1180px;
+  margin: 0 auto;
+  color: var(--mega-text);
+}
+
+/* ---------- List View ---------- */
+
+.listContainer,
+.detailContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.listHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.listHeaderText {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pageDescription {
+  margin: 0;
+  color: var(--mega-muted);
+  font-size: var(--mega-density-font-size);
+}
+
+.totalPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mega-border);
+  background: var(--mega-bg);
+  color: var(--mega-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  color: var(--mega-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  padding: 8px 34px 8px 34px !important;
+  min-height: 36px !important;
+}
+
+.page .clearSearchButton[data-mega-control] {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mega-radius-md);
+  background: transparent;
+  color: var(--mega-muted);
+  cursor: pointer;
+}
+
+.page .clearSearchButton[data-mega-control]:hover {
+  background: var(--mega-subtle);
+  color: var(--mega-text);
+  border-color: transparent;
+}
+
+.tableCard,
+.detailCard {
+  background: var(--mega-bg);
+  border: 1px solid var(--mega-border);
+  border-radius: var(--mega-panel-radius);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--mega-text) 5%, transparent);
+  overflow: hidden;
+}
+
+.detailCard {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.repoTable,
+.tagsTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mega-density-font-size);
+}
+
+.repoTable th,
+.tagsTable th {
+  padding: 11px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mega-muted);
+  border-bottom: 1px solid var(--mega-border);
+  white-space: nowrap;
+}
+
+.repoTable th {
+  background: var(--mega-subtle);
+}
+
+.tagsTable th {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.tagsTable th:first-child,
+.tagsTable td:first-child {
+  padding-left: 4px;
+}
+
+.tagsTable th:last-child,
+.tagsTable td:last-child {
+  padding-right: 4px;
+}
+
+.repoTable td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--mega-border);
+  vertical-align: middle;
+}
+
+.repoTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.repoTable tbody tr:hover {
+  background: color-mix(in srgb, var(--mega-subtle) 65%, transparent);
+}
+
+.tagsTable td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--mega-border);
+  vertical-align: middle;
+}
+
+.tagsTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.alignRight {
+  text-align: right !important;
+}
+
+.numericCell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mega-text);
+}
+
+.pushedCell {
+  white-space: nowrap;
+  color: var(--mega-muted);
+}
+
+.repoCell {
+  min-width: 220px;
+}
+
+.repoNameWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.repoRowIcon {
+  color: var(--mega-muted);
+  flex-shrink: 0;
+}
+
+.page .repoNameButton[data-mega-control] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mega-accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.page .repoNameButton[data-mega-control]:hover {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.latestTagCell {
+  min-width: 170px;
+}
+
+.tagCellGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tagBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--mega-radius-md);
+  border: 1px solid var(--mega-border);
+  background: var(--mega-subtle);
+  max-width: 240px;
+}
+
+.tagCode {
+  font-family: var(--mega-font-mono);
+  font-size: 12px;
+  color: var(--mega-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagCountHint {
+  font-size: 12px;
+  color: var(--mega-muted);
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--mega-success);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+/* ---------- Pagination ---------- */
+
+.paginationBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--mega-border);
+  background: var(--mega-subtle);
+}
+
+.detailCard .paginationBar {
+  margin: 4px -24px -20px;
+  padding: 12px 24px;
+}
+
+.paginationMeta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.paginationRange {
+  font-size: 12.5px;
+  color: var(--mega-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.perPageControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--mega-muted);
+}
+
+.perPageSelect {
+  min-height: 28px !important;
+  padding: 2px 8px !important;
+  font-size: 12.5px !important;
+}
+
+.paginationControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageNumbers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.page .pageButton[data-mega-control],
+.page .pageNumber[data-mega-control] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--mega-border);
+  border-radius: var(--mega-control-radius);
+  background: var(--mega-bg);
+  color: var(--mega-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.page .pageNumber[data-mega-control] {
+  min-width: 28px;
+  padding: 0 7px;
+}
+
+.page .pageButton[data-mega-control]:hover:not(:disabled),
+.page .pageNumber[data-mega-control]:hover:not(:disabled) {
+  background: var(--mega-accent-tint-8);
+  border-color: var(--mega-accent-tint-44);
+}
+
+.page .pageNumberActive[data-mega-control],
+.page .pageNumberActive[data-mega-control]:hover {
+  background: var(--mega-accent);
+  border-color: var(--mega-accent);
+  color: var(--mega-accent-foreground);
+  font-weight: 600;
+}
+
+.pageEllipsis {
+  padding: 0 4px;
+  color: var(--mega-muted);
+  font-size: 12.5px;
+}
+
+.legacyMoreRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ---------- Detail View ---------- */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.page .breadcrumbLink[data-mega-control] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mega-accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.page .breadcrumbLink[data-mega-control]:hover {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.85;
+}
+
+.breadcrumbSep {
+  color: var(--mega-muted);
+}
+
+.breadcrumbCurrent {
+  color: var(--mega-accent);
+  font-weight: 500;
+}
+
+.detailHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.detailHeaderLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.detailTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.visibilityIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mega-muted);
+}
+
+.detailMetaStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--mega-muted);
+}
+
+.metaDot {
+  color: var(--mega-muted);
+}
+
+.detailSubtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--mega-muted);
+}
+
+.dockerCommandsCard {
+  flex: 0 1 400px;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dockerCommandsTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mega-text);
+  line-height: 1.3;
+}
+
+.dockerCommandsHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mega-muted);
+}
+
+.commandBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--mega-control-radius);
+  background: var(--mega-code-bg);
+  border: 1px solid var(--mega-border);
+}
+
+.commandCode {
+  font-family: var(--mega-font-mono);
+  font-size: var(--mega-density-code-font-size);
+  color: var(--mega-code-text);
+  overflow-x: auto;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.page .copyIconButton[data-mega-control],
+.page .inlineCopyButton[data-mega-control] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--mega-radius-md);
+  background: transparent;
+  color: var(--mega-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.page .copyIconButton[data-mega-control] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.page .inlineCopyButton[data-mega-control] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+.page .copyIconButton[data-mega-control]:hover,
+.page .inlineCopyButton[data-mega-control]:hover {
+  background: var(--mega-accent-tint-8);
+  color: var(--mega-text);
+  border-color: transparent;
+}
+
+.copiedIcon {
+  color: var(--mega-success);
+}
+
+/* ---------- Tabs ---------- */
+
+.tabBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--mega-border);
+}
+
+.page .tabButton[data-mega-control] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mega-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.page .tabButton[data-mega-control]:hover {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--mega-border);
+  color: var(--mega-text);
+}
+
+.page .tabButtonActive[data-mega-control],
+.page .tabButtonActive[data-mega-control]:hover {
+  color: var(--mega-text);
+  font-weight: 600;
+  border-bottom-color: var(--mega-text);
+}
+
+.tabCountBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--mega-subtle);
+  border: 1px solid var(--mega-border);
+  color: var(--mega-muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabPanelStack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ---------- Cards ---------- */
+
+.cardHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mega-text);
+}
+
+.ociBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mega-muted);
+}
+
+.cardSummary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mega-text);
+}
+
+.tagNameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.page .tagLinkButton[data-mega-control] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mega-accent);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.page .tagLinkButton[data-mega-control]:hover {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.tagStrong {
+  font-weight: 600;
+  color: var(--mega-text);
+  overflow-wrap: anywhere;
+}
+
+.tagFullCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tagDigestLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 19px;
+  font-family: var(--mega-font-mono);
+  font-size: 11.5px;
+  color: var(--mega-muted);
+}
+
+.platformsList {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.platformBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mega-text);
+  white-space: nowrap;
+}
+
+.osIcon {
+  color: var(--mega-text);
+  flex-shrink: 0;
+}
+
+.platformText {
+  font-size: 12.5px;
+  color: var(--mega-muted);
+}
+
+.typeDotted {
+  border-bottom: 1px dotted var(--mega-muted);
+  cursor: help;
+}
+
+.cardFooter {
+  padding-top: 4px;
+}
+
+.page .seeAllButton[data-mega-control] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mega-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.page .seeAllButton[data-mega-control]:hover {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.85;
+}
+
+.page .pullCopyButton[data-mega-control] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--mega-border);
+  border-radius: var(--mega-control-radius);
+  background: var(--mega-bg);
+  color: var(--mega-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.page .pullCopyButton[data-mega-control]:hover {
+  background: var(--mega-accent-tint-8);
+  border-color: var(--mega-accent-tint-44);
+}
+
+/* ---------- Overview Card ---------- */
+
+.overviewTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.overviewBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--mega-accent);
+}
+
+.overviewDescription {
+  margin: 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--mega-muted);
+}
+
+.overviewPullBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overviewPullLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mega-text);
+}
+
+.overviewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px 20px;
+  margin: 6px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--mega-border);
+}
+
+.overviewItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.overviewItem dt {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--mega-muted);
+}
+
+.overviewItem dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mega-text);
+  overflow-wrap: anywhere;
+}
+
+.monoValue {
+  font-family: var(--mega-font-mono);
+  font-size: 12.5px;
+}
+
+.digestRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- States ---------- */
+
+.emptyCard,
+.alertCard {
+  background: var(--mega-bg);
+  border: 1px solid var(--mega-border);
+  border-radius: var(--mega-panel-radius);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.alertCard p,
+.emptyCard p {
+  margin: 0;
+}
+
+.mutedText {
+  color: var(--mega-muted);
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 16px;
+  }
+
+  .detailCard {
+    padding: 16px;
+  }
+
+  .detailCard .paginationBar {
+    margin: 4px -16px -16px;
+    padding: 12px 16px;
+  }
+
+  .dockerCommandsCard {
+    max-width: none;
+  }
+}

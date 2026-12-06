@@ -553,6 +553,8 @@ export interface Doc {
   status?: 'draft' | 'published'
   /** Actor-specific edit capability, resolved by the server ACL. */
   canEdit?: boolean
+  /** Actor-specific delete/manage capability, resolved by the server ACL. */
+  canDelete?: boolean
   /** Byline counters; views increment on read. */
   viewCount: number
   commentCount: number

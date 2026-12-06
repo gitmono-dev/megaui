@@ -36,6 +36,7 @@ import { AccountMenu } from "@/app/[lang]/workspace/account-menu";
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
 import { selfDisplayName } from "@/lib/self-display-name";
+import { useSiteName } from "@/lib/site-name-context";
 import type { WorkspaceSearchResults } from "@/lib/adapter/search-workspace";
 
 interface UnreadCountResponse {
@@ -199,10 +200,12 @@ function toRailChannels(channels: readonly Channel[]): RailChannel[] {
   });
 }
 
-export function WorkspaceShellClient({ children }: { children: ReactNode }) {
+export function WorkspaceShellClient({ children, siteName }: { children: ReactNode; siteName?: string }) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const { locale, t } = useTranslation();
+  const contextSiteName = useSiteName();
+  const resolvedSiteName = siteName?.trim() || contextSiteName;
   const { data: session, isPending: userLoading } = authClient.useSession();
   const workspaceBase = `/${locale}/workspace`;
   const [searchErrorCode, setSearchErrorCode] = useState<string | null>(null);
@@ -328,6 +331,7 @@ export function WorkspaceShellClient({ children }: { children: ReactNode }) {
     renderLink: renderWorkspaceLink,
     userLoading,
     workspaceBase,
+    workspaceName: resolvedSiteName,
     accountMenu: userLoading ? undefined : (
       <AccountMenu
         displayName={displayName}
