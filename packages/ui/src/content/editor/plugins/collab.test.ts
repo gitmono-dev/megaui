@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBoundedReconnectScheduler, resolveCollabMode, resolveCollabPublicUrl } from "./collab";
+import {
+  createBoundedReconnectScheduler,
+  dispatchCollabAuthFailed,
+  resolveCollabMode,
+  resolveCollabPublicUrl,
+  type DocCollabConnectionStatus,
+} from "./collab";
 
 describe("resolveCollabMode (AC2/AC4 fail-closed gating)", () => {
   it("AC4: blank/whitespace url → local mode", () => {
@@ -266,6 +272,78 @@ describe("createLexicalHocuspocusProvider disconnect vs destroy", () => {
     provider.disconnect(); // soft path after destroy must stay inert
     await vi.advanceTimersByTimeAsync(100);
     expect(sockets.length).toBe(atDestroy);
+    doc.destroy();
+  });
+
+  it("BOT-30: routes room-write-locked to bounded softDisconnect retry, doc-epoch-stale to epoch-stale + stop, and preserves auth-failed for unknown reasons", async () => {
+    vi.useFakeTimers();
+    const sockets = stubWebSocket();
+    const { createLexicalHocuspocusProvider } = await import("./collab");
+    const Y = await import("yjs");
+    const doc = new Y.Doc();
+    const provider = createLexicalHocuspocusProvider({
+      url: "ws://127.0.0.1:9",
+      name: "container:doc:bot30-retry",
+      document: doc,
+      token: "tok",
+      enableIndexedDb: false,
+      localPersistReady: Promise.resolve(),
+      offlineBootstrapMs: 60_000,
+      reconnect: { maxAttempts: 2, baseDelayMs: 25, maxDelayMs: 25 },
+    });
+
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets.length).toBe(1);
+
+    // 1. room-write-locked -> softDisconnectForRetry schedules bounded reconnect and never reports auth-failed
+    const statuses: DocCollabConnectionStatus[] = [];
+    const stopSpy = vi.fn();
+    dispatchCollabAuthFailed(
+      { reason: "room-write-locked" },
+      {
+        report: (s) => statuses.push(s),
+        softDisconnect: () => provider.softDisconnectForRetry?.(),
+        stopReconnect: stopSpy,
+      },
+    );
+    expect(statuses).not.toContain("auth-failed");
+    expect(stopSpy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(30);
+    expect(sockets.length).toBe(2); // bounded reconnect fired
+
+    // 2. doc-epoch-stale -> stops automatic reconnect and reports "epoch-stale"
+    const staleStatuses: DocCollabConnectionStatus[] = [];
+    dispatchCollabAuthFailed(
+      { reason: "doc-epoch-stale" },
+      {
+        report: (s) => staleStatuses.push(s),
+        softDisconnect: () => provider.softDisconnectForRetry?.(),
+        stopReconnect: () => provider.disconnect(),
+      },
+    );
+    expect(staleStatuses).toEqual(["epoch-stale"]);
+    const countAfterStale = sockets.length;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sockets.length).toBe(countAfterStale); // zero reconnects scheduled for stale room
+
+    // 3. Unknown or missing reason -> preserves existing terminal "auth-failed"
+    for (const payload of [undefined, {}, { reason: "unauthorized" }]) {
+      const errStatuses: DocCollabConnectionStatus[] = [];
+      const retrySpy = vi.fn();
+      const stopOtherSpy = vi.fn();
+      dispatchCollabAuthFailed(payload, {
+        report: (s) => errStatuses.push(s),
+        softDisconnect: retrySpy,
+        stopReconnect: stopOtherSpy,
+      });
+      expect(errStatuses).toEqual(["auth-failed"]);
+      expect(retrySpy).not.toHaveBeenCalled();
+      expect(stopOtherSpy).not.toHaveBeenCalled();
+    }
+
+    provider.destroy();
     doc.destroy();
   });
 });

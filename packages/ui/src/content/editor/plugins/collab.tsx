@@ -38,7 +38,36 @@ import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { buildCollabAwarenessUser, listDocPresencePeers, publishLocalCaretAwareness } from "./caret";
 
-export type DocCollabConnectionStatus = "connecting" | "connected" | "offline" | "auth-failed";
+export type DocCollabConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "offline"
+  | "auth-failed"
+  | "epoch-stale";
+
+export const COLLAB_AUTH_REASON_ROOM_WRITE_LOCKED = "room-write-locked" as const;
+export const COLLAB_AUTH_REASON_DOC_EPOCH_STALE = "doc-epoch-stale" as const;
+
+export function dispatchCollabAuthFailed(
+  data: { reason?: string } | undefined,
+  actions: {
+    report: (status: DocCollabConnectionStatus) => void;
+    softDisconnect: () => void;
+    stopReconnect: () => void;
+  },
+): void {
+  const reason = data?.reason;
+  if (reason === COLLAB_AUTH_REASON_ROOM_WRITE_LOCKED) {
+    actions.softDisconnect();
+    return;
+  }
+  if (reason === COLLAB_AUTH_REASON_DOC_EPOCH_STALE) {
+    actions.stopReconnect();
+    actions.report("epoch-stale");
+    return;
+  }
+  actions.report("auth-failed");
+}
 
 /** AC2/AC4: how {@link MegaContentEditor} should treat a collab config. */
 export type CollabMode = "collab" | "readonly" | "local";
@@ -88,6 +117,8 @@ type SyncListener = (isSynced: boolean) => void;
 
 export type LexicalHocuspocusProviderHandle = LexicalYjsProvider & {
   destroy(): void;
+  /** BOT-30: soft disconnect that preserves bounded reconnect scheduling (used for transient room-write-locked). */
+  softDisconnectForRetry?(): void;
 };
 
 /** Default bounded-reconnect policy (AC2: "connection failure retry bounded"). */
@@ -324,6 +355,21 @@ export function createLexicalHocuspocusProvider(options: {
         // Lexical disconnect is best-effort.
       }
     },
+    softDisconnectForRetry(): void {
+      if (disposed) return;
+      reconnectEnabled = true;
+      try {
+        websocketProvider.disconnect();
+      } catch {
+        // best-effort
+      }
+      // If websocketProvider was already disconnected, schedule the bounded retry directly.
+      if (websocketProvider.status === "disconnected") {
+        reconnectScheduler.scheduleAttempt(() => {
+          connectWebsocket();
+        });
+      }
+    },
     destroy(): void {
       disposed = true;
       reconnectEnabled = false;
@@ -510,16 +556,42 @@ export function MegaDocCollabPlugin({ config }: { config: MegaDocCollabConfig })
     // authenticationFailed/synced/status on the same handle.
     type HocuspocusProviderEvents = {
       on(event: "status", cb: (payload: { status: string }) => void): void;
-      on(event: "authenticationFailed", cb: () => void): void;
+      on(event: "authenticationFailed", cb: (data?: { reason?: string }) => void): void;
       on(event: "synced", cb: (data: { state?: boolean }) => void): void;
     };
     const hp = provider as LexicalHocuspocusProviderHandle & HocuspocusProviderEvents;
+    // Lexical and browser offline events use soft disconnect. The owning
+    // component handles final teardown separately.
+    const previousConnect = provider.connect.bind(provider);
+    const softDisconnect = provider.disconnect.bind(provider);
+    const previousDestroy = provider.destroy.bind(provider);
+    let epochStale = false;
+
     hp.on("status", ({ status }) => {
+      if (epochStale) return;
       if (status === "disconnected") report("offline");
       else if (status === "connecting") report("connecting");
     });
-    hp.on("authenticationFailed", () => {
-      report("auth-failed");
+    hp.on("authenticationFailed", (data) => {
+      dispatchCollabAuthFailed(data, {
+        report: (status) => {
+          if (status === "epoch-stale") {
+            epochStale = true;
+          }
+          report(status);
+        },
+        softDisconnect: () => {
+          if (provider.softDisconnectForRetry) {
+            provider.softDisconnectForRetry();
+          } else {
+            softDisconnect();
+          }
+        },
+        stopReconnect: () => {
+          epochStale = true;
+          softDisconnect();
+        },
+      });
     });
     hp.on("synced", (data) => {
       if (!data?.state) return;
@@ -528,13 +600,8 @@ export function MegaDocCollabPlugin({ config }: { config: MegaDocCollabConfig })
       emitPresence();
     });
 
-    // Lexical and browser offline events use soft disconnect. The owning
-    // component handles final teardown separately.
-    const previousConnect = provider.connect.bind(provider);
-    const softDisconnect = provider.disconnect.bind(provider);
-    const previousDestroy = provider.destroy.bind(provider);
-
     const onBrowserOffline = () => {
+      if (epochStale) return;
       report("offline");
       try {
         softDisconnect();
@@ -543,6 +610,7 @@ export function MegaDocCollabPlugin({ config }: { config: MegaDocCollabConfig })
       }
     };
     const onBrowserOnline = () => {
+      if (epochStale) return;
       report("connecting");
       try {
         previousConnect();

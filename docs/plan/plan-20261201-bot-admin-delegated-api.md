@@ -2198,7 +2198,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：扩展 `HocuspocusProviderEvents` 的 `authenticationFailed` 签名为 `(data?: { reason?: string }) => void`；当 `reason === "room-write-locked"` 时调用 `softDisconnect()` 交由既有有界 `reconnectScheduler` 重试且不落入终态 `"auth-failed"`；当 `reason === "doc-epoch-stale"` 时上报新状态 `"epoch-stale"` 并停止向旧房间重连（既有 `collab.tsx:195` IndexedDB 已按房间名命名，本卡不重复列为改动 AC；`doc-writer.tsx` 改造已拆出至 `BOT-41`）。
 
@@ -2216,17 +2216,17 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-29` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `collab.tsx:513` 扩展 `HocuspocusProviderEvents` 的 `authenticationFailed` 签名为 `(data?: { reason?: string }) => void`
-- [ ] 收到 `authenticationFailed({ reason: "room-write-locked" })` 时调用 `softDisconnect()` 触发 `reconnectScheduler` 有界重试
-- [ ] 收到 `authenticationFailed({ reason: "room-write-locked" })` 时绝不上报终态 `"auth-failed"`
-- [ ] 收到 `authenticationFailed({ reason: "doc-epoch-stale" })` 时上报 `"epoch-stale"` 状态
-- [ ] 收到 `authenticationFailed({ reason: "doc-epoch-stale" })` 时停止对旧分代房间的自动重连
-- [ ] 收到其他原因或空 `reason` 时保持既有终态 `"auth-failed"` 行为零回归
+- [x] `collab.tsx:513` 扩展 `HocuspocusProviderEvents` 的 `authenticationFailed` 签名为 `(data?: { reason?: string }) => void`
+- [x] 收到 `authenticationFailed({ reason: "room-write-locked" })` 时调用 `softDisconnect()` 触发 `reconnectScheduler` 有界重试
+- [x] 收到 `authenticationFailed({ reason: "room-write-locked" })` 时绝不上报终态 `"auth-failed"`
+- [x] 收到 `authenticationFailed({ reason: "doc-epoch-stale" })` 时上报 `"epoch-stale"` 状态
+- [x] 收到 `authenticationFailed({ reason: "doc-epoch-stale" })` 时停止对旧分代房间的自动重连
+- [x] 收到其他原因或空 `reason` 时保持既有终态 `"auth-failed"` 行为零回归
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/ui/src/content/editor/plugins/collab.test.ts --reporter=verbose`（扩展既有单元测试文件新增 `(new)` 用例覆盖 `room-write-locked` `softDisconnect` 重试、`doc-epoch-stale` 停连上报与未知错误回归）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/ui`（确认插件状态联合类型零报错）
+- [x] `pnpm vitest run packages/ui/src/content/editor/plugins/collab.test.ts --reporter=verbose`（扩展既有单元测试文件新增 `(new)` 用例覆盖 `room-write-locked` `softDisconnect` 重试、`doc-epoch-stale` 停连上报与未知错误回归）
+- [x] `pnpm turbo run typecheck --filter=@megaui/ui`（确认插件状态联合类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3641,7 +3641,8 @@
 | `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `055f984` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `ffe1161` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | `411d98e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | `e76d43f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
