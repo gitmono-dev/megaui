@@ -1,4 +1,4 @@
-// BOT-38: Room write-lock client reusing internal-bridge.ts (GC-02 single source of truth).
+// megaui-only (BOT-38): Room write-lock client reusing internal-bridge.ts (GC-02 single source of truth).
 import {
   createCollabInternalBridge,
   resolveCollabInternalToken,

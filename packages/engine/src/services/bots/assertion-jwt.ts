@@ -1,4 +1,4 @@
-// BOT-07 (ADR-BOT-03 / DEP-SPB-06): 60s HS256 JWT assertion signer for megaui -> mega2 delegated bot calls.
+// megaui-only (BOT-07 / ADR-BOT-03 / DEP-SPB-06): 60s HS256 JWT assertion signer for megaui -> mega2 delegated bot calls.
 import { createHmac, randomUUID } from "node:crypto";
 import { MegaBadRequestError } from "../../errors";
 import { isMega2BotScope, normalizeBotPathPrefixes, normalizeBotSlug } from "./bots";

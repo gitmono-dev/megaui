@@ -1,4 +1,4 @@
-// BOT-19: 2-slot concurrency-safe bot token issuance, SHA-256 storage, and timingSafeEqual verification.
+// megaui-only (BOT-19): 2-slot concurrency-safe bot token issuance, SHA-256 storage, and timingSafeEqual verification.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   megaBots,

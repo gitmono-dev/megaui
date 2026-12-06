@@ -1,4 +1,4 @@
-// BOT-03 / BOT-33 / BOT-26 (ADR-BOT-02): Dynamic short-lived bot grant issuance, SHA-256 storage,
+// megaui-only (BOT-03 / BOT-33 / BOT-26 / ADR-BOT-02): Dynamic short-lived bot grant issuance, SHA-256 storage,
 // owner listing/revocation, runtime grant ∩ bot intersection, and transactional resource registration.
 import { randomBytes, randomUUID } from "node:crypto";
 import {

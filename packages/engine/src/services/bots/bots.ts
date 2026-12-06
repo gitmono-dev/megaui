@@ -1,4 +1,4 @@
-// BOT-02 (ADR-BOT-01 / DEP-SPB-06): Bot registration, lookup, listing, and input normalization.
+// megaui-only (BOT-02 / BOT-32 / ADR-BOT-01): Bot registration, lookup, listing, tightening, soft deactivation, and input normalization.
 import { randomUUID } from "node:crypto";
 import {
   megaBotGrants,

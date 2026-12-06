@@ -1,4 +1,4 @@
-// BOT-02 (ADR-BOT-01 / DEP-SPB-06): Bot domain types, allowlists, and errors.
+// megaui-only (BOT-02 / ADR-BOT-01 / DEP-SPB-06): Bot domain types, allowlists, and errors.
 import type { MegaBotStatus } from "@megaui/database";
 import {
   MegaForbiddenError,
