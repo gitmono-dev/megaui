@@ -1053,7 +1053,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`admin-bots-panel.test.tsx` + `bot-keys.test.ts` + `@megaui/i18n`/`@megaui/web` typecheck/lint 全绿）
 
 **Description:** 在系统管理员后台新增 `/[lang]/workspace/admin/bots` 路由与入口导航，交付 Bot 列表、创建/编辑表单、软停用确认与重新启用界面，并成对补齐 `zh-CN`/`en` 双语 i18n 键集及键集对齐单测（Token 轮换弹窗与 E2E 已拆出至 `BOT-34`）。
 
@@ -1069,22 +1069,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-27` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-27` 已本地签名提交 `7ed72f8`。）
 
-- [ ] `/[lang]/workspace/admin` 入口导航链接至 `/[lang]/workspace/admin/bots`
-- [ ] `/[lang]/workspace/admin/bots` 对非系统管理员拒绝呈现管理操作
-- [ ] Bot 列表展示所有 Bot 的名称、`slug`、状态徽标、允许作用域与路径前缀
-- [ ] 创建 Bot 表单提交合法 6 类作用域子集与路径前缀至 `POST /api/mega/system-admin/bots`
-- [ ] 编辑 Bot 表单提交更新后的作用域与路径前缀至 `PATCH /api/mega/system-admin/bots/:id`
-- [ ] 软停用操作先展示二次确认提示再调用 `deactivate` 接口
-- [ ] 已停用 Bot 提供重新启用按钮调用 `reactivate` 接口
-- [ ] `zh-CN.ts` 与 `en.ts` 新增管理后台 Bots 文案键集严格对称（`bot-keys.test.ts` 通过）
+- [x] `/[lang]/workspace/admin` 入口导航链接至 `/[lang]/workspace/admin/bots`
+- [x] `/[lang]/workspace/admin/bots` 对非系统管理员拒绝呈现管理操作
+- [x] Bot 列表展示所有 Bot 的名称、`slug`、状态徽标、允许作用域与路径前缀
+- [x] 创建 Bot 表单提交合法 6 类作用域子集与路径前缀至 `POST /api/mega/system-admin/bots`
+- [x] 编辑 Bot 表单提交更新后的作用域与路径前缀至 `PATCH /api/mega/system-admin/bots/:id`
+- [x] 软停用操作先展示二次确认提示再调用 `deactivate` 接口
+- [x] 已停用 Bot 提供重新启用按钮调用 `reactivate` 接口
+- [x] `zh-CN.ts` 与 `en.ts` 新增管理后台 Bots 文案键集严格对称（`bot-keys.test.ts` 通过）
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/admin-bots-panel.test.tsx --reporter=verbose`（新增 `(new)` 组件单测覆盖列表、创建、编辑、软停用确认与启用交互）
-- [ ] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（新增 `(new)` 单测断言 `zh-CN.ts` 与 `en.ts` Bot 键集完全对齐）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/i18n --filter=@megaui/web`（确认页面与 i18n 类型零报错）
+- [x] `pnpm vitest run apps/web/tests/unit/admin-bots-panel.test.tsx --reporter=verbose`（新增 `(new)` 组件单测覆盖列表、创建、编辑、软停用确认与启用交互）
+- [x] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（新增 `(new)` 单测断言 `zh-CN.ts` 与 `en.ts` Bot 键集完全对齐）
+- [x] `pnpm turbo run typecheck --filter=@megaui/i18n --filter=@megaui/web`（确认页面与 i18n 类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3625,7 +3625,8 @@
 | `BOT-33` | `2026-12-06 02:04:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `issueBotGrant` `mgrant_` 32B CSPRNG + SHA-256 持久化、`listUserBotGrants`（本人隔离脱敏倒序）与 `revokeBotGrant`（非所有者 `403`、缺失 `404`）；`CI=true grants.test.ts` 3/3（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规 | `N/A`（内部引擎服务） | `8185396` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-26` | `2026-12-06 02:06:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `verifyBotGrant`（`timingSafeEqual` + 实时 `grant ∩ bot` 交集、`BOT_SCOPE_DENIED`/`BOT_PATH_DENIED` 纯/混合分流）、`assertGrantAllowsMega2Path`、`registerGrantResource(tx)` 与 `hasGrantResourceAccess`；`CI=true bots+tokens+grants.test.ts` 16/16（临时 PG 按 ER-14 销毁）；`typecheck --filter=@megaui/engine` 6/6；`lint --filter=@megaui/engine` + `depcruise` 0 违规（**Phase 0 8/8 卡全部本地验收**） | `N/A`（内部运行时交集求值） | `49fbd57` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-04` | `2026-12-06 02:10:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/**` 5 路由（并补齐 `[...segments]/route.ts` `PATCH` 与 `Response` 透传 + `engine.ts::getBotsDomain`）；`CI=true system-admin-bots.spec.ts` 1/1（覆盖 CRUD/停用/启用/4 类审计/`401`/`403`/`409`）；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Bot 生命周期 BFF 与审计事件） | `9b8cb9a` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-27` | `2026-12-06 02:12:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/:id/tokens/**` 3 路由（2 槽轮换、`Cache-Control: no-store`、零明文/哈希审计）；`CI=true system-admin-bot-tokens.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Token 2 槽轮换与零明文审计） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-27` | `2026-12-06 02:12:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/:id/tokens/**` 3 路由（2 槽轮换、`Cache-Control: no-store`、零明文/哈希审计）；`CI=true system-admin-bot-tokens.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Token 2 槽轮换与零明文审计） | `7ed72f8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-05` | `2026-12-06 02:14:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `/[lang]/workspace/admin/bots` 页面、`BotsPanel`（列表/创建/编辑/软停用确认/启用/403 守卫）、管理导航入口与 `zh-CN`/`en` 键集；`admin-bots-panel.test.tsx` 2/2；`bot-keys.test.ts` 1/1；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | `N/A`（E2E 目录随 `BOT-34` 同步） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
