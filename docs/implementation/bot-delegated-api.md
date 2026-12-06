@@ -58,3 +58,20 @@
 - **硬禁与延后路由（`403 BOT_ROUTE_FORBIDDEN`）：**
   - 永久禁止：`merge`、`close`、`reopen`、`update-branch`、`checks/ci`、创建 CL 及一切非 `GET`/`POST` 方法。
   - `DEFER-BOT-04`（`mega2` 已移除对应 HTTP 路由）：`labels`、`assignees`、`reviewers`、`code_review` 一律在代理层拒绝 `403 BOT_ROUTE_FORBIDDEN`。
+
+### 2.4 Bot Traces 只读 9 端点代理 `/api/mega/bot/v1/traces/[...path]`（BOT-09）
+
+复用 `apps/web/lib/bot-api/mega2-proxy.ts`，严格只读代理 9 条 `mega2` Traces GET 路由：
+
+- **方法约束：** 拒绝一切非 `GET` 方法并返回 `405`（`Allow: GET`）。
+- **允许的 9 条 `traces:read` 白名单路由：**
+  - `GET /capabilities`
+  - `GET /targets/resolve`
+  - `GET /targets/{target_id}/streams`
+  - `GET /streams/{stream_id}/search`
+  - `GET /streams/{stream_id}/sessions`
+  - `GET /streams/{stream_id}/sessions/{session_id}`
+  - `GET /streams/{stream_id}/sessions/{session_id}/checkpoints`
+  - `GET /streams/{stream_id}/sessions/{session_id}/checkpoints/{checkpoint_id}`
+  - `GET /streams/{stream_id}/sessions/{session_id}/checkpoints/{checkpoint_id}/transcript`
+- **同形 `404` 与零 transcript 日志：** 原样流式透传上游 `404` 响应（不追加存在性或权限区分文案）；代理日志仅记录 `{ botId, grantId, routeTemplate, status }` 元数据，严禁输出 transcript 正文。缺少 `traces:read` 返 `403 BOT_SCOPE_DENIED`，`effectivePathPrefixes` 为空返 `403 BOT_PATH_DENIED`。
