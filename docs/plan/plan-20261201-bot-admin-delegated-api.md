@@ -1914,7 +1914,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 实现单实例 `collab-server` 按 `docId` 写锁存储 `room-lock.ts` 与 `POST /internal/room-lock/acquire` 内部端点（复用 `apps/collab-server/src/internal-api.ts:32` 的 `timingSafeTokenEqual` 鉴权）：校验 `ttlMs` 范围 `[3000, 15000]`（默认 `5000`），跨全部分代房间分别拦截活跃连接、卸载 debounce 期驻留 `hocuspocus.documents` 与带 10s TTL 自动清理的 `inFlightAdmissions`（`verify`/`release` 已拆出至 `BOT-42`，`server.ts` 接入已拆出至 `BOT-28`）。
 
@@ -1933,19 +1933,19 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-10` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `POST /internal/room-lock/acquire` 对空 `docId`/`leaseId` 或越出 `[3000, 15000]` 的 `ttlMs` 返回 `400`
-- [ ] `POST /internal/room-lock/acquire` 当该 `docId` 任一分代房间存在活跃 WebSocket 连接时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
-- [ ] `POST /internal/room-lock/acquire` 当该 `docId` 任一分代房间仍驻留 `hocuspocus.documents`（含卸载 debounce 期）时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
-- [ ] `POST /internal/room-lock/acquire` 当该 `docId` 存在未过期的 `inFlightAdmissions` 准入记录时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
-- [ ] `inFlightAdmissions` 记录在 10s TTL 到期后惰性过期清理
-- [ ] `POST /internal/room-lock/acquire` 当该 `docId` 已被另一未过期租约锁定时返回 `409 DOC_WRITE_LOCKED`
-- [ ] `POST /internal/room-lock/acquire` 空闲时授予锁并返回 `200` 及 `{ leaseId, expiresAt }`
-- [ ] `POST /internal/room-lock/acquire` 经 `internal-api.ts:32` `timingSafeTokenEqual` 拒绝缺失或错误 Bearer 头返回 `401`
+- [x] `POST /internal/room-lock/acquire` 对空 `docId`/`leaseId` 或越出 `[3000, 15000]` 的 `ttlMs` 返回 `400`
+- [x] `POST /internal/room-lock/acquire` 当该 `docId` 任一分代房间存在活跃 WebSocket 连接时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
+- [x] `POST /internal/room-lock/acquire` 当该 `docId` 任一分代房间仍驻留 `hocuspocus.documents`（含卸载 debounce 期）时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
+- [x] `POST /internal/room-lock/acquire` 当该 `docId` 存在未过期的 `inFlightAdmissions` 准入记录时返回 `409 DOC_ACTIVE_COLLAB_SESSION`
+- [x] `inFlightAdmissions` 记录在 10s TTL 到期后惰性过期清理
+- [x] `POST /internal/room-lock/acquire` 当该 `docId` 已被另一未过期租约锁定时返回 `409 DOC_WRITE_LOCKED`
+- [x] `POST /internal/room-lock/acquire` 空闲时授予锁并返回 `200` 及 `{ leaseId, expiresAt }`
+- [x] `POST /internal/room-lock/acquire` 经 `internal-api.ts:32` `timingSafeTokenEqual` 拒绝缺失或错误 Bearer 头返回 `401`
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/collab-server/tests/unit/room-lock.test.ts --reporter=verbose`（新增 `(new)` 单测覆盖 `acquire` 参数、活跃连接、卸载期驻留、TTL 准入、冲突锁 `409` 与 `401`）
-- [ ] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认类型检查通过）
+- [x] `pnpm vitest run apps/collab-server/tests/unit/room-lock.test.ts --reporter=verbose`（新增 `(new)` 单测覆盖 `acquire` 参数、活跃连接、卸载期驻留、TTL 准入、冲突锁 `409` 与 `401`）
+- [x] `pnpm --filter @megaui/collab-server exec tsc --noEmit -p tsconfig.test.json`（确认类型检查通过）
 
 **Full-suite trigger:** none
 
@@ -3637,7 +3637,8 @@
 | `BOT-08` | `2026-12-06 02:36:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/lib/bot-api/mega2-proxy.ts`（60s HS256 `X-Mega-Service-Assertion` 注入、客户端敏感头剥离、`503 BOT_UPSTREAM_UNCONFIGURED`、有界超时状态/正文透传）与 `apps/web/app/api/mega/bot/v1/code/[...path]/route.ts`（8 条 `code:read` 精确白名单、5 条写路由与 `..` 拒 `403 BOT_ROUTE_FORBIDDEN`、组件边界 `403 BOT_PATH_DENIED`）；`CI=true bot-api-code.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.2 `code:read` 8 条代理白名单与硬禁写路由） | `8d88665` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-22` | `2026-12-06 02:38:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/cls/[...path]/route.ts`（8 条 `cl:read` + 3 条 `cl:collab_write` 代理至 `mega2` `/api/v1/cl/**`、`status=closed/merged` 拒 `403 BOT_CL_STATUS_FORBIDDEN`、硬禁与 `DEFER-BOT-04` 路由拒 `403 BOT_ROUTE_FORBIDDEN`）；`CI=true bot-api-cls.spec.ts` 1/1（1.65s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.3 CL 8 只读 + 3 协作写路由与 `DEFER-BOT-04`） | `7fbad1c` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-09` | `2026-12-06 02:40:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/traces/[...path]/route.ts`（9 条 `traces:read` GET 白名单、非 GET 拒 `405`、原样透传同形 `404`、仅记录元数据日志零 transcript 泄露）；`CI=true bot-api-traces.spec.ts` 1/1（1.43s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.4 `traces:read` 9 条只读代理与同形 `404`） | `bac11d6` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `f96bbe4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

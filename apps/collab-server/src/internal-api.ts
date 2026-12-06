@@ -9,11 +9,13 @@ import type { Hocuspocus } from "@hocuspocus/server";
 import { COLLECTION_CHILD_IDS_KEY, COLLECTION_REVISION_KEY } from "@megaui/core";
 
 import { parseRoomName } from "./rooms.js";
+import { DocRoomLockManager } from "./room-lock.js";
 
 export interface InternalApiOptions {
   getToken: () => string | undefined;
   getHocuspocus: () => Hocuspocus;
   getStats?: () => { documents: number; connections: number };
+  roomLocks?: DocRoomLockManager;
 }
 
 /** The internal routes; each needs the internal bearer token. */
@@ -21,6 +23,7 @@ const INTERNAL_POST_PATHS: ReadonlySet<string> = new Set([
   "/internal/reset",
   "/internal/collection/append",
   "/internal/collection/bump",
+  "/internal/room-lock/acquire",
 ]);
 
 function readBearer(header: string | undefined): string | null {
@@ -239,6 +242,39 @@ export async function handleInternalRequest(
       await connection.disconnect();
     }
     sendJson(response, 200, { data: { bumped: true, roomName: room.documentName } });
+    return true;
+  }
+
+  if (request.method === "POST" && path === "/internal/room-lock/acquire") {
+    const body = await readJsonBody(request);
+    const record = asRecord(body);
+    if (!record) {
+      sendJson(response, 400, {
+        error: { code: "BAD_REQUEST", message: "Invalid JSON body" },
+      });
+      return true;
+    }
+    const lockManager = options.roomLocks ?? new DocRoomLockManager();
+    const result = lockManager.acquire(
+      {
+        docId: record.docId,
+        leaseId: record.leaseId,
+        ttlMs: record.ttlMs,
+      },
+      hocuspocus,
+    );
+    if (!result.ok) {
+      sendJson(response, result.status, {
+        error: { code: result.code, message: result.message },
+      });
+      return true;
+    }
+    sendJson(response, 200, {
+      data: {
+        leaseId: result.leaseId,
+        expiresAt: result.expiresAt,
+      },
+    });
     return true;
   }
 
