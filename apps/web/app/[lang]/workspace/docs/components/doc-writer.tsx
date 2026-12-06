@@ -82,14 +82,13 @@ function saveChipLabel(
   labels: DocWriterLabels,
   conflictMessage: string,
 ): string {
+  if (saveState === "conflict") return conflictMessage;
   if (collabMode === "collab") return collabSynced ? labels.collabLive : labels.collabConnecting;
   switch (saveState) {
     case "saving":
       return labels.saving;
     case "saved":
       return labels.saved;
-    case "conflict":
-      return conflictMessage;
     case "error":
     case "idle":
       return labels.autoSaveHint;
@@ -97,6 +96,21 @@ function saveChipLabel(
       const _exhaustive: never = saveState;
       return _exhaustive;
     }
+  }
+}
+
+/**
+ * Best-effort cleanup of superseded epoch IndexedDB stores when a document
+ * advances to a newer `botWriteEpoch` (BOT-41 / ADR-BOT-04).
+ */
+export function deleteStaleCollabIndexedDb(docId: string, staleEpoch: number): void {
+  if (typeof indexedDB === "undefined" || typeof indexedDB.deleteDatabase !== "function") {
+    return;
+  }
+  try {
+    indexedDB.deleteDatabase(buildDocContainerRoomName(docId, staleEpoch));
+  } catch {
+    // Best-effort browser storage cleanup; never block editing on IDB errors.
   }
 }
 
@@ -134,20 +148,71 @@ export function DocWriter({
   onToast,
 }: DocWriterProps) {
   const queryClient = useQueryClient();
+  const docId = doc.id;
+  const docEpoch = doc.botWriteEpoch ?? 1;
+  const [mountedDocId, setMountedDocId] = useState(docId);
+  const [mountedEpoch, setMountedEpoch] = useState(docEpoch);
   const [saveState, setSaveState] = useState<DocWriterSaveState>("idle");
   const [draftBody, setDraftBody] = useState<string | null>(null);
+  const [displacedDraft, setDisplacedDraft] = useState<string | null>(null);
+  const [copiedDisplaced, setCopiedDisplaced] = useState(false);
   const pendingBodyRef = useRef<string | null>(null);
   const inFlightRef = useRef<Promise<void> | null>(null);
+  const sessionBotWriteEpochRef = useRef<number>(docEpoch);
+  const prevEpochRef = useRef<{ docId: string; epoch: number }>({ docId, epoch: docEpoch });
   const [collabFailed, setCollabFailed] = useState(false);
   const [collabSynced, setCollabSynced] = useState(false);
   const readStateRef = useRef<(() => string) | null>(null);
   const session = authClient.useSession();
   const collabPublicUrl = resolveCollabPublicUrl();
-  const docId = doc.id;
   const [isEditorEmpty, setIsEditorEmpty] = useState(() => !bodyHasVisibleContent(doc.body));
   const onEditorEmptyChange = useCallback((isEmpty: boolean) => {
     setIsEditorEmpty(isEmpty);
   }, []);
+
+  // BOT-41: Synchronous render-time epoch transition guarantees the new epoch room
+  // ALWAYS initializes strictly from server `doc.body` (never feeding old `draftBody`
+  // into the new epoch) while preserving any displaced unsaved draft in a read-only banner.
+  if (docId !== mountedDocId) {
+    setMountedDocId(docId);
+    setMountedEpoch(docEpoch);
+    setDraftBody(null);
+    setDisplacedDraft(null);
+    setCopiedDisplaced(false);
+    setSaveState("idle");
+    setCollabFailed(false);
+  } else if (docEpoch > mountedEpoch) {
+    if (draftBody !== null) {
+      setDisplacedDraft(draftBody);
+      setCopiedDisplaced(false);
+    }
+    setDraftBody(null);
+    setSaveState("idle");
+    setCollabFailed(false);
+    setMountedEpoch(docEpoch);
+  }
+
+  useEffect(() => {
+    const prev = prevEpochRef.current;
+    if (prev.docId !== docId) {
+      pendingBodyRef.current = null;
+      sessionBotWriteEpochRef.current = docEpoch;
+    } else if (docEpoch > prev.epoch) {
+      // Clear any pending queued body from the stale epoch and delete superseded IDB stores.
+      if (pendingBodyRef.current !== null && draftBody === null) {
+        setDisplacedDraft((existing) => existing ?? pendingBodyRef.current);
+      }
+      pendingBodyRef.current = null;
+      sessionBotWriteEpochRef.current = docEpoch;
+      for (let staleEpoch = prev.epoch; staleEpoch < docEpoch; staleEpoch += 1) {
+        deleteStaleCollabIndexedDb(docId, staleEpoch);
+      }
+    }
+    prevEpochRef.current = { docId, epoch: docEpoch };
+  }, [docEpoch, docId, draftBody]);
+
+  const effectiveInitialBody = docEpoch === mountedEpoch ? (draftBody ?? doc.body) : doc.body;
+  const collabRoomName = buildDocContainerRoomName(docId, docEpoch);
 
   const collabTokenQuery = useQuery({
     queryKey: ["mega", "collab-token", docId],
@@ -173,13 +238,20 @@ export function DocWriter({
     if (!collabPublicUrl || !docId || collabFailed) return undefined;
     return {
       url: collabPublicUrl,
-      documentName: buildDocContainerRoomName(docId),
+      documentName: collabRoomName,
       token: collabTokenQuery.data?.token ?? null,
       userId: collabTokenQuery.data?.userId ?? session.data?.user?.id,
       username: selfName ?? profilePrefsQuery.data?.username ?? undefined,
-      initialEditorStateJSON: draftBody ?? doc.body,
+      initialEditorStateJSON: effectiveInitialBody,
       onConnectionStatus: (status) => {
         setCollabSynced(status === "connected");
+        if (status === "epoch-stale") {
+          const snapshot = readStateRef.current?.() ?? pendingBodyRef.current;
+          if (snapshot) setDraftBody(snapshot);
+          setSaveState("conflict");
+          onToast({ tone: "error", message: conflictMessage });
+          return;
+        }
         if (status !== "auth-failed") return;
         const snapshot = readStateRef.current?.();
         if (snapshot) setDraftBody(snapshot);
@@ -189,11 +261,13 @@ export function DocWriter({
   }, [
     collabFailed,
     collabPublicUrl,
+    collabRoomName,
     collabTokenQuery.data?.token,
     collabTokenQuery.data?.userId,
-    doc.body,
+    conflictMessage,
     docId,
-    draftBody,
+    effectiveInitialBody,
+    onToast,
     profilePrefsQuery.data?.username,
     selfName,
     session.data?.user?.id,
@@ -211,7 +285,11 @@ export function DocWriter({
         pendingBodyRef.current = null;
         setSaveState("saving");
         try {
-          const saved = await megaPost<Doc>(["docs", docId, "save"], { body });
+          const expectedBotWriteEpoch = sessionBotWriteEpochRef.current;
+          const saved = await megaPost<Doc>(["docs", docId, "save"], {
+            body,
+            expectedBotWriteEpoch,
+          });
           void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
           void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docBacklinks(docId) });
           if (pendingBodyRef.current === null) {
@@ -223,6 +301,9 @@ export function DocWriter({
         } catch (error) {
           if (pendingBodyRef.current === null) pendingBodyRef.current = body;
           const conflict = error instanceof MegaApiError && error.status === 409;
+          if (conflict) {
+            setDraftBody(body);
+          }
           setSaveState(conflict ? "conflict" : "error");
           onToast({ tone: "error", message: conflict ? conflictMessage
             : error instanceof MegaApiError && error.status === 403 ? forbiddenError : genericError });
@@ -282,11 +363,58 @@ export function DocWriter({
         position: "relative",
       }}
     >
+      {displacedDraft !== null ? (
+        <div
+          role="region"
+          aria-label={conflictMessage}
+          data-mega-docs="displaced-draft-banner"
+          style={{
+            border: "1px solid var(--border, #d4d4d8)",
+            borderRadius: 6,
+            padding: "10px 12px",
+            marginBottom: 12,
+            background: "var(--muted, #f4f4f5)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 500 }}>{conflictMessage}</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                data-mega-docs="displaced-draft-copy"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(displacedDraft).then(() => setCopiedDisplaced(true)).catch(() => undefined);
+                }}
+              >
+                {copiedDisplaced ? labels.saved : "Copy"}
+              </button>
+              <button
+                type="button"
+                data-mega-docs="displaced-draft-dismiss"
+                onClick={() => {
+                  setDisplacedDraft(null);
+                  setCopiedDisplaced(false);
+                }}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+          <textarea
+            readOnly
+            aria-readonly="true"
+            data-mega-docs="displaced-draft-content"
+            value={displacedDraft}
+            rows={4}
+            style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }}
+          />
+        </div>
+      ) : null}
       {isEditorEmpty ? <div aria-hidden="true" data-mega-docs="empty-block-hint">{labels.placeholder}</div> : null}
       <MegaContentEditor
         collab={collabConfig}
-        initialStateJSON={draftBody ?? doc.body}
-        key={`${doc.id}-${collabMode}`}
+        initialStateJSON={effectiveInitialBody}
+        key={`${doc.id}-${collabMode}-e${docEpoch}`}
         onAutoSave={onAutoSave}
         onChange={onBodyChange}
         placeholder={labels.placeholder}

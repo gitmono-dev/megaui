@@ -97,4 +97,5 @@ TODO 和完成状态分别使用 `{{[[TODO]]}}` 与 `{{[[DONE]]}}`，点击复�
   - 省略 `expectedBotWriteEpoch` 时仅当 `lockedDoc.botWriteEpoch === 1`（从未被 Bot 写入）在过渡期放行；一旦 `lockedDoc.botWriteEpoch > 1`，引擎层无条件抛出 `MegaConflictError`（`409 MEGA_CONFLICT`），封死静默覆盖窗口。
   - 人类正文保存成功时仅递增 `body_revision + 1` 并清空 `mega_docs.actor_bot_id`。
 - **Bot 正文保存：** 必填正整数 `expectedBodyRevision`（不匹配抛出 `MegaConflictError`），成功时原子递增两列、写入 `mega_docs.actor_bot_id`，并无论是否传入 `summary` 均强制写入一条带 `actor_bot_id` 的 `mega_doc_versions` 快照（省略摘要时补默认摘要 `"Updated by bot"`）。
+- **前端编辑与分代重载恢复（`BOT-41`）：** `doc-writer.tsx` 通过 `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 挂载分代房间并在每次保存携带 `expectedBotWriteEpoch`；收到 `"epoch-stale"` 或 REST `409` 时切入冲突刷新态并保留草稿；切入更高分代时强制仅以服务端 `doc.body` 初始化新房间，将被置换草稿转入独立只读可复制恢复横幅并清理旧分代 IndexedDB。
 

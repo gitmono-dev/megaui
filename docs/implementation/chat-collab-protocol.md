@@ -65,8 +65,13 @@
 
 `onAuthenticate` 在异步鉴权前后同步检查写锁与 `minBotWriteEpoch[docId]`（并使用带 10s TTL 的每连接 `admissionId` + 幂等布尔守卫至多释放一次，分代房间鉴权向 `resolveDocAccess` 传递剥离后缀的 `room.containerId`）。拒绝时在 `server.ts` 显式保留 Hocuspocus 线协议读取的 `error.reason` 字段：
 
-- `room-write-locked`：文档正被 Bot 写入租约锁定，前端以退避重连等待锁释放。
-- `doc-epoch-stale`：客户端请求的房间分代低于服务端已知 `minBotWriteEpoch[docId]`，前端应停止旧房间重连并拉取最新分代。
+- `room-write-locked`：文档正被 Bot 写入租约锁定，前端 `collab.tsx` 通过 `softDisconnectForRetry()` 交由有界 `reconnectScheduler` 重试，绝不上报 `"auth-failed"`。
+- `doc-epoch-stale`：客户端请求的房间分代低于服务端已知 `minBotWriteEpoch[docId]`，前端 `collab.tsx` 停止对旧房间重连并上报 `"epoch-stale"`，`doc-writer.tsx` 切入冲突刷新态。
+
+### 前端分代房间切换、草稿只读隔离与旧 IDB 清理（`BOT-41`）
+
+- `doc-writer.tsx` 统一调用 `@megaui/core` `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 构建协作房间名，并维护 `sessionBotWriteEpochRef` 在每次 `POST /api/mega/docs/:id/save` 携带 `expectedBotWriteEpoch`（同分代连续队列保存共用同一基线，双人协同零 `409`）。
+- 应用内重载进入更高 `doc.botWriteEpoch` 时，新分代房间强制仅以服务端 `doc.body` 初始化（绝不将旧 `draftBody` 灌入新房间），将被置换的本地未保存草稿转存至独立只读可复制恢复区（`data-mega-docs="displaced-draft-banner"`），并尽力删除旧分代 IndexedDB 库（`indexedDB.deleteDatabase`）；常规人类保存不递增 `bot_write_epoch`，零 IDB 膨胀。
 
 ## 写后推送与失败回退
 

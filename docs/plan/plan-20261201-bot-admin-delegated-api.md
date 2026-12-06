@@ -2266,7 +2266,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 在 `BOT-29` 已于 HTTP 边界透传可选 `expectedBotWriteEpoch` 的基础上先行迁移 `doc-writer.tsx`：接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 与 `sessionBotWriteEpochRef` 使每次 `POST /docs/:id/save` 均携带 `expectedBotWriteEpoch`（立即可走真实 `409` CAS）；对 `"epoch-stale"` 与 REST `409`（既有 `MegaConflictError` 返回 `409 MEGA_CONFLICT`）切入 `saveState = "conflict"` 刷新态；当 `doc.botWriteEpoch` 跃升进入新分代房间 `:e{N}` 时，新房间强制仅以服务端 `doc.body` 为初始内容（清零 `draftBody`），将被置换的本地未保存草稿转存至独立只读可复制恢复横幅 `displacedDraft` 并在切入新分代后清理旧分代 IndexedDB。
 
@@ -2285,20 +2285,20 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-30` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `doc-writer.tsx` 通过 `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 构建分代房间名
-- [ ] `doc-writer.tsx` 维护与挂载分代绑定的 `sessionBotWriteEpochRef`，每次 `POST /docs/:id/save` 均携带对应的 `expectedBotWriteEpoch`
-- [ ] 连续多次输入排空 `flushSave` 队列时全部使用同一 `sessionBotWriteEpochRef`（零自撞 `409`）
-- [ ] 收到 `"epoch-stale"` 或 REST `409` 时切入 `saveState = "conflict"` 冲突刷新态（保留当前未保存草稿）
-- [ ] 应用内重载进入更高 `doc.botWriteEpoch` 时，新分代房间强制仅以服务端 `doc.body` 为初始内容（绝不将旧 `draftBody` 灌入新房间以新 epoch 覆盖 Bot 正文）
-- [ ] 分代切换时将被置换的本地未保存草稿转存至独立只读可复制恢复区（不静默丢弃）
-- [ ] 切入更高分代后删除旧分代 IndexedDB 库（人类常规保存不递增 `bot_write_epoch`，零 IDB 膨胀）
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` 登记前端分代房间、冲突草稿只读隔离恢复与旧 IDB 清理策略
+- [x] `doc-writer.tsx` 通过 `buildDocContainerRoomName(docId, doc.botWriteEpoch)` 构建分代房间名
+- [x] `doc-writer.tsx` 维护与挂载分代绑定的 `sessionBotWriteEpochRef`，每次 `POST /docs/:id/save` 均携带对应的 `expectedBotWriteEpoch`
+- [x] 连续多次输入排空 `flushSave` 队列时全部使用同一 `sessionBotWriteEpochRef`（零自撞 `409`）
+- [x] 收到 `"epoch-stale"` 或 REST `409` 时切入 `saveState = "conflict"` 冲突刷新态（保留当前未保存草稿）
+- [x] 应用内重载进入更高 `doc.botWriteEpoch` 时，新分代房间强制仅以服务端 `doc.body` 为初始内容（绝不将旧 `draftBody` 灌入新房间以新 epoch 覆盖 Bot 正文）
+- [x] 分代切换时将被置换的本地未保存草稿转存至独立只读可复制恢复区（不静默丢弃）
+- [x] 切入更高分代后删除旧分代 IndexedDB 库（人类常规保存不递增 `bot_write_epoch`，零 IDB 膨胀）
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` 登记前端分代房间、冲突草稿只读隔离恢复与旧 IDB 清理策略
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/doc-writer-epoch.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖双人零 `409`、连续入队、`409` 冲突刷新、新分代强制服务端正文初始化、旧草稿只读恢复区与旧 IDB 清理）
-- [ ] `bash scripts/check-docs-links.sh`（确认协议与文档特性页面链接有效）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/web`（确认 `doc-writer.tsx` 类型零报错）
+- [x] `pnpm vitest run apps/web/tests/unit/doc-writer-epoch.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖双人零 `409`、连续入队、`409` 冲突刷新、新分代强制服务端正文初始化、旧草稿只读恢复区与旧 IDB 清理）
+- [x] `bash scripts/check-docs-links.sh`（确认协议与文档特性页面链接有效）
+- [x] `pnpm turbo run typecheck --filter=@megaui/web`（确认 `doc-writer.tsx` 类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3642,7 +3642,8 @@
 | `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `ffe1161` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | `411d98e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-29` | `2026-12-06 02:52:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Expand 双列 CAS：`Doc` DTO 新增 `botWriteEpoch`/`bodyRevision`、`docs.ts::saveDoc` `FOR UPDATE` 内双列 CAS（`botWriteEpoch > 1` 省略即抛 `MegaConflictError`、双人同 epoch 零 `409`、Bot 递增双列并强制写带 `actorBotId` 版本快照）、`shared.ts::saveDocSchema` 透传可选 `expectedBotWriteEpoch`；`CI=true docs.test.ts` 32/32；`CI=true docs-save-epoch.spec.ts` 1/1；`check-docs-links.sh` 144 链接 OK；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | 已同步 `docs/implementation/document-page-features.md`（§Bot 并发防覆盖与双列 CAS） | `e76d43f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-30` | `2026-12-06 02:54:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `packages/ui/src/content/editor/plugins/collab.tsx`：`DocCollabConnectionStatus` 新增 `"epoch-stale"`、扩展 `authenticationFailed(data?: { reason?: string })`、`room-write-locked` 走 `softDisconnectForRetry` 触发有界 `reconnectScheduler` 且绝不报 `"auth-failed"`、`doc-epoch-stale` 停连并报 `"epoch-stale"`；`collab.test.ts` 15/15；`@megaui/ui` & `@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `27c8b17` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-41` | `2026-12-06 02:57:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 升级 `doc-writer.tsx` 接入 `buildDocContainerRoomName(docId, doc.botWriteEpoch)`、`sessionBotWriteEpochRef` 稳定队列基线、`409`/`epoch-stale` 切入冲突刷新态、分代跃升强制以服务端 `doc.body` 初始化新房间并转存被置换草稿至独立只读可复制恢复横幅及清理旧分代 IDB；`doc-writer-epoch.test.tsx` 1/1（105ms）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md` 与 `docs/implementation/document-page-features.md` | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 
