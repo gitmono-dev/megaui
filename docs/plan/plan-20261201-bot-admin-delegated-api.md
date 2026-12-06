@@ -2622,7 +2622,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 交付 `POST /api/mega/bot/v1/docs`（复用 `BOT-45` `createDoc(tx, actorBotId)` 与 `BOT-26` `registerGrantResource(tx)` 单事务建文档并绑定 Grant）与 `GET /api/mega/bot/v1/docs/[id]`（校验委托人读权限与 Grant 资源集合，返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`；`PUT` 编辑已拆出至 `BOT-23`，写锁客户端已拆出至 `BOT-38`）。
 
@@ -2641,19 +2641,19 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-45` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `POST /api/mega/bot/v1/docs` 要求 `docs:write` 作用域（不要求非空 `effectivePathPrefixes`）
-- [ ] `POST /api/mega/bot/v1/docs` 在单一 PG 事务内执行 `createDoc(..., { tx, actorBotId })` 与 `registerGrantResource(tx)`（任一步失败整事务回滚）
-- [ ] `POST /api/mega/bot/v1/docs` 返回 `201` 及含 `id`、`bodyRevision: 1`、`botWriteEpoch: 1`、`actorBotId` 的文档对象
-- [ ] `GET /api/mega/bot/v1/docs/[id]` 对授权且委托人可读文档返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`
-- [ ] `GET /api/mega/bot/v1/docs/[id]` 对不在 Grant 资源集或委托人无权访问的文档返回 `403`
-- [ ] `POST`/`GET` 缺失 `docs:write` 作用域时返回 `403 BOT_SCOPE_DENIED`
-- [ ] 对 `/api/mega/bot/v1/docs/[id]` 发送 `DELETE` 返回 `405`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `POST /docs` 与 `GET /docs/[id]` 契约及版本列字段
+- [x] `POST /api/mega/bot/v1/docs` 要求 `docs:write` 作用域（不要求非空 `effectivePathPrefixes`）
+- [x] `POST /api/mega/bot/v1/docs` 在单一 PG 事务内执行 `createDoc(..., { tx, actorBotId })` 与 `registerGrantResource(tx)`（任一步失败整事务回滚）
+- [x] `POST /api/mega/bot/v1/docs` 返回 `201` 及含 `id`、`bodyRevision: 1`、`botWriteEpoch: 1`、`actorBotId` 的文档对象
+- [x] `GET /api/mega/bot/v1/docs/[id]` 对授权且委托人可读文档返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`
+- [x] `GET /api/mega/bot/v1/docs/[id]` 对不在 Grant 资源集或委托人无权访问的文档返回 `403`
+- [x] `POST`/`GET` 缺失 `docs:write` 作用域时返回 `403 BOT_SCOPE_DENIED`
+- [x] 对 `/api/mega/bot/v1/docs/[id]` 发送 `DELETE` 返回 `405`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/bot-delegated-api.md` 登记 `POST /docs` 与 `GET /docs/[id]` 契约及版本列字段
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-create-read.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖同事务建文档+绑定、回滚、读取版本列、越权 `403` 与 `DELETE` `405`）
-- [ ] `bash scripts/check-docs-links.sh`（确认文档链接有效）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/bot-api-docs-create-read.spec.ts --reporter=verbose`（新增 `(new)` 契约测试覆盖同事务建文档+绑定、回滚、读取版本列、越权 `403` 与 `DELETE` `405`）
+- [x] `bash scripts/check-docs-links.sh`（确认文档链接有效）
 
 **Full-suite trigger:** none
 
@@ -3647,7 +3647,8 @@
 | `BOT-44` | `2026-12-06 03:03:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 迁移 `docs/[docId]/page.tsx` `restoreMutation`（携带 `expectedBotWriteEpoch` + `409` 冲突提示与文档查询刷新）及 3 份直接 `/save` E2E（全仓排查零遗漏）；`doc-restore-epoch.test.tsx` 1/1（100ms）；真实浏览器 Playwright 3 份 E2E 24/24 全绿（24.3s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/document-page-features.md`、3 份 `catalog/workspace-docs-*.md` 与 `TEST-CATALOG.md` | `ce82f33` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-43` | `2026-12-06 03:05:50 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `embed.ts::resolveEmbed` 返回 `botWriteEpoch`（缺省 `1`），经 `embed-context.tsx`/`embed-renderer.tsx` 透传至 `embed-live.tsx`，`use-doc-presence.ts` 与 `embed-live.tsx` 移除内联副本并统一导入 `@megaui/core` `buildDocContainerRoomName`；`CI=true embed.test.ts` 11/11；`use-doc-presence.test.tsx` 1/1；`embed-live.test.tsx` 8/8；`check-docs-links.sh` 144 链接 OK；typecheck/lint/depcruise 全绿 | 已同步 `docs/implementation/embed-references.md`（分代房间名对齐） | `f71947e` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-40` | `2026-12-06 03:08:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | Enforce 纯开关：`apps/web/lib/adapter/handlers/docs.ts:145` 对 `body !== undefined` 且缺省 `expectedBotWriteEpoch` 抛既有 `MegaConflictError`（`409 MEGA_CONFLICT`）；`CI=true docs-save-epoch.spec.ts` 1/1（1.73s，旧载荷 `409` 且 DB 零修改、双人并发同 epoch 均 `200`）；强校验生效后 4 份真实服务端文档 Playwright E2E（`comment-ime`/`inline-format`/`ordered-list`/`publish`）**27/27 全绿**（24.6s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck/lint/build 全绿 | 已同步 `docs/implementation/chat-collab-protocol.md`（Enforce 升级窗 `409 MEGA_CONFLICT` 与回滚时序） | `73e1410` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-45` | `2026-12-06 03:10:55 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | `docs.ts::saveDoc` 仅在 Bot 分支（`actorBotId !== undefined`）执行 `SET LOCAL statement_timeout = 2000` 并支持 `beforeCommit` 与 `deadlineAt` 回滚围栏；`createDoc` 支持可选外部 `tx` 与 `actorBotId`；`CI=true docs.test.ts` 33/33（1.37s）；`@megaui/engine` typecheck 6/6 & lint/depcruise 0 错误 | `N/A`（纯内部 Bot 引擎事务原语） | `bee5a3f` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-11` | `2026-12-06 03:13:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `POST /api/mega/bot/v1/docs`（单事务 `createDoc(tx, actorBotId)` + `registerGrantResource(tx)` 返回 `201`）与 `GET`/`DELETE` `/api/mega/bot/v1/docs/[id]`（校验 Grant 资源集 + 委托人 ACL、`DELETE` 返 `405`）；`CI=true bot-api-docs-create-read.spec.ts` 1/1（1.42s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.5 Bot 文档新建与读取） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

@@ -75,3 +75,9 @@
   - `GET /streams/{stream_id}/sessions/{session_id}/checkpoints/{checkpoint_id}`
   - `GET /streams/{stream_id}/sessions/{session_id}/checkpoints/{checkpoint_id}/transcript`
 - **同形 `404` 与零 transcript 日志：** 原样流式透传上游 `404` 响应（不追加存在性或权限区分文案）；代理日志仅记录 `{ botId, grantId, routeTemplate, status }` 元数据，严禁输出 transcript 正文。缺少 `traces:read` 返 `403 BOT_SCOPE_DENIED`，`effectivePathPrefixes` 为空返 `403 BOT_PATH_DENIED`。
+
+### 2.5 Bot 文档新建与读取 `/api/mega/bot/v1/docs` & `/docs/[id]`（BOT-11）
+
+- **`POST /api/mega/bot/v1/docs`：** 仅要求 `docs:write`（纯/混合 Grant 空 `effectivePathPrefixes` 均可调用）；在单一 PostgreSQL 事务内执行 `createDoc(..., { tx, actorBotId })` 与 `registerGrantResource(tx, { resourceType: "doc" })`，成功返回 `201`（`Cache-Control: no-store`）及含 `id`、`bodyRevision: 1`、`botWriteEpoch: 1`、`actorBotId` 的文档对象。
+- **`GET /api/mega/bot/v1/docs/[id]`：** 校验 `docs:write`、当前 Grant 资源集（`mega_bot_grant_resources`）与委托人文档读权限（任一不满足返 `403`），返回正文、`bodyRevision`、`botWriteEpoch` 与 `actorBotId`。
+- **`DELETE /api/mega/bot/v1/docs/[id]`：** 永久禁止，返回 `405`（`Allow: GET, PUT`）。
