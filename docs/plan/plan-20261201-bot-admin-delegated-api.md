@@ -2053,7 +2053,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 将 `BOT-37`/`BOT-42` 的 `room-lock` 接入 `server.ts::onAuthenticate` 与 `POST /internal/reset`：在异步认证前后执行两次同步锁与分代下限检查，在 `server.ts:127-134` 显式保留 Hocuspocus 读取的 `error.reason` 字段（`room-write-locked` / `doc-epoch-stale`，禁止重新包装时丢失 `reason`），在异步认证前统一登记单连接 `admissionId` 并以幂等布尔守卫至多释放一次，并令 `POST /internal/reset` 遇活跃锁返回 `409 DOC_COLLAB_LOCKED`（仅 `{ force: true }` 强清）。
 
@@ -2071,20 +2071,20 @@
 
 （G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-42` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
 
-- [ ] `onAuthenticate` 在异步认证前检查写锁并登记带 10s TTL 的每连接 `admissionId`（命中活跃锁时拒绝）
-- [ ] `onAuthenticate` 在异步认证返回后再次同步检查写锁（命中时释放本次 `admissionId` 并拒绝）
-- [ ] `onAuthenticate` 核对 `room.botWriteEpoch >= minBotWriteEpoch[docId]`（低于下限时释放 `admissionId` 并拒绝）
-- [ ] `server.ts:127-134` 抛出锁拒绝与旧分代拒绝错误时显式保留 `error.reason`（`"room-write-locked"` / `"doc-epoch-stale"`）不被重包装吞掉，经真实 Hocuspocus 线协议送达客户端
-- [ ] 每条连接的 `admissionId` 经幂等布尔守卫至多释放一次（绝不误扣其他连接计数）
-- [ ] `onAuthenticate` 将剥离分代后缀的 `room.containerId` 传给 `resolveDocAccess` 校验分代房间权限
-- [ ] `POST /internal/reset` 存在活跃写锁且未传 `{ force: true }` 时拒绝清锁（返回 `409 DOC_COLLAB_LOCKED`）
-- [ ] `POST /internal/reset` 传入 `{ force: true }` 时清空房间与写锁状态返回 `200`
-- [ ] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 登记分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 枚举与 `/internal/reset` `409` 契约
+- [x] `onAuthenticate` 在异步认证前检查写锁并登记带 10s TTL 的每连接 `admissionId`（命中活跃锁时拒绝）
+- [x] `onAuthenticate` 在异步认证返回后再次同步检查写锁（命中时释放本次 `admissionId` 并拒绝）
+- [x] `onAuthenticate` 核对 `room.botWriteEpoch >= minBotWriteEpoch[docId]`（低于下限时释放 `admissionId` 并拒绝）
+- [x] `server.ts:127-134` 抛出锁拒绝与旧分代拒绝错误时显式保留 `error.reason`（`"room-write-locked"` / `"doc-epoch-stale"`）不被重包装吞掉，经真实 Hocuspocus 线协议送达客户端
+- [x] 每条连接的 `admissionId` 经幂等布尔守卫至多释放一次（绝不误扣其他连接计数）
+- [x] `onAuthenticate` 将剥离分代后缀的 `room.containerId` 传给 `resolveDocAccess` 校验分代房间权限
+- [x] `POST /internal/reset` 存在活跃写锁且未传 `{ force: true }` 时拒绝清锁（返回 `409 DOC_COLLAB_LOCKED`）
+- [x] `POST /internal/reset` 传入 `{ force: true }` 时清空房间与写锁状态返回 `200`
+- [x] （ER-06 强制门，不计入 AC 上限）更新 `docs/implementation/chat-collab-protocol.md` 登记分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 枚举与 `/internal/reset` `409` 契约
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/collab-server/src/server.integration.test.ts --reporter=verbose`（真实 Hocuspocus 集成测试覆盖客户端收到 `room-write-locked`/`doc-epoch-stale` `reason`、认证并发竞争、单次释放与 `reset` `409`/`force`）
-- [ ] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/chat-collab-protocol.md` 链接有效）
+- [x] `pnpm vitest run apps/collab-server/src/server.integration.test.ts --reporter=verbose`（真实 Hocuspocus 集成测试覆盖客户端收到 `room-write-locked`/`doc-epoch-stale` `reason`、认证并发竞争、单次释放与 `reset` `409`/`force`）
+- [x] `bash scripts/check-docs-links.sh`（确认 `docs/implementation/chat-collab-protocol.md` 链接有效）
 
 **Full-suite trigger:** none
 
@@ -3639,7 +3639,8 @@
 | `BOT-09` | `2026-12-06 02:40:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/web/app/api/mega/bot/v1/traces/[...path]/route.ts`（9 条 `traces:read` GET 白名单、非 GET 拒 `405`、原样透传同形 `404`、仅记录元数据日志零 transcript 泄露）；`CI=true bot-api-traces.spec.ts` 1/1（1.43s）；`check-docs-links.sh` 144 链接 OK；`@megaui/web` typecheck 10/10 & lint/depcruise 0 错误 | 已同步 `docs/implementation/bot-delegated-api.md`（§2.4 `traces:read` 9 条只读代理与同形 `404`） | `bac11d6` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-10` | `2026-12-06 02:42:10 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 扩展 `packages/core/src/collab/container.ts::buildDocContainerRoomName(docId, botWriteEpoch?)` 与 `apps/collab-server/src/rooms.ts::parseRoomName`（`:e<N>` 剥离 + 拒 `:e0`/`:e1`/非法后缀）并新增 `apps/collab-server/tsconfig.test.json`；`container.test.ts` 6/6；`rooms.test.ts` 5/5；`tsc --noEmit -p tsconfig.test.json` 0 错误；命中 `T-1` 全仓 `typecheck` 12/12 & `lint` + `depcruise` 13/13 全绿 | `N/A`（分代房间协议文档随 `BOT-28`/`BOT-41` 同步 `docs/implementation/chat-collab-protocol.md`） | `f96bbe4` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-37` | `2026-12-06 02:43:45 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `apps/collab-server/src/room-lock.ts`（`DocRoomLockManager`，`ttlMs ∈ [3000,15000]` 默认 `5000ms`、跨全部分代房间拦截活跃连接与卸载期驻留、10s TTL `inFlightAdmissions`、`409 DOC_ACTIVE_COLLAB_SESSION`/`DOC_WRITE_LOCKED`）与 `POST /internal/room-lock/acquire`（复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 4/4；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `055f984` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
-| `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-42` | `2026-12-06 02:45:20 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 补齐 `POST /internal/room-lock/verify`（`minRemainingMs` 边界、`remainingMs >= 0`）与 `POST /internal/room-lock/release`（匹配 `leaseId` 幂等释锁、单调推进 `minBotWriteEpoch[docId]` 与主动驱逐旧分代房间连接，复用 `timingSafeTokenEqual`）；`room-lock.test.ts` 7/7；`tsc --noEmit -p tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | `N/A`（协议文档随 `BOT-28` 同步 `docs/implementation/chat-collab-protocol.md`） | `ffe1161` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-28` | `2026-12-06 02:47:40 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 接入 `server.ts::onAuthenticate` 异步前后双锁/分代下限检查、每连接幂等 `admissionId`、保留 `error.reason`（`room-write-locked`/`doc-epoch-stale`）线协议透传及 `POST /internal/reset` `409 DOC_COLLAB_LOCKED`/`{ force: true }`；`server.integration.test.ts` 7/7（1.27s）；`room-lock.test.ts` 7/7；`check-docs-links.sh` 144 链接 OK；`tsconfig.test.json` + typecheck/lint/depcruise 0 错误 | 已同步 `docs/implementation/chat-collab-protocol.md`（分代房间 `:e<N>`、`/internal/room-lock/*`、`error.reason` 与 `/internal/reset` `409`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

@@ -340,4 +340,153 @@ describe("collab-server integration (CS-01)", () => {
       }
     }
   });
+
+  it("BOT-28: delivers room-write-locked and doc-epoch-stale wire reasons, handles auth/lock race, authorizes epoch rooms via stripped docId, and guards /internal/reset with 409/force", async () => {
+    let releaseSlowAuth: (() => void) | null = null;
+    const seenDocIds: string[] = [];
+
+    handle = createCollabServer({
+      port: 0,
+      quiet: true,
+      ticketSecret: SECRET,
+      resolveDocAccess: async (docId, userId) => {
+        seenDocIds.push(docId);
+        if (userId === "slow-user") {
+          await new Promise<void>((resolve) => {
+            releaseSlowAuth = resolve;
+          });
+        }
+        return { allow: true, readOnly: false, role: "owner", reason: "editor" };
+      },
+    });
+    await handle.listen();
+    const address = handle.server.address;
+    const boundPort =
+      typeof address === "object" && address && "port" in address
+        ? (address as { port: number }).port
+        : handle.port;
+    const wsUrl = `ws://127.0.0.1:${boundPort}`;
+    const httpBase = `http://127.0.0.1:${boundPort}`;
+    const authHeader = {
+      Authorization: `Bearer ${SECRET}`,
+      "Content-Type": "application/json",
+    };
+
+    // 1. Acquire lock on doc-lock -> WS connect gets exact wire reason "room-write-locked"
+    const acq = await fetch(`${httpBase}/internal/room-lock/acquire`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({ docId: "doc-lock", leaseId: "lease-1", ttlMs: 8000 }),
+    });
+    expect(acq.status).toBe(200);
+
+    let lockedReason: string | null = null;
+    const lockedProvider = new HocuspocusProvider({
+      url: wsUrl,
+      name: "container:doc:doc-lock",
+      document: new Y.Doc(),
+      token: mintCollabTicket("alice", SECRET),
+      onAuthenticationFailed: ({ reason }) => {
+        lockedReason = reason;
+      },
+    });
+    await waitFor(() => lockedReason !== null, 4_000);
+    expect(lockedReason).toBe("room-write-locked");
+    lockedProvider.destroy();
+
+    // 2. /internal/reset without force returns 409 DOC_COLLAB_LOCKED while lock is active
+    const resetBlocked = await fetch(`${httpBase}/internal/reset`, {
+      method: "POST",
+      headers: authHeader,
+    });
+    expect(resetBlocked.status).toBe(409);
+    expect(((await resetBlocked.json()) as { error: { code: string } }).error.code).toBe(
+      "DOC_COLLAB_LOCKED",
+    );
+
+    // 3. Release with committedBotWriteEpoch = 2 -> stale epoch 1 connect gets exact wire reason "doc-epoch-stale"
+    const rel = await fetch(`${httpBase}/internal/room-lock/release`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({
+        docId: "doc-lock",
+        leaseId: "lease-1",
+        committedBotWriteEpoch: 2,
+      }),
+    });
+    expect(rel.status).toBe(200);
+
+    let staleReason: string | null = null;
+    const staleProvider = new HocuspocusProvider({
+      url: wsUrl,
+      name: "container:doc:doc-lock",
+      document: new Y.Doc(),
+      token: mintCollabTicket("alice", SECRET),
+      onAuthenticationFailed: ({ reason }) => {
+        staleReason = reason;
+      },
+    });
+    await waitFor(() => staleReason !== null, 4_000);
+    expect(staleReason).toBe("doc-epoch-stale");
+    staleProvider.destroy();
+
+    // 4. Epoch 2 room succeeds and passes stripped containerId ("doc-lock") to resolveDocAccess
+    const e2Provider = new HocuspocusProvider({
+      url: wsUrl,
+      name: "container:doc:doc-lock:e2",
+      document: new Y.Doc(),
+      token: mintCollabTicket("alice", SECRET),
+    });
+    await waitFor(() => e2Provider.synced, 4_000);
+    expect(seenDocIds).toContain("doc-lock");
+    e2Provider.destroy();
+    await waitFor(() => handle!.documentCount() === 0, 5_000);
+
+    // 5. In-flight admission blocks acquire while async resolveDocAccess is pending, then cleans up cleanly
+    const slowProvider = new HocuspocusProvider({
+      url: wsUrl,
+      name: "container:doc:doc-race",
+      document: new Y.Doc(),
+      token: mintCollabTicket("slow-user", SECRET),
+    });
+    await waitFor(() => releaseSlowAuth !== null, 4_000);
+
+    const raceAcquire = await fetch(`${httpBase}/internal/room-lock/acquire`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({ docId: "doc-race", leaseId: "lease-race", ttlMs: 5000 }),
+    });
+    expect(raceAcquire.status).toBe(409);
+    expect(((await raceAcquire.json()) as { error: { code: string } }).error.code).toBe(
+      "DOC_ACTIVE_COLLAB_SESSION",
+    );
+
+    releaseSlowAuth!();
+    await waitFor(() => slowProvider.synced, 4_000);
+    slowProvider.destroy();
+    await waitFor(() => handle!.documentCount() === 0, 5_000);
+
+    // 6. After disconnect & unload, acquire succeeds, and /internal/reset { force: true } clears lock & returns 200
+    const acq2 = await fetch(`${httpBase}/internal/room-lock/acquire`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({ docId: "doc-race", leaseId: "lease-force", ttlMs: 8000 }),
+    });
+    expect(acq2.status).toBe(200);
+
+    const forceReset = await fetch(`${httpBase}/internal/reset`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({ force: true }),
+    });
+    expect(forceReset.status).toBe(200);
+
+    // Lock was cleared by force reset -> immediate re-acquire succeeds
+    const acqAfterForce = await fetch(`${httpBase}/internal/room-lock/acquire`, {
+      method: "POST",
+      headers: authHeader,
+      body: JSON.stringify({ docId: "doc-race", leaseId: "lease-after", ttlMs: 5000 }),
+    });
+    expect(acqAfterForce.status).toBe(200);
+  }, 20_000);
 });

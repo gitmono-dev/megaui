@@ -8,7 +8,7 @@
 
 | 房间 | 语法 | 本计划 |
 |---|---|---|
-| 文档正文 | `container:doc:{docId}` | 保持 CS-01 / ADR-ARCH-08，不改语义 |
+| 文档正文 | `container:doc:{docId}`（`botWriteEpoch === 1`）或 `container:doc:{docId}:e{N}`（`N >= 2`） | `ADR-BOT-04` 分代房间隔离：未发生 Bot 写入时沿用旧名，Bot 写入推进分代后跨重启物理隔离新旧 `Y.Doc`；`:e0`/`:e1`/非法后缀一律拒绝（`BOT-10`） |
 | 频道 / DM | `collection:channel:{channelId}` | **唯一开放的 B-type 房** |
 | Inbox 徽标 | `collection:inbox:{userId}` | 拒绝解析（DEFER-RT-02） |
 | 文档评论时间线 | `collection:doc:{docId}` | 拒绝解析（DEFER-RT-03） |
@@ -54,9 +54,19 @@
 |---|---|---|
 | POST | `/internal/collection/append` | 向指定频道房 `childIds` 追加消息 id（相同 id 不重复） |
 | POST | `/internal/collection/bump` | 覆盖该房 `revision` |
-| 既有 | `/internal/reset`、`/health` | 不改语义 |
+| POST | `/internal/room-lock/acquire` | 按 `docId` 申请 Bot 文档防打扰写锁（`ttlMs ∈ [3000, 15000]` 默认 `5000`；任一分代房间有连接、卸载期驻留或未过期 10s `inFlightAdmissions` 返 `409 DOC_ACTIVE_COLLAB_SESSION`，已有锁返 `409 DOC_WRITE_LOCKED`；`BOT-37`） |
+| POST | `/internal/room-lock/verify` | 核验 `docId` + `leaseId` 有效性与 `minRemainingMs` 余量（返 `{ valid, remainingMs, expiresAt }`；`BOT-42`） |
+| POST | `/internal/room-lock/release` | 幂等释放匹配 `leaseId` 写锁；携带 `committedBotWriteEpoch` 时单调推进 `minBotWriteEpoch[docId]` 并主动断开旧分代残留连接（`BOT-42`） |
+| 既有 | `/internal/reset`、`/health` | `/internal/reset` 存在活跃写锁且未传 `{ force: true }` 时返 `409 DOC_COLLAB_LOCKED`，传 `{ force: true }` 清空房间与写锁（`BOT-28`）；`/health` 不变 |
 
-无 token / 错 token → 401。未知房间 kind 或空 id → 400。不创建 inbox/doc collection。响应不得含 ticket 或消息正文。
+无 token / 错 token → 401（统一经 `internal-api.ts:32` `timingSafeTokenEqual`）。未知房间 kind 或空 id → 400。不创建 inbox/doc collection。响应不得含 ticket 或消息正文。
+
+### 文档写锁与旧分代拒绝原因码（`BOT-28`）
+
+`onAuthenticate` 在异步鉴权前后同步检查写锁与 `minBotWriteEpoch[docId]`（并使用带 10s TTL 的每连接 `admissionId` + 幂等布尔守卫至多释放一次，分代房间鉴权向 `resolveDocAccess` 传递剥离后缀的 `room.containerId`）。拒绝时在 `server.ts` 显式保留 Hocuspocus 线协议读取的 `error.reason` 字段：
+
+- `room-write-locked`：文档正被 Bot 写入租约锁定，前端以退避重连等待锁释放。
+- `doc-epoch-stale`：客户端请求的房间分代低于服务端已知 `minBotWriteEpoch[docId]`，前端应停止旧房间重连并拉取最新分代。
 
 ## 写后推送与失败回退
 

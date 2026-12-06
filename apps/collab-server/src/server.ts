@@ -2,6 +2,7 @@
  * Hocuspocus collab server factory (CS-01).
  */
 
+import { randomUUID } from "node:crypto";
 import { Server, type Hocuspocus } from "@hocuspocus/server";
 
 import {
@@ -14,6 +15,22 @@ import {
   type ResolveDocAccess,
 } from "./auth.js";
 import { handleInternalRequest } from "./internal-api.js";
+import { DocRoomLockManager } from "./room-lock.js";
+import { parseRoomName } from "./rooms.js";
+
+class CollabRejectionReasonError extends Error {
+  readonly reason: "room-write-locked" | "doc-epoch-stale";
+
+  constructor(reason: "room-write-locked" | "doc-epoch-stale", message: string) {
+    super(message);
+    this.name = "CollabRejectionReasonError";
+    this.reason = reason;
+  }
+}
+
+interface InternalCollabAuthContext extends CollabAuthContext {
+  releaseAdmissionOnce?: () => void;
+}
 
 export interface CollabServerOptions {
   port?: number;
@@ -89,11 +106,12 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
 
   let hocuspocusRef: Hocuspocus | null = null;
   let connectionTotal = 0;
+  const roomLocks = new DocRoomLockManager();
 
   const documentCount = (): number => hocuspocusRef?.documents.size ?? 0;
   const connectionCount = (): number => connectionTotal;
 
-  const server = new Server<CollabAuthContext>({
+  const server = new Server<InternalCollabAuthContext>({
     name: "megaui-collab",
     port,
     address: process.env.MEGA_COLLAB_BIND?.trim() || "127.0.0.1",
@@ -104,6 +122,17 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
     unloadImmediately: true,
     timeout: 60_000,
     async onAuthenticate(data) {
+      const parsedRoom = parseRoomName(data.documentName);
+      let admissionId: string | null = null;
+      let admissionReleased = false;
+      const releaseAdmissionOnce = () => {
+        if (admissionReleased || !admissionId || !parsedRoom || parsedRoom.kind !== "container") {
+          return;
+        }
+        admissionReleased = true;
+        roomLocks.endAdmission(parsedRoom.containerId, admissionId);
+      };
+
       try {
         if (connectionTotal >= maxConnections) {
           throw new Error("Collab connection limit reached");
@@ -111,20 +140,72 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
         if (documentCount() >= maxDocuments && !hocuspocusRef?.documents.has(data.documentName)) {
           throw new Error("Collab document limit reached");
         }
+
+        // Pre-auth lock & epoch floor gate + per-connection admission registration (BOT-28)
+        if (parsedRoom?.kind === "container") {
+          if (parsedRoom.botWriteEpoch < roomLocks.getMinBotWriteEpoch(parsedRoom.containerId)) {
+            throw new CollabRejectionReasonError(
+              "doc-epoch-stale",
+              `Document epoch ${parsedRoom.botWriteEpoch} is stale`,
+            );
+          }
+          const candidateAdmissionId = randomUUID();
+          const admission = roomLocks.beginAdmission(
+            parsedRoom.containerId,
+            candidateAdmissionId,
+          );
+          if (!admission.ok) {
+            throw new CollabRejectionReasonError(
+              "room-write-locked",
+              `Document ${parsedRoom.containerId} is write-locked`,
+            );
+          }
+          admissionId = candidateAdmissionId;
+        }
+
         const context = await authenticateCollabConnection({
           documentName: data.documentName,
           token: data.token,
           secret: ticketSecret,
           resolveDocAccess,
         });
+
+        // Post-auth synchronous re-check against lock & monotonic epoch floor (BOT-28)
+        if (context.room.kind === "container") {
+          if (
+            context.room.botWriteEpoch < roomLocks.getMinBotWriteEpoch(context.room.containerId)
+          ) {
+            releaseAdmissionOnce();
+            throw new CollabRejectionReasonError(
+              "doc-epoch-stale",
+              `Document epoch ${context.room.botWriteEpoch} is stale`,
+            );
+          }
+          if (roomLocks.hasActiveLock(context.room.containerId)) {
+            releaseAdmissionOnce();
+            throw new CollabRejectionReasonError(
+              "room-write-locked",
+              `Document ${context.room.containerId} is write-locked`,
+            );
+          }
+        }
+
         if (context.readOnly) {
           data.connectionConfig.readOnly = true;
         }
         // Count only after successful auth — Hocuspocus does not call
         // onDisconnect when onAuthenticate throws (failed auth leak).
         connectionTotal += 1;
-        return context;
+        return {
+          ...context,
+          releaseAdmissionOnce,
+        };
       } catch (error) {
+        releaseAdmissionOnce();
+        if (error instanceof CollabRejectionReasonError) {
+          // Preserve error.reason verbatim for @hocuspocus/server wire protocol (BOT-28).
+          throw error;
+        }
         if (error instanceof CollabAuthError) {
           // Rewrap as a generic Error for the Hocuspocus boundary, but keep
           // the original as `cause` (ER-10 error contract / lint rule).
@@ -133,7 +214,11 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
         throw error;
       }
     },
-    async onDisconnect() {
+    async connected({ context }) {
+      context?.releaseAdmissionOnce?.();
+    },
+    async onDisconnect({ context }) {
+      context?.releaseAdmissionOnce?.();
       connectionTotal = Math.max(0, connectionTotal - 1);
     },
     async onRequest({ request, response }) {
@@ -147,6 +232,7 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
           documents: documentCount(),
           connections: connectionCount(),
         }),
+        roomLocks,
       });
       if (handled) {
         return Promise.reject();

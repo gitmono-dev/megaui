@@ -135,6 +135,18 @@ export async function handleInternalRequest(
   const hocuspocus = options.getHocuspocus();
 
   if (request.method === "POST" && path === "/internal/reset") {
+    const body = await readJsonBody(request);
+    const record = asRecord(body);
+    const force = record?.force === true;
+    if (options.roomLocks?.hasAnyActiveLock() && !force) {
+      sendJson(response, 409, {
+        error: {
+          code: "DOC_COLLAB_LOCKED",
+          message: "Active document write lock(s) present; pass { force: true } to force reset",
+        },
+      });
+      return true;
+    }
     const names = [...hocuspocus.documents.keys()];
     hocuspocus.closeConnections();
     hocuspocus.flushPendingStores();
@@ -165,6 +177,7 @@ export async function handleInternalRequest(
         }
       }
     }
+    options.roomLocks?.resetAll();
     sendJson(response, 200, {
       data: {
         reset: true,
