@@ -6,6 +6,7 @@ export const ENABLED_SETTINGS_SECTIONS = [
   "appearance",
   "notifications",
   "shortcuts",
+  "bot-grants",
 ] as const;
 
 /** Workspace-wide settings; the section itself checks mega2 admin status (no nav fetch, FS-92). */

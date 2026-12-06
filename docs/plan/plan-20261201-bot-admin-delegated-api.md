@@ -1266,7 +1266,7 @@
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / 空
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`（G-12 本地不推送窗口：`bot-grants-section.test.tsx` + `bot-keys.test.ts` + `check-docs-links.sh` + typecheck/lint 全绿）
 
 **Description:** 在 `/[lang]/workspace/settings` 既有 7 个设置分区中注册第 8 个分区 `"bot-grants"`，渲染当前用户的活跃与历史 Grant 列表、一键吊销按钮与中英双语 i18n 文案，并新建 `docs/implementation/bot-delegated-api.md` 事实源文档（同步授权弹窗与 Playwright E2E 已拆出至 `BOT-35`）。
 
@@ -1282,22 +1282,22 @@
 
 **Acceptance criteria:**
 
-（G-12 `megaui` 成员逐卡推送变体全局门，不计入 AC 上限：开工先补记前驱卡 `BOT-06` 推送 `main` 的 `ci.yml` / `quality` 远端观察结果至本计划「实施证据汇总」与 `plan-status.md`，确认绿灯后再继续推进。）
+（G-12 本地不推送窗口：前驱卡 `BOT-06` 已本地签名提交 `698b0be`。）
 
-- [ ] `settings-section.ts` 新增 `"bot-grants"` 作为第 8 个合法设置分区且既有 7 个分区深链行为不变
-- [ ] `settings-nav.tsx` 与 `page.tsx` 支持切换并渲染 `BotGrantsSection` 面板
-- [ ] `BotGrantsSection` 展示当前用户的全部 Grant（目标 Bot 名称、有效作用域、路径前缀、状态与过期时间）
-- [ ] `BotGrantsSection` 一键吊销按钮调用 `POST /api/mega/bot-grants/:id/revoke` 更新为已吊销态
-- [ ] `BotGrantsSection` 列表绝不展示 `mgrant_` 明文、`grantHash` 或任何 Bot Token
-- [ ] `zh-CN.ts` 与 `en.ts` 成对补齐 `bot-grants` 设置分区文案键并通过 `bot-keys.test.ts`
-- [ ] （ER-06 强制门，不计入 AC 上限）新增 `docs/implementation/bot-delegated-api.md` 登记设置页 `"bot-grants"` 分区与临时委托管理机制
+- [x] `settings-section.ts` 新增 `"bot-grants"` 作为第 8 个合法设置分区且既有 7 个分区深链行为不变
+- [x] `settings-nav.tsx` 与 `page.tsx` 支持切换并渲染 `BotGrantsSection` 面板
+- [x] `BotGrantsSection` 展示当前用户的全部 Grant（目标 Bot 名称、有效作用域、路径前缀、状态与过期时间）
+- [x] `BotGrantsSection` 一键吊销按钮调用 `POST /api/mega/bot-grants/:id/revoke` 更新为已吊销态
+- [x] `BotGrantsSection` 列表绝不展示 `mgrant_` 明文、`grantHash` 或任何 Bot Token
+- [x] `zh-CN.ts` 与 `en.ts` 成对补齐 `bot-grants` 设置分区文案键并通过 `bot-keys.test.ts`
+- [x] （ER-06 强制门，不计入 AC 上限）新增 `docs/implementation/bot-delegated-api.md` 登记设置页 `"bot-grants"` 分区与临时委托管理机制
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/bot-grants-section.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖第 8 分区路由、列表渲染与一键吊销）
-- [ ] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（验证 `zh-CN.ts` 与 `en.ts` 键集完全对齐）
-- [ ] `bash scripts/check-docs-links.sh`（验证 `docs/implementation/bot-delegated-api.md` 相对链接有效）
-- [ ] `pnpm turbo run typecheck --filter=@megaui/i18n --filter=@megaui/web`（确认设置页与 i18n 类型零报错）
+- [x] `pnpm vitest run apps/web/tests/unit/bot-grants-section.test.tsx --reporter=verbose`（新增 `(new)` 单测覆盖第 8 分区路由、列表渲染与一键吊销）
+- [x] `pnpm vitest run packages/i18n/src/bot-keys.test.ts --reporter=verbose`（验证 `zh-CN.ts` 与 `en.ts` 键集完全对齐）
+- [x] `bash scripts/check-docs-links.sh`（验证 `docs/implementation/bot-delegated-api.md` 相对链接有效）
+- [x] `pnpm turbo run typecheck --filter=@megaui/i18n --filter=@megaui/web`（确认设置页与 i18n 类型零报错）
 
 **Full-suite trigger:** none
 
@@ -3628,7 +3628,8 @@
 | `BOT-27` | `2026-12-06 02:12:00 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/system-admin/bots/:id/tokens/**` 3 路由（2 槽轮换、`Cache-Control: no-store`、零明文/哈希审计）；`CI=true system-admin-bot-tokens.spec.ts` 1/1；`check-docs-links.sh` OK；`@megaui/web` typecheck & lint 全绿 | 已同步 `docs/implementation/system-admin.md`（Token 2 槽轮换与零明文审计） | `7ed72f8` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-05` | `2026-12-06 02:14:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `/[lang]/workspace/admin/bots` 页面、`BotsPanel`（列表/创建/编辑/软停用确认/启用/403 守卫）、管理导航入口与 `zh-CN`/`en` 键集；`admin-bots-panel.test.tsx` 2/2；`bot-keys.test.ts` 1/1；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | `N/A`（E2E 目录随 `BOT-34` 同步） | `a1a5a97` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 | `BOT-34` | `2026-12-06 02:18:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 新增 `BotTokenOnceDialog`、2 槽轮换面板与真实 Next standalone + 隔离 PG Playwright E2E `workspace-admin-bots.spec.ts`；`bot-token-once-dialog.test.tsx` 2/2；`bot-keys.test.ts` 1/1；Playwright `workspace-admin-bots.spec.ts` 1/1（7.7s，临时 PG 与子进程按 ER-14 清理）；`check-docs-links.sh` OK；`@megaui/web` build + lint 全绿 | 新增 `apps/web/tests/e2e/catalog/workspace-admin-bots.md` 并同步 `TEST-CATALOG.md` | `68243ef` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员（`DEFER-ADM-02` 管理端闭环） |
-| `BOT-06` | `2026-12-06 02:20:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/bot-grants/**` 4 路由（纯人类 Cookie、`Cache-Control: no-store`、跨用户 `403`、非 Cookie 凭据头 `401`、`400` 边界校验）；`CI=true bot-grants.spec.ts` 1/1；`@megaui/web` typecheck & lint 全绿 | `N/A`（实现文档随 `BOT-20` 新建 `docs/implementation/bot-delegated-api.md`） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-06` | `2026-12-06 02:20:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册 `/api/mega/bot-grants/**` 4 路由（纯人类 Cookie、`Cache-Control: no-store`、跨用户 `403`、非 Cookie 凭据头 `401`、`400` 边界校验）；`CI=true bot-grants.spec.ts` 1/1；`@megaui/web` typecheck & lint 全绿 | `N/A`（实现文档随 `BOT-20` 新建 `docs/implementation/bot-delegated-api.md`） | `698b0be` | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
+| `BOT-20` | `2026-12-06 02:22:30 UTC` | `PASS`（ER-05 自审 0 P0 / 0 P1） | 注册设置页第 8 分区 `"bot-grants"`、`BotGrantsSection`（列表/一键吊销/零明文/零 Bot Token）与 `zh-CN`/`en` 键集；`bot-grants-section.test.tsx` + `settings-section.test.ts` + `bot-keys.test.ts` 全绿；`check-docs-links.sh` OK；`@megaui/i18n` + `@megaui/web` typecheck & lint 全绿 | 新建 `docs/implementation/bot-delegated-api.md`（设置页 `"bot-grants"` 分区与委托机制） | 本卡本地签名提交（G-12 本地窗口） | 本地不推送窗口（随 `BOT-16` 统一推送验收） | `REL-BOT-01` 成员 |
 
 ## Review log
 

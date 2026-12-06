@@ -10,6 +10,7 @@ import { SettingsNav } from "./components/settings-nav";
 import { ProfileForm } from "./components/profile-form";
 import { AccountSecuritySection } from "./components/account-security-section";
 import { AppearanceSection } from "./components/appearance-section";
+import { BotGrantsSection } from "./components/bot-grants-section";
 import { CodeReadmeEditor } from "@/app/[lang]/workspace/admin/code-readme/code-readme-editor";
 import { NotificationsSection } from "./components/notifications-section";
 import { ShortcutsSection } from "./components/shortcuts-section";
@@ -42,6 +43,7 @@ function SettingsContent() {
     appearance: <AppearanceSection />,
     notifications: <NotificationsSection />,
     shortcuts: <ShortcutsSection />,
+    "bot-grants": <BotGrantsSection />,
     "code-readme": <CodeReadmeEditor />,
   }[section];
   return <main data-mega-settings="page" style={{ display: "flex", gap: `calc(${MEGA_SPACING_TOKENS[8]} * 3)`, minHeight: 480, padding: `calc(${MEGA_SPACING_TOKENS[8]} * 3)` }}>

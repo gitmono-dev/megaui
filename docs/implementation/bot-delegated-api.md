@@ -1,0 +1,18 @@
+# Bot 委托 API 与用户短期 Grant 实现说明
+
+本文档为 `megaui` 侧 Service Principal Bot 委托体系的单一实现事实源（与 [系统管理员实现说明](./system-admin.md) 配套）。
+
+## 1. 设置页 `"bot-grants"` 分区与短期动态 Grant（BOT-06 / BOT-20 / BOT-35）
+
+普通登录用户通过工作台设置页第 8 分区 `/[lang]/workspace/settings?section=bot-grants` 同步管理对已启用 Bot 的个人短期委托授权（Grant）：
+
+- **纯人类 Cookie 鉴权：** 所有 `/api/mega/bot-grants/**` 端点仅接受 Better Auth 纯 Cookie 人类会话；携带 `Authorization`、`X-Mega-Bot-Grant` 或 `X-Mega-Service-Assertion` 非 Cookie 凭据头或未登录请求一律返回 `401`。
+- **可用接口：**
+  - `GET /api/mega/bot-grants/bots`：列出当前 `status = "active"` 的 Bot 脱敏元数据（不含任何 Token/哈希）。
+  - `GET /api/mega/bot-grants`：仅列出当前登录人类自己的脱敏 Grant 列表（按创建时间倒序，不含 `grantHash` 与 `mgrant_` 明文）。
+  - `POST /api/mega/bot-grants`：签发短期 Grant（默认 TTL `1800s`［30m］、硬上限 `86400s`［24h］、无续期接口），当次响应一次性返回 `mgrant_` 明文并强制携带 `Cache-Control: no-store`。
+  - `POST /api/mega/bot-grants/:id/revoke`：仅签发者本人可即时吊销（非所有者返回 `403`，缺失返回 `404`）。
+- **运行时 `grant ∩ bot` 实时交集（`ADR-BOT-02`）：**
+  - `effectiveScopes = grant.scopes ∩ bot.allowedScopes`；为空时所有路由拒绝 `403 BOT_SCOPE_DENIED`。
+  - `effectivePathPrefixes = grant.pathPrefixes ∩ bot.allowedPathPrefixes`（按路径组件边界求交，`/app` 不匹配 `/app2`）；为空时仅阻断需要 `mega2` 仓库路径的路由（返回 `403 BOT_PATH_DENIED`），纯 Docs/Channels Grant 或混合 Grant 调用应用内 Docs/Channels 路由正常放行。
+- **范围边界：** 首期仅支持人类在设置页同步签发；外部 Agent 异步发起 Grant 审批流延后至 `DEFER-BOT-03`。

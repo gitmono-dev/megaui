@@ -23,4 +23,13 @@ describe("i18n Bot key symmetry (BOT-05)", () => {
     expect(zhKeys.length).toBeGreaterThan(0);
     expect(zhKeys).toEqual(enKeys);
   });
+
+  it("keeps workspace.settings.botGrants & nav.botGrants keys strictly symmetric between zh-CN and en", () => {
+    expect(typeof zhCN.workspace.settings.nav.botGrants).toBe("string");
+    expect(typeof en.workspace.settings.nav.botGrants).toBe("string");
+    const zhKeys = collectKeys(zhCN.workspace.settings.botGrants as unknown as Record<string, unknown>);
+    const enKeys = collectKeys(en.workspace.settings.botGrants as unknown as Record<string, unknown>);
+    expect(zhKeys.length).toBeGreaterThan(0);
+    expect(zhKeys).toEqual(enKeys);
+  });
 });
