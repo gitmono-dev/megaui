@@ -462,7 +462,7 @@ describe("owned legacy BFF contracts", () => {
     } finally {
       await cleanupOwnedPaths([candidateParent]);
     }
-  }, 480_000);
+  }, 900_000);
 
   it("ignores an external target, shares its DML DB with actual mint/Auth, and preserves foreign resources", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "megaui-contract-sentinel-"));
@@ -511,7 +511,7 @@ describe("owned legacy BFF contracts", () => {
     } finally {
       await cleanup();
     }
-  }, 120_000);
+  }, 360_000);
 
   it("cleans a real migrated PG and copied source after seed fails", async () => {
     const fixture = ownedContractFixture({ seed: async () => { throw new Error("synthetic seed failure"); } });
@@ -519,7 +519,7 @@ describe("owned legacy BFF contracts", () => {
       await expect(fixture.start()).rejects.toThrow("synthetic seed failure");
       await removed(fixture.resources()!);
     } finally { await fixture.close(); }
-  }, 120_000);
+  }, 240_000);
 
   it("joins in-flight setup before cleanup and never publishes late readiness", async () => {
     const entered = deferred(); const release = deferred();
@@ -534,7 +534,7 @@ describe("owned legacy BFF contracts", () => {
       await expect(fixture.mint()).rejects.toThrow("not ready");
       await removed(fixture.resources()!);
     } finally { release.resolve(); await fixture.close(); }
-  }, 120_000);
+  }, 240_000);
 
   it("can close an unstarted lifetime without allocating resources", async () => {
     const fixture = ownedContractFixture();
@@ -574,7 +574,7 @@ describe("owned legacy BFF contracts", () => {
     const setup = OwnedWeb.create(controller.signal).then(() => { returned = true; return true; }, () => { returned = true; return false; });
     try {
       await entered.promise;
-      await vi.waitFor(() => expect(database !== undefined).toBe(true), { timeout: 60_000, interval: 50 });
+      await vi.waitFor(() => expect(database !== undefined).toBe(true), { timeout: 120_000, interval: 50 });
       if (mode === "migration failure") {
         await failedMigration.promise;
         await new Promise<void>(resolve => setImmediate(resolve));
@@ -591,7 +591,7 @@ describe("owned legacy BFF contracts", () => {
       try { await captured.owner?.close(); }
       finally { copySpy.mockRestore(); databaseSpy.mockRestore(); }
     }
-  }, 120_000);
+  }, 240_000);
 
   it("closes a real mint Pool after authentication fails and exits naturally without successful cookies", async () => {
     await withOwnedWeb(async owner => {

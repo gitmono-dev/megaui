@@ -31,7 +31,6 @@ import {
   createDocSchema,
   invalidRoute,
   only,
-  readJsonQuery,
   saveDocSchema,
   segmentText,
 } from "./shared";

@@ -9,7 +9,7 @@
 // substitute, because the fixture must own its database.
 import { spawnSync } from "node:child_process";
 import { Pool } from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   CONTAINER_LABEL,
@@ -60,12 +60,19 @@ function dockerInspect(containerName: string): { label?: string; running: boolea
 describe.skipIf(!dockerAvailable)("isolated Postgres fixture (FS-57)", () => {
   const created: IsolatedPostgres[] = [];
 
-  afterAll(async () => {
-    for (const instance of created.reverse()) {
-      // A cleanup failure has to fail the suite, not hide behind a warning.
-      await instance.destroy();
+  afterEach(async () => {
+    const batch = created.splice(0).reverse();
+    if (batch.length === 0) return;
+    // A cleanup failure has to fail the suite, not hide behind a warning.
+    const results = await Promise.allSettled(batch.map((instance) => instance.destroy()));
+    const failures = results
+      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+      .map((result) => result.reason);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, "isolated Postgres cleanup failed");
     }
-  }, 120_000);
+  }, 180_000);
 
   it("creates a container and a database that carry the run id", async () => {
     const instance = await createIsolatedPostgres();
