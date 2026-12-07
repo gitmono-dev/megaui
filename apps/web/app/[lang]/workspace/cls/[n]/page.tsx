@@ -15,8 +15,8 @@ import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-lo
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
 import { markdownFromCommentBody } from "@/lib/comment-plain-text";
-import { MarkdownContent } from "@/components/markdown-content";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
+import { RoamContentView } from "@/components/roam-content-view";
 
 import { isCLViewer, presentCLAuthor, type CLViewer } from "./cl-author";
 import { useCurrentCL } from "./cl-route";
@@ -92,13 +92,15 @@ function InlineComposer({ cl }: { cl: CL }) {
   const [filePath, setFilePath] = useState(cl.files[0]?.path ?? "");
   const [line, setLine] = useState("1");
   const [body, setBody] = useState("");
+  const [bodyJson, setBodyJson] = useState<string | undefined>(undefined);
   const queryClient = useQueryClient();
   const post = useMutation({
     mutationFn: () => megaPost<InlineComment>(["cls", String(cl.number), "inline-comments"], {
-      filePath: filePath.trim(), line: Number(line), body: body.trim(),
+      filePath: filePath.trim(), line: Number(line), body: body.trim(), bodyJson,
     }),
     onSuccess: () => {
       setBody("");
+      setBodyJson(undefined);
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.clInlineComments(cl.number) });
     },
   });
@@ -117,7 +119,21 @@ function InlineComposer({ cl }: { cl: CL }) {
           <input data-mega-cls="inline-line" type="number" min={1} value={line} onChange={(e) => setLine(e.target.value)} required />
         </label>
         <div className={styles.full}>{labels.inlineSection.body}
-          <MarkdownComposer aria-label={labels.inlineSection.body} data-mega-cls="inline-body" value={body} onChange={setBody} placeholder={labels.inlineSection.body} />
+          <div style={{ background: "var(--mega-bg)", border: "1px solid var(--mega-border)", borderRadius: "var(--mega-control-radius)", marginTop: 4, padding: "6px 10px" }}>
+            <RoamComposer
+              aria-label={labels.inlineSection.body}
+              data-mega-cls="inline-body"
+              minHeight={84}
+              onChange={setBody}
+              onChangePayload={(payload) => setBodyJson(payload.lexicalJson)}
+              onSend={() => {
+                if (body.trim() && filePath.trim() && Number.isInteger(Number(line)) && Number(line) > 0) post.mutate();
+              }}
+              placeholder={labels.inlineSection.body}
+              sendMode="mod-enter"
+              value={body}
+            />
+          </div>
         </div>
         {post.isError && <p className={styles.feedback} role="alert">{labels.activity.postError}</p>}
         <button className={styles.formButton} data-mega-cls="inline-submit" disabled={post.isPending || !body.trim()} type="submit">
@@ -136,6 +152,7 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
   const [scope, setScope] = useState<DiscussionFilter>("all");
   const [newestFirst, setNewestFirst] = useState(false);
   const [draft, setDraft] = useState("");
+  const [draftJson, setDraftJson] = useState<string | undefined>(undefined);
   const [showAll, setShowAll] = useState(false);
   const [target, setTarget] = useState("");
   const comments = useQuery({
@@ -147,9 +164,11 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
     queryFn: () => megaGet<InlineComment[]>(["cls", String(cl.number), "inline-comments"]),
   });
   const post = useMutation({
-    mutationFn: (body: string) => megaPost<CLComment>(["cls", String(cl.number), "comments"], { body }),
+    mutationFn: (payload: { body: string; bodyJson?: string }) =>
+      megaPost<CLComment>(["cls", String(cl.number), "comments"], payload),
     onSuccess: () => {
       setDraft("");
+      setDraftJson(undefined);
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.clComments(cl.number) });
     },
   });
@@ -174,6 +193,10 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
       const thread = el.closest("details");
       if (thread) thread.open = true;
       el.scrollIntoView({ block: "center" });
+      el.setAttribute("data-mega-highlighted", "true");
+      window.setTimeout(() => {
+        el.removeAttribute("data-mega-highlighted");
+      }, 3000);
       setTarget("");
     } else if (
       comments.data?.some((c) => `comment-${c.id}` === target) ||
@@ -233,10 +256,10 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
           const body = (
             <>
               <Author viewer={viewer} user={entry.author} at={entry.createdAt} dateFormat={dateFormat} />
-              <div className={styles.body}><MarkdownContent text={markdownFromCommentBody(entry.body)} /></div>
+              <div className={styles.body}><RoamContentView bodyJson={"bodyJson" in entry ? entry.bodyJson : undefined} text={markdownFromCommentBody(entry.body)} /></div>
               {isInline && entry.replies.map((reply) => <div className={styles.reply} id={`comment-${reply.id}`} key={reply.id}>
                 <Author viewer={viewer} user={reply.author} at={reply.createdAt} dateFormat={dateFormat} />
-                <div className={styles.body}><MarkdownContent text={markdownFromCommentBody(reply.body)} /></div>
+                <div className={styles.body}><RoamContentView text={markdownFromCommentBody(reply.body)} /></div>
               </div>)}
             </>
           );
@@ -257,11 +280,26 @@ function Discussion({ cl, dateFormat, viewer }: { cl: CL; dateFormat: Intl.DateT
       </button>}
       <form className={styles.composer} onSubmit={(event) => {
         event.preventDefault();
-        if (draft.trim()) post.mutate(draft.trim());
+        if (draft.trim()) post.mutate({ body: draft.trim(), bodyJson: draftJson });
       }}>
         <span>{activity.add}</span>
-        <MarkdownComposer id="cl-comment-draft" data-mega-cls="comment-input" onChange={setDraft}
-          placeholder={activity.add} value={draft} />
+        <div style={{ background: "var(--mega-bg)", border: "1px solid var(--mega-border)", borderRadius: "var(--mega-control-radius)", padding: "6px 10px" }}>
+          <RoamComposer
+            data-mega-cls="comment-input"
+            id="cl-comment-draft"
+            minHeight={88}
+            onChange={setDraft}
+            onChangePayload={(payload) => setDraftJson(payload.lexicalJson)}
+            onSend={(payload) => {
+              if (payload.markdown.trim() && !post.isPending) {
+                post.mutate({ body: payload.markdown.trim(), bodyJson: payload.lexicalJson });
+              }
+            }}
+            placeholder={activity.add}
+            sendMode="mod-enter"
+            value={draft}
+          />
+        </div>
         {post.isError && <p className={styles.feedback} role="alert">{activity.postError}</p>}
         <button className={styles.formButton} data-mega-cls="comment-submit" disabled={post.isPending || !draft.trim()} type="submit">
           {post.isPending ? labels.composer.submitting : labels.composer.submit}
@@ -292,7 +330,7 @@ export default function CLConversationPage() {
           <h2 className={styles.subheading}>{labels.description.badge}</h2>
           <Author viewer={session?.user} user={cl.author} at={cl.createdAt} dateFormat={dateFormat} />
         </header>
-        {descriptionText ? <div className={styles.body}><MarkdownContent text={descriptionText} /></div> : <p className={styles.empty}>{labels.description.empty}</p>}
+        {descriptionText ? <div className={styles.body}><RoamContentView text={descriptionText} /></div> : <p className={styles.empty}>{labels.description.empty}</p>}
       </section>
       <CommitActivity number={cl.number} key={cl.publicId} />
       <Discussion cl={cl} viewer={session?.user} dateFormat={dateFormat} key={`discussion-${cl.publicId}`} />

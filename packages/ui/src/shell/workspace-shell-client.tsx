@@ -31,6 +31,8 @@ export interface WorkspaceShellClientProps {
   paletteLabels: WorkspaceCommandPaletteLabels
   /** Fully-built `<WorkspaceRail .../>` — the caller owns its data wiring. */
   rail: ReactElement
+  /** Optional rightmost companion panel (e.g. online users list). */
+  rightPanel?: ReactNode
   sessionGuardLabels: SessionGuardLabels
   signinHref: string
   useSearchResults(query: string): PaletteSearchState
@@ -44,6 +46,7 @@ export function WorkspaceShellClient({
   onRedirect,
   paletteLabels,
   rail,
+  rightPanel,
   sessionGuardLabels,
   signinHref,
   useSearchResults,
@@ -56,7 +59,7 @@ export function WorkspaceShellClient({
       onRedirect={onRedirect}
       signinHref={signinHref}
     >
-      <WorkspaceShell rail={rail}>{children}</WorkspaceShell>
+      <WorkspaceShell rail={rail} rightPanel={rightPanel}>{children}</WorkspaceShell>
       <WorkspaceCommandPalette
         labels={paletteLabels}
         onNavigate={onNavigate}

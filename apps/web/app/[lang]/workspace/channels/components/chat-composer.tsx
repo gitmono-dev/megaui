@@ -1,31 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer, type RoamComposerHandle, type RoamComposerPayload } from "@/components/roam-composer";
+
+const EMPTY_PAYLOAD: RoamComposerPayload = { markdown: "", lexicalJson: "", isEmpty: true };
 
 export function ChatComposer({
   disabled,
+  hint,
   onSend,
   placeholder,
   sendAriaLabel,
   testId = "composer",
 }: {
   disabled?: boolean;
-  onSend: (body: string) => void | Promise<void>;
+  hint?: string;
+  onSend: (body: string, bodyJson?: string) => void | Promise<void>;
   placeholder: string;
   sendAriaLabel: string;
   testId?: string;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<RoamComposerPayload>(EMPTY_PAYLOAD);
+  const composerRef = useRef<RoamComposerHandle>(null);
 
-  const submit = async () => {
-    const body = draft.trim();
-    if (!body || disabled) return;
+  const submit = async (override?: RoamComposerPayload) => {
+    const payload = override ?? draft;
+    const body = payload.markdown.trim();
+    if ((!body && payload.isEmpty) || disabled) return;
     try {
-      await onSend(body);
-      setDraft("");
+      await onSend(body || " ", payload.lexicalJson || undefined);
+      composerRef.current?.clear();
+      setDraft(EMPTY_PAYLOAD);
     } catch {
       // Keep draft so the user can retry after a failed send.
     }
@@ -41,33 +48,52 @@ export function ChatComposer({
       style={{
         borderTop: `1px solid ${MEGA_TOKENS.border}`,
         display: "flex",
-        gap: MEGA_SPACING_TOKENS[8],
+        flexDirection: "column",
+        gap: MEGA_SPACING_TOKENS[4],
         paddingTop: MEGA_SPACING_TOKENS[8],
       }}
     >
-      <div style={{ flex: 1, minWidth: 0 }}><MarkdownComposer
-        aria-label={placeholder}
-        data-mega-chat={`${testId}-input`}
-        disabled={disabled}
-        onChange={setDraft}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            void submit();
-          }
-        }}
-        placeholder={placeholder}
-        minHeight={64}
-        value={draft}
-      /></div>
-      <button
-        aria-label={sendAriaLabel}
-        data-mega-chat={`${testId}-send`}
-        disabled={disabled || !draft.trim()}
-        type="submit"
-      >
-        {sendAriaLabel}
-      </button>
+      <div style={{ alignItems: "flex-end", display: "flex", gap: MEGA_SPACING_TOKENS[8] }}>
+        <div
+          style={{
+            background: MEGA_TOKENS.bg,
+            border: `1px solid ${MEGA_TOKENS.border}`,
+            borderRadius: "var(--mega-control-radius)",
+            flex: 1,
+            minWidth: 0,
+            padding: "4px 10px",
+          }}
+        >
+          <RoamComposer
+            aria-label={placeholder}
+            compact
+            composerRef={composerRef}
+            data-mega-chat={`${testId}-input`}
+            disabled={disabled}
+            minHeight={36}
+            onChangePayload={setDraft}
+            onSend={(payload) => {
+              void submit(payload);
+            }}
+            placeholder={placeholder}
+            sendMode="enter"
+            value={draft.markdown}
+          />
+        </div>
+        <button
+          aria-label={sendAriaLabel}
+          data-mega-chat={`${testId}-send`}
+          disabled={disabled || (draft.isEmpty && !draft.markdown.trim())}
+          type="submit"
+        >
+          {sendAriaLabel}
+        </button>
+      </div>
+      {hint ? (
+        <span style={{ color: MEGA_TOKENS.muted, fontSize: "12px", lineHeight: 1.3 }}>
+          {hint}
+        </span>
+      ) : null}
     </form>
   );
 }

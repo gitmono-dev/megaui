@@ -1,4 +1,4 @@
-/* FIX-RO-02: paper-like visual grammar for the document-preset mega-block tree. */
+/* FIX-RO-02: paper-like Roam visual grammar for the document-preset mega-block tree. */
 [data-mega-content="outliner"] {
   --mega-outliner-bullet: #384a55;
   --mega-outliner-bullet-size: 5px;
@@ -8,10 +8,43 @@
   --mega-outliner-ordered-leading: 28px;
   --mega-outliner-todo-leading: 34px;
   --mega-outliner-todo-ordered-leading: 54px;
-  color: #283744;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
-  font-size: 14px;
-  line-height: 22px;
+  color: var(--mega-text);
+  font-family: var(--mega-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
+  font-size: var(--mega-doc-font-size, 14px);
+  line-height: var(--mega-doc-line-height, 22px);
+}
+
+.dark [data-mega-content="outliner"] {
+  --mega-outliner-bullet: #8a9ba8;
+  --mega-outliner-guide: #30404d;
+}
+
+/* Headless Roam composer variant for Chat, Channel, Issue, and CL inputs (same font/size as Doc). */
+[data-mega-content="outliner"][data-mega-content-headless="true"] {
+  min-width: 0;
+  position: relative;
+}
+
+[data-mega-content="outliner"][data-mega-content-headless="true"] [data-mega-content="content-editable"] {
+  padding: 4px 0;
+}
+
+[data-mega-content="outliner"][data-mega-content-headless="true"] [data-mega-docs="empty-block-hint"] {
+  top: 7px;
+}
+
+[data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-block]:not([data-mega-content="reader"] *) {
+  min-height: 24px;
+  padding-left: 18px;
+}
+
+[data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-block]:not([data-mega-content="reader"] *)::before {
+  left: 5px;
+  top: 10px;
+}
+
+[data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-docs="empty-block-hint"] {
+  left: 18px;
 }
 
 /* Bold uses the strong element. Italic and strikethrough need classes: a bold-italic
@@ -419,6 +452,10 @@
   width: var(--mega-outliner-bullet-size);
 }
 
+.dark [data-mega-content="outliner"] [data-mega-block][data-collapsed="true"]:has(> [data-mega-block], > [data-mega-leaf-block="code"], > hr[data-block-id]):not([data-mega-content="reader"] *)::before {
+  box-shadow: 0 0 0 4px #30404d;
+}
+
 [data-mega-content="outliner"] [data-mega-block][data-collapsed="true"]:has(> [data-mega-block], > [data-mega-leaf-block="code"], > hr[data-block-id]):not([data-mega-content="reader"] *)::before {
   box-shadow: 0 0 0 4px #d8e1e7;
 }
@@ -562,7 +599,8 @@
 }
 
 [data-mega-content="outliner"] [data-mega-content="embed-outline-preview"] {
-  background: #eaf0f4;
+  background: var(--mega-subtle);
+  border-radius: var(--mega-radius-sm);
   box-sizing: border-box;
   min-height: var(--mega-outliner-leading);
   padding: 4px 12px;
@@ -749,17 +787,26 @@
   text-decoration: underline;
 }
 
-/* Match Roam's blue page titles and muted brackets in both document surfaces. */
+/* Match Roam's blue page titles, muted brackets, and highlightable @mentions. */
 :where([data-mega-content="outliner"], [data-mega-content="reader"]) :where([data-mega-content="ref"], [data-mega-content="ref-unresolved"])[data-ref-kind="doc"]:not([data-ref-notation="tag"]) {
   color: var(--mega-doc-link);
 }
 
+:where([data-mega-content="outliner"], [data-mega-content="reader"]) :where([data-mega-content="ref"], [data-mega-content="ref-unresolved"])[data-ref-kind="user"] {
+  background: var(--mega-accent-tint-10);
+  border-radius: 3px;
+  color: var(--mega-accent);
+  font-weight: 500;
+  padding: 0 3px;
+}
+
 [data-mega-content="ref-bracket"] {
-  color: #a7b6c2;
+  color: var(--mega-muted);
+  opacity: 0.72;
 }
 
 :where([data-mega-content="ref"], [data-mega-content="ref-unresolved"])[data-ref-notation="tag"] {
-  color: #a7b6c2;
+  color: var(--mega-muted);
   font-weight: 400;
 }
 

@@ -28,45 +28,51 @@ function newCommentId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 }
 
-function unpackPlainBody(raw: unknown): string | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const text = (raw as { text?: unknown }).text;
-  return typeof text === "string" && text.length > 0 ? text : undefined;
+function unpackCommentBody(raw: unknown): { body?: string; bodyJson?: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const record = raw as { text?: unknown; bodyJson?: unknown };
+  return {
+    body: typeof record.text === "string" && record.text.length > 0 ? record.text : undefined,
+    bodyJson: typeof record.bodyJson === "string" && record.bodyJson.length > 0 ? record.bodyJson : undefined,
+  };
 }
 
-async function readPlainBody(
+async function readCommentBody(
   database: Database,
   containerType: string,
   containerId: string,
-): Promise<string | undefined> {
+): Promise<{ body?: string; bodyJson?: string }> {
   const [row] = await database
     .select({ bodyJson: megaContent.bodyJson })
     .from(megaContent)
     .where(and(eq(megaContent.containerType, containerType), eq(megaContent.containerId, containerId)))
     .limit(1);
-  return row ? unpackPlainBody(row.bodyJson) : undefined;
+  return row ? unpackCommentBody(row.bodyJson) : {};
 }
 
-async function upsertPlainBody(
+async function upsertCommentBody(
   tx: Database,
   containerType: string,
   containerId: string,
   text: string,
   now: Date,
+  lexicalJson?: string,
 ): Promise<void> {
+  const payload: Record<string, unknown> = { text };
+  if (lexicalJson?.trim()) payload.bodyJson = lexicalJson;
   await tx
     .insert(megaContent)
     .values({
       containerType,
       containerId,
-      bodyJson: { text },
+      bodyJson: payload,
       bodyFormatVersion: 1,
       createdAt: now,
       updatedAt: now,
     })
     .onConflictDoUpdate({
       target: [megaContent.containerType, megaContent.containerId],
-      set: { bodyJson: { text }, updatedAt: now },
+      set: { bodyJson: payload, updatedAt: now },
     });
 }
 
@@ -106,12 +112,13 @@ export async function listDocComments(
     rows.map(async (row) => {
       const publicUsers = await resolvePublicProfiles(database, [row.authorId]);
       const author = publicUsers.get(row.authorId) ?? fallbackPublicProfile(row.authorId);
-      const body = (await readPlainBody(database, megaContentContainerTypes.DOC_COMMENT, row.id)) ?? "";
+      const { body = "", bodyJson } = await readCommentBody(database, megaContentContainerTypes.DOC_COMMENT, row.id);
       return {
         id: row.id,
         docId: row.docId,
         author,
         body,
+        ...(bodyJson ? { bodyJson } : {}),
         createdAt: row.createdAt.toISOString(),
         reactions: [],
       } satisfies DocComment;
@@ -125,6 +132,7 @@ export async function addDocComment(
   docId: string,
   body: string,
   actorUserId: string | null | undefined,
+  bodyJson?: string,
 ): Promise<DocComment> {
   await acl.assert(docId, actorUserId, "read");
   await assertLiveDocument(database, docId);
@@ -139,6 +147,7 @@ export async function addDocComment(
   }
   const now = new Date();
   const id = newCommentId("doc_comment");
+  const normalizedJson = bodyJson?.trim() || undefined;
 
   await database.transaction(async (tx) => {
     await tx.insert(megaDocComments).values({
@@ -148,7 +157,7 @@ export async function addDocComment(
       reactions: [],
       createdAt: now,
     });
-    await upsertPlainBody(tx, megaContentContainerTypes.DOC_COMMENT, id, trimmedBody, now);
+    await upsertCommentBody(tx, megaContentContainerTypes.DOC_COMMENT, id, trimmedBody, now, normalizedJson);
   });
 
   const publicUsers = await resolvePublicProfiles(database, [authorId]);
@@ -159,6 +168,7 @@ export async function addDocComment(
     docId,
     author,
     body: trimmedBody,
+    ...(normalizedJson ? { bodyJson: normalizedJson } : {}),
     createdAt: now.toISOString(),
     reactions: [],
   };

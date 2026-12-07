@@ -52,9 +52,16 @@ import { EmbedRenderer } from "../reader/embed-renderer";
 import { $selectFollowingMegaBlock } from "./commands";
 import { EditorBlockReferenceChip } from "./block-reference-chip";
 
-/** Fixed workspace base for editor chips (route resolution is a UI-07 reader concern). */
+/** Fixed workspace base fallback for editor chips; overridden by EditorWorkspaceBaseContext. */
 const EDITOR_WORKSPACE_BASE = "/workspace";
+export const EditorWorkspaceBaseContext = React.createContext<string>(EDITOR_WORKSPACE_BASE);
 const EMBED_MACRO = new RegExp(`^\\{\\{\\[\\[embed\\]\\]:\\s*\\(\\((${BLOCK_ID_SOURCE})\\)\\)\\}\\}$`);
+
+function EditorRefChip({ refValue, nodeKey }: { readonly refValue: RefNodeValue; readonly nodeKey: string }) {
+  const workspaceBase = React.useContext(EditorWorkspaceBaseContext);
+  const contract = refExportContract(refValue, { workspaceBase });
+  return <ReferenceChip contract={contract} nodeKey={nodeKey} refTitle={refValue.targetTitle} notation={refValue.notation} />;
+}
 
 /** CE-40: `[[wikilink]]` / entity reference chip. */
 export class EditorRefNode extends RefNode {
@@ -80,10 +87,9 @@ export class EditorRefNode extends RefNode {
   }
 
   decorate(): React.JSX.Element {
-    const contract = refExportContract(this.__ref, { workspaceBase: EDITOR_WORKSPACE_BASE });
     return (
       <span data-mega-content-chip="ref">
-        <ReferenceChip contract={contract} nodeKey={this.getKey()} refTitle={this.__ref.targetTitle} notation={this.__ref.notation} />
+        <EditorRefChip refValue={this.__ref} nodeKey={this.getKey()} />
       </span>
     );
   }

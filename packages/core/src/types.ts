@@ -101,7 +101,8 @@ export const MEGA_ISSUE_STATES = ['open', 'closed'] as const
 export type IssueState = typeof MEGA_ISSUE_STATES[number]
 
 export const MEGA_ISSUE_PRIORITIES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const
-export type IssuePriority = typeof MEGA_ISSUE_PRIORITIES[number]
+export type BuiltinIssuePriority = typeof MEGA_ISSUE_PRIORITIES[number]
+export type IssuePriority = BuiltinIssuePriority | (string & {})
 
 /** `string & {}` keeps the @me sentinel visible to editor completions. */
 export type FilterActor = '@me' | (string & {})
@@ -149,17 +150,78 @@ export interface Reaction {
 }
 
 export const ISSUE_TYPES = ['task', 'bug', 'feature'] as const
-export type IssueType = typeof ISSUE_TYPES[number]
+export type BuiltinIssueType = typeof ISSUE_TYPES[number]
+export type IssueType = BuiltinIssueType | (string & {})
 export const ISSUE_WORKFLOW_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review'] as const
 export type IssueWorkflowStatus = typeof ISSUE_WORKFLOW_STATUSES[number]
+
+export interface IssueLabelItem {
+  id: string
+  name: string
+  color: string
+  description: string
+  sortOrder: number
+}
+
+export interface IssueTypeItem {
+  id: string
+  key: string
+  name: string
+  color: string
+  description: string
+  sortOrder: number
+}
+
+export interface IssuePriorityItem {
+  id: string
+  key: string
+  name: string
+  color: string
+  description: string
+  rank: number
+  isDefault: boolean
+}
+
+export interface IssueProjectItem {
+  id: string
+  name: string
+  color: string
+  description: string
+  status: 'active' | 'archived'
+  sortOrder: number
+}
+
+export interface IssueMilestoneItem {
+  id: string
+  title: string
+  description: string
+  dueDate?: string | null
+  state: 'open' | 'closed'
+  openIssueCount?: number
+  closedIssueCount?: number
+  progress?: number
+}
+
+export interface IssueMetadataCatalog {
+  labels: readonly IssueLabelItem[]
+  types: readonly IssueTypeItem[]
+  priorities: readonly IssuePriorityItem[]
+  projects: readonly IssueProjectItem[]
+  milestones: readonly IssueMilestoneItem[]
+}
+
+export interface WorkspaceUserPresence extends User {
+  online: boolean
+  isSelf: boolean
+}
 
 export interface IssuePropertiesInput {
   workflowStatus?: IssueWorkflowStatus
   assigneeIds?: string[]
   labels?: string[]
-  issueType?: IssueType
+  issueType?: IssueType | null
   projects?: string[]
-  milestoneTitle?: string
+  milestoneTitle?: string | null
   priority?: IssuePriority
 }
 
@@ -168,6 +230,11 @@ export interface IssuePropertyOptions {
   labels: string[]
   projects: string[]
   milestones: string[]
+  labelItems?: readonly IssueLabelItem[]
+  typeItems?: readonly IssueTypeItem[]
+  priorityItems?: readonly IssuePriorityItem[]
+  projectItems?: readonly IssueProjectItem[]
+  milestoneItems?: readonly IssueMilestoneItem[]
 }
 
 export interface Issue {
@@ -176,6 +243,7 @@ export interface Issue {
   number: number
   title: string
   body?: string
+  bodyJson?: string
   state: IssueState
   workflowStatus?: IssueWorkflowStatus
   priority: IssuePriority
@@ -201,16 +269,18 @@ export interface IssueComment {
   issueNumber: number
   author: User
   body: string
+  bodyJson?: string
   createdAt: ISODateString
   reactions: readonly Reaction[]
 }
 
-/** Doc discussion comment; body is Lexical editor-state JSON. */
+/** Doc discussion comment; body may be Markdown or Lexical editor-state JSON. */
 export interface DocComment {
   id: string
   docId: string
   author: User
   body: string
+  bodyJson?: string
   createdAt: ISODateString
   reactions: readonly Reaction[]
 }
@@ -325,6 +395,7 @@ export interface CLComment {
   clNumber: number
   author: User
   body: string
+  bodyJson?: string
   createdAt: ISODateString
   reactions: readonly Reaction[]
 }
@@ -675,6 +746,7 @@ export interface ChatMessage {
   botAttribution?: BotAttribution
   /** Lexical editor-state JSON (write surface). */
   body?: string
+  bodyJson?: string
   segments: readonly ChatSegment[]
   reactions: readonly Reaction[]
   createdAt: ISODateString

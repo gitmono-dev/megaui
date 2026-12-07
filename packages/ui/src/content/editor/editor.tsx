@@ -23,7 +23,9 @@
 
 import * as React from "react";
 import { useEffect, useMemo, useRef } from "react";
-import { COMMAND_PRIORITY_HIGH, KEY_ENTER_COMMAND } from "lexical";
+import { $createLinkNode } from "@lexical/link";
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from "lexical";
+import { $createMegaBlock, $isMegaBlockNode, generateBlockId } from "@megaui/content";
 import { LexicalComposer, type InitialConfigType } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -35,13 +37,15 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
-import { CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
+import { $megaCodeBlockFromNode, CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
 import { OutlinePastePlugin } from "./plugins/outline-paste";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
 import { TagReferencesPlugin } from "../tag-references";
-import { EditorRefNode } from "./nodes";
+import { EditorRefNode, EditorWorkspaceBaseContext } from "./nodes";
+import { $selectFollowingMegaBlock } from "./commands";
+import { $createEditorImageNode } from "./image-node";
 import { OrderedListIndexPlugin } from "./ordered-list";
 import { WikilinksPlugin, type WikilinkCandidate, type WikilinksPluginLabels } from "./plugins/wikilinks";
 import { BlockRefsPlugin, type BlockRefCandidate, type BlockRefsPluginLabels } from "./plugins/block-refs";
@@ -60,11 +64,15 @@ function isSafeHref(url: string): boolean {
 }
 
 function MegaContentEditable({
+  contentEditableProps,
   editable,
+  minHeight = 240,
   onAutoSave,
   placeholder,
 }: {
+  contentEditableProps?: Record<string, string | undefined>;
   editable: boolean;
+  minHeight?: number | string;
   onAutoSave?: (bodyJSON: string) => void;
   placeholder: string;
 }) {
@@ -112,11 +120,12 @@ function MegaContentEditable({
   return (
     <div onInputCapture={scheduleSave} onKeyUpCapture={scheduleSave}>
       <ContentEditable
-        aria-label={placeholder}
+        {...contentEditableProps}
+        aria-label={contentEditableProps?.["aria-label"] ?? placeholder}
         aria-readonly={!editable}
         className="mega-doc-edit-surface"
         data-mega-content="content-editable"
-        style={{ minHeight: 240 }}
+        style={{ minHeight }}
       />
     </div>
   );
@@ -138,23 +147,126 @@ function EditorChangePlugin({ onChange }: { onChange: (body: string) => void }) 
   return null;
 }
 
-/** ADR-CE-07: chat preset sends on Cmd/Ctrl+Enter instead of splitting blocks. */
-function ChatSendPlugin({ onSend }: { onSend: (bodyJSON: string) => void }) {
+/** ADR-CE-07: sends on Enter (chat/channel) or Cmd/Ctrl+Enter depending on sendMode. */
+function ChatSendPlugin({
+  onSend,
+  sendMode = "mod-enter",
+}: {
+  onSend: (bodyJSON: string) => void;
+  sendMode?: "enter" | "mod-enter";
+}) {
   const [editor] = useLexicalComposerContext();
+  const onSendRef = useRef(onSend);
+  onSendRef.current = onSend;
   useEffect(() => {
+    const priority = sendMode === "enter" ? COMMAND_PRIORITY_NORMAL : COMMAND_PRIORITY_HIGH;
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
+        if (event?.isComposing) return false;
+        if (sendMode === "enter") {
+          if (event?.shiftKey || event?.ctrlKey || event?.metaKey || event?.altKey) {
+            return false;
+          }
+          if (typeof document !== "undefined" && document.querySelector('[data-mega-typeahead="open"]')) {
+            return false;
+          }
+          const inCodeBlock = editor.getEditorState().read(() => {
+            const selection = $getSelection();
+            return $isRangeSelection(selection) && $megaCodeBlockFromNode(selection.anchor.getNode()) !== null;
+          });
+          if (inCodeBlock) return false;
+          event?.preventDefault();
+          onSendRef.current(JSON.stringify(editor.getEditorState().toJSON()));
+          return true;
+        }
         if (!event?.metaKey && !event?.ctrlKey) {
           return false;
         }
         event.preventDefault();
-        onSend(JSON.stringify(editor.getEditorState().toJSON()));
+        onSendRef.current(JSON.stringify(editor.getEditorState().toJSON()));
         return true;
       },
-      COMMAND_PRIORITY_HIGH,
+      priority,
     );
-  }, [editor, onSend]);
+  }, [editor, sendMode]);
+  return null;
+}
+
+function EditorClearPlugin({ register }: { register?: (clear: () => void) => void }) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    register?.(() => {
+      editor.update(() => {
+        const root = $getRoot();
+        root.clear();
+        const block = $createMegaBlock("text", generateBlockId());
+        root.append(block);
+        block.selectStart();
+      });
+    });
+  }, [editor, register]);
+  return null;
+}
+
+function EditorActionsPlugin({
+  registerActions,
+}: {
+  registerActions?: (actions: {
+    focus(): void;
+    insertImage(src: string, alt: string): void;
+    insertLink(label: string, url: string): void;
+  }) => void;
+}) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    registerActions?.({
+      focus: () => editor.focus(),
+      insertImage: (src: string, alt: string) => {
+        editor.update(() => {
+          const root = $getRoot();
+          const selection = $getSelection();
+          let targetBlock = $isRangeSelection(selection)
+            ? selection.anchor.getNode()
+            : root.getLastChild();
+          while (targetBlock && !$isMegaBlockNode(targetBlock)) {
+            targetBlock = targetBlock.getParent();
+          }
+          const block = $isMegaBlockNode(targetBlock) ? targetBlock : $createMegaBlock("text", generateBlockId());
+          if (!block.isAttached()) root.append(block);
+          block.append($createEditorImageNode({ src, alt }));
+          $selectFollowingMegaBlock(block);
+        });
+      },
+      insertLink: (label: string, url: string) => {
+        editor.update(() => {
+          const root = $getRoot();
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) {
+            const link = $createLinkNode(url);
+            link.append($createTextNode(label));
+            selection.insertNodes([link, $createTextNode(" ")]);
+            return;
+          }
+          const last = root.getLastChild();
+          const block = $isMegaBlockNode(last) ? last : $createMegaBlock("text", generateBlockId());
+          if (!block.isAttached()) root.append(block);
+          const link = $createLinkNode(url);
+          link.append($createTextNode(label));
+          block.append(link);
+          block.selectEnd();
+        });
+      },
+    });
+  }, [editor, registerActions]);
+  return null;
+}
+
+function EditorAutoFocusPlugin({ autoFocus }: { autoFocus?: boolean }) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    if (autoFocus) editor.focus();
+  }, [autoFocus, editor]);
   return null;
 }
 
@@ -187,7 +299,31 @@ export interface MegaContentEditorProps {
   history?: boolean;
   /** Exposes a stable state reader for container-level input orchestration. */
   registerStateReader?: (readStateJSON: () => string) => void;
+  /** Exposes a helper to reset the editor to a clean starter block. */
+  registerClear?: (clear: () => void) => void;
+  /** Exposes focus / insertImage / insertLink actions without requiring caller Lexical imports. */
+  registerActions?: (actions: {
+    focus(): void;
+    insertImage(src: string, alt: string): void;
+    insertLink(label: string, url: string): void;
+  }) => void;
   onSend?: (bodyJSON: string) => void;
+  /** Enter behavior when `onSend` is provided (`mod-enter` default; `enter` sends on Enter and Shift+Enter splits). */
+  sendMode?: "enter" | "mod-enter";
+  /** Renders without full-document padding; pairs with `[data-mega-content="outliner"]`. */
+  headless?: boolean;
+  /** Compact inline bullet spacing for chat/comment composers. */
+  compact?: boolean;
+  /** Explicit minHeight for ContentEditable (default 240). */
+  minHeight?: number | string;
+  /** Disables editing even in local mode. */
+  disabled?: boolean;
+  /** Focus editor on mount. */
+  autoFocus?: boolean;
+  /** Workspace URL prefix for @user / [[doc]] / #issue / !cl reference chips. */
+  workspaceBase?: string;
+  /** Extra DOM attributes (e.g. `id`, `data-mega-chat`, `aria-label`) forwarded to ContentEditable. */
+  contentEditableProps?: Record<string, string | undefined>;
   /**
    * When set, resolved via `resolveCollabMode`: `url` unset → local/editable (AC4); `url`
    * set but `token`/`documentName` missing → read-only, fail-closed (AC2); all three
@@ -218,25 +354,35 @@ export interface MegaContentEditorProps {
 
 /** CE-32: preset-driven block-tree editor. */
 export function MegaContentEditor({
+  autoFocus,
   children,
   collab,
+  compact,
+  contentEditableProps,
+  disabled,
+  headless,
   initialStateJSON,
+  minHeight,
   onAutoSave,
   onChange,
   history = true,
   onTypingChange,
+  registerActions,
+  registerClear,
   registerStateReader,
   onSend,
   placeholder,
   preset,
+  sendMode,
   wikilinks,
   blockRefs,
   embeds,
+  workspaceBase,
 }: MegaContentEditorProps) {
   const config = useMemo(() => getContentPresetConfig(preset), [preset]);
   const collabMode = useMemo(() => resolveCollabMode(collab), [collab]);
   const collabActive = collabMode === "collab";
-  const readOnly = collabMode === "readonly";
+  const readOnly = collabMode === "readonly" || Boolean(disabled);
 
   const initialConfig = useMemo<InitialConfigType>(
     () => ({
@@ -259,19 +405,22 @@ export function MegaContentEditor({
   );
 
   const editorTree = (
+    <EditorWorkspaceBaseContext.Provider value={workspaceBase ?? "/workspace"}>
     <LexicalComposer key={`mega-content-editor-${preset}-${collabMode}-${collabActive ? collab?.documentName : ""}`} initialConfig={initialConfig}>
       <div
         className="mega-doc-typography"
         data-mega-content="editor"
-        data-mega-content-preset={preset}
         data-mega-content-collab-mode={collabMode}
+        data-mega-content-compact={compact ? "true" : undefined}
+        data-mega-content-headless={headless ? "true" : undefined}
+        data-mega-content-preset={preset}
       >
         <RichTextPlugin
           contentEditable={
-            <MegaContentEditable editable={!readOnly} onAutoSave={readOnly ? undefined : onAutoSave} placeholder={placeholder} />
+            <MegaContentEditable contentEditableProps={contentEditableProps} editable={!readOnly} minHeight={minHeight} onAutoSave={readOnly ? undefined : onAutoSave} placeholder={placeholder} />
           }
           ErrorBoundary={LexicalErrorBoundary}
-          placeholder={<div aria-hidden="true">{placeholder}</div>}
+          placeholder={headless ? null : <div aria-hidden="true">{placeholder}</div>}
         />
         {collabActive || readOnly || !history ? null : <HistoryPlugin />}
         <TagReferencesPlugin nodeClass={EditorRefNode} />
@@ -299,12 +448,16 @@ export function MegaContentEditor({
         {blockRefs && !readOnly ? <BlockRefsPlugin labels={blockRefs.labels} search={blockRefs.search} /> : null}
         {embeds && !readOnly ? <EmbedsPlugin labels={embeds.labels} search={embeds.search} /> : null}
         {registerStateReader ? <EditorStateReaderPlugin register={registerStateReader} /> : null}
+        {registerClear ? <EditorClearPlugin register={registerClear} /> : null}
+        {registerActions ? <EditorActionsPlugin registerActions={registerActions} /> : null}
+        {autoFocus && !readOnly ? <EditorAutoFocusPlugin autoFocus={autoFocus} /> : null}
         {onChange ? <EditorChangePlugin onChange={onChange} /> : null}
-        {onSend && !readOnly ? <ChatSendPlugin onSend={onSend} /> : null}
+        {onSend && !readOnly ? <ChatSendPlugin onSend={onSend} sendMode={sendMode} /> : null}
         {children}
         </MegaBlockSplitMode>
       </div>
     </LexicalComposer>
+    </EditorWorkspaceBaseContext.Provider>
   );
 
   if (collabActive) {

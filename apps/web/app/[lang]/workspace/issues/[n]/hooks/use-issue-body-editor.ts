@@ -20,15 +20,18 @@ export function useIssueBodyEditor({
   const queryClient = useQueryClient();
   const [editingBody, setEditingBody] = useState(false);
   const [bodyDraft, setBodyDraft] = useState("");
+  const [bodyJsonDraft, setBodyJsonDraft] = useState<string | undefined>(undefined);
   const [bodySaveState, setBodySaveState] = useState<IssueBodySaveState>("idle");
   const saveBodyMutation = useMutation({
-    mutationFn: (body: string) =>
-      megaPost<{ readonly body: string }>(["issues", String(issueNumber), "body"], { body }),
+    mutationFn: (payload: string | { readonly body: string; readonly bodyJson?: string }) => {
+      const normalized = typeof payload === "string" ? { body: payload } : payload;
+      return megaPost<{ readonly body: string; readonly bodyJson?: string }>(["issues", String(issueNumber), "body"], normalized);
+    },
     onMutate: () => setBodySaveState("saving"),
     onSuccess: (payload) => {
       setBodySaveState("saved");
       queryClient.setQueryData<Issue>(megaQueryKeys.issue(issueNumber), (current) =>
-        current ? { ...current, body: payload.body } : current,
+        current ? { ...current, body: payload.body, bodyJson: payload.bodyJson } : current,
       );
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issueBody(issueNumber) });
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issue(issueNumber) });
@@ -47,25 +50,29 @@ export function useIssueBodyEditor({
     const currentBody = issueBody ?? "";
     const handle = window.setTimeout(() => {
       const trimmed = bodyDraft.trim();
-      if (trimmed && trimmed !== currentBody.trim()) persistBodyRef.current(trimmed);
+      if (trimmed && (trimmed !== currentBody.trim() || bodyJsonDraft)) {
+        persistBodyRef.current({ body: trimmed, bodyJson: bodyJsonDraft });
+      }
     }, 2000);
     return () => window.clearTimeout(handle);
-  }, [bodyDraft, editingBody, issueBody]);
+  }, [bodyDraft, bodyJsonDraft, editingBody, issueBody]);
 
-  const changeBody = (value: string) => {
+  const changeBody = (value: string, nextBodyJson?: string) => {
     setBodyDraft(value);
+    if (nextBodyJson !== undefined) setBodyJsonDraft(nextBodyJson);
     setBodySaveState("idle");
   };
   const toggleBodyEditor = () => {
     if (!editingBody) {
       setBodyDraft(issueBody ?? "");
+      setBodyJsonDraft(undefined);
       setBodySaveState("idle");
       setEditingBody(true);
       return;
     }
     const trimmed = bodyDraft.trim();
-    if (trimmed && trimmed !== (issueBody ?? "").trim()) {
-      saveBodyMutation.mutate(trimmed, { onSuccess: () => setEditingBody(false) });
+    if (trimmed && (trimmed !== (issueBody ?? "").trim() || bodyJsonDraft)) {
+      saveBodyMutation.mutate({ body: trimmed, bodyJson: bodyJsonDraft }, { onSuccess: () => setEditingBody(false) });
       return;
     }
     setEditingBody(false);

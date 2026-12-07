@@ -1,4 +1,4 @@
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 interface IssueCommentComposerProps {
@@ -14,6 +14,7 @@ interface IssueCommentComposerProps {
   readonly submittingLabel: string;
   readonly onClose: () => void;
   readonly onCommentChange: (value: string) => void;
+  readonly onCommentJsonChange?: (json: string) => void;
   readonly onReopen: () => void;
   readonly onSubmit: () => void;
 }
@@ -31,6 +32,7 @@ export function IssueCommentComposer({
   submittingLabel,
   onClose,
   onCommentChange,
+  onCommentJsonChange,
   onReopen,
   onSubmit,
 }: IssueCommentComposerProps) {
@@ -38,17 +40,23 @@ export function IssueCommentComposer({
     <section
       data-mega-issues="composer"
       style={{
+        background: MEGA_TOKENS.bg,
         border: `1px solid ${MEGA_TOKENS.border}`,
         borderRadius: MEGA_RADIUS_TOKENS.md,
         marginTop: `calc(${MEGA_SPACING_TOKENS[8]} * 2)`,
-        padding: MEGA_SPACING_TOKENS[8],
+        padding: `${MEGA_SPACING_TOKENS[8]} calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
       }}
     >
-      <MarkdownComposer
+      <RoamComposer
         data-mega-issues="comment-draft"
-        onChange={onCommentChange}
-        placeholder={placeholder}
         minHeight={96}
+        onChange={onCommentChange}
+        onChangePayload={(payload) => onCommentJsonChange?.(payload.lexicalJson)}
+        onSend={() => {
+          if (comment.trim() && !commentPending) onSubmit();
+        }}
+        placeholder={placeholder}
+        sendMode="mod-enter"
         value={comment}
       />
       <div

@@ -2,7 +2,7 @@
 "use client";
 
 import { ShellIcon, type ShellIconName } from "@megaui/ui/shell";
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import type { HomeKpis } from "@/lib/adapter/home";
 
@@ -27,17 +27,16 @@ function StatTile({
     <div
       data-mega-home="kpi"
       style={{
-        background: MEGA_TOKENS.subtle,
-        border: `1px solid ${MEGA_TOKENS.border}`,
-        borderRadius: MEGA_RADIUS_TOKENS.md,
-        padding: MEGA_SPACING_TOKENS[8],
+        background: "transparent",
+        borderLeft: `1px solid ${MEGA_TOKENS.border}`,
+        padding: `4px ${MEGA_SPACING_TOKENS[8]}`,
       }}
     >
       <div data-mega-home="kpi-label" style={{ alignItems: "center", color: MEGA_TOKENS.muted, display: "flex", gap: MEGA_SPACING_TOKENS[6] }}>
         <ShellIcon name={icon} size={14} />
         {label}
       </div>
-      <div data-mega-home="kpi-value" style={{ color: MEGA_TOKENS.text, marginTop: MEGA_SPACING_TOKENS[6] }}>
+      <div data-mega-home="kpi-value" style={{ color: MEGA_TOKENS.text, fontVariantNumeric: "tabular-nums", marginTop: MEGA_SPACING_TOKENS[4] }}>
         {value}
       </div>
     </div>
@@ -49,10 +48,12 @@ export function KpiStrip({ kpis, labels }: { kpis: HomeKpis; labels: KpiStripLab
     <div
       data-mega-home="kpi-strip"
       style={{
+        borderTop: `1px solid ${MEGA_TOKENS.border}`,
         display: "grid",
-        gap: `calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[1]} + ${MEGA_SPACING_TOKENS[1]})`,
-        gridTemplateColumns: "repeat(4, 1fr)",
-        marginTop: `calc(${MEGA_SPACING_TOKENS[8]} * 2 + ${MEGA_SPACING_TOKENS[1]} * 2)`,
+        gap: MEGA_SPACING_TOKENS[8],
+        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+        marginTop: `calc(${MEGA_SPACING_TOKENS[8]} * 2)`,
+        paddingTop: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
       }}
     >
       <StatTile icon="git-pull" label={labels.reviewsRequested} value={kpis.reviewsRequested} />

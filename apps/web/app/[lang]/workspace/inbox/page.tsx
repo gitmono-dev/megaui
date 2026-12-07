@@ -5,7 +5,9 @@
 "use client";
 
 import { WorkspaceLoading } from "../components/workspace-loading";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { NotificationListItem } from "@megaui/ui/composites";
@@ -50,8 +52,28 @@ function hrefFor(notification: EngineNotification, workspaceBase: string): strin
   return `${workspaceBase}/${notification.url}`;
 }
 
+function openLabelFor(
+  notification: EngineNotification,
+  openLabels: Record<string, string | undefined>,
+): string {
+  const fallback = openLabels.issue ?? "Open";
+  if (notification.entityType === "doc" || notification.entityType === "doc_comment") {
+    return openLabels.doc ?? openLabels.mention ?? fallback;
+  }
+  if (notification.entityType === "cl" || notification.entityType === "cl_comment") {
+    return openLabels.review ?? fallback;
+  }
+  if (notification.entityType === "chat_message") {
+    return notification.kind === "dm"
+      ? (openLabels.dm ?? openLabels.mention ?? fallback)
+      : (openLabels.mention ?? openLabels.invite ?? fallback);
+  }
+  return openLabels[notification.kind] ?? fallback;
+}
+
 export default function InboxPage() {
   const { locale, t } = useTranslation();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const inbox = t.workspace.inbox;
   const workspaceBase = `/${locale}/workspace`;
@@ -167,21 +189,48 @@ export default function InboxPage() {
           <p data-mega-inbox="empty">{inbox.list.empty}</p>
         ) : (
           <ul aria-label={inbox.list.listAriaLabel} data-mega-inbox="list">
-            {items.map((item) => (
-              <li data-mega-inbox="row" data-read={item.readAt ? "true" : "false"} key={item.id}>
-                <NotificationListItem
-                  id={item.id}
-                  onSelect={() => {
-                    setSelectedId(item.id);
-                    setReply("");
-                    if (!item.readAt) markReadMutation.mutate(item.id);
-                  }}
-                  read={Boolean(item.readAt)}
-                  timestampLabel={new Date(item.createdAt).toLocaleString()}
-                  title={item.summary}
-                />
-              </li>
-            ))}
+            {items.map((item) => {
+              const targetHref = hrefFor(item, workspaceBase);
+              const openText = openLabelFor(item, inbox.pane.open as Record<string, string>);
+              return (
+                <li data-mega-inbox="row" data-read={item.readAt ? "true" : "false"} key={item.id}>
+                  <NotificationListItem
+                    id={item.id}
+                    onSelect={() => {
+                      if (!item.readAt) markReadMutation.mutate(item.id);
+                      if (item.entityType === "issue" || item.entityType === "cl") {
+                        setSelectedId(item.id);
+                        setReply("");
+                        return;
+                      }
+                      router.push(targetHref);
+                    }}
+                    read={Boolean(item.readAt)}
+                    timestampLabel={new Date(item.createdAt).toLocaleString()}
+                    title={item.summary}
+                    trailing={(
+                      <Link
+                        data-mega-inbox="row-open"
+                        href={targetHref}
+                        onClick={() => {
+                          if (!item.readAt) markReadMutation.mutate(item.id);
+                        }}
+                        style={{
+                          color: MEGA_TOKENS.accent,
+                          fontSize: 12,
+                          fontWeight: 500,
+                          padding: "2px 6px",
+                          textDecoration: "none",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {openText} ↗
+                      </Link>
+                    )}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -208,9 +257,15 @@ export default function InboxPage() {
         ) : (
           <div>
             <h2 data-mega-inbox="pane-title">{selected.summary}</h2>
-            <a data-mega-inbox="pane-open" href={hrefFor(selected, workspaceBase)}>
-              {inbox.pane.open[selected.kind as keyof typeof inbox.pane.open] ?? inbox.pane.open.issue}
-            </a>
+            <Link
+              data-mega-inbox="pane-open"
+              href={hrefFor(selected, workspaceBase)}
+              onClick={() => {
+                if (!selected.readAt) markReadMutation.mutate(selected.id);
+              }}
+            >
+              {openLabelFor(selected, inbox.pane.open as Record<string, string>)}
+            </Link>
             {(selected.entityType === "issue" || selected.entityType === "cl") && entityNumberFrom(selected) ? (
               <form
                 data-mega-inbox="quick-reply"

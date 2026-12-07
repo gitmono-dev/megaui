@@ -2,7 +2,6 @@ export const ENABLED_SETTINGS_SECTIONS = [
   "profile",
   "account-security",
   "ssh-keys",
-  "tokens",
   "appearance",
   "notifications",
   "shortcuts",

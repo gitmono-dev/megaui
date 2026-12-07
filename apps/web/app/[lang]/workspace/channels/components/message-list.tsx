@@ -8,8 +8,8 @@ import { useFixedRowVirtualizer } from "@megaui/ui/file-tree";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { messagePlainText } from "./message-body";
-import { MarkdownComposer } from "@/components/markdown-composer";
-import { MarkdownContent } from "@/components/markdown-content";
+import { RoamComposer, type RoamComposerPayload } from "@/components/roam-composer";
+import { RoamContentView } from "@/components/roam-content-view";
 
 const ROW_HEIGHT = 96;
 const VIRTUALIZE_THRESHOLD = 60;
@@ -49,7 +49,7 @@ export function MessageList({
   jumpToLatestLabel: string;
   listAriaLabel: string;
   messages: readonly ChatMessageModel[];
-  onEdit?: (messageId: string, body: string) => unknown;
+  onEdit?: (messageId: string, body: string, bodyJson?: string) => unknown;
   onOpenThread?: (rootMessageId: string) => void;
   onReaction: (messageId: string, emoji: string) => void;
   reactionAddLabel: string;
@@ -62,6 +62,7 @@ export function MessageList({
   const [showJump, setShowJump] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [draftJson, setDraftJson] = useState<string | undefined>(undefined);
   const virtualize = messages.length >= VIRTUALIZE_THRESHOLD && !messages.some(message => messagePlainText(message).includes("\n"));
 
   const virtualizer = useFixedRowVirtualizer({
@@ -117,25 +118,39 @@ export function MessageList({
     const canEdit = Boolean(onEdit && selfUserId && message.author.id === selfUserId && editLabel);
 
     if (editingId === message.id) {
+      const saveEdit = (payload?: RoamComposerPayload) => {
+        const text = (payload?.markdown ?? draft).trim();
+        const nextJson = payload?.lexicalJson ?? draftJson;
+        if (!text) return;
+        void Promise.resolve(onEdit?.(message.id, text, nextJson)).then(() => {
+          setEditingId(null);
+          setDraft("");
+          setDraftJson(undefined);
+        });
+      };
       return (
         <div data-mega-chat="message-row" data-message-id={message.id} style={{ minHeight: ROW_HEIGHT }}>
-          <MarkdownComposer
-            data-mega-chat="message-edit-input"
-            onChange={setDraft}
-            placeholder={editLabel ?? ""}
-            minHeight={64}
-            value={draft}
-          />
+          <div style={{ background: MEGA_TOKENS.bg, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-control-radius)", padding: "4px 10px" }}>
+            <RoamComposer
+              bodyJson={draftJson}
+              compact
+              data-mega-chat="message-edit-input"
+              minHeight={48}
+              onChangePayload={(payload) => {
+                setDraft(payload.markdown);
+                setDraftJson(payload.lexicalJson);
+              }}
+              onSend={saveEdit}
+              placeholder={editLabel ?? ""}
+              sendMode="enter"
+              value={draft}
+            />
+          </div>
           <div style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8], marginTop: MEGA_SPACING_TOKENS[8] }}>
             <button
               data-mega-chat="message-edit-save"
               disabled={!draft.trim()}
-              onClick={() => {
-                void Promise.resolve(onEdit?.(message.id, draft.trim())).then(() => {
-                  setEditingId(null);
-                  setDraft("");
-                });
-              }}
+              onClick={() => saveEdit()}
               type="button"
             >
               {saveEditLabel}
@@ -145,6 +160,7 @@ export function MessageList({
               onClick={() => {
                 setEditingId(null);
                 setDraft("");
+                setDraftJson(undefined);
               }}
               type="button"
             >
@@ -163,6 +179,7 @@ export function MessageList({
             onClick={() => {
               setEditingId(message.id);
               setDraft(messagePlainText(message));
+              setDraftJson(message.bodyJson);
             }}
             style={{ background: "none", border: "none", color: MEGA_TOKENS.muted, cursor: "pointer", padding: 0 }}
             type="button"
@@ -210,7 +227,7 @@ export function MessageList({
             avatarInitials: message.author.avatarInitials,
             avatarUrl: message.author.avatarUrl,
           }}
-          body={<MarkdownContent text={messagePlainText(message)} />}
+          body={<RoamContentView bodyJson={message.bodyJson} text={messagePlainText(message)} />}
           editedLabel={message.editedAt ? editedLabel : undefined}
           grouped={grouped}
           id={message.id}

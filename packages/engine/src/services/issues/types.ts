@@ -16,8 +16,12 @@ import type { PaginationInput } from "../../context";
 export interface CreateIssueInput extends IssuePropertiesInput {
   title: string;
   packageId?: string;
-  /** Plain-text body (no Lexical/plain-text import pipeline ported yet — see issues.ts diff header). */
   body?: string;
+  bodyJson?: string;
+}
+
+export interface UpdateIssueInput extends IssuePropertiesInput {
+  title?: string;
 }
 
 export interface ListIssuesInput {

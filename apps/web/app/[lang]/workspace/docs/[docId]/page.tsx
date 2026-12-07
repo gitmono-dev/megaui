@@ -129,6 +129,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const [shareOpen, setShareOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
+  const [commentJsonDraft, setCommentJsonDraft] = useState<string | undefined>(undefined);
   const [writerChrome, setWriterChrome] = useState<DocWriterChrome | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [sidePanel, setSidePanel] = useState<SidePanelState | null>(null);
@@ -174,6 +175,28 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     if (!docQuery.isSuccess || currentContext.current !== contextKey) return;
     void megaPost(["docs", docId, "view"]).catch(() => undefined);
   }, [docId, docQuery.isSuccess]);
+
+  useEffect(() => {
+    if (!commentsQuery.isSuccess || typeof window === "undefined") return;
+    const rawHash = window.location.hash.slice(1);
+    if (!rawHash) return;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawHash);
+    } catch {
+      decoded = rawHash;
+    }
+    const targetEl =
+      document.getElementById(decoded) ??
+      document.getElementById(decoded.replace(/^comment-/, ""));
+    if (!(targetEl instanceof HTMLElement)) return;
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetEl.setAttribute("data-mega-highlighted", "true");
+    const timer = window.setTimeout(() => {
+      targetEl.removeAttribute("data-mega-highlighted");
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [commentsQuery.data, commentsQuery.isSuccess]);
 
   const snapshot = useMemo(() => {
     if (!docQuery.data || versionNumber == null || !Number.isFinite(versionNumber)) return undefined;
@@ -262,14 +285,15 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   });
 
   const commentMutation = useMutation({
-    mutationFn: (body: string) => {
+    mutationFn: (payload: string | { body: string; bodyJson?: string }) => {
       assertCurrentContext();
-      return megaPost<DocComment>(["docs", docId, "comments"], { body });
+      return megaPost<DocComment>(["docs", docId, "comments"], typeof payload === "string" ? { body: payload } : payload);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docComments(docId) });
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.doc(docId) });
       setCommentDraft("");
+      setCommentJsonDraft(undefined);
       setToast({ tone: "success", message: detail.comments.commentAdded });
     },
     onError: (error) => {
@@ -666,7 +690,8 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
             locale={locale}
             now={now}
             onDraftChange={setCommentDraft}
-            onSubmit={() => commentMutation.mutate(commentDraft.trim())}
+            onDraftJsonChange={setCommentJsonDraft}
+            onSubmit={() => commentMutation.mutate({ body: commentDraft.trim(), bodyJson: commentJsonDraft })}
             showComposer={canWritePage}
             submitting={commentMutation.isPending}
           />

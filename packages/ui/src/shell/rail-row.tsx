@@ -7,6 +7,7 @@ import { formatRailCount } from "./nav-config"
 
 export interface WorkspaceRailLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> {
   children: ReactNode
+  "data-mega-action"?: string
   "data-mega-shell"?: string
   href: string
 }

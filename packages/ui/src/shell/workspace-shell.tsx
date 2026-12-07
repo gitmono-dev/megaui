@@ -6,9 +6,10 @@ import { MEGA_TOKENS } from "../tokens/mega-tokens"
 export interface WorkspaceShellProps {
   children: ReactNode
   rail: ReactNode
+  rightPanel?: ReactNode
 }
 
-export function WorkspaceShell({ children, rail }: WorkspaceShellProps) {
+export function WorkspaceShell({ children, rail, rightPanel }: WorkspaceShellProps) {
   return (
     <div
       data-mega-shell="workspace"
@@ -18,6 +19,7 @@ export function WorkspaceShell({ children, rail }: WorkspaceShellProps) {
       <div data-mega-shell="workspace-content" style={{ display: "flex", flex: 1, flexDirection: "column", minWidth: 0, overflow: "auto" }}>
         {children}
       </div>
+      {rightPanel}
     </div>
   )
 }

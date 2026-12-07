@@ -9,7 +9,7 @@ import { WorkspaceLoading } from "../../components/workspace-loading";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Channel, ChannelMember, ChatMessage, Thread, WorkspaceChannel } from "@megaui/core";
 import { MegaApiError, megaDelete, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
@@ -36,9 +36,11 @@ export default function ChannelPage() {
   const workspaceBase = `/${locale}/workspace`;
   const channelId = decodeURIComponent(params?.id ?? "");
   const threadRootId = searchParams?.get("thread") ?? null;
+  const targetMessageId = searchParams?.get("message") ?? null;
   const [membersOpen, setMembersOpen] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+  const markedReadKeyRef = useRef<string | null>(null);
 
   const selfUserId = session?.user?.id;
 
@@ -110,14 +112,22 @@ export default function ChannelPage() {
   };
 
   const sendMutation = useMutation({
-    mutationFn: (body: string) => megaPost<ChatMessage>(["channels", channelId, "messages"], { body }),
-    onSuccess: () => invalidateChat(),
+    mutationFn: (payload: { body: string; bodyJson?: string }) =>
+      megaPost<ChatMessage>(["channels", channelId, "messages"], payload),
+    onSuccess: () => {
+      invalidateChat();
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.channelMembers(channelId) });
+    },
     onError: () => setToast({ tone: "error", message: chat.sendError }),
   });
 
   const replyMutation = useMutation({
-    mutationFn: (body: string) => megaPost<ChatMessage>(["chat-threads", threadRootId!, "reply"], { body }),
-    onSuccess: () => invalidateChat(),
+    mutationFn: (payload: { body: string; bodyJson?: string }) =>
+      megaPost<ChatMessage>(["chat-threads", threadRootId!, "reply"], payload),
+    onSuccess: () => {
+      invalidateChat();
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.channelMembers(channelId) });
+    },
     onError: () => setToast({ tone: "error", message: chat.thread.replyError }),
   });
 
@@ -129,9 +139,12 @@ export default function ChannelPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: ({ messageId, body }: { messageId: string; body: string }) =>
-      megaPost<ChatMessage>(["chat-messages", messageId, "edit"], { body }),
-    onSuccess: () => invalidateChat(),
+    mutationFn: ({ messageId, body, bodyJson }: { messageId: string; body: string; bodyJson?: string }) =>
+      megaPost<ChatMessage>(["chat-messages", messageId, "edit"], { body, bodyJson }),
+    onSuccess: () => {
+      invalidateChat();
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.channelMembers(channelId) });
+    },
     onError: () => setToast({ tone: "error", message: chat.editError }),
   });
 
@@ -169,6 +182,30 @@ export default function ChannelPage() {
   const closeThread = () => {
     router.replace(`${workspaceBase}/channels/${encodeURIComponent(channelId)}`);
   };
+
+  useEffect(() => {
+    if (!channelId || !channel) return;
+    if (channel.unreadCount <= 0 && channel.mentionCount <= 0) return;
+    const lastMessageId = messagesQuery.data?.at(-1)?.id ?? "latest";
+    const key = `${channelId}:${lastMessageId}`;
+    if (markedReadKeyRef.current === key) return;
+    markedReadKeyRef.current = key;
+    void megaPost(["channels", channelId, "read"], {})
+      .then(() => queryClient.invalidateQueries({ queryKey: megaQueryKeys.channels() }))
+      .catch(() => undefined);
+  }, [channel, channelId, messagesQuery.data, queryClient]);
+
+  useEffect(() => {
+    if (!targetMessageId || !messagesQuery.isSuccess) return;
+    const el = document.querySelector(`[data-message-id="${CSS.escape(targetMessageId)}"]`);
+    if (!(el instanceof HTMLElement)) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.setAttribute("data-mega-highlighted", "true");
+    const timer = window.setTimeout(() => {
+      el.removeAttribute("data-mega-highlighted");
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [messagesQuery.data, messagesQuery.isSuccess, targetMessageId]);
 
   if (!channelId || (channelsQuery.isSuccess && !channel)) {
     return (
@@ -283,7 +320,7 @@ export default function ChannelPage() {
             jumpToLatestLabel={chat.list.jumpToLatest}
             listAriaLabel={chat.list.listAriaLabel}
             messages={messages}
-            onEdit={(messageId, body) => editMutation.mutateAsync({ messageId, body })}
+            onEdit={(messageId, body, bodyJson) => editMutation.mutateAsync({ messageId, body, bodyJson })}
             onOpenThread={openThread}
             onReaction={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })}
             reactionAddLabel="+"
@@ -294,8 +331,9 @@ export default function ChannelPage() {
           />
           <ChatComposer
             disabled={sendMutation.isPending}
-            onSend={async (body) => {
-              await sendMutation.mutateAsync(body);
+            hint={chat.composer.sendHint}
+            onSend={async (body, bodyJson) => {
+              await sendMutation.mutateAsync({ body, bodyJson });
             }}
             placeholder={chat.composer.placeholder.replace("{name}", channel!.name)}
             sendAriaLabel={chat.composer.sendAriaLabel}
@@ -308,8 +346,8 @@ export default function ChannelPage() {
             loading={threadQuery.isPending}
             loadingLabel={chat.thread.loading}
             onClose={closeThread}
-            onReply={async (body) => {
-              await replyMutation.mutateAsync(body);
+            onReply={async (body, bodyJson) => {
+              await replyMutation.mutateAsync({ body, bodyJson });
             }}
             replyAriaLabel={chat.thread.replyAriaLabel}
             replyPlaceholder={chat.thread.replyPlaceholder}

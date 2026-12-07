@@ -72,14 +72,14 @@ export function HomeHero({
         data-mega-home="hero-mark"
         style={{
           alignItems: "center",
-          background: `linear-gradient(135deg, var(--mega-accent), color-mix(in srgb, var(--mega-accent) 67%, transparent))`,
-          borderRadius: `calc(${MEGA_RADIUS_TOKENS.md} * 2.75)`,
+          background: MEGA_TOKENS.accent,
+          borderRadius: MEGA_RADIUS_TOKENS.md,
           color: MEGA_TOKENS.accentForeground,
           display: "inline-flex",
           flexShrink: 0,
-          height: 46,
+          height: 38,
           justifyContent: "center",
-          width: 46,
+          width: 38,
         }}
       >
         {workspace?.name?.slice(0, 1).toUpperCase() || "M"}

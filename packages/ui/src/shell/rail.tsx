@@ -68,6 +68,13 @@ interface WorkspaceRailBaseProps {
   userLoading?: boolean
   /** Bottom-left account control. When set, it replaces the profile link. */
   accountMenu?: ReactNode
+  /** Bottom-left theme switcher & settings icon actions. */
+  themeMode?: "light" | "dark"
+  onToggleTheme?(): void
+  themeToggleLabel?: string
+  settingsHref?: string
+  settingsLabel?: string
+  settingsActive?: boolean
   workspaceBase: string
   /** Optional project/workspace display name rendered at the top of the rail. */
   workspaceName?: string
@@ -125,8 +132,14 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
     currentUser,
     labels,
     onSearch,
+    onToggleTheme,
     pathname,
     renderLink,
+    settingsActive,
+    settingsHref,
+    settingsLabel,
+    themeMode = "light",
+    themeToggleLabel,
     userLoading = false,
     workspaceBase,
     workspaceName,
@@ -140,6 +153,11 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
   const brandInitial = brandName ? brandName.slice(0, 1).toUpperCase() : ""
   const profileHref = workspaceHref(workspaceBase, "settings")
   const profileActive = isExactRailRoute(pathname, profileHref)
+  const resolvedSettingsHref = settingsHref ?? profileHref
+  const resolvedSettingsActive = settingsActive ?? profileActive
+  const resolvedThemeLabel =
+    themeToggleLabel ?? (themeMode === "dark" ? "Switch to light theme" : "Switch to dark theme")
+  const resolvedSettingsLabel = settingsLabel ?? "Workspace settings"
 
   return (
     <aside
@@ -421,8 +439,25 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
             </>
           ),
         })}
-        <ShellIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="sparkle" size={14} />
-        <ShellIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="more" size={14} />
+        <button
+          aria-label={resolvedThemeLabel}
+          data-mega-action="theme"
+          data-mega-shell="rail-footer-action"
+          onClick={() => onToggleTheme?.()}
+          title={resolvedThemeLabel}
+          type="button"
+        >
+          <ShellIcon aria-hidden="true" color="currentColor" name={themeMode === "dark" ? "sun" : "moon"} size={14} />
+        </button>
+        {renderLink({
+          "aria-current": resolvedSettingsActive ? "page" : undefined,
+          "aria-label": resolvedSettingsLabel,
+          "data-mega-action": "settings",
+          "data-mega-shell": "rail-footer-action",
+          href: resolvedSettingsHref,
+          style: { textDecoration: "none" },
+          children: <ShellIcon aria-hidden="true" color="currentColor" name="settings" size={14} />,
+        })}
       </footer>
     </aside>
   )

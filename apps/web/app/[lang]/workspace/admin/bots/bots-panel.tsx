@@ -315,7 +315,7 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
 
   if (forbidden) {
     return (
-      <main className="p-6" data-testid="admin-bots-forbidden">
+      <main data-testid="admin-bots-forbidden">
         <h1>{labels.title}</h1>
         <p role="alert">{labels.forbidden}</p>
       </main>
@@ -323,7 +323,7 @@ export function BotsPanel({ locale }: { readonly locale: SupportedLocale }) {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 p-6" data-testid="admin-bots-page">
+    <main className="space-y-6" data-testid="admin-bots-page">
       <header className="space-y-1">
         <h1 className="text-xl font-semibold">{labels.title}</h1>
         <p className="text-sm text-muted-foreground">{labels.description}</p>

@@ -1,7 +1,7 @@
 "use client";
 
-import { MarkdownContent } from "@/components/markdown-content";
+import { RoamContentView } from "@/components/roam-content-view";
 
-export function IssueMarkdown({ text }: { text: string }) {
-  return <MarkdownContent text={text} />;
+export function IssueMarkdown({ text, bodyJson }: { text: string; bodyJson?: string }) {
+  return <RoamContentView bodyJson={bodyJson} text={text} />;
 }

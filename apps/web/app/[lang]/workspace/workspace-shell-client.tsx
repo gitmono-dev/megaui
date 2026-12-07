@@ -11,7 +11,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
-import type { Channel, CL } from "@megaui/core";
+import type { Channel, CL, WorkspaceUserPresence } from "@megaui/core";
 import { isOpenCLState } from "@megaui/core";
 import { megaGet, megaQueryKeys, MegaApiError } from "@megaui/ui/query";
 import {
@@ -29,12 +29,15 @@ import {
   type WorkspaceRailLinkProps,
 } from "@megaui/ui/shell";
 
+import { OnlineUsersPanel } from "./components/online-users-panel";
 import { WorkspaceSessionLoading } from "./components/workspace-loading";
 import { accountAvatarName } from "@/app/[lang]/workspace/account-avatar-name";
 import { showSystemAdminEntry } from "@/app/[lang]/workspace/admin/entry";
 import { AccountMenu } from "@/app/[lang]/workspace/account-menu";
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
+import { resolvedMegaTheme } from "@/lib/mega-settings/model";
+import { useMegaSettingsOptional } from "@/lib/mega-settings/provider";
 import { selfDisplayName } from "@/lib/self-display-name";
 import { useSiteName } from "@/lib/site-name-context";
 import type { WorkspaceSearchResults } from "@/lib/adapter/search-workspace";
@@ -173,9 +176,13 @@ function useWorkspaceSearchResults(query: string): PaletteSearchState {
   };
 }
 
-function toRailChannels(channels: readonly Channel[]): RailChannel[] {
+function toRailChannels(
+  channels: readonly Channel[],
+  onlineUserIds: ReadonlySet<string>,
+): RailChannel[] {
   return channels.map((channel) => {
     if (channel.kind === "dm") {
+      const hasPresenceData = onlineUserIds.size > 0;
       return {
         kind: "dm" as const,
         id: channel.id,
@@ -187,6 +194,9 @@ function toRailChannels(channels: readonly Channel[]): RailChannel[] {
           displayName: channel.participant.displayName,
           avatarUrl: channel.participant.avatarUrl,
           avatarInitials: channel.participant.avatarInitials,
+          ...(hasPresenceData
+            ? { status: onlineUserIds.has(channel.participant.id) ? "online" : "offline" }
+            : {}),
         },
       };
     }
@@ -207,7 +217,12 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const contextSiteName = useSiteName();
   const resolvedSiteName = siteName?.trim() || contextSiteName;
   const { data: session, isPending: userLoading } = authClient.useSession();
+  const megaSettings = useMegaSettingsOptional();
   const workspaceBase = `/${locale}/workspace`;
+  const activeThemeMode = resolvedMegaTheme(megaSettings?.settings.mode ?? "light");
+  const handleToggleTheme = useCallback(() => {
+    megaSettings?.updateSettings({ mode: activeThemeMode === "dark" ? "light" : "dark" });
+  }, [activeThemeMode, megaSettings]);
   const [searchErrorCode, setSearchErrorCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -233,6 +248,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     queryKey: megaQueryKeys.notificationUnreadCount(),
     queryFn: () => megaGet<UnreadCountResponse>(["notifications", "unread-count"]),
     enabled: railQueriesEnabled,
+    refetchInterval: 15_000,
   });
   const clsQuery = useQuery({
     queryKey: megaQueryKeys.cls(),
@@ -243,6 +259,11 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const channelsQuery = useQuery({
     queryKey: megaQueryKeys.channels(),
     queryFn: () => megaGet<Channel[]>("channels"),
+    enabled: railQueriesEnabled,
+  });
+  const usersQuery = useQuery({
+    queryKey: megaQueryKeys.users(),
+    queryFn: () => megaGet<WorkspaceUserPresence[]>("users"),
     enabled: railQueriesEnabled,
   });
   const profilePrefsQuery = useQuery({
@@ -332,6 +353,16 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     userLoading,
     workspaceBase,
     workspaceName: resolvedSiteName,
+    themeMode: activeThemeMode,
+    onToggleTheme: handleToggleTheme,
+    themeToggleLabel: `${t.workspace.settings.appearance.theme}: ${
+      activeThemeMode === "dark"
+        ? t.workspace.settings.appearance.modeLight
+        : t.workspace.settings.appearance.modeDark
+    }`,
+    settingsHref: `${workspaceBase}/settings`,
+    settingsLabel: t.common.settings,
+    settingsActive: pathname === `${workspaceBase}/settings` || pathname.startsWith(`${workspaceBase}/settings/`),
     accountMenu: userLoading ? undefined : (
       <AccountMenu
         displayName={displayName}
@@ -343,6 +374,9 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     ),
   };
 
+  const onlineUserIds = new Set(
+    (usersQuery.data ?? []).filter((member) => member.online).map((member) => member.id),
+  );
   const rail = channelsQuery.isPending ? (
     <WorkspaceRail {...railCommon} channelsState="loading" />
   ) : channelsQuery.isError ? (
@@ -354,7 +388,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   ) : (
     <WorkspaceRail
       {...railCommon}
-      channels={toRailChannels(channelsQuery.data ?? [])}
+      channels={toRailChannels(channelsQuery.data ?? [], onlineUserIds)}
       channelsState="success"
     />
   );
@@ -390,6 +424,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
         title: palette.title,
       }}
       rail={rail}
+      rightPanel={railQueriesEnabled ? <OnlineUsersPanel enabled={railQueriesEnabled} /> : undefined}
       sessionGuardLabels={{ redirecting: nav.loading }}
       signinHref={`/${locale}/signin`}
       useSearchResults={useWorkspaceSearchResults}

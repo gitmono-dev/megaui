@@ -475,6 +475,45 @@ describe.skipIf(!adminDatabaseUrl)(
           await client.close();
         }
       });
+
+      it("persists optional bodyJson across send, edit, and thread reply", async () => {
+        const client = createDatabaseClient({ connectionString });
+        try {
+          const { chat } = createChatDomain(client.db);
+          const channel = await chat.createChannel({ name: "body-json-test", visibility: "public" }, USERS.tianjing.id);
+          const sent = await chat.sendChatMessage(
+            {
+              channelId: channel.id,
+              segments: [{ type: "text", text: "hi @rafael" }],
+              bodyJson: '{"root":{"type":"root"}}',
+            },
+            USERS.tianjing.id,
+          );
+          expect(sent.bodyJson).toBe('{"root":{"type":"root"}}');
+
+          const edited = await chat.editChatMessage(
+            sent.id,
+            {
+              segments: [{ type: "text", text: "edited" }],
+              bodyJson: '{"root":{"type":"edited"}}',
+            },
+            USERS.tianjing.id,
+          );
+          expect(edited.bodyJson).toBe('{"root":{"type":"edited"}}');
+
+          const reply = await chat.replyToChatThread(
+            sent.id,
+            {
+              segments: [{ type: "text", text: "thread reply" }],
+              bodyJson: '{"root":{"type":"reply"}}',
+            },
+            USERS.tianjing.id,
+          );
+          expect(reply.bodyJson).toBe('{"root":{"type":"reply"}}');
+        } finally {
+          await client.close();
+        }
+      });
     });
   },
 );

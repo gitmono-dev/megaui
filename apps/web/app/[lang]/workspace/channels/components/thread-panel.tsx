@@ -6,6 +6,7 @@ import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { ChatComposer } from "./chat-composer";
 import { messagePlainText } from "./message-body";
+import { RoamContentView } from "@/components/roam-content-view";
 
 function formatTime(iso: string): string {
   try {
@@ -34,7 +35,7 @@ export function ThreadPanel({
   loadingLabel: string;
   notFoundMessage?: string;
   onClose: () => void;
-  onReply: (body: string) => void | Promise<void>;
+  onReply: (body: string, bodyJson?: string) => void | Promise<void>;
   replyAriaLabel: string;
   replyPlaceholder: string;
   sendAriaLabel: string;
@@ -78,7 +79,7 @@ export function ThreadPanel({
               avatarInitials: message.author.avatarInitials,
               avatarUrl: message.author.avatarUrl,
             }}
-            body={messagePlainText(message)}
+            body={<RoamContentView bodyJson={message.bodyJson} text={messagePlainText(message)} />}
             id={message.id}
             key={message.id}
             timestampLabel={formatTime(message.createdAt)}

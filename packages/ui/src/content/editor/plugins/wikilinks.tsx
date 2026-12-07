@@ -60,7 +60,7 @@ class WikilinkOption extends MenuOption {
 
 const TRIGGER_PATTERN = /\[\[([^\]]{0,80})$/;
 const TAG_TRIGGER_PATTERN = /(?:^|\s)#([^\s#]{0,80})$/;
-const DIRECT_REF_TRIGGER_PATTERN = /(?:^|\s)(#([0-9]*)|!([0-9]*)|@([\w-]*))$/;
+const DIRECT_REF_TRIGGER_PATTERN = /(?:^|\s)(#([0-9]*)|!([0-9]*)|@([^\s@]{0,60}))$/;
 type WikilinkTriggerKind = "wikilink" | "tag" | "issue" | "cl" | "user";
 
 function isPageTrigger(triggerKind: WikilinkTriggerKind): boolean {
@@ -279,7 +279,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
       menuRenderFn={(anchorRef, { selectedIndex, selectOptionAndCleanUp, setHighlightedIndex }) =>
         anchorRef.current && (options.length > 0 || query !== null)
           ? createPortal(
-              <ul aria-label={labels.ariaLabel} data-mega-content="wikilink-menu" role="listbox">
+              <ul aria-label={labels.ariaLabel} data-mega-content="wikilink-menu" data-mega-typeahead="open" role="listbox">
                 {options.length === 0 ? (
                   <li data-mega-content="wikilink-empty">{labels.empty}</li>
                 ) : (
@@ -301,7 +301,16 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
                       ref={option.setRefElement}
                       role="option"
                     >
-                      {option.isCreate ? labels.createPage.replace("{title}", option.candidate.targetTitle) : option.candidate.targetTitle}
+                      {option.isCreate ? (
+                        labels.createPage.replace("{title}", option.candidate.targetTitle)
+                      ) : option.candidate.kind === "user" && option.candidate.detail ? (
+                        <span style={{ alignItems: "baseline", display: "inline-flex", gap: 6, maxWidth: "100%", overflow: "hidden" }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{option.candidate.targetTitle}</span>
+                          <span style={{ color: "var(--mega-muted)", fontSize: "0.85em", flexShrink: 0 }}>{option.candidate.detail}</span>
+                        </span>
+                      ) : (
+                        option.candidate.targetTitle
+                      )}
                     </li>
                   ))
                 )}

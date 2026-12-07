@@ -59,6 +59,8 @@ import {
   megaContent,
   megaContentContainerTypes,
   megaIssueComments,
+  megaIssueLabels,
+  megaIssueMilestones,
   megaIssuePriorities,
   megaIssueStates,
   megaIssues,
@@ -77,7 +79,8 @@ import {
 import { parsePagination } from "../../context";
 import { parseReactionRows, projectReactions, toggleReactionRow } from "../chat/reactions";
 import { fallbackPublicProfile, resolvePublicProfiles } from "../public-profile";
-import type { CreateIssueInput, IssueTransitionAction, ListIssuesInput, ListIssuesResult } from "./types";
+import { createIssueMetadataService } from "./metadata";
+import type { CreateIssueInput, IssueTransitionAction, ListIssuesInput, ListIssuesResult, UpdateIssueInput } from "./types";
 
 /** Advisory-lock namespace serializing `mega_issues.number` allocation. */
 const ISSUE_NUMBER_LOCK_NS = 1_396_386_881;
@@ -102,29 +105,33 @@ function parseMilestone(raw: unknown): Milestone | undefined {
   };
 }
 
-/** Plain-text body reader — see module diff header (no Lexical pipeline ported). */
-function unpackPlainBody(raw: unknown): string | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const text = (raw as { text?: unknown }).text;
-  return typeof text === "string" && text.length > 0 ? text : undefined;
+function unpackIssueContent(raw: unknown): { body?: string; bodyJson?: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const record = raw as { text?: unknown; bodyJson?: unknown };
+  return {
+    body: typeof record.text === "string" && record.text.length > 0 ? record.text : undefined,
+    bodyJson: typeof record.bodyJson === "string" && record.bodyJson.length > 0 ? record.bodyJson : undefined,
+  };
 }
 
-async function readPlainBody(database: Database, containerType: string, containerId: string): Promise<string | undefined> {
+async function readIssueContent(database: Database, containerType: string, containerId: string): Promise<{ body?: string; bodyJson?: string }> {
   const [row] = await database
     .select({ bodyJson: megaContent.bodyJson })
     .from(megaContent)
     .where(and(eq(megaContent.containerType, containerType), eq(megaContent.containerId, containerId)))
     .limit(1);
-  return row ? unpackPlainBody(row.bodyJson) : undefined;
+  return row ? unpackIssueContent(row.bodyJson) : {};
 }
 
-async function upsertPlainBody(tx: Database, containerType: string, containerId: string, text: string, now: Date): Promise<void> {
+async function upsertIssueContent(tx: Database, containerType: string, containerId: string, text: string, now: Date, lexicalJson?: string): Promise<void> {
+  const payload: Record<string, unknown> = { text };
+  if (lexicalJson?.trim()) payload.bodyJson = lexicalJson;
   await tx
     .insert(megaContent)
-    .values({ containerType, containerId, bodyJson: { text }, bodyFormatVersion: 1, createdAt: now, updatedAt: now })
+    .values({ containerType, containerId, bodyJson: payload, bodyFormatVersion: 1, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({
       target: [megaContent.containerType, megaContent.containerId],
-      set: { bodyJson: { text }, bodyFormatVersion: 1, updatedAt: now },
+      set: { bodyJson: payload, bodyFormatVersion: 1, updatedAt: now },
     });
 }
 
@@ -147,8 +154,9 @@ function sortIssues(issues: readonly Issue[], sort: import("@megaui/core").Filte
     direction * left[field].localeCompare(right[field]) || byNumber(left, right);
   return [...issues].sort((left, right) => {
     if (sort === "priority-desc") {
+      const rankOf = (value: string) => ISSUE_PRIORITY_RANK[value as keyof typeof ISSUE_PRIORITY_RANK] ?? 99;
       return (
-        ISSUE_PRIORITY_RANK[left.priority] - ISSUE_PRIORITY_RANK[right.priority] ||
+        rankOf(left.priority) - rankOf(right.priority) ||
         right.updatedAt.localeCompare(left.updatedAt) ||
         byNumber(left, right)
       );
@@ -167,12 +175,18 @@ async function loadIssue(database: Database, number: number, actorUserId?: strin
   const assigneeIds = Array.isArray(row.assigneeIds) ? row.assigneeIds : [];
   const watcherIds = Array.isArray(row.watcherIds) ? row.watcherIds : [];
   const linkedCLs = Array.isArray(row.linkedCLs) ? row.linkedCLs : [];
-  const [publicUsers, clIds] = await Promise.all([
+  const [publicUsers, clIds, labelRows, milestoneRows] = await Promise.all([
     resolvePublicProfiles(database, [row.authorId, ...assigneeIds]),
     linkedCLs.length
       ? database.select().from(megaClPublicIds).where(inArray(megaClPublicIds.number, linkedCLs))
       : [],
+    row.labelIds.length
+      ? database.select().from(megaIssueLabels).where(inArray(megaIssueLabels.name, row.labelIds))
+      : [],
+    database.select().from(megaIssueMilestones),
   ]);
+  const labelColorByName = new Map(labelRows.map((lbl) => [lbl.name, lbl]));
+  const milestoneByTitle = new Map(milestoneRows.map((ms) => [ms.title, ms]));
   const publicIdByNumber = new Map(clIds.map((cl) => [cl.number, cl.publicId]));
   const author = publicUsers.get(row.authorId) ?? fallbackPublicProfile(row.authorId);
   const assignees = assigneeIds.map((id) => publicUsers.get(id) ?? fallbackPublicProfile(id));
@@ -182,7 +196,16 @@ async function loadIssue(database: Database, number: number, actorUserId?: strin
     await database.update(megaIssues).set({ commentCount: derivedCount }).where(eq(megaIssues.id, row.id));
   }
 
-  const body = await readPlainBody(database, megaContentContainerTypes.ISSUE, row.id);
+  const { body, bodyJson } = await readIssueContent(database, megaContentContainerTypes.ISSUE, row.id);
+  const rawMilestone = parseMilestone(row.milestone);
+  const catalogMilestone = rawMilestone ? milestoneByTitle.get(rawMilestone.title) : undefined;
+  const hydratedMilestone = rawMilestone
+    ? {
+        ...rawMilestone,
+        id: catalogMilestone?.id ?? rawMilestone.id,
+        dueDate: rawMilestone.dueDate ?? catalogMilestone?.dueDate ?? undefined,
+      }
+    : undefined;
 
   return {
     id: row.id,
@@ -190,13 +213,17 @@ async function loadIssue(database: Database, number: number, actorUserId?: strin
     number: row.number,
     title: row.title,
     body,
+    ...(bodyJson ? { bodyJson } : {}),
     state: row.state === megaIssueStates.CLOSED ? "closed" : "open",
     workflowStatus: row.workflowStatus,
     priority: row.priority as Issue["priority"],
-    labels: row.labelIds.map(name => ({ id: name, name, color: "#64748b" })),
+    labels: row.labelIds.map((name) => {
+      const cat = labelColorByName.get(name);
+      return { id: cat?.id ?? name, name, color: cat?.color ?? "#64748b", ...(cat?.description ? { description: cat.description } : {}) };
+    }),
     issueType: row.issueType ?? undefined,
     projects: row.projects,
-    milestone: parseMilestone(row.milestone),
+    milestone: hydratedMilestone,
     linkedCLs,
     linkedClPublicIds: linkedCLs.flatMap((clNumber) => publicIdByNumber.get(clNumber) ?? []),
     reactions: projectReactions(parseReactionRows(row.reactions), actorUserId),
@@ -228,12 +255,13 @@ async function toIssueComment(
 ): Promise<IssueComment> {
   const publicUsers = await resolvePublicProfiles(database, [row.authorId]);
   const author = publicUsers.get(row.authorId) ?? fallbackPublicProfile(row.authorId);
-  const body = (await readPlainBody(database, megaContentContainerTypes.ISSUE_COMMENT, row.id)) ?? "";
+  const { body = "", bodyJson } = await readIssueContent(database, megaContentContainerTypes.ISSUE_COMMENT, row.id);
   return {
     id: row.id,
     issueNumber: row.issueNumber,
     author,
     body,
+    ...(bodyJson ? { bodyJson } : {}),
     createdAt: row.createdAt.toISOString(),
     reactions: projectReactions(parseReactionRows(row.reactions), actorUserId),
   } satisfies IssueComment;
@@ -246,6 +274,7 @@ async function loadIssueRow(database: Database, issueNumber: number): Promise<{ 
 }
 
 export function createIssuesService(database: Database) {
+  const metadata = createIssueMetadataService(database);
   /**
    * Fail-closed workspace-membership gate (GC-07) shared by every issue
    * mutation. Not a doc/channel-style role ACL (issues have no such table
@@ -283,19 +312,21 @@ export function createIssuesService(database: Database) {
     return loadIssue(database, number, actorUserId);
   }
 
-  async function getIssueBody(number: number): Promise<{ body: string }> {
+  async function getIssueBody(number: number): Promise<{ body: string; bodyJson?: string }> {
     const issue = await loadIssue(database, number);
-    return { body: issue.body ?? "" };
+    return { body: issue.body ?? "", ...(issue.bodyJson ? { bodyJson: issue.bodyJson } : {}) };
   }
 
   async function saveIssueBody(
     number: number,
     body: string,
     actorUserId: string | null | undefined,
-  ): Promise<{ body: string }> {
+    bodyJson?: string,
+  ): Promise<{ body: string; bodyJson?: string }> {
     const memberId = await assertWorkspaceMember(actorUserId);
     const trimmedBody = body.trim();
     if (!trimmedBody) throw new MegaBadRequestError("Issue body is required");
+    const normalizedJson = bodyJson?.trim() || undefined;
 
     const now = new Date();
     await database.transaction(async (tx) => {
@@ -317,16 +348,16 @@ export function createIssuesService(database: Database) {
         throw new MegaForbiddenError("Only the issue author or an assignee can edit the body");
       }
 
-      await upsertPlainBody(tx, megaContentContainerTypes.ISSUE, row.id, trimmedBody, now);
+      await upsertIssueContent(tx, megaContentContainerTypes.ISSUE, row.id, trimmedBody, now, normalizedJson);
       await tx.update(megaIssues).set({ updatedAt: now }).where(eq(megaIssues.id, row.id));
     });
 
-    return { body: trimmedBody };
+    return { body: trimmedBody, ...(normalizedJson ? { bodyJson: normalizedJson } : {}) };
   }
 
   async function listPropertyOptions(actorUserId: string | null | undefined): Promise<IssuePropertyOptions> {
     await assertWorkspaceMember(actorUserId);
-    const [users, names] = await Promise.all([
+    const [users, names, catalog] = await Promise.all([
       database.select({ id: user.id }).from(user).where(sql`${user.banned} IS NOT TRUE`),
       database.execute<{ kind: string; name: string }>(sql`
         SELECT 'label' AS kind, jsonb_array_elements_text(${megaIssues.labelIds}) AS name FROM ${megaIssues}
@@ -335,14 +366,46 @@ export function createIssuesService(database: Database) {
           WHERE ${megaIssues.milestone}->>'title' IS NOT NULL
         ORDER BY kind, name
       `),
+      metadata.listAll(),
     ]);
     const profiles = await resolvePublicProfiles(database, users.map(row => row.id));
-    const values = (kind: string) => names.rows.filter(row => row.kind === kind).map(row => row.name);
+    const legacyValues = (kind: string) => names.rows.filter(row => row.kind === kind).map(row => row.name);
+    const mergeUnique = (catalogNames: readonly string[], legacy: readonly string[]) =>
+      Array.from(new Set([...catalogNames, ...legacy])).sort((a, b) => a.localeCompare(b));
     return {
       members: Array.from(profiles.values(), ({ id, displayName }) => ({ id, displayName }))
         .sort((a, b) => a.displayName.localeCompare(b.displayName)),
-      labels: values("label"), projects: values("project"), milestones: values("milestone"),
+      labels: mergeUnique(catalog.labels.map(item => item.name), legacyValues("label")),
+      projects: mergeUnique(catalog.projects.map(item => item.name), legacyValues("project")),
+      milestones: mergeUnique(catalog.milestones.map(item => item.title), legacyValues("milestone")),
+      labelItems: catalog.labels,
+      typeItems: catalog.types,
+      priorityItems: catalog.priorities,
+      projectItems: catalog.projects,
+      milestoneItems: catalog.milestones,
     };
+  }
+
+  async function resolveCatalogPriority(requested?: string): Promise<string> {
+    const priorities = await metadata.listPriorities();
+    if (requested === undefined) {
+      return priorities.find(item => item.isDefault)?.key ?? megaIssuePriorities.P2;
+    }
+    const valid = new Set<string>([...MEGA_ISSUE_PRIORITIES, ...priorities.map(item => item.key)]);
+    if (!valid.has(requested)) {
+      throw new MegaBadRequestError(`Invalid issue priority: ${requested}`);
+    }
+    return requested;
+  }
+
+  async function resolveCatalogType(requested?: string | null): Promise<string | null | undefined> {
+    if (requested === undefined || requested === null) return requested;
+    const types = await metadata.listTypes();
+    const valid = new Set<string>([...ISSUE_TYPES, ...types.map(item => item.key)]);
+    if (!valid.has(requested)) {
+      throw new MegaBadRequestError(`Invalid issue type: ${requested}`);
+    }
+    return requested;
   }
 
   async function createIssue(input: CreateIssueInput, actorUserId: string | null | undefined): Promise<Issue> {
@@ -351,14 +414,8 @@ export function createIssuesService(database: Database) {
     if (!title) throw new MegaBadRequestError("Issue title is required");
     const packageId = input.packageId?.trim() ?? "";
     if (input.packageId !== undefined && !packageId) throw new MegaBadRequestError("Issue packageId is required");
-    const priority = input.priority ?? megaIssuePriorities.P2;
-    if (!MEGA_ISSUE_PRIORITIES.includes(priority)) {
-      throw new MegaBadRequestError(`Invalid issue priority: ${input.priority}`);
-    }
-
-    if (input.issueType !== undefined && !ISSUE_TYPES.includes(input.issueType)) {
-      throw new MegaBadRequestError("Invalid issue type");
-    }
+    const priority = await resolveCatalogPriority(input.priority);
+    const issueType = await resolveCatalogType(input.issueType);
     if (input.workflowStatus !== undefined && !ISSUE_WORKFLOW_STATUSES.includes(input.workflowStatus)) {
       throw new MegaBadRequestError("Invalid issue workflow status");
     }
@@ -371,13 +428,19 @@ export function createIssuesService(database: Database) {
     };
     const labels = normalizeNames(input.labels);
     const projects = normalizeNames(input.projects);
-    const milestone = input.milestoneTitle === undefined ? undefined : normalizeNames([input.milestoneTitle])[0];
+    const milestoneTitle = input.milestoneTitle === undefined || input.milestoneTitle === null
+      ? undefined
+      : normalizeNames([input.milestoneTitle])[0];
+    const catalogMilestone = milestoneTitle
+      ? (await metadata.listMilestones()).find(item => item.title === milestoneTitle)
+      : undefined;
     const assignees = [...new Set(input.assigneeIds ?? [])];
     if (assignees.length > 32) throw new MegaBadRequestError("Too many issue assignees");
 
     const now = new Date();
     const id = newIssueId("issue");
     const bodyText = input.body?.trim();
+    const bodyJson = input.bodyJson?.trim() || undefined;
 
     const number = await database.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${ISSUE_NUMBER_LOCK_NS})`);
@@ -400,9 +463,15 @@ export function createIssuesService(database: Database) {
           priority,
           packageId,
           authorId,
-          issueType: input.issueType,
+          issueType: issueType ?? null,
           projects,
-          milestone: milestone ? { id: milestone, title: milestone } : null,
+          milestone: milestoneTitle
+            ? {
+                id: catalogMilestone?.id ?? milestoneTitle,
+                title: milestoneTitle,
+                ...(catalogMilestone?.dueDate ? { dueDate: catalogMilestone.dueDate } : {}),
+              }
+            : null,
           labelIds: labels,
           assigneeIds: assignees,
           watcherIds: [authorId],
@@ -416,13 +485,81 @@ export function createIssuesService(database: Database) {
         inserted = Boolean(created);
       }
       if (!inserted) throw new MegaInternalError("Unable to reserve an issue identifier");
-      if (bodyText) {
-        await upsertPlainBody(tx, megaContentContainerTypes.ISSUE, id, bodyText, now);
+      if (bodyText || bodyJson) {
+        await upsertIssueContent(tx, megaContentContainerTypes.ISSUE, id, bodyText || "", now, bodyJson);
       }
       return nextNumber;
     });
 
     return loadIssue(database, number, authorId);
+  }
+
+  async function updateIssue(number: number, patch: UpdateIssueInput, actorUserId: string | null | undefined): Promise<Issue> {
+    const memberId = await assertWorkspaceMember(actorUserId);
+    const normalizeNames = (values: string[] = []) => {
+      const names = values.map(value => value.trim());
+      if (names.length > 32 || names.some(name => !name || name.length > 80)) {
+        throw new MegaBadRequestError("Invalid issue property");
+      }
+      return [...new Set(names)];
+    };
+
+    const nextPriority = patch.priority !== undefined ? await resolveCatalogPriority(patch.priority) : undefined;
+    const nextType = patch.issueType !== undefined ? await resolveCatalogType(patch.issueType) : undefined;
+    if (patch.workflowStatus !== undefined && !ISSUE_WORKFLOW_STATUSES.includes(patch.workflowStatus)) {
+      throw new MegaBadRequestError("Invalid issue workflow status");
+    }
+    const nextTitle = patch.title !== undefined ? patch.title.trim() : undefined;
+    if (nextTitle !== undefined && !nextTitle) throw new MegaBadRequestError("Issue title cannot be empty");
+    const nextLabels = patch.labels !== undefined ? normalizeNames(patch.labels) : undefined;
+    const nextProjects = patch.projects !== undefined ? normalizeNames(patch.projects) : undefined;
+    const nextAssignees = patch.assigneeIds !== undefined ? [...new Set(patch.assigneeIds)] : undefined;
+    if (nextAssignees && nextAssignees.length > 32) throw new MegaBadRequestError("Too many issue assignees");
+    const nextMilestoneTitle = patch.milestoneTitle === undefined
+      ? undefined
+      : patch.milestoneTitle === null
+        ? null
+        : (normalizeNames([patch.milestoneTitle])[0] ?? null);
+    const catalogMilestone = typeof nextMilestoneTitle === "string"
+      ? (await metadata.listMilestones()).find(item => item.title === nextMilestoneTitle)
+      : undefined;
+
+    await database.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ id: megaIssues.id })
+        .from(megaIssues)
+        .where(eq(megaIssues.number, number))
+        .for("update")
+        .limit(1);
+      if (!row) throw new MegaNotFoundError("Issue", number);
+
+      if (nextAssignees && nextAssignees.length > 0) {
+        const eligible = await tx.select({ id: user.id }).from(user)
+          .where(and(inArray(user.id, nextAssignees), sql`${user.banned} IS NOT TRUE`)).for("share");
+        if (eligible.length !== nextAssignees.length) throw new MegaBadRequestError("Invalid issue assignee");
+      }
+
+      const updateSet: Record<string, unknown> = { updatedAt: new Date() };
+      if (nextTitle !== undefined) updateSet.title = nextTitle;
+      if (patch.workflowStatus !== undefined) updateSet.workflowStatus = patch.workflowStatus;
+      if (nextPriority !== undefined) updateSet.priority = nextPriority;
+      if (patch.issueType !== undefined) updateSet.issueType = nextType ?? null;
+      if (nextLabels !== undefined) updateSet.labelIds = nextLabels;
+      if (nextProjects !== undefined) updateSet.projects = nextProjects;
+      if (nextAssignees !== undefined) updateSet.assigneeIds = nextAssignees;
+      if (nextMilestoneTitle !== undefined) {
+        updateSet.milestone = nextMilestoneTitle
+          ? {
+              id: catalogMilestone?.id ?? nextMilestoneTitle,
+              title: nextMilestoneTitle,
+              ...(catalogMilestone?.dueDate ? { dueDate: catalogMilestone.dueDate } : {}),
+            }
+          : null;
+      }
+      await tx.update(megaIssues).set(updateSet).where(eq(megaIssues.id, row.id));
+    });
+
+    return loadIssue(database, number, memberId);
   }
 
   async function listIssueComments(issueNumber: number, actorUserId?: string | null): Promise<IssueComment[]> {
@@ -441,6 +578,7 @@ export function createIssuesService(database: Database) {
     issueNumber: number,
     body: string,
     actorUserId: string | null | undefined,
+    bodyJson?: string,
   ): Promise<IssueComment> {
     const authorId = await assertWorkspaceMember(actorUserId);
     const trimmedBody = body.trim();
@@ -449,6 +587,7 @@ export function createIssuesService(database: Database) {
 
     const now = new Date();
     const id = newIssueId("issue_comment");
+    const normalizedJson = bodyJson?.trim() || undefined;
 
     await database.transaction(async (tx) => {
       const [locked] = await tx
@@ -459,7 +598,7 @@ export function createIssuesService(database: Database) {
         .limit(1);
       if (!locked) throw new MegaNotFoundError("Issue", issueNumber);
       await tx.insert(megaIssueComments).values({ id, issueNumber, authorId, reactions: [], createdAt: now });
-      await upsertPlainBody(tx, megaContentContainerTypes.ISSUE_COMMENT, id, trimmedBody, now);
+      await upsertIssueContent(tx, megaContentContainerTypes.ISSUE_COMMENT, id, trimmedBody, now, normalizedJson);
       const derived = await recountComments(tx, issueNumber);
       await tx.update(megaIssues).set({ commentCount: derived, updatedAt: now }).where(eq(megaIssues.id, issueRow.id));
     });
@@ -467,7 +606,15 @@ export function createIssuesService(database: Database) {
     const publicUsers = await resolvePublicProfiles(database, [authorId]);
     const author = publicUsers.get(authorId) ?? fallbackPublicProfile(authorId);
 
-    return { id, issueNumber, author, body: trimmedBody, createdAt: now.toISOString(), reactions: [] };
+    return {
+      id,
+      issueNumber,
+      author,
+      body: trimmedBody,
+      ...(normalizedJson ? { bodyJson: normalizedJson } : {}),
+      createdAt: now.toISOString(),
+      reactions: [],
+    };
   }
 
   /**
@@ -602,6 +749,7 @@ export function createIssuesService(database: Database) {
     getIssueBody,
     saveIssueBody,
     createIssue,
+    updateIssue,
     listIssueComments,
     addIssueComment,
     transitionIssueState,

@@ -1,10 +1,18 @@
 // megaui:apps/next-app/lib/mega-api.ts@0ff3a9d (chat segments)
 
-import { isBlockId } from "@megaui/core";
-import { MegaForbiddenError } from "@megaui/engine";
+import { isBlockId, type ChatMessage } from "@megaui/core";
+import { getDb } from "@megaui/database";
+import {
+  MegaForbiddenError,
+  notifyMentionedUsers,
+  resolveChatMessageSegments,
+  resolveMentionedUsers,
+  resolvePublicProfiles,
+  summarizeMentionSnippet,
+} from "@megaui/engine";
 import { z } from "zod";
 
-import { getChatDomain } from "@/lib/engine";
+import { getChatDomain, getNotificationsDomain } from "@/lib/engine";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
 import { resolveActorUserId } from "../session";
 import { invalidRoute, only, segmentText } from "./shared";
@@ -22,15 +30,92 @@ const segmentsSchema = z.array(z.union([
 
 const chatMessageSchema = z.object({
   body: z.string().optional(),
+  bodyJson: z.string().optional(),
   segments: segmentsSchema.optional(),
 }).refine(
-  (data) => Boolean(data.body?.trim()) || (data.segments !== undefined && data.segments.length > 0),
+  (data) =>
+    Boolean(data.body?.trim()) ||
+    Boolean(data.bodyJson?.trim()) ||
+    (data.segments !== undefined && data.segments.length > 0),
   { message: "Message body or segments are required" },
 );
 
 const editChatMessageSchema = z.object({
   body: z.string().min(1),
+  bodyJson: z.string().optional(),
 });
+
+async function notifyChatWriteSideEffects(params: {
+  channelId: string;
+  message: ChatMessage;
+  rawBody?: string;
+  bodyJson?: string;
+  threadId?: string;
+  actorUserId: string | null;
+}): Promise<void> {
+  try {
+    const database = getDb();
+    const { chat } = getChatDomain();
+    const { notifications } = getNotificationsDomain();
+    const actorId = params.actorUserId?.trim() || "";
+    if (!actorId) return;
+
+    const channels = await chat.listChannels(actorId);
+    const channel = channels.find((entry) => entry.id === params.channelId);
+    if (!channel) return;
+
+    const actorProfile = (await resolvePublicProfiles(database, [actorId])).get(actorId);
+    const actorName = actorProfile?.displayName || params.message.author.displayName;
+    const rawPreview =
+      params.bodyJson ??
+      params.rawBody ??
+      params.message.segments
+        .map((segment) => (segment.type === "text" || segment.type === "code" ? segment.text : ""))
+        .join("");
+    const snippet = summarizeMentionSnippet(rawPreview);
+
+    if (channel.kind === "channel") {
+      const mentioned = await resolveMentionedUsers(database, {
+        body: params.rawBody,
+        bodyJson: params.bodyJson,
+        excludeUserId: actorId,
+      });
+      if (mentioned.length === 0) return;
+
+      await chat.ensureChannelMembers(
+        channel.id,
+        mentioned.map((member) => member.id),
+      );
+      const threadQuery = params.threadId
+        ? `&thread=${encodeURIComponent(params.threadId)}`
+        : "";
+      await notifyMentionedUsers(notifications, {
+        recipients: mentioned,
+        kind: "mention",
+        entityType: "chat_message",
+        entityId: params.message.id,
+        url: `/workspace/channels/${encodeURIComponent(channel.id)}?message=${encodeURIComponent(params.message.id)}${threadQuery}`,
+        summary: `${actorName} mentioned you in #${channel.name}${snippet ? `: ${snippet}` : ""}`,
+        idempotencyScope: `chat-mention:${params.message.id}`,
+      });
+      return;
+    }
+
+    if (channel.participant.id && channel.participant.id !== actorId) {
+      await notifyMentionedUsers(notifications, {
+        recipients: [channel.participant],
+        kind: "dm",
+        entityType: "chat_message",
+        entityId: params.message.id,
+        url: `/workspace/dm/${encodeURIComponent(channel.id)}?message=${encodeURIComponent(params.message.id)}`,
+        summary: `${actorName}${snippet ? `: ${snippet}` : " sent a direct message"}`,
+        idempotencyScope: `dm-message:${params.message.id}`,
+      });
+    }
+  } catch {
+    // Best-effort inbox fanout must not abort committed message writes.
+  }
+}
 
 async function dispatchChatGet(context: MegaDispatchContext): Promise<unknown> {
   const { segments, headers } = context;
@@ -78,12 +163,26 @@ async function dispatchChatPost(context: MegaDispatchContext): Promise<unknown> 
     );
   }
   if (segments[0] === "channels" && segments[2] === "messages" && segments.length === 3) {
+    const channelId = segmentText(segments[1]);
     const parsed = chatMessageSchema.parse(body);
-    const messageSegments = parsed.segments ?? [{ type: "text" as const, text: parsed.body!.trim() }];
-    return chat.sendChatMessage({
-      channelId: segmentText(segments[1]),
+    const messageSegments = resolveChatMessageSegments({
+      body: parsed.body,
+      bodyJson: parsed.bodyJson,
+      segments: parsed.segments,
+    });
+    const created = await chat.sendChatMessage({
+      channelId,
       segments: messageSegments,
+      bodyJson: parsed.bodyJson,
     }, actorUserId);
+    await notifyChatWriteSideEffects({
+      channelId,
+      message: created,
+      rawBody: parsed.body,
+      bodyJson: parsed.bodyJson,
+      actorUserId,
+    });
+    return created;
   }
   if (segments[0] === "channels" && segments[2] === "members" && segments[3] === "invite" && segments.length === 4) {
     if (!actorUserId) throw new MegaForbiddenError("Authenticated user required");
@@ -97,17 +196,38 @@ async function dispatchChatPost(context: MegaDispatchContext): Promise<unknown> 
     return chat.leaveChannel(segmentText(segments[1]), actorUserId);
   }
   if (segments[0] === "chat-threads" && segments[2] === "reply" && segments.length === 3) {
+    const rootMessageId = segmentText(segments[1]);
     const parsed = chatMessageSchema.parse(body);
-    const messageSegments = parsed.segments ?? [{ type: "text" as const, text: parsed.body!.trim() }];
-    return chat.replyToChatThread(segmentText(segments[1]), {
+    const messageSegments = resolveChatMessageSegments({
+      body: parsed.body,
+      bodyJson: parsed.bodyJson,
+      segments: parsed.segments,
+    });
+    const created = await chat.replyToChatThread(rootMessageId, {
       segments: messageSegments,
+      bodyJson: parsed.bodyJson,
     }, actorUserId);
+    if (created.channelId) {
+      await notifyChatWriteSideEffects({
+        channelId: created.channelId,
+        message: created,
+        rawBody: parsed.body,
+        bodyJson: parsed.bodyJson,
+        threadId: rootMessageId,
+        actorUserId,
+      });
+    }
+    return created;
   }
   if (segments[0] === "chat-messages" && segments[2] === "edit" && segments.length === 3) {
-    const editedBody = editChatMessageSchema.parse(body).body;
+    const parsed = editChatMessageSchema.parse(body);
+    const messageSegments = resolveChatMessageSegments({
+      body: parsed.body,
+      bodyJson: parsed.bodyJson,
+    });
     return chat.editChatMessage(
       segmentText(segments[1]),
-      { segments: [{ type: "text", text: editedBody }] },
+      { segments: messageSegments, bodyJson: parsed.bodyJson },
       actorUserId,
     );
   }

@@ -941,8 +941,8 @@ export function createDocsService(
     registerDocView,
     listDocComments: (docId: string, actorUserId: string | null | undefined) =>
       listDocComments(database, acl, docId, actorUserId),
-    addDocComment: (docId: string, body: string, actorUserId: string | null | undefined) =>
-      addDocComment(database, acl, docId, body, actorUserId),
+    addDocComment: (docId: string, body: string, actorUserId: string | null | undefined, bodyJson?: string) =>
+      addDocComment(database, acl, docId, body, actorUserId, bodyJson),
   };
 }
 

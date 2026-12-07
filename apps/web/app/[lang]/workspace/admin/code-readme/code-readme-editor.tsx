@@ -12,7 +12,7 @@ import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui
 
 import { useTranslation } from "@/hooks/use-translation";
 import { MarkdownContent } from "@/components/markdown-content";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
 import { SettingsCard, SettingsToast } from "@/app/[lang]/workspace/settings/components/settings-primitives";
 
 interface CodeReadmeView {
@@ -105,16 +105,18 @@ export function CodeReadmeEditor() {
 
       <div style={{ display: "grid", gap: MEGA_SPACING_TOKENS[3] }}>
         <span style={{ fontWeight: 600 }}>{text.editorLabel}</span>
-        <MarkdownComposer
-          aria-label={text.editorLabel}
-          aria-invalid={tooLong}
-          data-mega-settings="code-readme-editor"
-          onChange={setDraft}
-          placeholder={text.editorPlaceholder}
-          minHeight={260}
-          spellCheck={false}
-          value={draft}
-        />
+        <div style={{ background: MEGA_TOKENS.bg, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-control-radius)", padding: "8px 12px" }}>
+          <RoamComposer
+            aria-invalid={tooLong}
+            aria-label={text.editorLabel}
+            data-mega-settings="code-readme-editor"
+            minHeight={240}
+            onChange={setDraft}
+            placeholder={text.editorPlaceholder}
+            sendMode="mod-enter"
+            value={draft}
+          />
+        </div>
       </div>
       <p
         data-mega-settings="code-readme-length"

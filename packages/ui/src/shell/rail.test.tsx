@@ -245,4 +245,28 @@ describe("WorkspaceRail profile footer (UI-05 AC1)", () => {
     renderRail({ currentUser: undefined })
     expect(screen.getByText(englishLabels.currentUser)).toBeInTheDocument()
   })
+
+  it("wires interactive bottom-left theme toggle button and settings link next to the user control", async () => {
+    const user = userEvent.setup()
+    const onToggleTheme = vi.fn()
+    renderRail({
+      themeMode: "light",
+      onToggleTheme,
+      themeToggleLabel: "Switch to dark theme",
+      settingsHref: "/en/workspace/settings",
+      settingsLabel: "Settings",
+      pathname: "/en/workspace/settings",
+    })
+    const themeBtn = screen.getByRole("button", { name: "Switch to dark theme" })
+    expect(themeBtn).toHaveAttribute("data-mega-shell", "rail-footer-action")
+    expect(themeBtn).toHaveAttribute("data-mega-action", "theme")
+    await user.click(themeBtn)
+    expect(onToggleTheme).toHaveBeenCalledTimes(1)
+
+    const settingsLink = screen.getByRole("link", { name: "Settings" })
+    expect(settingsLink).toHaveAttribute("data-mega-shell", "rail-footer-action")
+    expect(settingsLink).toHaveAttribute("data-mega-action", "settings")
+    expect(settingsLink).toHaveAttribute("href", "/en/workspace/settings")
+    expect(settingsLink).toHaveAttribute("aria-current", "page")
+  })
 })

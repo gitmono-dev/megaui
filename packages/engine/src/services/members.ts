@@ -16,9 +16,10 @@ import {
   megaChannelMemberRoles,
   megaChannelMembers,
   megaChannels,
+  user,
   type Database,
 } from "@megaui/database";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import {
   MegaBadRequestError,
   MegaForbiddenError,
@@ -454,12 +455,72 @@ export function createMembersService(database: Database) {
     };
   }
 
+  /**
+   * Idempotently auto-joins non-banned users to a workspace channel (e.g. via `@` mention).
+   * Never mutates 1-on-1 DM channels. Returns user IDs newly added.
+   */
+  async function ensureChannelMembers(
+    channelId: string,
+    userIds: readonly string[],
+  ): Promise<string[]> {
+    const kind = await dbChannelKind(channelId);
+    if (!kind || kind === megaChannelKinds.DM) return [];
+
+    const uniqueIds = Array.from(
+      new Set(userIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+    );
+    if (uniqueIds.length === 0) return [];
+
+    const validRows = await database
+      .select({ id: user.id })
+      .from(user)
+      .where(
+        and(
+          inArray(user.id, uniqueIds),
+          or(eq(user.banned, false), isNull(user.banned)),
+        ),
+      );
+    const validIds = validRows.map((row) => row.id);
+    if (validIds.length === 0) return [];
+
+    const existingRows = await database
+      .select({ userId: megaChannelMembers.userId })
+      .from(megaChannelMembers)
+      .where(
+        and(
+          eq(megaChannelMembers.channelId, channelId),
+          inArray(megaChannelMembers.userId, validIds),
+        ),
+      );
+    const existingSet = new Set(existingRows.map((row) => row.userId));
+    const missingIds = validIds.filter((id) => !existingSet.has(id));
+    if (missingIds.length === 0) return [];
+
+    const now = new Date();
+    await database
+      .insert(megaChannelMembers)
+      .values(
+        missingIds.map((uid) => ({
+          id: `chmem_${randomUUID()}`,
+          channelId,
+          userId: uid,
+          role: megaChannelMemberRoles.MEMBER,
+          muted: false,
+          joinedAt: now,
+        })),
+      )
+      .onConflictDoNothing();
+
+    return missingIds;
+  }
+
   return {
     canAccessChannel,
     assertCanAccessChannel,
     filterChannelsForActor,
     listChannelMembers,
     inviteChannelMember,
+    ensureChannelMembers,
     removeChannelMember,
     leaveChannel,
     createChannel,

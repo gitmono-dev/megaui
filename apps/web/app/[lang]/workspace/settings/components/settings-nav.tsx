@@ -34,7 +34,6 @@ function ReadySettingsNav({ active }: { active: ReturnType<typeof parseSettingsS
     profile: t.workspace.settings.nav.profile,
     "account-security": t.workspace.settings.nav.accountSecurity,
     "ssh-keys": t.workspace.settings.nav.keys,
-    tokens: t.workspace.settings.nav.tokens,
     appearance: t.workspace.settings.nav.appearance,
     notifications: t.workspace.settings.nav.notifications,
     shortcuts: t.workspace.settings.nav.shortcuts,
@@ -58,10 +57,14 @@ function ReadySettingsNav({ active }: { active: ReturnType<typeof parseSettingsS
   return (
     <nav aria-label={t.workspace.settings.nav.navAriaLabel} data-mega-settings="nav" style={{ display: "flex", flexDirection: "column", gap: MEGA_SPACING_TOKENS[3], minWidth: 180 }}>
       {ENABLED_SETTINGS_SECTIONS.map(renderSection)}
-      <span data-mega-settings="nav-admin-group" style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 2px)", marginTop: MEGA_SPACING_TOKENS[8], padding: `0 ${MEGA_SPACING_TOKENS[8]}` }}>
-        {t.workspace.settings.nav.admin}
-      </span>
-      {ADMIN_SETTINGS_SECTIONS.map(renderSection)}
+      {ADMIN_SETTINGS_SECTIONS.length > 0 ? (
+        <>
+          <span data-mega-settings="nav-admin-group" style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 2px)", marginTop: MEGA_SPACING_TOKENS[8], padding: `0 ${MEGA_SPACING_TOKENS[8]}` }}>
+            {t.workspace.settings.nav.admin}
+          </span>
+          {ADMIN_SETTINGS_SECTIONS.map(renderSection)}
+        </>
+      ) : null}
     </nav>
   );
 }

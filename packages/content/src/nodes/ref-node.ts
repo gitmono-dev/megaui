@@ -74,6 +74,7 @@ function displayTitle(ref: RefNodeValue, titleById?: Readonly<Record<string, str
 }
 
 function referenceText(ref: RefNodeValue, title: string): string {
+  if (ref.kind === 'user') return title.startsWith('@') ? title : `@${title}`
   if (ref.kind === 'doc' && ref.notation === 'tag' && ref.tagPrefix === 'inline') return `#${title}`
   return ref.kind === 'doc' && ref.notation !== 'tag' ? `[[${title}]]` : title
 }

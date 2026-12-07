@@ -22,4 +22,19 @@ describe("WorkspaceShell (megaui:libs/react-shared/components/mega/shell/workspa
     const shell = screen.getByTestId("content").closest('[data-mega-shell="workspace"]')
     expect(shell).toHaveStyle({ height: "100dvh" })
   })
+
+  it("renders an optional rightPanel after workspace-content", () => {
+    render(
+      <WorkspaceShell
+        rail={<aside data-testid="rail">Rail</aside>}
+        rightPanel={<aside data-testid="right-panel">Users</aside>}
+      >
+        <main data-testid="content">Content</main>
+      </WorkspaceShell>,
+    )
+    const content = screen.getByTestId("content").closest('[data-mega-shell="workspace-content"]') as HTMLElement
+    const rightPanel = screen.getByTestId("right-panel")
+    expect(rightPanel).toBeInTheDocument()
+    expect(content.nextElementSibling).toBe(rightPanel)
+  })
 })

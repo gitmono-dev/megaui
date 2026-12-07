@@ -197,6 +197,24 @@ describe.skipIf(!adminDatabaseUrl)("doc ACL + channel members (EG-02, throwaway 
         allow: false,
         reason: "not_member",
       });
+
+      // ensureChannelMembers idempotently joins non-banned users to channels and ignores DMs.
+      const addedFirst = await members.ensureChannelMembers(channel.id, [
+        USERS.rafael.id,
+        USERS.tianjing.id,
+        USERS.rafael.id,
+      ]);
+      expect(addedFirst).toEqual([USERS.rafael.id]);
+      expect(await members.canAccessChannel(channel.id, USERS.rafael.id)).toEqual({
+        allow: true,
+        reason: "member",
+      });
+      const addedAgain = await members.ensureChannelMembers(channel.id, [USERS.rafael.id]);
+      expect(addedAgain).toEqual([]);
+
+      const ignoredDm = await members.ensureChannelMembers(dmFirst.id, [USERS.eleanor.id]);
+      expect(ignoredDm).toEqual([]);
+      expect((await members.canAccessChannel(dmFirst.id, USERS.eleanor.id)).allow).toBe(false);
     } finally {
       await client.close();
     }

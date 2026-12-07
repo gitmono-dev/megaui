@@ -40,6 +40,7 @@ export default function IssueDetailPage() {
   const issueNumber = params?.n ?? "";
   const validNumber = isCLPublicId(issueNumber) || isLegacyCLNumber(issueNumber);
   const [commentDraft, setCommentDraft] = useState("");
+  const [commentJsonDraft, setCommentJsonDraft] = useState<string | undefined>(undefined);
   const [toast, setToast] = useState<{
     readonly message: string;
     readonly tone: "success" | "error";
@@ -50,7 +51,10 @@ export default function IssueDetailPage() {
     actionMessages: detail.toasts,
     errorMessages: t.errors.mega,
     issueNumber,
-    onCommentAdded: () => setCommentDraft(""),
+    onCommentAdded: () => {
+      setCommentDraft("");
+      setCommentJsonDraft(undefined);
+    },
     onToast: showToast,
     sessionUserId,
     validNumber,
@@ -61,6 +65,28 @@ export default function IssueDetailPage() {
       router.replace(`${workspaceBase}/issues/${publicId}${window.location.search}${window.location.hash}`);
     }
   }, [data.issueQuery.data?.publicId, issueNumber, router, workspaceBase]);
+
+  useEffect(() => {
+    if (!data.commentsQuery.isSuccess || typeof window === "undefined") return;
+    const rawHash = window.location.hash.slice(1);
+    if (!rawHash) return;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawHash);
+    } catch {
+      decoded = rawHash;
+    }
+    const targetEl =
+      document.getElementById(decoded) ??
+      document.getElementById(decoded.replace(/^comment-/, ""));
+    if (!(targetEl instanceof HTMLElement)) return;
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetEl.setAttribute("data-mega-highlighted", "true");
+    const timer = window.setTimeout(() => {
+      targetEl.removeAttribute("data-mega-highlighted");
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [data.commentsQuery.data, data.commentsQuery.isSuccess]);
   const bodyEditor = useIssueBodyEditor({
     issueBody: data.issueQuery.data?.body,
     issueNumber,
@@ -193,8 +219,9 @@ export default function IssueDetailPage() {
           commentPending={data.commentMutation.isPending}
           onClose={() => data.closeMutation.mutate()}
           onCommentChange={setCommentDraft}
+          onCommentJsonChange={setCommentJsonDraft}
           onReopen={() => data.reopenMutation.mutate()}
-          onSubmit={() => data.commentMutation.mutate(commentDraft.trim())}
+          onSubmit={() => data.commentMutation.mutate({ body: commentDraft.trim(), bodyJson: commentJsonDraft })}
           placeholder={detail.composer.placeholder}
           reopenLabel={
             data.reopenMutation.isPending ? detail.composer.reopening : detail.composer.reopen
@@ -207,6 +234,7 @@ export default function IssueDetailPage() {
       ) : null}
       </div>
       <IssueSidebar
+        canEdit={canAct}
         issue={issue}
         linkedClsLabel={detail.sidebar.linkedCls}
         noneLabel={detail.sidebar.none}

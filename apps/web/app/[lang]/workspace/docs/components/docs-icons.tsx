@@ -14,7 +14,6 @@ const LOCAL_ICON_NAMES = [
   "share",
   "stack",
   "trash",
-  "users",
 ] as const;
 
 export type DocsIconName = ShellIconName | (typeof LOCAL_ICON_NAMES)[number];
@@ -133,15 +132,6 @@ export function DocsIcon({ name, size = 16, color = "currentColor", ...props }: 
           <path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6" />
           <path d="M10 11v6" />
           <path d="M14 11v6" />
-        </svg>
-      );
-    case "users":
-      return (
-        <svg {...common}>
-          <circle cx="9" cy="8" r="3" />
-          <path d="M3 19a6 6 0 0 1 12 0" />
-          <circle cx="17" cy="9" r="2.4" />
-          <path d="M21 19a5 5 0 0 0-6-4.7" />
         </svg>
       );
     default: {

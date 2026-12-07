@@ -14,15 +14,18 @@ import type { ChatSegment } from "@megaui/core";
 export interface SendChatMessageInput {
   channelId: string;
   segments: readonly ChatSegment[];
+  bodyJson?: string;
   /** Optional acting Bot ID persisted to `mega_messages.actor_bot_id` (human sends leave undefined -> NULL). */
   actorBotId?: string;
 }
 
 export interface EditChatMessageInput {
   segments: readonly ChatSegment[];
+  bodyJson?: string;
 }
 
 export interface ReplyToThreadInput {
   segments: readonly ChatSegment[];
+  bodyJson?: string;
   actorBotId?: string;
 }

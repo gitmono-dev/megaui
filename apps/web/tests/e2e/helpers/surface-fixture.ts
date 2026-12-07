@@ -60,5 +60,5 @@ export const SURFACE_ROUTES = [
   ['/channels/new', '[data-mega-chat="create"]'],
   ['/channels/surface-channel', '[data-mega-chat="channel"]'],
   ['/dm/surface-dm', '[data-mega-chat="dm"]'],
-  ...['profile', 'appearance', 'account-security', 'ssh-keys', 'tokens', 'notifications', 'shortcuts'].map(section => [`/settings?section=${section}`, '[data-mega-settings="page"]']),
+  ...['profile', 'appearance', 'account-security', 'ssh-keys', 'notifications', 'shortcuts', 'bot-grants'].map(section => [`/settings?section=${section}`, '[data-mega-settings="page"]']),
 ];

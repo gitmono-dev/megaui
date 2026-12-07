@@ -2,11 +2,21 @@ import type { Database } from "@megaui/database";
 import { createIssuesService, type IssuesService } from "./issues";
 
 export { createIssuesService, type IssuesService } from "./issues";
+export {
+  createIssueMetadataService,
+  type IssueMetadataService,
+  type UpsertLabelInput,
+  type UpsertMilestoneInput,
+  type UpsertPriorityInput,
+  type UpsertProjectInput,
+  type UpsertTypeInput,
+} from "./metadata";
 export type {
   CreateIssueInput,
   IssueTransitionAction,
   ListIssuesInput,
   ListIssuesResult,
+  UpdateIssueInput,
 } from "./types";
 
 export interface IssuesDomain {

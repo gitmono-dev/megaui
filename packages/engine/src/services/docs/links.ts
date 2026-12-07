@@ -13,7 +13,7 @@
 // - `resolveOrCreateDoc` takes the doc-creation capability as a parameter
 //   (`createEmptyDoc`) instead of importing `./docs` — same reasoning.
 // - Single PG dialect (ADR-ARCH-02): no sqlite/d1 transaction branch.
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import {
   megaCls,
   megaClPublicIds,
@@ -25,6 +25,7 @@ import {
   megaDocs,
   megaIssueComments,
   megaIssues,
+  user,
   type Database,
 } from "@megaui/database";
 import { buildTitleIndex, isLegacyCLNumber, searchTitleIndex, type TitleIndexEntry } from "@megaui/core";
@@ -32,6 +33,7 @@ import { parseRoamEmbed } from "@megaui/content";
 import { MegaBadRequestError, MegaConflictError, MegaNotFoundError, MegaTitleConflictError } from "../../errors";
 import type { AclService } from "../acl";
 import { matchesCLPublicId } from "../cls/public-id";
+import { resolvePublicProfiles } from "../public-profile";
 import { listBlockAncestorPaths, listBlocksForDoc, type BlockAncestorPathKey, type BlocksRepo } from "./blocks";
 import type { BacklinkItem, BacklinkTargetKind, ResolveOrCreateResult, UnlinkedItem } from "./types";
 
@@ -405,11 +407,25 @@ async function readTitleIndex(
   );
   const issueRows = await database.select({ number: megaIssues.number, title: megaIssues.title }).from(megaIssues);
   const clRows = await selectDocumentCLs(database);
+  const userRows = actorUserId
+    ? await database
+        .select({ id: user.id })
+        .from(user)
+        .where(sql`${user.banned} IS NOT TRUE`)
+    : [];
+  const profiles = userRows.length > 0
+    ? await resolvePublicProfiles(database, userRows.map((row) => row.id))
+    : new Map();
+  const users = [...profiles.values()].map((profile) => ({
+    username: profile.username,
+    displayName: profile.displayName,
+  }));
 
   const entries = buildTitleIndex({
     docs: readableDocs.filter((doc): doc is { id: string; title: string } => doc !== null),
     issues: issueRows,
     cls: clRows,
+    users,
   });
   return { entries, clRows };
 }

@@ -93,7 +93,7 @@ function QuickCommandMenu({
   }, [onSelectOptionReady, selectOptionAndCleanUp]);
 
   return (
-    <ul aria-label={labels.ariaLabel} data-mega-content="quick-command-menu" role="listbox">
+    <ul aria-label={labels.ariaLabel} data-mega-content="quick-command-menu" data-mega-typeahead="open" role="listbox">
       {options.map((option, index) => (
         <li
           aria-label={option.definition.label}

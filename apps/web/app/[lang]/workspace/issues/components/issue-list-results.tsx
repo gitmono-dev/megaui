@@ -42,8 +42,35 @@ export function IssueListResults({ onNextPage, onPreviousPage, page, pageSize, r
                     <span className={styles.author} title={author}>{author}</span>
                     <time dateTime={issue.createdAt}>{t.workspace.clsList.row.openedOn.replace("{date}", dateFormat.format(new Date(issue.createdAt)))}</time>
                     {issue.packageId && <span className={styles.repo}><Folder size={13} aria-hidden="true" />{issue.packageId}</span>}
+                    {issue.issueType && (
+                      <span
+                        style={{
+                          border: "1px solid var(--mega-border)",
+                          borderRadius: 999,
+                          fontSize: 11,
+                          padding: "1px 7px",
+                        }}
+                      >
+                        {issuesText.properties.types[issue.issueType as keyof typeof issuesText.properties.types] ?? issue.issueType}
+                      </span>
+                    )}
                     <span>{issue.priority}</span>
-                    {issue.labels.map(label => <span key={label.id}>{label.name}</span>)}
+                    {issue.labels.map(label => (
+                      <span
+                        key={label.id}
+                        style={{
+                          background: `color-mix(in srgb, ${label.color || "#5c7080"} 14%, transparent)`,
+                          border: `1px solid color-mix(in srgb, ${label.color || "#5c7080"} 35%, transparent)`,
+                          borderRadius: 999,
+                          color: "var(--mega-text)",
+                          fontSize: 11,
+                          padding: "1px 7px",
+                        }}
+                      >
+                        {label.name}
+                      </span>
+                    ))}
+                    {issue.milestone?.title && <span>{issue.milestone.title}</span>}
                     {issue.assignees.length > 0 && <span>{issuesText.row.assigneesAriaLabel}: {issue.assignees.map(user => user.displayName || user.username).join(", ")}</span>}
                   </div>
                 </div>

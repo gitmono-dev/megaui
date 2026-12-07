@@ -13,7 +13,7 @@ import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
 import { MarkdownContent } from "@/components/markdown-content";
 
 const bodyFont = {
@@ -159,7 +159,17 @@ export default function TagsPage() {
           </label>
           <div style={{ display: "grid", gap: MEGA_SPACING_TOKENS[4] }}>
             {tags.draftDialog.notesLabel}
-            <MarkdownComposer aria-label={tags.draftDialog.notesLabel} data-mega-tags="draft-notes" onChange={setNotes} placeholder={tags.draftDialog.notesPlaceholder} value={notes} />
+            <div style={{ background: MEGA_TOKENS.bg, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-control-radius)", padding: "6px 10px" }}>
+              <RoamComposer
+                aria-label={tags.draftDialog.notesLabel}
+                data-mega-tags="draft-notes"
+                minHeight={96}
+                onChange={setNotes}
+                placeholder={tags.draftDialog.notesPlaceholder}
+                sendMode="mod-enter"
+                value={notes}
+              />
+            </div>
           </div>
           <div style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8], justifyContent: "flex-end" }}>
             <button data-mega-tags="draft-cancel" onClick={() => setDraftOpen(false)} type="button">

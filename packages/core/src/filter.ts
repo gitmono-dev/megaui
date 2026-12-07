@@ -12,6 +12,7 @@ import {
   MEGA_FILTER_SORTS,
   MEGA_ISSUE_PRIORITIES,
   MEGA_ISSUE_STATES,
+  type BuiltinIssuePriority,
   type CL,
   type CLState,
   type Filter,
@@ -26,7 +27,7 @@ const states = new Set<string>([...MEGA_ISSUE_STATES, ...Object.keys(MEGA_CL_LAB
 const priorities = new Set<string>(MEGA_ISSUE_PRIORITIES)
 const sorts = new Set<string>(MEGA_FILTER_SORTS)
 
-const isPriority = (value: string): value is IssuePriority => priorities.has(value)
+const isPriority = (value: string): value is BuiltinIssuePriority => priorities.has(value)
 const isState = (value: string): value is IssueState | CLState => states.has(value)
 
 function commaValues(value: string): string[] | undefined {
@@ -45,7 +46,7 @@ function parsePriority(value: string): Filter['priority'] | undefined {
     if (
       range[0]
       && range[1]
-      && MEGA_ISSUE_PRIORITIES.indexOf(range[0] as IssuePriority) > MEGA_ISSUE_PRIORITIES.indexOf(range[1] as IssuePriority)
+      && (MEGA_ISSUE_PRIORITIES as readonly string[]).indexOf(range[0]) > (MEGA_ISSUE_PRIORITIES as readonly string[]).indexOf(range[1])
     ) return undefined
     return {
       ...(range[0] ? { min: range[0] as IssuePriority } : {}),
@@ -147,7 +148,7 @@ export function serializeQuery(filter: Filter): string {
   return terms.filter((term): term is string => Boolean(term)).join(' ')
 }
 
-export const ISSUE_PRIORITY_RANK: Readonly<Record<IssuePriority, number>> = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 }
+export const ISSUE_PRIORITY_RANK: Readonly<Record<string, number>> = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 }
 
 function actorMatches(user: { id: string; username: string }, actor: FilterActor | undefined, currentUserId: string): boolean {
   if (!actor) return true
@@ -159,8 +160,9 @@ function priorityMatches(priority: IssuePriority, query: Filter['priority']): bo
   if (!query) return true
   if (query.values?.length) return query.values.includes(priority)
   const rank = ISSUE_PRIORITY_RANK[priority]
-  const min = query.min ? ISSUE_PRIORITY_RANK[query.min] : Number.NEGATIVE_INFINITY
-  const max = query.max ? ISSUE_PRIORITY_RANK[query.max] : Number.POSITIVE_INFINITY
+  if (rank === undefined) return false
+  const min = query.min ? (ISSUE_PRIORITY_RANK[query.min] ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY
+  const max = query.max ? (ISSUE_PRIORITY_RANK[query.max] ?? Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY
   return rank >= min && rank <= max
 }
 

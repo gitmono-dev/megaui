@@ -65,6 +65,13 @@ export function AccountMenu({
 
   const logout = async () => {
     setPending(true);
+    void fetch("/api/mega/presence/offline", {
+      method: "POST",
+      keepalive: true,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).catch(() => undefined);
     const { error } = await authClient.signOut();
     if (error) {
       setPending(false);

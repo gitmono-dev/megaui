@@ -18,7 +18,7 @@ import {
 import { resolveAuthMailRuntime } from "./email-runtime";
 import { getRuntimeSecrets } from "./env";
 import { readFeishuLoginConfig } from "./feishu-login-config";
-import { recordFeishuLoginProof, recordOAuthSessionProof } from "./system-admin/login-proof";
+import { handleSessionCreatedSystemAdmin, recordFeishuLoginProof } from "./system-admin/login-proof";
 
 // megaui-only (WA-01): app-local better-auth singleton via PK-06 `createAuth`.
 // FSL-132: only two constructions remain, legacy (email and password, social
@@ -183,8 +183,8 @@ export function prepareWebAuth() {
       db,
       email: createEmailSender({ defaultFrom, provider }),
       socialProviders,
-      // ADM-36: Google consumes bootstrap inside this callback. GitHub returns before that.
-      onSessionCreated: session => recordOAuthSessionProof(session),
+      // ADM-36 / Req #8: auto-grants unconsumed deploy bootstrap admin emails and binds session credentials.
+      onSessionCreated: session => handleSessionCreatedSystemAdmin(session),
       trustedOrigins: {
         appBaseUrl: secrets.appBaseUrl,
         betterAuthUrl: secrets.betterAuthUrl,

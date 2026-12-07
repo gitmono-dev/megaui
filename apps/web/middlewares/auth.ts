@@ -44,6 +44,8 @@ const publicRoutes: PublicRoute[] = [
     isAuthRoute: true,
     feishuOnly: true,
   },
+  // System admin invite/verification email landing page handles its own session check so recipients aren't stranded.
+  { pattern: new RegExp(`^(?:/(${localeAlt}))?/system-admin/verify-email/?$`, "i") },
   // Health + better-auth handler (handler route lands in WA-02)
   { pattern: /^\/api\/health$/i },
   { pattern: /^\/api\/auth(\/.*)?$/i },

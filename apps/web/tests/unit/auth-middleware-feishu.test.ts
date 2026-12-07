@@ -123,9 +123,11 @@ describe("FSL-126 AC7: legacy deployments keep their session behaviour", () => {
       "/api/auth/sign-out", "/api/auth/enterprise/request"]) {
       expect(await authMiddleware(request(path, { method: "POST" }))).toBeUndefined();
     }
-    for (const path of ["/en/signup", "/en/forgot-password", "/en/reset-password", "/en/signin"]) {
+    for (const path of ["/en/signup", "/en/forgot-password", "/en/reset-password", "/en/signin",
+      "/en/system-admin/verify-email", "/zh-CN/system-admin/verify-email", "/system-admin/verify-email"]) {
       expect(await authMiddleware(request(path))).toBeUndefined();
     }
+    expect(await authMiddleware(request("/en/system-admin/verify-email", { cookie: PASSWORD_COOKIE }))).toBeUndefined();
     const signedIn = await authMiddleware(request("/en/signin", { cookie: PASSWORD_COOKIE }));
     expect(signedIn?.status).toBe(302);
     expect(location(signedIn)).toBe("/en/workspace");

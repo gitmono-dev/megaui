@@ -3,8 +3,8 @@
 import type { DocComment } from "@megaui/core";
 import { CommentThread } from "@megaui/ui/composites";
 import { MEGA_SPACING_TOKENS, MEGA_SURFACE_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
-import { MarkdownContent } from "@/components/markdown-content";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
+import { RoamContentView } from "@/components/roam-content-view";
 
 import { RelativeTime } from "./relative-time";
 
@@ -29,6 +29,7 @@ export interface DocCommentsProps {
   locale: string;
   now: string;
   onDraftChange(value: string): void;
+  onDraftJsonChange?(value: string): void;
   onSubmit(): void;
   showComposer: boolean;
   submitting: boolean;
@@ -45,6 +46,7 @@ export function DocComments({
   locale,
   now,
   onDraftChange,
+  onDraftJsonChange,
   onSubmit,
   showComposer,
   submitting,
@@ -88,7 +90,7 @@ export function DocComments({
         >
           <CommentThread
             author={comment.author}
-            body={<MarkdownContent text={comment.body} />}
+            body={<RoamContentView bodyJson={comment.bodyJson} text={comment.body} />}
             id={comment.id}
             roleLabel={comment.author.id === authorId ? labels.authorRole : undefined}
             timestampLabel={<RelativeTime locale={locale} now={now} value={comment.createdAt} />}
@@ -106,11 +108,16 @@ export function DocComments({
             padding: `calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[4]})`,
           }}
         >
-          <MarkdownComposer
+          <RoamComposer
             data-mega-docs="comment-draft"
-            onChange={onDraftChange}
-            placeholder={labels.composer.placeholder}
             minHeight={96}
+            onChange={onDraftChange}
+            onChangePayload={(payload) => onDraftJsonChange?.(payload.lexicalJson)}
+            onSend={() => {
+              if (draft.trim() && !submitting) onSubmit();
+            }}
+            placeholder={labels.composer.placeholder}
+            sendMode="mod-enter"
             value={draft}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: MEGA_SPACING_TOKENS[8] }}>

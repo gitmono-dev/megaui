@@ -59,7 +59,11 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       return json({ count: 0 });
     case "/api/mega/cls":
     case "/api/mega/channels":
+    case "/api/mega/users":
       return json([]);
+    case "/api/mega/presence/heartbeat":
+    case "/api/mega/presence/offline":
+      return json({ ok: true });
     default:
       throw new Error(`Unexpected request ${url.pathname}`);
   }

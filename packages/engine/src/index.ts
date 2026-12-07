@@ -57,7 +57,17 @@ export {
   type MembersService,
 } from "./services/members";
 // FSL-181: the FSL-153 Feishu display-name rule, shared with the Web session projection.
-export { feishuUserDisplayName, type FeishuDisplayNameSource } from "./services/public-profile";
+export { feishuUserDisplayName, listAllPublicProfiles, resolvePublicProfiles, type FeishuDisplayNameSource } from "./services/public-profile";
+export {
+  diffNewMentionedUsers,
+  notifyMentionedUsers,
+  resolveChatMessageSegments,
+  resolveMentionedUsers,
+  summarizeMentionSnippet,
+  type DiffMentionsInput,
+  type NotifyMentionedUsersInput,
+  type ResolveMentionsInput,
+} from "./services/mentions";
 export {
   createBlocksRepo,
   createDocsDomain,
@@ -109,14 +119,22 @@ export {
   type UpdateDocMetaInput,
 } from "./services/docs";
 export {
+  createIssueMetadataService,
   createIssuesDomain,
   createIssuesService,
   type CreateIssueInput,
+  type IssueMetadataService,
   type IssuesDomain,
   type IssuesService,
   type IssueTransitionAction,
   type ListIssuesInput,
   type ListIssuesResult,
+  type UpdateIssueInput,
+  type UpsertLabelInput,
+  type UpsertMilestoneInput,
+  type UpsertPriorityInput,
+  type UpsertProjectInput,
+  type UpsertTypeInput,
 } from "./services/issues";
 export {
   addInlineComment,

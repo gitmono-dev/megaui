@@ -39,12 +39,21 @@ export const systemAdminSession = pgTable("system_admin_session", {
   issuedAt: timestamp("issued_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const systemAdminEmailTokenPurposes = ["self_verify", "admin_grant"] as const;
+export type SystemAdminEmailTokenPurpose = (typeof systemAdminEmailTokenPurposes)[number];
+
 export const systemAdminEmailToken = pgTable("system_admin_email_token", {
   tokenHash: text("token_hash").primaryKey(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   emailNormalized: text("email_normalized").notNull(),
+  purpose: text("purpose").$type<SystemAdminEmailTokenPurpose>().notNull().default("self_verify"),
+  invitedByUserId: text("invited_by_user_id").references(() => user.id, { onDelete: "set null" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   consumedAt: timestamp("consumed_at", { withTimezone: true }),
 }, (table) => [
   index("system_admin_email_token_email_user_idx").on(table.emailNormalized, table.userId),
+  check(
+    "system_admin_email_token_purpose_check",
+    sql`${table.purpose} in ('self_verify', 'admin_grant')`,
+  ),
 ]);

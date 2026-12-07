@@ -96,6 +96,7 @@ export async function loadChatMessage(
     threadId: envelope.threadId,
     author,
     botAttribution,
+    bodyJson: envelope.bodyJson,
     segments: envelope.segments,
     reactions: projectReactions(parseReactionRows(row.reactions), actorUserId),
     createdAt: row.createdAt.toISOString(),
@@ -214,7 +215,15 @@ export function createMessagesRepo(database: Database, members: MembersService) 
         createdAt: now,
         updatedAt: now,
       });
-      await writeChatContent(tx, id, { segments: [...input.segments] }, now);
+      await writeChatContent(
+        tx,
+        id,
+        {
+          segments: [...input.segments],
+          ...(input.bodyJson ? { bodyJson: input.bodyJson } : {}),
+        },
+        now,
+      );
     });
 
     const [row] = await database.select().from(megaMessages).where(eq(megaMessages.id, id)).limit(1);
@@ -239,7 +248,16 @@ export function createMessagesRepo(database: Database, members: MembersService) 
     const existing = await readChatContent(database, messageId);
     const now = new Date();
     await database.transaction(async (tx) => {
-      await writeChatContent(tx, messageId, { ...existing, segments: [...input.segments] }, now);
+      await writeChatContent(
+        tx,
+        messageId,
+        {
+          ...existing,
+          segments: [...input.segments],
+          bodyJson: input.bodyJson ?? existing.bodyJson,
+        },
+        now,
+      );
       await tx
         .update(megaMessages)
         .set({ editedAt: now, updatedAt: now })
@@ -332,7 +350,13 @@ export function createMessagesRepo(database: Database, members: MembersService) 
       await writeChatContent(
         tx,
         id,
-        { segments: [...input.segments], threadId: rootMessageId, rootMessageId, participantIds },
+        {
+          segments: [...input.segments],
+          ...(input.bodyJson ? { bodyJson: input.bodyJson } : {}),
+          threadId: rootMessageId,
+          rootMessageId,
+          participantIds,
+        },
         now,
       );
     });

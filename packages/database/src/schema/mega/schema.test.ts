@@ -24,6 +24,11 @@ import {
   megaDocVersions,
   megaInlineComments,
   megaIssueComments,
+  megaIssueLabels,
+  megaIssueMilestones,
+  megaIssuePriorityCatalog,
+  megaIssueProjects,
+  megaIssueTypes,
   megaIssues,
   megaMessages,
   megaNotifications,
@@ -42,6 +47,11 @@ const EXPECTED_TABLES = [
   megaContentBlocks,
   megaIssues,
   megaIssueComments,
+  megaIssueLabels,
+  megaIssueTypes,
+  megaIssuePriorityCatalog,
+  megaIssueProjects,
+  megaIssueMilestones,
   megaCls,
   megaClLinks,
   megaClPublicIds,
@@ -61,7 +71,7 @@ const EXPECTED_TABLES = [
 ] as const;
 
 describe("mega schema table inventory (PK-05 AC1 / BOT-01)", () => {
-  it("exports exactly the 26 mega tables (no SaaS tables)", () => {
+  it("exports exactly the 31 mega tables (no SaaS tables)", () => {
     const names = EXPECTED_TABLES.map((table) => getTableName(table)).sort();
     expect(names).toEqual(
       [
@@ -75,6 +85,11 @@ describe("mega schema table inventory (PK-05 AC1 / BOT-01)", () => {
         "mega_content_blocks",
         "mega_issues",
         "mega_issue_comments",
+        "mega_issue_labels",
+        "mega_issue_types",
+        "mega_issue_priorities",
+        "mega_issue_projects",
+        "mega_issue_milestones",
         "mega_cls",
         "mega_cl_links",
         "mega_cl_public_ids",
@@ -93,7 +108,7 @@ describe("mega schema table inventory (PK-05 AC1 / BOT-01)", () => {
         "mega_bot_grant_resources",
       ].sort(),
     );
-    expect(names).toHaveLength(26);
+    expect(names).toHaveLength(31);
   });
 
   it("keeps user-owned FK columns that cascade on user delete (sample)", () => {

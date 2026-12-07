@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import type { HomeDashboard } from "@/lib/adapter/home";
 
@@ -38,9 +38,10 @@ function Card({
       data-card={testId}
       style={{
         background: MEGA_TOKENS.bg,
-        border: `1px solid ${MEGA_TOKENS.border}`,
-        borderRadius: MEGA_RADIUS_TOKENS.md,
-        padding: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
+        border: "none",
+        borderTop: `1px solid ${MEGA_TOKENS.border}`,
+        borderRadius: 0,
+        padding: `${MEGA_SPACING_TOKENS[8]} 0`,
       }}
     >
       <header style={{ alignItems: "baseline", display: "flex", justifyContent: "space-between", marginBottom: MEGA_SPACING_TOKENS[8] }}>
@@ -80,8 +81,8 @@ export function HomeCardGrid({
       data-mega-home="card-grid"
       style={{
         display: "grid",
-        gap: `calc(${MEGA_SPACING_TOKENS[8]} * 2)`,
-        gridTemplateColumns: "repeat(3, 1fr)",
+        gap: `calc(${MEGA_SPACING_TOKENS[8]} * 2.5)`,
+        gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
         padding: `calc(${MEGA_SPACING_TOKENS[8]} * 2.25) calc(${MEGA_SPACING_TOKENS[8]} * 3.5) calc(${MEGA_SPACING_TOKENS[8]} * 5)`,
       }}
     >

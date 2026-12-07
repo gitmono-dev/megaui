@@ -1,4 +1,4 @@
-import { getTranslation, type SupportedLocale } from "@megaui/i18n";
+import type { SupportedLocale } from "@megaui/i18n";
 
 import { UsersPanel } from "./users-panel";
 

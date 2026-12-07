@@ -5,7 +5,7 @@ import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 import { ISSUE_REACTION_EMOJIS } from "../lib/issue-reactions";
 import type { IssueBodySaveState } from "../hooks/use-issue-body-editor";
 import { IssueMarkdown } from "../../components/issue-markdown";
-import { MarkdownComposer } from "@/components/markdown-composer";
+import { RoamComposer } from "@/components/roam-composer";
 
 interface IssueBodyPanelProps {
   readonly addReactionLabel: string;
@@ -26,7 +26,7 @@ interface IssueBodyPanelProps {
   readonly saveFailedLabel: string;
   readonly savingLabel: string;
   readonly title: string;
-  readonly onBodyChange: (value: string) => void;
+  readonly onBodyChange: (value: string, bodyJson?: string) => void;
   readonly onEditToggle: () => void;
   readonly onReaction: (emoji: string) => void;
 }
@@ -88,10 +88,19 @@ export function IssueBodyPanel({
             </div>
           ) : undefined}
           body={editingBody ? (
-            <MarkdownComposer data-mega-issues="body-editor" onChange={onBodyChange}
-              placeholder={placeholder} minHeight={160} value={bodyDraft} />
+            <div style={{ background: MEGA_TOKENS.bg, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-control-radius)", padding: "8px 12px" }}>
+              <RoamComposer
+                bodyJson={issue.bodyJson}
+                data-mega-issues="body-editor"
+                minHeight={160}
+                onChange={onBodyChange}
+                onChangePayload={(payload) => onBodyChange(payload.markdown, payload.lexicalJson)}
+                placeholder={placeholder}
+                value={bodyDraft}
+              />
+            </div>
           ) : (
-            <div data-mega-issues="body-text">{issue.body?.trim() ? <IssueMarkdown text={issue.body} /> : emptyLabel}</div>
+            <div data-mega-issues="body-text">{issue.body?.trim() ? <IssueMarkdown bodyJson={issue.bodyJson} text={issue.body} /> : emptyLabel}</div>
           )}
           reactions={canReact || issue.reactions.length > 0 ? {
             addAction: canReact ? { emojiOptions: ISSUE_REACTION_EMOJIS, label: addReactionLabel, onAdd: onReaction } : undefined,

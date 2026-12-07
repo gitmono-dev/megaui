@@ -136,6 +136,13 @@ export function megaPut<T>(path: MegaPath, body?: unknown): Promise<T> {
   })
 }
 
+export function megaPatch<T>(path: MegaPath, body?: unknown): Promise<T> {
+  return megaFetch<T>(path, {
+    method: 'PATCH',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
 export function megaDelete<T>(path: MegaPath): Promise<T> {
   return megaFetch<T>(path, { method: 'DELETE' })
 }

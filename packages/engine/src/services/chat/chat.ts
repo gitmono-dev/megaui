@@ -199,6 +199,7 @@ export function createChatService(
     openOrCreateDm: members.openOrCreateDm,
     listChannelMembers: members.listChannelMembers,
     inviteChannelMember: members.inviteChannelMember,
+    ensureChannelMembers: members.ensureChannelMembers,
     removeChannelMember: members.removeChannelMember,
     leaveChannel: members.leaveChannel,
     markChannelRead,

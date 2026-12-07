@@ -246,6 +246,13 @@
       "when": 1796474074072,
       "tag": "0034_bot_delete_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796662345472,
+      "tag": "0035_issue_metadata_and_admin_activation",
+      "breakpoints": true
     }
   ]
 }

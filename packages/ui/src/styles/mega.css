@@ -8,26 +8,26 @@
  * copying values.
  */
 :root {
-  /* Workspace surfaces — Tailwind gray scale from the approved design. */
+  /* Roam Research workspace palette — crisp white paper canvas + Blueprint cool-slate rail. */
   --mega-bg: #ffffff;
-  --mega-subtle: #f9fafb;
-  --mega-border: #e5e7eb;
-  --mega-text: #111827;
-  --mega-muted: #6b7280;
+  --mega-subtle: #f5f8fa;
+  --mega-border: #d8e1e8;
+  --mega-text: #182026;
+  --mega-muted: #5c7080;
   /* Primer colors are intentionally limited to code and diff surfaces. */
-  --mega-code-bg: #f6f8fa;
-  --mega-code-text: #1f2328;
+  --mega-code-bg: #eef2f5;
+  --mega-code-text: #182026;
 
   /* Accent is customizable by consumers; active states derive from it. */
-  --mega-accent: #2563eb;
+  --mega-accent: #106ba3;
   --mega-doc-link: #106ba3;
   --mega-accent-foreground: #ffffff;
-  --mega-accent-tint-5: color-mix(in srgb, var(--mega-accent) 5%, transparent);
-  --mega-accent-tint-8: color-mix(in srgb, var(--mega-accent) 8%, transparent);
-  --mega-accent-tint-10: color-mix(in srgb, var(--mega-accent) 10%, transparent);
-  --mega-accent-tint-14: color-mix(in srgb, var(--mega-accent) 14%, transparent);
-  --mega-accent-tint-18: color-mix(in srgb, var(--mega-accent) 18%, transparent);
-  --mega-accent-tint-22: color-mix(in srgb, var(--mega-accent) 22%, transparent);
+  --mega-accent-tint-5: color-mix(in srgb, var(--mega-accent) 6%, transparent);
+  --mega-accent-tint-8: color-mix(in srgb, var(--mega-accent) 9%, transparent);
+  --mega-accent-tint-10: color-mix(in srgb, var(--mega-accent) 11%, transparent);
+  --mega-accent-tint-14: color-mix(in srgb, var(--mega-accent) 15%, transparent);
+  --mega-accent-tint-18: color-mix(in srgb, var(--mega-accent) 19%, transparent);
+  --mega-accent-tint-22: color-mix(in srgb, var(--mega-accent) 23%, transparent);
   --mega-accent-tint-44: color-mix(in srgb, var(--mega-accent) 44%, transparent);
   --mega-accent-tint-55: color-mix(in srgb, var(--mega-accent) 55%, transparent);
   --mega-active-bg: var(--mega-accent-tint-8);
@@ -36,9 +36,9 @@
 
   /* Semantic status colors. */
   --mega-success: #16a34a;
-  --mega-danger: #dc2626;
-  --mega-warning: #eab308;
-  --mega-merged: #8b5cf6;
+  --mega-danger: #cf222e;
+  --mega-warning: #d97706;
+  --mega-merged: #8250df;
 
   /* Unified diff colors. */
   --mega-diff-add-bg: #e6ffec;
@@ -80,13 +80,16 @@
   --mega-kind-decision: #db2777;
   --mega-kind-context-frame: #0d9488;
 
-  /* Density defaults; consumers may override these on the workspace root. */
+  /* Density & unified Roam typography scale (Doc + Chat + Channel share --mega-doc-font-size). */
+  --mega-font-sans: var(--font-geist-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif);
+  --mega-doc-font-size: 14px;
+  --mega-doc-line-height: 22px;
   --mega-density-row-height: 28px;
   --mega-density-row-padding-x: 10px;
-  --mega-density-font-size: 13px;
+  --mega-density-font-size: 13.5px;
   --mega-density-compact-row-height: 24px;
   --mega-density-compact-row-padding-x: 8px;
-  --mega-density-compact-font-size: 12.5px;
+  --mega-density-compact-font-size: 13px;
   --mega-density-code-font-size: 12.5px;
   --mega-density-code-line-height: 1.55;
   --mega-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
@@ -177,6 +180,39 @@
   /* DEBT-11: upstream used undefined --mega-selected-bg; use defined active token. */
   background: var(--mega-active-bg);
   color: var(--mega-active-fg);
+}
+
+[data-mega-shell="rail-footer-action"] {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--mega-radius-md);
+  color: var(--mega-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  text-decoration: none;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  width: 26px;
+}
+
+[data-mega-shell="rail-footer-action"]:hover {
+  background: var(--mega-accent-tint-8);
+  color: var(--mega-text);
+}
+
+[data-mega-shell="rail-footer-action"][aria-current="page"],
+[data-mega-shell="rail-footer-action"][data-active="true"] {
+  background: var(--mega-active-bg);
+  color: var(--mega-active-fg);
+}
+
+[data-mega-shell="rail-footer-action"]:focus-visible {
+  outline: 2px solid var(--mega-selected-border);
+  outline-offset: 1px;
 }
 
 .mega-rail-section-action {
@@ -439,14 +475,18 @@
 
 /* Applications toggle `.dark` on the document root. */
 .dark {
+  --mega-accent: #5eb5f7;
   --mega-doc-link: #75bce8;
-  --mega-bg: #0d1117;
-  --mega-subtle: #11161c;
-  --mega-border: #1f2937;
-  --mega-text: #e5e7eb;
-  --mega-muted: #9ca3af;
-  --mega-code-bg: #0b0f14;
-  --mega-code-text: #e6edf3;
+  --mega-accent-foreground: #0d1117;
+  --mega-bg: #14191f;
+  --mega-subtle: #1b222a;
+  --mega-border: #2b3642;
+  --mega-text: #e1e8ed;
+  --mega-muted: #8a9ba8;
+  --mega-code-bg: #0f1419;
+  --mega-code-text: #e1e8ed;
+  --mega-success: #3fb950;
+  --mega-danger: #f85149;
 
   --mega-diff-add-bg: #0f2e1e;
   --mega-diff-add-fg: #aff5b4;

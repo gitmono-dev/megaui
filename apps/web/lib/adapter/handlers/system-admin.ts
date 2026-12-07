@@ -1,4 +1,5 @@
 import { getPool } from "@megaui/database";
+import { MegaUnauthorizedError } from "@megaui/engine";
 import { z } from "zod";
 
 import { registerMegaRoute } from "../dispatch";
@@ -6,7 +7,24 @@ import { only } from "./shared";
 import { readSystemAdminAudit } from "@/lib/system-admin/audit-read";
 import { readSystemAdminMe, requireSystemAdmin } from "@/lib/system-admin/gate";
 import { setSystemAdminBanned } from "@/lib/system-admin/ban";
+import { inviteSystemAdminByEmail } from "@/lib/system-admin/login-proof";
 import { changeSystemAdminRole } from "@/lib/system-admin/role";
+
+function assertNoNonHumanCredentialHeaders(headers: Headers): void {
+  if (
+    headers.get("authorization") ||
+    headers.get("x-mega-bot-grant") ||
+    headers.get("x-mega-service-assertion")
+  ) {
+    throw new MegaUnauthorizedError(
+      "Non-human credential headers are not permitted on system-admin endpoints",
+    );
+  }
+}
+
+const inviteAdminSchema = z.object({
+  email: z.string().trim().email().max(320),
+}).strict();
 
 const roleSchema = z.object({
   role: z.enum(["system_admin", "user"]),
@@ -80,6 +98,20 @@ registerMegaRoute({
 
 registerMegaRoute({
   match: (method, segments) => method === "POST"
+    && only(segments, ["system-admin", "admins", "invite"]),
+  handle: async (context) => {
+    assertNoNonHumanCredentialHeaders(context.headers);
+    const actor = await requireSystemAdmin(context.headers);
+    const body = inviteAdminSchema.parse(context.body ?? {});
+    return inviteSystemAdminByEmail({
+      actorUserId: actor.userId,
+      email: body.email,
+    });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST"
     && segments.length === 4
     && segments[0] === "system-admin"
     && segments[1] === "users"
@@ -92,6 +124,20 @@ registerMegaRoute({
       targetUserId,
       role: body.role,
       operationId: body.operationId,
+    });
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST"
+    && only(segments, ["system-admin", "admins", "invite"]),
+  handle: async (context) => {
+    assertNoNonHumanCredentialHeaders(context.headers);
+    const actor = await requireSystemAdmin(context.headers);
+    const body = inviteAdminSchema.parse(context.body ?? {});
+    return inviteSystemAdminByEmail({
+      actorUserId: actor.userId,
+      email: body.email,
     });
   },
 });

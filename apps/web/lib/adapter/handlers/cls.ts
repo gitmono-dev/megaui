@@ -8,12 +8,17 @@
 import { eq } from "drizzle-orm";
 import { getDb, megaClLinks, megaCls } from "@megaui/database";
 import {
+  diffNewMentionedUsers,
   fetchClCommits,
   fetchMega2ClMergeBox,
   MegaBadRequestError,
   MegaUnauthorizedError,
   normalizeCLDescriptionJson,
+  notifyMentionedUsers,
   resolveCLNumber,
+  resolveMentionedUsers,
+  resolvePublicProfiles,
+  summarizeMentionSnippet,
   type CLChecksView,
   type CLDependencyGraphResult,
   type CLDescriptionPayload,
@@ -21,7 +26,7 @@ import {
 import { isOrion2Configured } from "@megaui/engine/services/orion2";
 import { z } from "zod";
 
-import { getClsDomain } from "@/lib/engine";
+import { getClsDomain, getNotificationsDomain } from "@/lib/engine";
 import { resolveWebActor } from "@/lib/enterprise-session";
 import { listWorkspaceCLs } from "../cl-list";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
@@ -204,11 +209,33 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
       return transitionLiveMega2Cl(database, number, state, { headers });
     }
     if (segments[0] === "cls" && segments[2] === "comments" && segments.length === 3) {
-      const commentBody = z.object({ body: z.string().trim().min(1) }).parse(body).body;
-      return addLiveMega2ClComment(database, number, commentBody, {
+      const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
+      const comment = await addLiveMega2ClComment(database, number, parsed.body, {
         headers,
         actorUserId,
       });
+      try {
+        const mentioned = await resolveMentionedUsers(database, {
+          body: parsed.body,
+          bodyJson: parsed.bodyJson,
+          excludeUserId: actorUserId,
+        });
+        if (mentioned.length > 0) {
+          const actorName = (await resolvePublicProfiles(database, [actorUserId])).get(actorUserId)?.displayName ?? comment.author.displayName;
+          const snippet = summarizeMentionSnippet(parsed.bodyJson ?? parsed.body);
+          await notifyMentionedUsers(getNotificationsDomain().notifications, {
+            recipients: mentioned,
+            entityType: "cl_comment",
+            entityId: String(number),
+            url: `/workspace/cls/${encodeURIComponent(segments[1] ?? String(number))}#comment-${encodeURIComponent(comment.id)}`,
+            summary: `${actorName} mentioned you on CL #${number}${snippet ? `: ${snippet}` : ""}`,
+            idempotencyScope: `cl-comment:${comment.id}`,
+          });
+        }
+      } catch {
+        // Best-effort mention fanout in live mega2 mode.
+      }
+      return comment;
     }
     throw new MegaBadRequestError(
       "CL mutation is not supported in live mega2 backend mode",
@@ -229,8 +256,31 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
     );
   }
   if (segments[0] === "cls" && segments[2] === "description" && segments.length === 3) {
-    const descriptionBody = z.object({ body: z.string().trim().min(1) }).parse(body).body;
-    return cls.saveCLDescription(number, descriptionBody, actorUserId);
+    const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
+    const previousDescription = await cls.getCLDescription(number).catch(() => null);
+    const saved = await cls.saveCLDescription(number, parsed.body, actorUserId);
+    try {
+      const added = await diffNewMentionedUsers(database, {
+        previousBody: previousDescription?.body,
+        nextBody: parsed.body,
+        nextBodyJson: parsed.bodyJson,
+        excludeUserId: actorUserId,
+      });
+      if (added.length > 0) {
+        const actorName = (await resolvePublicProfiles(database, [actorUserId])).get(actorUserId)?.displayName ?? "Someone";
+        await notifyMentionedUsers(getNotificationsDomain().notifications, {
+          recipients: added,
+          entityType: "cl",
+          entityId: String(number),
+          url: `/workspace/cls/${encodeURIComponent(segments[1] ?? String(number))}`,
+          summary: `${actorName} mentioned you in CL #${number}`,
+          idempotencyScope: `cl-desc:${number}:${Date.now()}`,
+        });
+      }
+    } catch {
+      // Best-effort mention fanout.
+    }
+    return saved;
   }
   if (segments[0] === "cls" && segments[2] === "inline-comments" && segments.length === 3) {
     const input = z
@@ -238,10 +288,33 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
         filePath: z.string().trim().min(1),
         line: z.number().int().positive(),
         body: z.string().trim().min(1),
+        bodyJson: z.string().optional(),
         side: z.enum(["additions", "deletions"]).optional(),
       })
       .parse(body);
-    return cls.addInlineComment(number, input, actorUserId);
+    const created = await cls.addInlineComment(number, input, actorUserId);
+    try {
+      const mentioned = await resolveMentionedUsers(database, {
+        body: input.body,
+        bodyJson: input.bodyJson,
+        excludeUserId: actorUserId,
+      });
+      if (mentioned.length > 0) {
+        const actorName = (await resolvePublicProfiles(database, [actorUserId])).get(actorUserId)?.displayName ?? created.author.displayName;
+        const snippet = summarizeMentionSnippet(input.bodyJson ?? input.body);
+        await notifyMentionedUsers(getNotificationsDomain().notifications, {
+          recipients: mentioned,
+          entityType: "cl_comment",
+          entityId: String(number),
+          url: `/workspace/cls/${encodeURIComponent(segments[1] ?? String(number))}#comment-${encodeURIComponent(created.id)}`,
+          summary: `${actorName} mentioned you on CL #${number}${snippet ? `: ${snippet}` : ""}`,
+          idempotencyScope: `cl-inline:${created.id}`,
+        });
+      }
+    } catch {
+      // Best-effort mention fanout.
+    }
+    return created;
   }
   if (
     segments[0] === "cls" &&
@@ -250,8 +323,30 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
     segments.length === 5
   ) {
     const parentId = segmentText(segments[3]);
-    const replyBody = z.object({ body: z.string().trim().min(1) }).parse(body).body;
-    return cls.replyInlineComment(parentId, replyBody, actorUserId, number);
+    const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
+    const created = await cls.replyInlineComment(parentId, parsed.body, actorUserId, number);
+    try {
+      const mentioned = await resolveMentionedUsers(database, {
+        body: parsed.body,
+        bodyJson: parsed.bodyJson,
+        excludeUserId: actorUserId,
+      });
+      if (mentioned.length > 0) {
+        const actorName = (await resolvePublicProfiles(database, [actorUserId])).get(actorUserId)?.displayName ?? created.author.displayName;
+        const snippet = summarizeMentionSnippet(parsed.bodyJson ?? parsed.body);
+        await notifyMentionedUsers(getNotificationsDomain().notifications, {
+          recipients: mentioned,
+          entityType: "cl_comment",
+          entityId: String(number),
+          url: `/workspace/cls/${encodeURIComponent(segments[1] ?? String(number))}#comment-${encodeURIComponent(created.id)}`,
+          summary: `${actorName} mentioned you on CL #${number}${snippet ? `: ${snippet}` : ""}`,
+          idempotencyScope: `cl-inline-reply:${created.id}`,
+        });
+      }
+    } catch {
+      // Best-effort mention fanout.
+    }
+    return created;
   }
   if (
     segments[0] === "cls" &&
@@ -269,8 +364,30 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
     return cls.toggleCLSubscription(number, actorUserId);
   }
   if (segments[0] === "cls" && segments[2] === "comments" && segments.length === 3) {
-    const commentBody = z.object({ body: z.string().trim().min(1) }).parse(body).body;
-    return cls.addCLComment(number, commentBody, actorUserId);
+    const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
+    const created = await cls.addCLComment(number, parsed.body, actorUserId);
+    try {
+      const mentioned = await resolveMentionedUsers(database, {
+        body: parsed.body,
+        bodyJson: parsed.bodyJson,
+        excludeUserId: actorUserId,
+      });
+      if (mentioned.length > 0) {
+        const actorName = (await resolvePublicProfiles(database, [actorUserId])).get(actorUserId)?.displayName ?? created.author.displayName;
+        const snippet = summarizeMentionSnippet(parsed.bodyJson ?? parsed.body);
+        await notifyMentionedUsers(getNotificationsDomain().notifications, {
+          recipients: mentioned,
+          entityType: "cl_comment",
+          entityId: String(number),
+          url: `/workspace/cls/${encodeURIComponent(segments[1] ?? String(number))}#comment-${encodeURIComponent(created.id)}`,
+          summary: `${actorName} mentioned you on CL #${number}${snippet ? `: ${snippet}` : ""}`,
+          idempotencyScope: `cl-comment:${created.id}`,
+        });
+      }
+    } catch {
+      // Best-effort mention fanout.
+    }
+    return created;
   }
 
   return invalidRoute(segments);

@@ -85,8 +85,8 @@ export function useIssueDetailData({
     onError: actionError,
   });
   const commentMutation = useMutation({
-    mutationFn: (body: string) =>
-      megaPost<IssueComment>(["issues", String(issueNumber), "comments"], { body }),
+    mutationFn: (payload: string | { readonly body: string; readonly bodyJson?: string }) =>
+      megaPost<IssueComment>(["issues", String(issueNumber), "comments"], typeof payload === "string" ? { body: payload } : payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issueComments(issueNumber) });
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issue(issueNumber) });

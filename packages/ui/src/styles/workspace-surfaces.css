@@ -6,7 +6,7 @@
  */
 :where([data-mega-shell="workspace-content"]) > :is(main, [data-mega-docs="page"]),
 [data-mega-surface] {
-  background: var(--mega-subtle) !important;
+  background: var(--mega-bg) !important;
   color: var(--mega-text);
   min-height: 100%;
   min-width: 0;
@@ -61,7 +61,7 @@
 
 :where([data-mega-shell="workspace-content"]) button:not(
   [data-mega-content] button, [data-mega-docs="page-write"] button, [data-mega-docs="detail"] button,
-  [data-mega-control], [data-mega-settings="accent-swatch"], [role="checkbox"], [role="switch"]
+  [data-mega-control], [data-mega-settings="accent-swatch"], [data-mega-issues="new-submit"], [role="checkbox"], [role="switch"]
 ),
 [data-mega-home="hero"] > a,
 [data-mega-surface] [data-slot="button"] {
@@ -95,7 +95,7 @@
 
 :where([data-mega-shell="workspace-content"]) button:not(
   [data-mega-content] button, [data-mega-docs="page-write"] button, [data-mega-docs="detail"] button,
-  [data-mega-settings="accent-swatch"]
+  [data-mega-settings="accent-swatch"], [data-mega-issues="new-submit"]
 ):hover:not(:disabled),
 [data-mega-surface] [data-slot="button"]:hover:not(:disabled) {
   background: var(--mega-accent-tint-5);
@@ -105,15 +105,16 @@
 /* Explicit actions, not every submit/last button: cancel and destructive actions
  * must retain their meaning, including when rendered inside a nested form. */
 :is(
-  [data-mega-issues="new"], [data-mega-issues="new-submit"],
+  [data-mega-issues="new"],
   [data-mega-inbox="quick-reply-send"],
   [data-mega-agent="new-thread"], [data-mega-agent="composer-send"],
   [data-mega-tags="open-draft"], [data-mega-tags="draft-submit"], [data-mega-tags="publish"],
   [data-mega-cls="new"], [data-mega-cls="new-submit"], [data-mega-cls="merge-action"],
   [data-mega-settings="save"], [data-mega-settings="notifications-save"],
-  [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"], [data-mega-settings="tokens-generate"],
+  [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"],
   [data-mega-chat="create-submit"], [data-mega-chat="composer-send"],
   [data-mega-chat="thread-composer-send"], [data-mega-chat="invite-submit"],
+  [data-mega-admin="primary"],
   [data-mega-surface] [data-slot="button"][data-variant="default"]
 ) {
   background: var(--mega-accent) !important;
@@ -122,14 +123,15 @@
 }
 
 :is(
-  [data-mega-issues="new"], [data-mega-issues="new-submit"], [data-mega-inbox="quick-reply-send"],
+  [data-mega-issues="new"], [data-mega-inbox="quick-reply-send"],
   [data-mega-agent="new-thread"], [data-mega-agent="composer-send"],
   [data-mega-tags="open-draft"], [data-mega-tags="draft-submit"], [data-mega-tags="publish"],
   [data-mega-cls="new"], [data-mega-cls="new-submit"], [data-mega-cls="merge-action"],
   [data-mega-settings="save"], [data-mega-settings="notifications-save"],
-  [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"], [data-mega-settings="tokens-generate"],
+  [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"],
   [data-mega-chat="create-submit"], [data-mega-chat="composer-send"],
   [data-mega-chat="thread-composer-send"], [data-mega-chat="invite-submit"],
+  [data-mega-admin="primary"],
   [data-mega-surface] [data-slot="button"][data-variant="default"]
 ):hover:not(:disabled) {
   background: color-mix(in srgb, var(--mega-accent) 90%, var(--mega-text)) !important;
@@ -141,7 +143,7 @@
   color: var(--mega-active-fg) !important;
 }
 
-:is([data-mega-settings="token-delete"], [data-mega-settings="ssh-delete"], [data-mega-settings="gpg-delete"], [data-mega-settings="token-delete-confirm"], [data-mega-settings="ssh-delete-confirm"], [data-mega-settings="gpg-delete-confirm"], [data-mega-chat="member-remove"], [data-mega-chat="member-leave"]) {
+:is([data-mega-settings="ssh-delete"], [data-mega-settings="gpg-delete"], [data-mega-settings="ssh-delete-confirm"], [data-mega-settings="gpg-delete-confirm"], [data-mega-chat="member-remove"], [data-mega-chat="member-leave"]) {
   color: var(--mega-danger) !important;
 }
 
@@ -155,9 +157,9 @@
 }
 [data-mega-cls="tab-active"] { background: var(--mega-active-bg); color: var(--mega-active-fg) !important; }
 
-/* White panels use the comment card's quiet border, radius and padding. */
+/* White panels use quiet borders without nested card cages. */
 :is(
-  [data-mega-home="card"], [data-mega-settings="card"],
+  [data-mega-settings="card"],
   [data-mega-agent="sources"],
   [data-mega-code="quick-card"],
   [data-mega-session="usage"], [data-mega-session="decisions"],
@@ -170,6 +172,15 @@
   padding: var(--mega-panel-padding);
   box-shadow: none;
   min-width: 0;
+}
+
+[data-mega-home="card"] {
+  background: var(--mega-bg);
+  border: 0 !important;
+  border-top: 1px solid var(--mega-border) !important;
+  border-radius: 0 !important;
+  min-width: 0;
+  padding: 12px 0;
 }
 
 :is([data-mega-settings="card"], [data-mega-session="page"] > section) > :first-child {
@@ -191,7 +202,7 @@
 }
 
 :is([data-mega-code="header"], [data-mega-cls="chrome"], [data-mega-issues="chrome"]) {
-  background: var(--mega-subtle);
+  background: var(--mega-bg);
   border-bottom: 1px solid var(--mega-border);
   padding: var(--mega-page-gutter) !important;
 }
@@ -224,7 +235,7 @@
 [data-mega-home="kpi-value"] { font-variant-numeric: tabular-nums; }
 
 [data-mega-home="page"] > div:first-child {
-  background: var(--mega-subtle) !important;
+  background: var(--mega-bg) !important;
   padding: var(--mega-page-gutter) !important;
 }
 
@@ -312,7 +323,6 @@
   [data-mega-docs="share-empty"],
   [data-mega-docs="graph-empty"],
   [data-mega-docs="empty-body"],
-  [data-mega-settings="tokens-empty"],
   [data-mega-settings="ssh-empty"], [data-mega-settings="gpg-empty"],
   [data-mega-agent="citations-empty"],
   [data-mega-chat="members-empty"],
@@ -337,8 +347,18 @@
 [data-mega-inbox="page"] > :is(p, [role="alert"]) { padding: var(--mega-page-gutter); }
 
 :is([data-mega-chat="channel"], [data-mega-chat="dm"]) {
+  background: var(--mega-bg) !important;
+  font-family: var(--mega-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
+  font-size: var(--mega-doc-font-size, 14px);
   gap: 16px !important;
+  line-height: var(--mega-doc-line-height, 22px);
   padding: 24px !important;
+}
+
+:is([data-mega-chat="channel"], [data-mega-chat="dm"]) [data-mega-composite="message-row"] {
+  font-family: var(--mega-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
+  font-size: var(--mega-doc-font-size, 14px);
+  line-height: var(--mega-doc-line-height, 22px);
 }
 
 [data-mega-agent="thread"] {
@@ -558,6 +578,232 @@
   [data-mega-docs="page"] { flex-direction: column; }
   [data-mega-docs="sidebar"] { width: 100% !important; min-width: 0 !important; max-height: 160px; overflow: auto; }
   [data-mega-docs="article"] { padding-inline: 16px !important; }
+  [data-mega-presence="panel"] {
+    border-left: 0 !important;
+    border-top: 1px solid var(--mega-border);
+    max-height: 220px;
+    max-width: none !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  [data-mega-presence="collapsed-rail"] {
+    border-left: 0 !important;
+    border-top: 1px solid var(--mega-border);
+    flex-direction: row !important;
+    height: auto !important;
+    justify-content: space-between;
+    padding: 6px 12px !important;
+    width: 100% !important;
+  }
+}
+
+/* --- Roam rightmost Online Users Presence Panel --- */
+
+[data-mega-presence="panel"] {
+  background: var(--mega-surface);
+  border-left: 1px solid var(--mega-border);
+  color: var(--mega-text);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 100%;
+  min-width: 224px;
+  max-width: 224px;
+  width: 224px;
+  overflow: hidden;
+}
+
+[data-mega-presence="collapsed-rail"] {
+  align-items: center;
+  background: var(--mega-surface);
+  border-left: 1px solid var(--mega-border);
+  color: var(--mega-text);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 10px 6px;
+  width: 38px;
+}
+
+[data-mega-presence="header"] {
+  align-items: center;
+  border-bottom: 1px solid var(--mega-border);
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 8px 10px;
+}
+
+[data-mega-presence="heading"] {
+  align-items: center;
+  display: flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-mega-presence="count-badge"] {
+  background: color-mix(in srgb, var(--mega-success) 14%, transparent);
+  border-radius: 999px;
+  color: var(--mega-success);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+[data-mega-presence="toggle"] {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--mega-radius-md);
+  color: var(--mega-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  width: 24px;
+}
+
+[data-mega-presence="toggle"]:hover {
+  background: var(--mega-hover-bg);
+  border-color: var(--mega-border);
+  color: var(--mega-text);
+}
+
+[data-mega-presence="list"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 6px;
+}
+
+[data-mega-presence="row"] {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--mega-radius-md);
+  color: var(--mega-text);
+  display: flex;
+  font: inherit;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  width: 100%;
+}
+
+button[data-mega-presence="row"] {
+  cursor: pointer;
+}
+
+button[data-mega-presence="row"]:hover:not(:disabled) {
+  background: var(--mega-hover-bg);
+  border-color: var(--mega-border);
+}
+
+[data-mega-presence="row"][data-self="true"] {
+  background: color-mix(in srgb, var(--mega-accent) 7%, transparent);
+  border-color: color-mix(in srgb, var(--mega-accent) 18%, transparent);
+}
+
+[data-mega-presence="avatar-wrap"] {
+  flex-shrink: 0;
+  position: relative;
+}
+
+[data-mega-presence="status-dot"] {
+  border: 2px solid var(--mega-surface);
+  border-radius: 999px;
+  bottom: -2px;
+  height: 9px;
+  position: absolute;
+  right: -2px;
+  width: 9px;
+}
+
+[data-mega-presence="status-dot"][data-status="online"] {
+  background: var(--mega-success);
+}
+
+[data-mega-presence="status-dot"][data-status="offline"] {
+  background: var(--mega-muted);
+}
+
+[data-mega-presence="identity"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+[data-mega-presence="name-line"] {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+[data-mega-presence="name"] {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-mega-presence="self-badge"] {
+  background: color-mix(in srgb, var(--mega-accent) 12%, transparent);
+  border-radius: 4px;
+  color: var(--mega-accent);
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 1px 5px;
+}
+
+[data-mega-presence="handle"] {
+  color: var(--mega-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-mega-presence="chat-icon"] {
+  color: var(--mega-muted);
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+[data-mega-presence="row"]:hover [data-mega-presence="chat-icon"] {
+  color: var(--mega-accent);
+  opacity: 1;
+}
+
+[data-mega-highlighted="true"] {
+  animation: mega-target-flash 2.6s ease-out;
+  background: color-mix(in srgb, var(--mega-accent) 11%, transparent) !important;
+  outline: 2px solid color-mix(in srgb, var(--mega-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+@keyframes mega-target-flash {
+  0% { background: color-mix(in srgb, var(--mega-accent) 22%, transparent); }
+  100% { background: transparent; }
 }
 
 @media (prefers-reduced-motion: reduce) {

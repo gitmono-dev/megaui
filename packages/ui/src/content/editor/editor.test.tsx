@@ -1514,3 +1514,51 @@ describe("RN-41 ordered list input and preset gating", () => {
     }
   });
 });
+
+describe("headless Roam enter-to-send mode", () => {
+  it("sends on plain Enter, splits on Shift+Enter, and yields when typeahead is open", async () => {
+    const json = seedDocument(() => {
+      const block = $createMegaBlock("text", "roamchat0001");
+      block.append($createTextNode("hello world"));
+      $getRoot().append(block);
+    });
+    const onSend = vi.fn();
+    let editor!: LexicalEditor;
+    render(
+      <MegaContentEditor
+        headless
+        initialStateJSON={json}
+        onSend={onSend}
+        placeholder="Message"
+        preset="document"
+        sendMode="enter"
+      >
+        <EditorCapture onReady={(ready) => { editor = ready; }} />
+      </MegaContentEditor>,
+    );
+
+    act(() => editor.update(() => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(5, 5);
+    }, { discrete: true }));
+
+    // Open typeahead marker should suppress Enter send.
+    const menu = document.createElement("ul");
+    menu.setAttribute("data-mega-typeahead", "open");
+    document.body.appendChild(menu);
+    await pressEnter(editor);
+    expect(onSend).toHaveBeenCalledTimes(0);
+    menu.remove();
+
+    // Shift+Enter should insert a new Roam block instead of sending.
+    await pressEnter(editor, { shiftKey: true });
+    expect(onSend).toHaveBeenCalledTimes(0);
+    editor.getEditorState().read(() => {
+      expect(twoBlocks()).toHaveLength(2);
+    });
+
+    // Plain Enter should send when no typeahead menu is open.
+    await pressEnter(editor);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});

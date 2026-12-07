@@ -59,7 +59,7 @@ export function IssueTimeline({
         >
           <CommentThread
             author={comment.author}
-            body={<IssueMarkdown text={comment.body} />}
+            body={<IssueMarkdown bodyJson={comment.bodyJson} text={comment.body} />}
             id={comment.id}
             reactions={
               canReact || comment.reactions.length > 0

@@ -14,6 +14,7 @@ import type { ChatSegment } from "@megaui/core";
 
 export interface ChatContentEnvelope {
   segments: ChatSegment[];
+  bodyJson?: string;
   threadId?: string;
   rootMessageId?: string;
   participantIds?: string[];
@@ -34,6 +35,7 @@ function parseEnvelope(raw: unknown): ChatContentEnvelope {
   const body = raw as Record<string, unknown>;
   return {
     segments: parseSegments(body.segments),
+    bodyJson: typeof body.bodyJson === "string" ? body.bodyJson : undefined,
     threadId: typeof body.threadId === "string" ? body.threadId : undefined,
     rootMessageId: typeof body.rootMessageId === "string" ? body.rootMessageId : undefined,
     participantIds: parseStringArray(body.participantIds),
@@ -64,6 +66,7 @@ export async function writeChatContent(
   now: Date,
 ): Promise<void> {
   const bodyJson: Record<string, unknown> = { segments: envelope.segments };
+  if (envelope.bodyJson) bodyJson.bodyJson = envelope.bodyJson;
   if (envelope.threadId) bodyJson.threadId = envelope.threadId;
   if (envelope.rootMessageId) bodyJson.rootMessageId = envelope.rootMessageId;
   if (envelope.participantIds) bodyJson.participantIds = envelope.participantIds;

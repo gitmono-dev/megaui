@@ -6,7 +6,7 @@
 // legacy rule (email prefix username, trimmed `user.name`). Since FSL-136 the
 // projection no longer reads enterprise profiles: a former enterprise user is a
 // legacy row whose username is the opaque prefix of its compatibility email.
-import { inArray, sql } from "drizzle-orm";
+import { eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { user, type Database } from "@megaui/database";
 import type { User } from "@megaui/core";
 
@@ -160,4 +160,20 @@ export async function resolvePublicProfiles(
     const row = byId.get(id);
     return row ? [[id, toPublicUser(toProfile(row))] as const] : [];
   }));
+}
+
+/** Lists all non-banned workspace users using content-safe public profiles. */
+export async function listAllPublicProfiles(database: Database): Promise<User[]> {
+  const rows = await database
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      feishuBound: sql<boolean>`exists (select 1 from feishu_identities fi where fi.user_id = ${user.id})`,
+    })
+    .from(user)
+    .where(or(eq(user.banned, false), isNull(user.banned)));
+
+  return rows.map(row => toPublicUser(toProfile(row)));
 }

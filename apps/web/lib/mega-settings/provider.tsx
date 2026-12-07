@@ -34,6 +34,14 @@ export function MegaSettingsProvider({ children, className, style }: {
     localStorage.setItem(MEGA_THEME_MODE_STORAGE_KEY, next.mode);
   }, []);
 
+  useEffect(() => {
+    if (settings.mode !== "system" || typeof window.matchMedia !== "function") return undefined;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyMegaSettings(settings);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [settings]);
+
   const updateSettings = (update: Partial<MegaSettings>) => {
     setSettings((current) => {
       const next = { ...current, ...update };

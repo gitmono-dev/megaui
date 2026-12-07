@@ -177,9 +177,9 @@ describe("settings readiness transitions", () => {
     navigation.search = new URLSearchParams("section=appearance");
     await render(SettingsNav);
     await act(async () => {
-      button('[data-mega-settings="section-tokens"]').click();
+      button('[data-mega-settings="section-ssh-keys"]').click();
     });
-    expect(navigation.replace).toHaveBeenLastCalledWith("?section=tokens");
+    expect(navigation.replace).toHaveBeenLastCalledWith("?section=ssh-keys");
     navigation.replace.mockClear();
     navigation.search = null;
     await render(SettingsNav);

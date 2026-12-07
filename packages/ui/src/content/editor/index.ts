@@ -26,7 +26,16 @@ export {
   EditorBlockRefNode,
   EditorEmbedNode,
   EditorRefNode,
+  EditorWorkspaceBaseContext,
 } from "./nodes";
+export { $createEditorImageNode, EditorImageNode } from "./image-node";
+export {
+  createEmptyMegaDocumentEditorStateJSON,
+  isLexicalStateEmpty,
+  isValidMegaLexicalJson,
+  lexicalJsonToMarkdown,
+  markdownToLexicalJson,
+} from "@megaui/content";
 export { BlockStructurePlugin } from "./plugins/block-structure";
 export { BlockCollapsePlugin, type BlockCollapseLabels } from "./plugins/block-collapse";
 export { TodoCheckboxPlugin, type TodoCheckboxLabels } from "./plugins/todo-checkbox";

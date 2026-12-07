@@ -6,11 +6,11 @@
 
 import { WorkspaceLoading } from "../../components/workspace-loading";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { Channel, ChatMessage, DirectMessageChannel } from "@megaui/core";
+import type { Channel, ChatMessage, DirectMessageChannel, WorkspaceUserPresence } from "@megaui/core";
 import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -23,26 +23,77 @@ import { selfDisplayName } from "@/lib/self-display-name";
 
 export default function DmPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const { locale, t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
   const chat = t.workspace.chat;
   const dmText = chat.dm;
   const workspaceBase = `/${locale}/workspace`;
-  const username = decodeURIComponent(params?.id ?? "");
+  const idOrHandle = decodeURIComponent(params?.id ?? "");
+  const targetMessageId = searchParams?.get("message") ?? null;
   const [toast, setToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+  const [resolvedDm, setResolvedDm] = useState<DirectMessageChannel | null>(null);
+  const attemptedPeerIdsRef = useRef<Set<string>>(new Set());
+  const markedReadKeyRef = useRef<string | null>(null);
 
   const channelsQuery = useQuery({
     queryKey: megaQueryKeys.channels(),
     queryFn: () => megaGet<Channel[]>("channels"),
   });
 
-  const channel = useMemo(() => {
+  const existingChannel = useMemo(() => {
+    const normalized = idOrHandle.toLowerCase();
     return channelsQuery.data?.find(
       (item): item is DirectMessageChannel =>
-        item.kind === "dm" && item.participant.username.toLowerCase() === username.toLowerCase(),
+        item.kind === "dm" &&
+        (item.id === idOrHandle ||
+          item.participant.id === idOrHandle ||
+          item.participant.username.toLowerCase() === normalized),
     );
-  }, [channelsQuery.data, username]);
+  }, [channelsQuery.data, idOrHandle]);
+
+  const channel = existingChannel ?? resolvedDm ?? undefined;
+
+  const needsAutoCreateLookup = Boolean(
+    idOrHandle &&
+      idOrHandle !== "new" &&
+      channelsQuery.isSuccess &&
+      !channel,
+  );
+
+  const usersQuery = useQuery({
+    queryKey: megaQueryKeys.users(),
+    queryFn: () => megaGet<WorkspaceUserPresence[]>("users"),
+    enabled: needsAutoCreateLookup,
+  });
+
+  const matchedPeer = useMemo(() => {
+    if (!needsAutoCreateLookup || !usersQuery.data) return undefined;
+    const normalized = idOrHandle.toLowerCase();
+    return usersQuery.data.find(
+      (member) =>
+        !member.isSelf &&
+        (member.id === idOrHandle || member.username.toLowerCase() === normalized),
+    );
+  }, [idOrHandle, needsAutoCreateLookup, usersQuery.data]);
+
+  const openDmMutation = useMutation({
+    mutationFn: (userId: string) =>
+      megaPost<DirectMessageChannel>(["channels", "dm"], { userId }),
+    onSuccess: (created) => {
+      setResolvedDm(created);
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.channels() });
+    },
+    onError: () => setToast({ tone: "error", message: chat.sendError }),
+  });
+
+  useEffect(() => {
+    if (!matchedPeer || openDmMutation.isPending) return;
+    if (attemptedPeerIdsRef.current.has(matchedPeer.id)) return;
+    attemptedPeerIdsRef.current.add(matchedPeer.id);
+    openDmMutation.mutate(matchedPeer.id);
+  }, [matchedPeer, openDmMutation]);
 
   const channelId = channel?.id ?? "";
   const selfUserId = session?.user?.id;
@@ -66,7 +117,8 @@ export default function DmPage() {
   };
 
   const sendMutation = useMutation({
-    mutationFn: (body: string) => megaPost<ChatMessage>(["channels", channelId, "messages"], { body }),
+    mutationFn: (payload: { body: string; bodyJson?: string }) =>
+      megaPost<ChatMessage>(["channels", channelId, "messages"], payload),
     onSuccess: () => invalidate(),
     onError: () => setToast({ tone: "error", message: chat.sendError }),
   });
@@ -79,32 +131,38 @@ export default function DmPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: ({ messageId, body }: { messageId: string; body: string }) =>
-      megaPost<ChatMessage>(["chat-messages", messageId, "edit"], { body }),
+    mutationFn: ({ messageId, body, bodyJson }: { messageId: string; body: string; bodyJson?: string }) =>
+      megaPost<ChatMessage>(["chat-messages", messageId, "edit"], { body, bodyJson }),
     onSuccess: () => invalidate(),
     onError: () => setToast({ tone: "error", message: chat.editError }),
   });
 
-  if (!username || (channelsQuery.isSuccess && !channel)) {
-    return (
-      <main data-mega-chat="dm">
-        <div data-mega-chat="not-found" role="alert" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} * 4)` }}>
-          <h1 style={{ fontWeight: 700, margin: 0 }}>{dmText.notFound}</h1>
-          <Link href={workspaceBase}>{t.workspace.nav.chat}</Link>
-        </div>
-      </main>
-    );
-  }
+  useEffect(() => {
+    if (!channelId || !channel) return;
+    const unread = channel.unreadCount > 0 || channel.mentionCount > 0;
+    if (!unread) return;
+    const lastMessageId = messagesQuery.data?.at(-1)?.id ?? "latest";
+    const key = `${channelId}:${lastMessageId}`;
+    if (markedReadKeyRef.current === key) return;
+    markedReadKeyRef.current = key;
+    void megaPost(["channels", channelId, "read"], {})
+      .then(() => queryClient.invalidateQueries({ queryKey: megaQueryKeys.channels() }))
+      .catch(() => undefined);
+  }, [channel, channelId, messagesQuery.data, queryClient]);
 
-  if (channelsQuery.isPending || (channelId && messagesQuery.isPending)) {
-    return (
-      <main aria-busy="true" data-mega-chat="dm">
-        <WorkspaceLoading label={chat.loading} variant="page" />
-      </main>
-    );
-  }
+  useEffect(() => {
+    if (!targetMessageId || !messagesQuery.isSuccess) return;
+    const el = document.querySelector(`[data-message-id="${CSS.escape(targetMessageId)}"]`);
+    if (!(el instanceof HTMLElement)) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.setAttribute("data-mega-highlighted", "true");
+    const timer = window.setTimeout(() => {
+      el.removeAttribute("data-mega-highlighted");
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [messagesQuery.data, messagesQuery.isSuccess, targetMessageId]);
 
-  if (channelsQuery.isError || messagesQuery.isError) {
+  if (channelsQuery.isError || messagesQuery.isError || (needsAutoCreateLookup && (usersQuery.isError || openDmMutation.isError))) {
     return (
       <main data-mega-chat="dm">
         <div role="alert" style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8], padding: `calc(${MEGA_SPACING_TOKENS[8]} * 3)` }}>
@@ -113,12 +171,37 @@ export default function DmPage() {
             data-mega-chat="retry"
             onClick={() => {
               void channelsQuery.refetch();
-              void messagesQuery.refetch();
+              if (channelId) void messagesQuery.refetch();
+              if (needsAutoCreateLookup) void usersQuery.refetch();
             }}
             type="button"
           >
             {chat.retry}
           </button>
+        </div>
+      </main>
+    );
+  }
+
+  const resolvingDm =
+    channelsQuery.isPending ||
+    (channelId && messagesQuery.isPending) ||
+    (needsAutoCreateLookup && (usersQuery.isPending || Boolean(matchedPeer && (openDmMutation.isPending || !channel))));
+
+  if (resolvingDm) {
+    return (
+      <main aria-busy="true" data-mega-chat="dm">
+        <WorkspaceLoading label={chat.loading} variant="page" />
+      </main>
+    );
+  }
+
+  if (!idOrHandle || !channel) {
+    return (
+      <main data-mega-chat="dm">
+        <div data-mega-chat="not-found" role="alert" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} * 4)` }}>
+          <h1 style={{ fontWeight: 700, margin: 0 }}>{dmText.notFound}</h1>
+          <Link href={`${workspaceBase}/dm/new`}>{t.workspace.nav.newChat}</Link>
         </div>
       </main>
     );
@@ -162,7 +245,7 @@ export default function DmPage() {
         jumpToLatestLabel={chat.list.jumpToLatest}
         listAriaLabel={chat.list.listAriaLabel}
         messages={messagesQuery.data ?? []}
-        onEdit={(messageId, body) => editMutation.mutateAsync({ messageId, body })}
+        onEdit={(messageId, body, bodyJson) => editMutation.mutateAsync({ messageId, body, bodyJson })}
         onReaction={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })}
         reactionAddLabel="+"
         saveEditLabel={chat.list.saveEdit}
@@ -172,8 +255,9 @@ export default function DmPage() {
 
       <ChatComposer
         disabled={sendMutation.isPending}
-        onSend={async (body) => {
-          await sendMutation.mutateAsync(body);
+        hint={chat.composer.sendHint}
+        onSend={async (body, bodyJson) => {
+          await sendMutation.mutateAsync({ body, bodyJson });
         }}
         placeholder={dmText.placeholder.replace("{name}", peer.displayName)}
         sendAriaLabel={chat.composer.sendAriaLabel}

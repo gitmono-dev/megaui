@@ -5,7 +5,6 @@
 //   mega-api monolith). Chat/agg routes land in WA-05.
 
 import {
-  ISSUE_TYPES,
   ISSUE_WORKFLOW_STATUSES,
   MEGA_CL_LABELS,
   MEGA_FILTER_SORTS,
@@ -51,14 +50,26 @@ export const filterSchema = z.object({
 export const createIssueSchema = z.object({
   title: z.string().trim().min(1),
   packageId: z.string().trim().min(1).optional(),
-  priority: prioritySchema.optional(),
+  priority: z.string().trim().min(1).max(48).optional(),
   assigneeIds: z.array(z.string().trim().min(1).max(255)).max(32).optional(),
   labels: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
   projects: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
-  issueType: z.enum(ISSUE_TYPES).optional(),
+  issueType: z.string().trim().min(1).max(48).nullable().optional(),
   workflowStatus: z.enum(ISSUE_WORKFLOW_STATUSES).optional(),
-  milestoneTitle: z.string().trim().min(1).max(80).optional(),
+  milestoneTitle: z.string().trim().min(1).max(80).nullable().optional(),
   body: z.string().trim().min(1).optional(),
+  bodyJson: z.string().optional(),
+});
+
+export const updateIssueSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  priority: z.string().trim().min(1).max(48).optional(),
+  assigneeIds: z.array(z.string().trim().min(1).max(255)).max(32).optional(),
+  labels: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
+  projects: z.array(z.string().trim().min(1).max(80)).max(32).optional(),
+  issueType: z.string().trim().min(1).max(48).nullable().optional(),
+  workflowStatus: z.enum(ISSUE_WORKFLOW_STATUSES).optional(),
+  milestoneTitle: z.string().trim().min(1).max(80).nullable().optional(),
 });
 
 export const createDocSchema = z.object({
