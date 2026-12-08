@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import type { TreeNode, Workspace } from "@megaui/core";
 import { sortTreeNodesByKindThenName } from "@megaui/core";
+import { MegaDiffsWorkerProvider } from "@megaui/ui/code-view";
 import type { FileTreeNode } from "@megaui/ui/file-tree";
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
 
@@ -216,7 +217,9 @@ function ReadyCodePathPage({ params, searchParams }: {
           workspaceBase={workspaceBase}
           workspaceName={workspaceQuery.data?.name ?? siteName}
         />
-        <CodePathContent fullPath={fullPath} state={contentState} workspaceBase={workspaceBase} />
+        <MegaDiffsWorkerProvider>
+          <CodePathContent fullPath={fullPath} state={contentState} workspaceBase={workspaceBase} />
+        </MegaDiffsWorkerProvider>
       </section>
     </main>
   );

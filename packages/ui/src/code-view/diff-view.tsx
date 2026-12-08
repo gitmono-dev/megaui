@@ -71,11 +71,21 @@ export function MegaDiffView({ diffStyle = "unified", labels, newFile, oldFile, 
   const isRenamed = fileDiff.type === "rename-pure" || fileDiff.type === "rename-changed"
 
   return (
-    <div data-mega-diff="root" data-mega-diff-type={fileDiff.type}>
+    <div
+      data-mega-diff="root"
+      data-mega-diff-type={fileDiff.type}
+      style={{
+        background: MEGA_TOKENS.bg,
+        border: `1px solid ${MEGA_TOKENS.border}`,
+        borderRadius: 10,
+        overflow: "hidden",
+      }}
+    >
       {isRenamed ? (
         <div
           data-mega-diff="rename-banner"
           style={{
+            background: MEGA_TOKENS.subtle,
             borderBottom: `1px solid ${MEGA_TOKENS.border}`,
             color: MEGA_TOKENS.muted,
             fontSize: "calc(var(--mega-density-font-size) - 1px)",
@@ -85,7 +95,21 @@ export function MegaDiffView({ diffStyle = "unified", labels, newFile, oldFile, 
           {labels.renamed.replace("{from}", fileDiff.prevName ?? "").replace("{to}", fileDiff.name)}
         </div>
       ) : null}
-      <FileDiff fileDiff={fileDiff} options={{ diffStyle, disableFileHeader: true, theme: MEGA_CODE_THEMES, themeType: resolvedThemeType }} prerenderedHTML={prerenderedHTML} />
+      <FileDiff
+        fileDiff={fileDiff}
+        options={{
+          diffIndicators: "bars",
+          diffStyle,
+          disableFileHeader: true,
+          enableLineSelection: true,
+          hunkSeparators: "line-info",
+          lineDiffType: "word-alt",
+          overflow: "scroll",
+          theme: MEGA_CODE_THEMES,
+          themeType: resolvedThemeType,
+        }}
+        prerenderedHTML={prerenderedHTML}
+      />
     </div>
   )
 }

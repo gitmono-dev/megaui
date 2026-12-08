@@ -65,8 +65,8 @@ export function CodePathContent({ fullPath, state, workspaceBase }: CodePathCont
           {!state.pending && state.children.length > 0 ? (
             <CodeEntryList entries={state.children} workspaceBase={workspaceBase} rowType="dir-row" />
           ) : null}
-          {state.readmeName && <section data-mega-code="directory-readme" aria-label={state.readmeName} style={{ marginTop: 24, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: "var(--mega-radius-md)" }}>
-            <h2 style={{ borderBottom: `1px solid ${MEGA_TOKENS.border}`, fontSize: "var(--mega-density-font-size)", margin: 0, padding: MEGA_SPACING_TOKENS[8] }}>{state.readmeName}</h2>
+          {state.readmeName && <section data-mega-code="directory-readme" aria-label={state.readmeName} style={{ marginTop: 24, border: `1px solid ${MEGA_TOKENS.border}`, borderRadius: 10, overflow: "hidden" }}>
+            <h2 style={{ background: MEGA_TOKENS.subtle, borderBottom: `1px solid ${MEGA_TOKENS.border}`, fontSize: "var(--mega-density-font-size)", fontWeight: 600, margin: 0, padding: "10px 14px" }}>{state.readmeName}</h2>
             {state.readmePending && <p aria-busy="true" style={contentPadding}>{code.loading}</p>}
             {state.readmeError && <ContentError onRetry={state.retryReadme} />}
             {state.readme && <DirectoryReadme markdown={state.readme.content} path={fullPath} workspaceBase={workspaceBase} />}
@@ -98,7 +98,7 @@ export function CodePathContent({ fullPath, state, workspaceBase }: CodePathCont
       return <DirectoryReadme markdown={state.markdown} path={fullPath.split("/").slice(0, -1).join("/")} workspaceBase={workspaceBase} />;
     case "blob":
       return (
-        <div data-mega-code="blob">
+        <div data-mega-code="blob" style={{ padding: "16px 24px 28px" }}>
           <MegaBlobView
             file={{
               contents: state.sourceFile.content,

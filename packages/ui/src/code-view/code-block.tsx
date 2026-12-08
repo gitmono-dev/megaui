@@ -7,7 +7,7 @@
  */
 import { File } from "@pierre/diffs/react"
 
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "../tokens/mega-tokens"
+import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "../tokens/mega-tokens"
 import { MEGA_CODE_THEMES, useMegaCodeThemeType } from "./theme"
 
 export interface MegaCodeBlockProps {
@@ -50,12 +50,12 @@ export function MegaCodeBlock({ language, prerenderedHTML, text }: MegaCodeBlock
       style={{
         background: MEGA_TOKENS.codeBg,
         border: `1px solid ${MEGA_TOKENS.border}`,
-        borderRadius: `calc(${MEGA_RADIUS_TOKENS.md} * 2)`,
+        borderRadius: 8,
         fontSize: "var(--mega-density-code-font-size)",
         lineHeight: "var(--mega-density-code-line-height)",
         margin: `${MEGA_SPACING_TOKENS[6]} 0 calc(${MEGA_SPACING_TOKENS[8]} * 2)`,
         overflow: "auto",
-        padding: `calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[6]})`,
+        padding: "12px 14px",
       }}
     >
       <File

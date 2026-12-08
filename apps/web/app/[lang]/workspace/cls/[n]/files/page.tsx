@@ -6,6 +6,7 @@ import { GitCompareArrows } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { clFileForRange, isCLReference, parseRevRange, type CL, type CLFile } from "@megaui/core";
+import { MegaDiffsWorkerProvider } from "@megaui/ui/code-view";
 import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 
 import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-loading";
@@ -158,9 +159,13 @@ function ReadyCLFilesPage({ routeId, searchParams }: {
           diffStyle={diffStyle} onDiffStyleChange={setDiffStyle} rangeControl={rangeControl} progressHint={localProgress ? text.browserProgress : undefined} />
         {rangeParam && !range && <p role="status" className={styles.notice}>{text.invalidRange.replace("{range}", rangeParam)}</p>}
         {(localError || viewedMutation.isError) && <p role="alert" className={styles.notice}>{text.viewedFailed}</p>}
-        {activeFile ? <ReviewDiffs files={filtered} activePath={activeFile.path} jumpTarget={jumpTarget?.path === activeFile.path ? jumpTarget : undefined}
-          onSelectFile={selectFile} diffStyle={diffStyle} viewedPending={viewedMutation.isPending || (localProgress && !scope)}
-          onViewedChange={markViewed} /> : <p className={styles.empty}>{text.list.noMatches}</p>}
+        {activeFile ? (
+          <MegaDiffsWorkerProvider>
+            <ReviewDiffs files={filtered} activePath={activeFile.path} jumpTarget={jumpTarget?.path === activeFile.path ? jumpTarget : undefined}
+              onSelectFile={selectFile} diffStyle={diffStyle} viewedPending={viewedMutation.isPending || (localProgress && !scope)}
+              onViewedChange={markViewed} />
+          </MegaDiffsWorkerProvider>
+        ) : <p className={styles.empty}>{text.list.noMatches}</p>}
       </div>
     </section>
   );

@@ -17,8 +17,9 @@ interface CodePathHeaderProps {
 }
 
 const headerStyle = {
+  background: MEGA_TOKENS.subtle,
   borderBottom: `1px solid ${MEGA_TOKENS.border}`,
-  padding: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5) calc(${MEGA_SPACING_TOKENS[8]} * 3.5)`,
+  padding: "12px 24px",
 };
 
 export function CodePathHeader({
@@ -53,7 +54,7 @@ export function CodePathHeader({
               <span style={{ color: MEGA_TOKENS.muted }}> / </span>
               <Link
                 href={`${workspaceBase}/code/${hrefPath}`}
-                style={{ color: MEGA_TOKENS.text, textDecoration: "none" }}
+                style={{ color: MEGA_TOKENS.text, fontFamily: MEGA_TOKENS.fontMono, fontWeight: 550, textDecoration: "none" }}
               >
                 {segment}
               </Link>

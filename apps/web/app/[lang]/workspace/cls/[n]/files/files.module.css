@@ -15,7 +15,7 @@
   white-space: nowrap;
 }
 .range svg { flex: none; color: var(--mega-muted); }
-.range select { max-width: 13rem; font: inherit; color: inherit; background: var(--mega-bg); border: 1px solid var(--mega-border); border-radius: 6px; padding: 3px 5px; }
+.range select { max-width: 13rem; font: inherit; color: inherit; background: var(--mega-bg); border: 1px solid var(--mega-border); border-radius: 8px; padding: 3px 8px; }
 .notice, .empty { margin: 8px 0 12px; padding: 10px 14px; color: var(--mega-muted); }
 .notice { display: flex; align-items: center; gap: 8px; }
 .notice p { margin: 0; }

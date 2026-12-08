@@ -52,7 +52,7 @@
   flex: none;
   overflow: hidden;
   border: 1px solid var(--mega-border);
-  border-radius: var(--mega-control-radius);
+  border-radius: 8px;
   background: var(--mega-bg);
 }
 .styleGroup button {
@@ -106,7 +106,7 @@
   min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--mega-border);
-  border-radius: var(--mega-control-radius);
+  border-radius: 8px;
   background: var(--mega-bg);
   color: var(--mega-muted);
   cursor: text;

@@ -2,7 +2,7 @@
 
 import { DIFFS_TAG_NAME, FileDiff, VirtualizedFileDiff, getFiletypeFromFileName, processFile, type FileDiffMetadata } from "@pierre/diffs"
 import { Virtualizer, useVirtualizer, useWorkerPool } from "@pierre/diffs/react"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type CSSProperties } from "react"
 
 import { isLikelyBinaryContent } from "./binary"
 import { MEGA_CODE_THEMES, useMegaCodeThemeType } from "./theme"
@@ -17,10 +17,21 @@ interface MegaPatchViewProps {
 }
 
 const patchOptions = {
-  diffIndicators: "classic",
+  diffIndicators: "bars",
   disableFileHeader: true,
+  enableLineSelection: true,
+  hunkSeparators: "line-info",
+  lineDiffType: "word-alt",
+  overflow: "scroll",
   theme: MEGA_CODE_THEMES,
 } as const
+
+const patchContainerStyle: CSSProperties & Record<string, string> = {
+  "--diffs-font-family": "var(--mega-font-mono)",
+  "--diffs-header-font-family": "var(--mega-font-sans)",
+  "--diffs-font-size": "13px",
+  "--diffs-line-height": "20px",
+}
 
 function readPatch(path: string, patch: string) {
   if (!patch.trim()) return { kind: "empty" } as const
@@ -81,11 +92,12 @@ function HighlightedPatch({ file, diffStyle }: { file: FileDiffMetadata; diffSty
   useEffect(() => {
     instance.current?.setThemeType(themeType)
   }, [file, diffStyle, virtualizer, workerPool, themeType])
-  return <div ref={wrapper} />
+  return <div data-mega-patch="root" ref={wrapper} style={patchContainerStyle} />
 }
 
 /** A single server-supplied patch, highlighted using its selected file's real path. */
 export function MegaPatchView({ path, patch, emptyLabel, binaryLabel, diffStyle = "unified" }: MegaPatchViewProps) {
+  const existingPool = useWorkerPool()
   const parsed = useMemo(() => readPatch(path, patch), [path, patch])
   if (parsed.kind === "empty" || parsed.kind === "binary") {
     return <p role="status">{parsed.kind === "empty" ? emptyLabel : binaryLabel}</p>
@@ -94,9 +106,8 @@ export function MegaPatchView({ path, patch, emptyLabel, binaryLabel, diffStyle 
 
   const view = <HighlightedPatch file={parsed.file} diffStyle={diffStyle} />
   if (parsed.file.unifiedLineCount <= 400) return view
-  return (
-    <MegaDiffsWorkerProvider>
-      <Virtualizer key={path} style={{ height: "75vh", overflow: "auto", overflowAnchor: "none" }}>{view}</Virtualizer>
-    </MegaDiffsWorkerProvider>
+  const virtualizedView = (
+    <Virtualizer key={path} style={{ height: "75vh", overflow: "auto", overflowAnchor: "none" }}>{view}</Virtualizer>
   )
+  return existingPool ? virtualizedView : <MegaDiffsWorkerProvider>{virtualizedView}</MegaDiffsWorkerProvider>
 }

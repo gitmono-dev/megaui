@@ -7,7 +7,7 @@
  * ported MegaCodeBlock/theme/themes-shared primitives above and the
  * @pierre/diffs File component.
  */
-import { File } from "@pierre/diffs/react"
+import { File, useWorkerPool } from "@pierre/diffs/react"
 import type { SelectedLineRange } from "@pierre/diffs"
 import { useCallback, useState } from "react"
 
@@ -107,10 +107,12 @@ export function MegaBlobView({
   selectedLines,
   themeType,
 }: MegaBlobViewProps) {
+  const workerPool = useWorkerPool()
   const detectedThemeType = useMegaCodeThemeType()
   const resolvedThemeType = themeType ?? detectedThemeType
   const [copied, setCopied] = useState(false)
   const isBinary = isLikelyBinaryContent(file.contents)
+  const lineCount = file.contents ? file.contents.split("\n").length : 0
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(file.contents).then(() => {
@@ -120,19 +122,40 @@ export function MegaBlobView({
   }, [file.contents])
 
   return (
-    <div data-mega-blob="root" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+    <div
+      data-mega-blob="root"
+      style={{
+        background: MEGA_TOKENS.bg,
+        border: `1px solid ${MEGA_TOKENS.border}`,
+        borderRadius: 10,
+        display: "flex",
+        flexDirection: "column",
+        minHeight: 0,
+        overflow: "hidden",
+      }}
+    >
       <div
         data-mega-blob="toolbar"
         style={{
           alignItems: "center",
+          background: MEGA_TOKENS.subtle,
           borderBottom: `1px solid ${MEGA_TOKENS.border}`,
           display: "flex",
           fontSize: "calc(var(--mega-density-font-size) - 1px)",
-          gap: MEGA_SPACING_TOKENS[6],
-          padding: `${MEGA_SPACING_TOKENS[6]} ${MEGA_SPACING_TOKENS[8]}`,
+          gap: MEGA_SPACING_TOKENS[8],
+          minHeight: 40,
+          padding: "6px 12px",
         }}
       >
-        <span style={{ color: MEGA_TOKENS.muted, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
+        <span style={{ color: MEGA_TOKENS.text, fontFamily: MEGA_TOKENS.fontMono, fontWeight: 550, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
+        {!isBinary ? (
+          <span
+            data-mega-blob="line-count"
+            style={{ color: MEGA_TOKENS.muted, flexShrink: 0, fontFamily: MEGA_TOKENS.fontMono, fontSize: "11px" }}
+          >
+            {lineCount} L
+          </span>
+        ) : null}
         <span style={{ flex: 1 }} />
         <button data-mega-blob="copy" onClick={handleCopy} type="button">
           {copied ? labels.copied : labels.copy}
@@ -146,7 +169,7 @@ export function MegaBlobView({
         <PlainTextBlob contents={file.contents} onSelectedLinesChange={onSelectedLinesChange} selectedLines={selectedLines ?? null} />
       ) : (
         <File
-          disableWorkerPool
+          disableWorkerPool={!workerPool}
           file={{
             contents: file.contents,
             lang: highlightLanguage(file.language),
@@ -156,6 +179,7 @@ export function MegaBlobView({
             disableFileHeader: true,
             enableLineSelection: true,
             onLineSelected: onSelectedLinesChange,
+            overflow: "scroll",
             preferredHighlighter: "shiki-js",
             theme: MEGA_CODE_THEMES,
             themeType: resolvedThemeType,

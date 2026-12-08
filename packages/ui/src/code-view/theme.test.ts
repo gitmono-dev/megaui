@@ -11,7 +11,7 @@ afterEach(() => {
 
 describe("MEGA_CODE_THEMES", () => {
   it("names the dual Shiki themes", () => {
-    expect(MEGA_CODE_THEMES).toEqual({ dark: "github-dark", light: "github-light" })
+    expect(MEGA_CODE_THEMES).toEqual({ dark: "pierre-dark", light: "pierre-light" })
   })
 })
 

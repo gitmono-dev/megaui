@@ -12,8 +12,10 @@
 .card {
   position: relative;
   border: 1px solid var(--mega-border);
-  border-radius: var(--mega-radius-md);
+  border-radius: 10px;
   background: var(--mega-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  overflow: clip;
   scroll-margin-block-start: 12px;
 }
 
@@ -26,10 +28,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-  padding: 5px 10px 5px 5px;
-  border-radius: inherit;
+  min-height: 40px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 10px 10px 0 0;
   background: var(--mega-subtle);
-  box-shadow: 0 1px var(--mega-border);
+  border-bottom: 1px solid var(--mega-border);
 }
 
 .identity, .actions, .stats, .viewed, .blocks, .pager, .pager > div {
@@ -83,12 +86,12 @@
   cursor: inherit;
 }
 
-.blocks { gap: 1px; flex: none; }
-.blocks i { width: 6px; height: 8px; background: var(--mega-border); }
+.blocks { gap: 2px; flex: none; }
+.blocks i { width: 6px; height: 8px; border-radius: 2px; background: var(--mega-border); }
 .blocks i[data-change="added"] { background: var(--mega-success); }
 .blocks i[data-change="deleted"] { background: var(--mega-danger); }
 
-.content { min-width: 0; overflow-x: auto; border-radius: 0 0 var(--mega-radius-md) var(--mega-radius-md); }
+.content { min-width: 0; overflow-x: auto; border-radius: 0 0 10px 10px; }
 .content > p, .content > pre { padding: 12px 16px; }
 .content > p { margin: 0; color: var(--mega-muted); font-size: var(--mega-density-font-size); }
 .placeholder { height: 12rem; }

@@ -28,7 +28,7 @@
 .panel {
   margin-top: 16px;
   border: 1px solid var(--mega-border);
-  border-radius: var(--mega-panel-radius);
+  border-radius: 10px;
   background: var(--mega-bg);
   container-type: inline-size;
 }

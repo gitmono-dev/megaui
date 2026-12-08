@@ -15,10 +15,34 @@ import { MEGA_CODE_THEMES } from "./themes-shared"
  * SSR-less and test environments), just without the worker-pool speedup.
  * The underlying pool is a module singleton shared across mounts.
  */
+const DIFFS_HIGHLIGHTER_LANGS = [
+  "rust",
+  "typescript",
+  "tsx",
+  "javascript",
+  "jsx",
+  "markdown",
+  "toml",
+  "shell",
+  "bash",
+  "json",
+  "python",
+  "css",
+  "html",
+  "yaml",
+  "sql",
+  "go",
+  "text",
+] as const
+
 export function MegaDiffsWorkerProvider({ children }: { children: ReactNode }) {
+  if (typeof Worker === "undefined") {
+    return <>{children}</>
+  }
+
   return (
     <WorkerPoolContextProvider
-      highlighterOptions={{ theme: MEGA_CODE_THEMES, langs: ["rust", "typescript", "javascript", "markdown", "toml", "shell", "json", "python", "text"] }}
+      highlighterOptions={{ theme: MEGA_CODE_THEMES, langs: [...DIFFS_HIGHLIGHTER_LANGS] }}
       poolOptions={{
         poolSize: 2,
         workerFactory: () => new Worker(new URL("@pierre/diffs/worker/worker.js", import.meta.url), { type: "module" }),
