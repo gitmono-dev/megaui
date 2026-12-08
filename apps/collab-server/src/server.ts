@@ -9,6 +9,7 @@ import {
   allowAuthenticatedEditor,
   authenticateCollabConnection,
   CollabAuthError,
+  createRemoteDocAccessResolver,
   denyAllDocAccess,
   isFeishuCollabMode,
   type CollabAuthContext,
@@ -76,6 +77,8 @@ function resolveLimit(envName: string, fallback: number, explicit?: number): num
 
 function resolveDefaultAuthz(explicit?: ResolveDocAccess): ResolveDocAccess {
   if (explicit) return explicit;
+  const endpoint = process.env.MEGA_COLLAB_AUTHZ_URL?.trim();
+  if (endpoint) return createRemoteDocAccessResolver(endpoint);
   if (process.env.MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED === "1") {
     return allowAuthenticatedEditor;
   }

@@ -53,6 +53,8 @@ const publicRoutes: PublicRoute[] = [
   { pattern: /^\/api\/mega(\/.*)?$/i },
   // Upload handler owns its multipart-aware session guard and error contract.
   { pattern: /^\/api\/upload$/i },
+  // The collab service authenticates this one server-to-server operation with its bridge token.
+  { pattern: /^\/api\/internal\/collab\/access$/, methods: ["POST"] },
   // mega2 reverse mail call — bearer auth in WA-05 route (not Better Auth)
   { pattern: /^\/api\/internal\/notifications\/email$/i },
 ];

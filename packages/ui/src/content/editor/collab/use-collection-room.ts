@@ -16,6 +16,7 @@ import {
   COLLECTION_REVISION_KEY,
   COLLECTION_TYPE_CHANNEL,
 } from "@megaui/core";
+import { resolveCollabPublicUrl } from "./public-url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -84,10 +85,6 @@ export interface UseCollectionRoomOptions {
   localUser?: { id: string; name?: string };
 }
 
-function resolveCollabPublicUrl(): string | null {
-  const raw = process.env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL?.trim();
-  return raw || null;
-}
 
 /** Live B-type collection subscription (channel / doc comments / …). */
 export function useCollectionRoom(options: UseCollectionRoomOptions): {

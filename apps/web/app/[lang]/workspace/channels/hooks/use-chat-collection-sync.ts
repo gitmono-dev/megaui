@@ -1,7 +1,7 @@
 "use client";
 
 import { buildChannelCollectionRoomName } from "@megaui/core";
-import { useChannelCollectionRoom } from "@megaui/ui/content/editor";
+import { resolveCollabPublicUrl, useChannelCollectionRoom } from "@megaui/ui/content/editor";
 import { megaGet, megaQueryKeys } from "@megaui/ui/query";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -15,7 +15,7 @@ export function useChatCollectionSync(options: {
   threadRootId?: string | null;
 }): { refetchInterval: number | false; connected: boolean } {
   const queryClient = useQueryClient();
-  const collabUrl = process.env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL?.trim() ?? "";
+  const collabUrl = resolveCollabPublicUrl();
   const roomName = options.channelId ? buildChannelCollectionRoomName(options.channelId) : "";
   const threadRootId = options.threadRootId ?? null;
 

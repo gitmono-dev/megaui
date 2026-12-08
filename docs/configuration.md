@@ -19,7 +19,9 @@
 | `MEGA2_PUBLIC_BASE_URL` / `MEGA2_INTERNAL_MAIL_BEARER` | 联调 | mega2 |
 | `S3_*` | 上传 | S3 兼容对象存储 |
 | `MEGA_COLLAB_INTERNAL_URL` / `MEGA_COLLAB_INTERNAL_TOKEN` | 协作 | collab 内网 + ticket HMAC |
-| `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 浏览器 WS |
+| `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 独立部署时浏览器 WS 的构建期默认值 |
+| `MEGA_COLLAB_BROWSER_URL` | 网页运行时 | 经 Nginx 部署填 `/collab`，浏览器沿用网页主机、端口和 TLS。直接访问协作服务时可填完整的 WS URL。 |
+| `MEGA_COLLAB_AUTHZ_URL` | 协作服务运行时 | 内网网页端点 `/api/internal/collab/access`。协作服务用共享的 `MEGA_COLLAB_INTERNAL_TOKEN` 查询文档角色，对只读用户建立只读连接。 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | Agent | OpenAI-compatible |
 | `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` | 否 | `scripts/system-admin-replace-bootstrap.mjs` 的补偿口令。缺失或与输入不一致时不修改任何角色。脚本还要求 JSON 含 `operationId`、`fromUserId`、`toUserId`；同一 `operationId` 重放不第二次改角色 |
 | `MEGAUI_SYSTEM_ADMIN_EMAILS` | 否 | 系统管理员一次性引导名单。未设置或只含空白表示没有名单，启动不写库。其它值按逗号拆分、去掉空白项并小写。每一项必须是不超过 320 字符的 ASCII 邮箱，且不能重复；否则名单非法。还没有任何消费时，非法名单使启动失败，错误文本是 `SYSTEM_ADMIN_BOOTSTRAP_LIST_INVALID`，不含原值，pending 不变。第一次看到合法非空名单时，同一个事务写入 pending 和 `id=1` 的 seal。已有 seal 且尚无消费时，合法名单替换未消费的 pending。已有消费后，变量被完全忽略，已消费邮箱不会回到 pending |

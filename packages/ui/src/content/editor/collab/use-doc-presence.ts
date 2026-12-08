@@ -9,6 +9,7 @@
  */
 "use client";
 
+import { resolveCollabPublicUrl } from "./public-url";
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -18,10 +19,6 @@ import { ownBoundedWebsocketReconnect } from "./bounded-ws";
 
 export type { DocPresencePeer };
 
-function resolveCollabPublicUrl(): string | null {
-  const raw = process.env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL?.trim();
-  return raw || null;
-}
 
 export interface UseDocPresenceOptions {
   docId: string;

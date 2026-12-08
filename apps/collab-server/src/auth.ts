@@ -63,6 +63,36 @@ export const allowAuthenticatedEditor: ResolveDocAccess = async () => ({
   reason: "editor",
 });
 
+/** Resolve the signed ticket holder's document role against the website ACL on every join. */
+export function createRemoteDocAccessResolver(endpoint: string): ResolveDocAccess {
+  return async (docId, userId) => {
+    const secret = resolveTicketSecret();
+    if (!secret) return denyAllDocAccess(docId, userId);
+    const response = await fetch(endpoint, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+      headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+      body: JSON.stringify({ docId, userId }),
+    });
+    if (!response.ok) return denyAllDocAccess(docId, userId);
+
+    const result: unknown = await response.json();
+    if (result && typeof result === "object") {
+      const access = result as Partial<CollabDocAccessResult>;
+      if (access.allow === true && typeof access.role === "string") {
+        if (access.readOnly === true && access.reason === "read_only") {
+          return { allow: true, role: access.role, readOnly: true, reason: "read_only" };
+        }
+        if (access.readOnly === false && access.reason === "editor") {
+          return { allow: true, role: access.role, readOnly: false, reason: "editor" };
+        }
+      }
+    }
+    return denyAllDocAccess(docId, userId);
+  };
+}
+
 export function createMapDocAccess(
   grants: Record<string, CollabDocAccessResult>,
 ): ResolveDocAccess {

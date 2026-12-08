@@ -104,6 +104,7 @@ export async function handleInternalRequest(
     sendJson(response, 200, {
       ok: true,
       service: "megaui-collab",
+      ...(process.env.MEGA_COLLAB_AUTHZ_URL ? { documentAccess: "website" } : {}),
       documents: stats.documents,
       connections: stats.connections,
     });

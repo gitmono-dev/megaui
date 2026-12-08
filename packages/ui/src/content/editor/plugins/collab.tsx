@@ -680,17 +680,4 @@ export function MegaDocCollabRoot({ children }: { children: React.ReactNode }): 
   return <LexicalCollaboration>{children}</LexicalCollaboration>;
 }
 
-/** Resolve public collab WS URL for browser clients. */
-export function resolveCollabPublicUrl(
-  env?: { NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL?: string },
-): string | null {
-  // Next.js only inlines `process.env.NEXT_PUBLIC_*` on static property access.
-  // Do not read via `process.env` as a whole — that stays empty in the browser bundle.
-  // When an explicit `env` object is passed (tests), use only that object.
-  const raw = (
-    env !== undefined
-      ? env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL
-      : process.env.NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL
-  )?.trim();
-  return raw || null;
-}
+export { resolveCollabPublicUrl } from "../collab/public-url";

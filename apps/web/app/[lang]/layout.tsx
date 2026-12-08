@@ -38,7 +38,7 @@ export default async function LangLayout({ children, params }: LangParams & { ch
   const siteName = getSiteName();
 
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} data-collab-url={process.env.MEGA_COLLAB_BROWSER_URL || undefined} suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>
