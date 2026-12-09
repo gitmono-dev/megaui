@@ -794,7 +794,7 @@ REL-02 下最终版本 v0.44.0 发布之前没有含飞书登录的版本镜像�
    预期现象：
 
    - **运行角色检查：** 两个镜像都设置 `NODE_ENV=production`，因此 Web 启动钩子强制执行运行角色检查（FSL-158、FSL-162，见「数据库角色」）。运行角色符合第 4 步时 Web 正常启动，日志中没有 `DATABASE_ROLE_SCOPE_REJECTED` 或 `DATABASE_ROLE_SCOPE_WARNING`。若 `DATABASE_URL` 用的是超级用户、数据库或表的所有者（例如迁移角色）、有 `CREATEDB` 或对任一 schema 有 `CREATE` 的角色，或权限无法读取（含未设置 `DATABASE_URL`），Web 以 `DATABASE_ROLE_SCOPE_REJECTED: role=<角色名> facts=<类别,…>` 拒绝启动（Next 在消息前加启动钩子的错误前缀），也不启动清理；改用第 4 步的运行角色后重新启动。
-   - **非 production 启动：** 以 `next dev` 启动，或 `NODE_ENV` 为 `development`、`test` 及其它取值时，同样的角色只得到一行 `DATABASE_ROLE_SCOPE_WARNING: role=<角色名> facts=<类别,…>`，Web 照常启动。本 runbook 的部署不这样启动；若出现该行，视为第 4 步未完成。mega2 联调栈（CMD-09 的 `--profile web`）中的 `website-next` 以 legacy 模式和 Postgres 超级用户运行，并且从相邻的 megaui 工作区而不是第 2 步的导出目录构建，因此不能直接作为本部署。
+   - **非 production 启动：** 以 `next dev` 启动，或 `NODE_ENV` 为 `development`、`test` 及其它取值时，同样的角色只得到一行 `DATABASE_ROLE_SCOPE_WARNING: role=<角色名> facts=<类别,…>`，Web 照常启动。本 runbook 的部署不这样启动；若出现该行，视为第 4 步未完成。mega2 联调栈（CMD-09 的 `--profile web`）中的 `megaui-next` 以 legacy 模式和 Postgres 超级用户运行，并且从相邻的 megaui 工作区而不是第 2 步的导出目录构建，因此不能直接作为本部署。
    - **配置错误：** 未设置 `AUTH_PROVIDER` 时 Web 与 collab 以 `INVALID_AUTH_PROVIDER` 拒绝启动；飞书键缺失或非法时 Web 以 `INVALID_FEISHU_LOGIN_CONFIG: <键名, …>` 拒绝启动，错误只列键名。
    - **启动之后：** Web 的 `GET /api/health` 返回 200；collab 的 `GET /health` 返回 200，且只含 `ok`、`service`、`documents`、`connections`；访客请求 `/zh-CN/signin` 得到 307，转到 `/zh-CN/signin/feishu`，该页显示「使用飞书登录」与工作邮箱输入框，没有密码输入框或注册链接。
 8. **记录。** 记录第 1 步的完整 SHA、镜像标签（`megaui-web:<SHA>`、`megaui-collab:<SHA>`）、Web 与 collab 收到的配置键名（不含取值）与启动时间（UTC）。

@@ -53,7 +53,7 @@ function runNames(uuid: string) {
       `rn45i-mega2:${id}`,
       `rn45i-website-db-init:${id}`,
       `rn45i-megaui-collab:${id}`,
-      `rn45i-website-next:${id}`,
+      `rn45i-megaui-next:${id}`,
     ],
   };
 }
@@ -115,7 +115,7 @@ function namesOf(uuid) {
       "rn45i-mega2:" + id,
       "rn45i-website-db-init:" + id,
       "rn45i-megaui-collab:" + id,
-      "rn45i-website-next:" + id
+      "rn45i-megaui-next:" + id
     ],
     anon: ${JSON.stringify(anonId)}
   };
@@ -205,7 +205,7 @@ function fullConfig() {
         environment: { MEGA_COLLAB_INTERNAL_TOKEN: c.collabToken },
         ports: [portObj("127.0.0.1", "17002", 7002)]
       },
-      "website-next": {
+      "megaui-next": {
         image: n.images[3],
         build: { context: mode === "bad-context-web" ? c.mega2 : c.megaui },
         environment: { BETTER_AUTH_SECRET: c.authSecret, MEGA_COLLAB_INTERNAL_TOKEN: c.collabToken },
@@ -609,7 +609,7 @@ describe("RN-45 live stack runner", () => {
         body.services.mega2.image,
         body.services["website-db-init"].image,
         body.services["megaui-collab"].image,
-        body.services["website-next"].image,
+        body.services["megaui-next"].image,
       ] as string[];
     };
     const left = take(first);
@@ -639,17 +639,17 @@ describe("RN-45 live stack runner", () => {
     const stdin = later.map((call) => call.stdin);
     expect(new Set(stdin).size).toBe(1);
     const body = JSON.parse(config[0].stdout);
-    expect(Object.keys(body.services).filter((name) => body.services[name].build).sort()).toEqual(["mega2", "megaui-collab", "website-db-init", "website-next"]);
+    expect(Object.keys(body.services).filter((name) => body.services[name].build).sort()).toEqual(["mega2", "megaui-collab", "megaui-next", "website-db-init"]);
     expect(body.services.mega2.build.context.endsWith("/mega2")).toBe(true);
-    expect(body.services["website-next"].build.context.endsWith("/megaui")).toBe(true);
+    expect(body.services["megaui-next"].build.context.endsWith("/megaui")).toBe(true);
     expect(body.services.mega2.image).toBe(result.names.images[0]);
     expect(body.services["website-db-init"].image).toBe(result.names.images[1]);
     expect(body.services["megaui-collab"].image).toBe(result.names.images[2]);
-    expect(body.services["website-next"].image).toBe(result.names.images[3]);
-    expect(body.services.mega2.build.context).not.toBe(body.services["website-next"].build.context);
+    expect(body.services["megaui-next"].image).toBe(result.names.images[3]);
+    expect(body.services.mega2.build.context).not.toBe(body.services["megaui-next"].build.context);
     expect(body.services.postgres.environment.POSTGRES_HOST_AUTH_METHOD).toBe("trust");
     expect(body.services.postgres.ports.every((port: { host_ip?: string }) => port.host_ip === "127.0.0.1")).toBe(true);
-    for (const name of ["redis", "rustfs", "mega2", "megaui-collab", "website-next"]) {
+    for (const name of ["redis", "rustfs", "mega2", "megaui-collab", "megaui-next"]) {
       expect(body.services[name].ports.every((port: { host_ip?: string }) => port.host_ip === "127.0.0.1")).toBe(true);
     }
     expect(stdin[0]).toContain("POSTGRES_HOST_AUTH_METHOD");
@@ -659,7 +659,7 @@ describe("RN-45 live stack runner", () => {
     expect(shellViolations(source)).toEqual([]);
     expect(shellViolations("#!/bin/bash\n/usr/bin/true\n")).toContain("path-command");
     expect(body.services["website-db-init"].build.context).toBe(body.services["megaui-collab"].build.context);
-    expect(body.services["website-next"].build.context).toBe(body.services["website-db-init"].build.context);
+    expect(body.services["megaui-next"].build.context).toBe(body.services["website-db-init"].build.context);
   }, 60000);
 
   it("RN-45-05 does not run specs when startup or probes fail", () => {

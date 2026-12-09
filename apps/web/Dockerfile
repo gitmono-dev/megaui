@@ -6,7 +6,7 @@
 #   - deps     intermediate: install the full pnpm workspace (cached layer)
 #   - builder  intermediate: `next build` (standalone output) for `web`
 #   - runner   production image running the standalone Next server
-#              (mega2 compose service: website-next)
+#              (mega2 compose service: megaui-next)
 #   - db-init  image that can run drizzle-kit / migrations against the
 #              mega2-provided Postgres instance
 #              (mega2 compose service: website-db-init)
@@ -72,9 +72,9 @@ RUN mkdir -p packages/database/drizzle && touch packages/database/drizzle/.gitke
 CMD ["pnpm", "exec", "drizzle-kit", "--version"]
 
 # ---- runner ---------------------------------------------------------------
-# Standalone Next.js production server (compose service: website-next).
+# Standalone Next.js production server (compose service: megaui-next).
 FROM base AS runner
-# Port 7001 matches mega2 compose website-next publish/healthcheck
+# Port 7001 matches mega2 compose megaui-next publish/healthcheck
 # contract (host 17001 → container 7001); DEP-01 will point that service here.
 ENV NODE_ENV=production
 ENV PORT=7001

@@ -17,6 +17,6 @@ Two-client realtime convergence for Channel send / edit / reaction without treat
 
 ## Notes
 
-- No BFF stubs. Compose `website-next` `:17001` + `megaui-collab` `:17002` is the preferred live harness (DEP-RT-01).
+- No BFF stubs. Compose `megaui-next` `:17001` + `megaui-collab` `:17002` is the preferred live harness (DEP-RT-01).
 - Spec also spawns a local `apps/collab-server` for S-01 so transport evidence does not depend on skip.
 - Polling fallback uses `refetchInterval: 15000` when the room is disconnected.

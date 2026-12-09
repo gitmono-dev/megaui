@@ -77,7 +77,7 @@ function runNames(uuid) {
       ["mega2", "rn45i-mega2:" + uuid],
       ["website-db-init", "rn45i-website-db-init:" + uuid],
       ["megaui-collab", "rn45i-megaui-collab:" + uuid],
-      ["website-next", "rn45i-website-next:" + uuid]
+      ["megaui-next", "rn45i-megaui-next:" + uuid]
     ]
   };
 }
@@ -132,7 +132,7 @@ if (mode === "override") {
       mega2: { image: imageOf.mega2, build: { context: mega2 } },
       "website-db-init": { image: imageOf["website-db-init"], build: { context: megaui } },
       "megaui-collab": { image: imageOf["megaui-collab"], build: { context: megaui } },
-      "website-next": { image: imageOf["website-next"], build: { context: megaui } }
+      "megaui-next": { image: imageOf["megaui-next"], build: { context: megaui } }
     },
     networks: { default: { name: n.network } },
     volumes: { "mega2-data": { name: n.volume } }
@@ -157,7 +157,7 @@ if (mode === "validate") {
     if (services[keys[i]] && services[keys[i]].build) buildNames.push(keys[i]);
   }
   buildNames.sort();
-  const expectedBuild = ["mega2", "megaui-collab", "website-db-init", "website-next"];
+  const expectedBuild = ["mega2", "megaui-collab", "megaui-next", "website-db-init"];
   if (buildNames.length !== expectedBuild.length) reject("bad-build-set");
   for (let i = 0; i < expectedBuild.length; i++) {
     if (buildNames[i] !== expectedBuild[i]) reject("bad-build-set");
@@ -199,7 +199,7 @@ if (mode === "field") {
   try { cfg = JSON.parse(stdin()); }
   catch (err) { process.exit(2); }
   const pg = cfg.services && cfg.services.postgres ? cfg.services.postgres : {};
-  const web = cfg.services && cfg.services["website-next"] ? cfg.services["website-next"] : {};
+  const web = cfg.services && cfg.services["megaui-next"] ? cfg.services["megaui-next"] : {};
   const collabSvc = cfg.services && cfg.services["megaui-collab"] ? cfg.services["megaui-collab"] : {};
   const authKey = "BETTER_AUTH_" + "SECRET";
   const collabKey = "MEGA_COLLAB_INTERNAL_" + "TOKEN";
@@ -360,7 +360,7 @@ volume="rn45v-$uuid"
 img_mega2="rn45i-mega2:$uuid"
 img_init="rn45i-website-db-init:$uuid"
 img_collab="rn45i-megaui-collab:$uuid"
-img_web="rn45i-website-next:$uuid"
+img_web="rn45i-megaui-next:$uuid"
 
 override=$(printf '' | node -e "$js" -- override "$uuid" "$root" "$mega2") || die "override build failed"
 frozen=$(
