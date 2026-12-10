@@ -17,6 +17,7 @@
 | `SMTP_USER` / `SMTP_PASS` | 当 `EMAIL_PROVIDER=smtp` | 必须成对非空，或都空以省略 auth。`test` / `smtp` 下忽略 |
 | `RESEND_API_KEY` | 当 `EMAIL_PROVIDER=resend` | 必填。`test` / `smtp` 下忽略 |
 | `MEGA2_PUBLIC_BASE_URL` / `MEGA2_INTERNAL_MAIL_BEARER` | 联调 | mega2 |
+| `MEGA2_INTERNAL_ADMIN_BEARER` | 否 | mega2 内部管理接口的 Bearer 口令，须与 mega2 `MEGA_OAUTH__INTERNAL_ADMIN_TOKEN` 一致。运行期懒读：缺失或空白时不阻塞 `next build`；已设置但短于 32 字符时调用方 fail-closed 报错且不回显原值。系统管理员封禁用户后，Web 以该口令调用 mega2 `POST /api/v1/admin/users/{username}/credentials/revoke-all` 撤销其 mega2 访问令牌与 SSH 公钥；未配置时改为转发操作者 Cookie，两者皆无或未配置 `MEGA2_PUBLIC_BASE_URL` 时跳过并在 `system_admin_audit` 记录结果 |
 | `S3_*` | 上传 | S3 兼容对象存储 |
 | `MEGA_COLLAB_INTERNAL_URL` / `MEGA_COLLAB_INTERNAL_TOKEN` | 协作 | collab 内网 + ticket HMAC |
 | `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 独立部署时浏览器 WS 的构建期默认值 |

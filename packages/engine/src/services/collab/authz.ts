@@ -10,6 +10,9 @@
 //   (fail-closed by construction: no ACL row/role => no access, GC-07).
 // - Takes `Pick<AclService, "resolveDocRole">` rather than the full service
 //   so tests can inject a minimal fake without wiring the ACL DB layer.
+// - ADM-21: a collab ticket only proves identity, and it outlives a ban. When
+//   `readUserBan` is wired, an actively banned user resolves to the existing
+//   `no_access` deny before any document lookup (GC-07 fail-closed).
 import { evaluateAcl, type AclRole, type AclService } from "../acl";
 import { MegaForbiddenError, MegaUnauthorizedError } from "../../errors";
 
@@ -27,6 +30,34 @@ export interface CollabDocAccessResult {
   role: AclRole;
   reason: CollabDocAccessReason;
 }
+
+/** The `"user"` ban columns (Better Auth admin plugin). */
+export interface CollabUserBanState {
+  readonly banned: boolean | null;
+  readonly banExpires: Date | null;
+}
+
+/**
+ * ADM-21: a ban is active when `banned` is true and it has no expiry or the
+ * expiry is still in the future; an expired ban no longer denies access.
+ */
+export function isUserBanActive(state: CollabUserBanState | null | undefined, now: Date = new Date()): boolean {
+  if (state?.banned !== true) return false;
+  return state.banExpires === null || state.banExpires.getTime() > now.getTime();
+}
+
+export interface CollabAuthzOptions {
+  /** Reads the user's ban columns; `null` when the user row does not exist. */
+  readonly readUserBan?: (userId: string) => Promise<CollabUserBanState | null>;
+  readonly now?: () => Date;
+}
+
+const BANNED_ACCESS: CollabDocAccessResult = Object.freeze({
+  allow: false,
+  readOnly: true,
+  role: "none",
+  reason: "no_access",
+});
 
 function toAccessResult(
   role: AclRole,
@@ -49,11 +80,16 @@ function toAccessResult(
 
 export function createCollabAuthzService(
   acl: Pick<AclService, "resolveDocRole">,
+  options: CollabAuthzOptions = {},
 ) {
   async function resolveDocAccess(
     docId: string,
     userId: string | null | undefined,
   ): Promise<CollabDocAccessResult> {
+    if (options.readUserBan && userId?.trim()) {
+      const ban = await options.readUserBan(userId);
+      if (isUserBanActive(ban, options.now?.() ?? new Date())) return { ...BANNED_ACCESS };
+    }
     const role = await acl.resolveDocRole(docId, userId);
     const canRead = evaluateAcl(role, "read").allow;
     const canWrite = evaluateAcl(role, "write").allow;

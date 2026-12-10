@@ -1,15 +1,31 @@
-import { readCodeAdmins } from "@/lib/adapter/mega2/code-gate";
 import { headers } from "next/headers";
-import styles from "../admin.module.css";
 
-export default async function SystemAdminCodeAdminsPage() {
-  const result = await readCodeAdmins(await headers());
-  return (
-    <main className={styles.pageMain} data-mega-admin="code-admins">
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Code admins</h1>
-      </header>
-      <ul className={styles.list}>{result.admins.map(admin => <li className={styles.mono} key={admin}>{admin}</li>)}</ul>
-    </main>
-  );
+import { getTranslation, type SupportedLocale } from "@megaui/i18n";
+
+import { readCodeAdminsForAdmin } from "@/lib/system-admin/cedar-acl";
+import { CodeGateNotice, codeGateMessage } from "../components/code-gate-notice";
+import { CodeAdminsPanel, type CodeAdminsData } from "./code-admins-panel";
+
+export default async function SystemAdminCodeAdminsPage({
+  params,
+}: {
+  params?: Promise<{ lang: string }>;
+}) {
+  const resolved = params ? await params : undefined;
+  const locale: SupportedLocale = resolved?.lang === "zh-CN" ? "zh-CN" : "en";
+  let initial: CodeAdminsData;
+  try {
+    initial = await readCodeAdminsForAdmin(await headers());
+  } catch (error) {
+    const message = codeGateMessage(error, locale);
+    if (message === null) throw error;
+    return (
+      <CodeGateNotice
+        dataAdmin="code-admins"
+        message={message}
+        title={getTranslation(locale).workspace.admin.codeAdmins.title}
+      />
+    );
+  }
+  return <CodeAdminsPanel initial={initial} locale={locale} />;
 }

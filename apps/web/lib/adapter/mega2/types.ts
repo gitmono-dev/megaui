@@ -19,6 +19,8 @@ export const listTokenWireSchema = z.object({
   id: z.number(),
   token: z.string(),
   created_at: z.number(),
+  /** RFC 3339 expiry; absent from older Mega2 builds and null for a token that never expires. */
+  expires_at: z.string().nullable().optional(),
 });
 export type ListTokenWire = z.output<typeof listTokenWireSchema>;
 
@@ -77,7 +79,13 @@ export interface PersonalAccessToken {
   id: number;
   maskedToken: string;
   createdAt: string;
+  /** ISO expiry, or null when the token never expires (or Mega2 does not report one). */
+  expiresAt: string | null;
 }
+
+/** The expiries a user may pick for a new personal access token. */
+export const PERSONAL_ACCESS_TOKEN_EXPIRY_DAYS = [30, 90, 365] as const;
+export type PersonalAccessTokenExpiryDays = (typeof PERSONAL_ACCESS_TOKEN_EXPIRY_DAYS)[number];
 
 export interface GeneratedPersonalAccessToken {
   token: string;

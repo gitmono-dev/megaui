@@ -27,6 +27,18 @@ interface MegaRouteContext {
   params: Promise<{ segments: string[] }>;
 }
 
+/**
+ * A DELETE carries a JSON body only when it declares one (a non-zero `content-length`, a
+ * chunked transfer, or a JSON `content-type`); a bodiless DELETE dispatches `body:
+ * undefined` exactly as before.
+ */
+function deleteHasBody(request: Request): boolean {
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > 0) return true;
+  if (request.headers.get("transfer-encoding")?.toLowerCase().includes("chunked")) return true;
+  return request.headers.get("content-type")?.toLowerCase().includes("json") ?? false;
+}
+
 function isSystemAdminMe(request: Request): boolean {
   return new URL(request.url).pathname.endsWith("/system-admin/me");
 }
@@ -153,14 +165,18 @@ export async function DELETE(request: Request, context: MegaRouteContext) {
   if (unauthenticated) return unauthenticated;
 
   try {
-    const { segments } = await context.params;
+    const [{ segments }, body] = await Promise.all([
+      context.params,
+      deleteHasBody(request) ? readMegaRequestBody(request) : Promise.resolve(undefined),
+    ]);
     const data = await dispatchMegaRequest({
       method: "DELETE",
       segments,
       searchParams: new URL(request.url).searchParams,
-      body: undefined,
+      body,
       headers: request.headers,
     });
+    if (data instanceof Response) return data;
     return megaSuccessResponse(data);
   } catch (error) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);

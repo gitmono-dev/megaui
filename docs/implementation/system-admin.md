@@ -98,6 +98,18 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 `GET /api/mega/system-admin/users` 只列出已有用户，按 `id` 稳定分页，默认 50，最大 100。没有邮箱新建入口。`/{lang}/workspace/admin/users` 把角色和禁用提交到 `ADM-04`、`ADM-21` 的路径，并展示 404、409、403。非管理员直接打开页面得到 403，列表请求数为 0。
 
+可选 `q`（trim 后至多 200 字符）按姓名、邮箱、用户 ID 或 `fs_<id>` 做不区分大小写的子串过滤，`%`、`_`、`\` 按字面匹配；`limit` 与 `after` 游标语义不变。每行保留原有字段，另加 `feishuBound`（是否有 `feishu_identities` 绑定）与 `mega2Principal`：有飞书绑定或处于飞书模式时为 `fs_<id>`，否则按 `deriveMega2Actor` 推导，推导不出为 `null`。页面提供搜索、上一页 / 下一页、可一键复制的身份徽标，以及按用户打开的「管理 Git 凭据」面板。这个查询同时驱动代码管理员与访问控制页的用户选择器。
+
+## 按用户管理 Mega2 凭据
+
+以下路由都先过 `requireSystemCodeAdmin`，用本地用户 ID 寻址，由服务端解析 Mega2 身份，不接受客户端给出的身份：
+
+- `GET /api/mega/system-admin/users/{userId}/credentials` 返回 `{ userId, principal, tokens, sshKeys }`，令牌只含掩码与 `expiresAt`。
+- `DELETE …/users/{userId}/tokens/{tokenId}` 与 `DELETE …/users/{userId}/ssh/{keyId}`：id 必须是十进制整数，否则 400 且不打 mega2；分别写 `mega2.user.token.revoke`、`mega2.user.ssh.revoke` 审计。`deleted=false` 记 rejected。
+- `POST …/users/{userId}/credentials/revoke-all` 与禁用流程相同，优先使用 `MEGA2_INTERNAL_ADMIN_BEARER`，写 `mega2.user.credentials.revoke_all` 审计；未完成时先审计再返回错误（mega2 拒绝为 403 / 409，无响应为 504）。
+
+列表与单条删除只转发操作者 Cookie。未知用户 404，推导不出身份 400。
+
 ## 审计列表（ADM-06）
 
 `GET /api/mega/system-admin/audit` 按 `created_at desc, id desc` 分页，使用 `beforeCreatedAt` 与 `beforeId` 游标。时间戳相同时不重复、不漏行。只返回 id、actor、action、target_ref、result、reason_code、request_id、created_at，不返回 recovery_json。页面区分 success、rejected、upstream_failed、unknown。非管理员 403。
@@ -114,31 +126,24 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 ## 代码管理员名单（ADM-08）
 
-`GET /api/mega/system-admin/code-admins` 先过系统门，再探测一次 mega2 `admin/me`，最后调用 `GET /api/v1/admin/list`。成功恰好 2 次 GET。明确非代码管理员返回 403 `MEGA2_CODE_ADMIN_REQUIRED`，探测超时、5xx 或坏包返回 503，业务 list 都不调用。legacy 和 OAuth 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，飞书主体为 `fs_<user id>`。
+`GET /api/mega/system-admin/code-admins` 先过系统门，再探测一次 mega2 `admin/me`，最后调用 `GET /api/v1/admin/list`。成功恰好 2 次 GET。明确非代码管理员返回 403 `MEGA2_CODE_ADMIN_REQUIRED`，探测超时、5xx 或坏包返回 503（`CODE_ADMIN_API_UNAVAILABLE`），业务 list 都不调用。legacy 和 OAuth 会话的代码域返回 `MEGA2_CODE_ADMIN_UNAVAILABLE`，飞书主体为 `fs_<user id>`。
 
-## 用户组读取（ADM-09）
+响应为 `{ admins, adminEntries }`：`admins` 原样保留，`adminEntries` 用一次查询把每个身份解析为 `{ principal, userId, displayName, email }`；只有恰好一名本地用户推导出该身份时才解析，否则各字段为 `null`，避免张冠李戴。页面列出姓名、邮箱与身份，通过用户选择器添加根管理员，二次确认后移除，最后一名根管理员不可移除。代码门拒绝或 mega2 不可达时，服务端组件渲染提示而不是 500；其它错误照常抛出。
 
-四个读取都先过系统门和代码门：组列表、组详情、成员列表、用户所属组。BFF 保持 mega2 的 POST 列表方法。分页 body 非法时 400，不转发。页面没有提交按钮。i64 id 在 BFF 边界保持十进制字符串，`9007199254740992` 与 `9007199254740993` 不会混成同一个数字。
+## Cedar 访问控制（取代 mega_group）
 
-## 创建用户组（ADM-22）
+`mega_group` 运行时 API 已退役：ADM-09、ADM-22、ADM-10、ADM-23、ADM-11、ADM-24 的 BFF 路由、适配器、页面与测试都已移除（历史迁移保留在 mega2）。用户组与目录权限的唯一事实源是 mega2 的 `/.mega_cedar.json`，由 `apps/web/lib/adapter/mega2/cedar-admin.ts` 对接 `/api/v1/admin/cedar*`（只转发操作者 Cookie）。
 
-`POST /api/v1/admin/groups` 创建 mega2 用户组。名称按 UTF-8 字节校验，空或超过 255 字节为 400。重名 409。首次上游超时经正式 catch-all 返回 504，重放返回 409 `UNKNOWN_OUTCOME`。同一 operationId 不第二次创建，页面不自动重试。成功写 success 审计。非代码管理员的业务 POST 数为 0。
+BFF 路由均先过 `requireSystemCodeAdmin`，再校验输入（组名为字母、数字、`.`、`_`、`-`，至多 64 位；身份不能为空、含空白或引号，也不能是 `__anonymous__`；目录必须以 `/` 开头并规范化），校验失败不打 Cedar 接口：
 
-## 更新用户组（ADM-10）
+- `GET /api/mega/system-admin/cedar`：快照（`revision`、`enforcement`、`dirty`、`rootAdmins`、`users`、`userGroups`、`repos`）加 `resolvedUsers`（规则同代码管理员名单）。
+- `POST …/cedar/root-admins`（`userId` 或 `principal` 二选一）、`DELETE …/cedar/root-admins/{username}`。
+- `PUT …/cedar/groups/{name}`（`parents`、`members`，按成员全量覆盖）、`DELETE …/cedar/groups/{name}`。
+- `PUT …/cedar/repos`（`path`、`isPrivate`、`admins`、`maintainers`、`readers`）、`DELETE …/cedar/repos`（`path` 可放在查询串或 JSON body；根规则 `/` 本地拒绝）。
 
-`PUT /api/v1/admin/groups/{group_id}` 更新组。名称校验与创建相同，404 与 409 分别映射，不落到 500。成功前把旧 name 和 description 存到 operation 的 recovery_json。补偿用新 operationId 把这两个字段一起 PUT 回去，不只恢复名称。未知结果不自动重放。
+每个变更都可携带 `expectedRevision`，页面总是带上；版本过期由 mega2 返回 409。mega2 的 409（移除最后一名根管理员、组仍被引用、版本过期）映射为 `MEGA2_CEDAR_CONFLICT`，400 / 422 映射为 `MEGA2_CEDAR_REJECTED`，响应消息在本地化摘要后保留 mega2 的原因；503 映射为 `MEGA2_UNAVAILABLE`。每次变更尝试写一行 `mega2.cedar.*` 审计：成功 `success`，mega2 拒绝 `rejected`，不可用或失败 `upstream_failed`；审计写入失败只记稳定日志键，不改变响应。
 
-## 删除用户组（ADM-23）
-
-`DELETE /api/v1/admin/groups/{group_id}` 删除组。页面二次确认只是浏览器行为，服务端不看确认字段。成功审计记录 group id 和删除计数。404 映射为失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。已删除的组、成员和权限不能由 megaui revert 恢复。
-
-## 添加组成员（ADM-11）
-
-`POST /api/v1/admin/groups/{group_id}/members` 添加成员。名单去重、拒绝空字符串，单次最多 100 个。非法时不打 mega2。成功审计记录 group id 和用户名数量，不记录 cookie。非代码管理员业务请求数为 0。未知结果不自动重放。
-
-## 移除一名组成员（ADM-24）
-
-`DELETE /api/v1/admin/groups/{group_id}/members/{username}` 只移除路径中的一个用户名。`removed=false` 记 `upstream_failed` / `UPSTREAM_NO_CHANGE`，不记 success。404 写失败审计。非代码管理员业务 DELETE 数为 0。未知结果不自动再删。
+`/{lang}/workspace/admin/groups` 显示执行模式、`dirty` 警告与版本，分「Cedar 用户组」与「目录权限」两个标签页。
 
 ## 列出通知事件类型（ADM-25）
 
@@ -162,7 +167,7 @@ legacy 邮箱 token 消费成功后，同一请求里按「proof → 消费 → 
 
 ## 取消一条 Queued 记录（ADM-14）
 
-`POST /api/v1/push-queue/cancel/{id}`。id 不是十进制整数时 400，不打 mega2。404 与 400 都写 failed 审计，不写 success。非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。未知结果不自动再取消。
+`POST /api/v1/push-queue/cancel/{id}`。BFF 路径为 `POST /api/mega/system-admin/push-queue/cancel/{id}`（也接受 `…/push-queue/{id}/cancel`）；此前的匹配器要求五段路径，任何调用都无法命中。id 不是十进制整数时 400，不打 mega2。404 与 400 都写 failed 审计，不写 success。非代码管理员 POST 数为 0。确认文案包含 id，并写明不能恢复。未知结果不自动再取消。
 
 ## 按 id 读取 Orion 任务（ADM-15）
 

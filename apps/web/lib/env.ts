@@ -82,3 +82,29 @@ export function getMega2BotAssertionConfig(
   }
   return { secret, kid };
 }
+
+/** Minimum length of `MEGA2_INTERNAL_ADMIN_BEARER`, matching Mega2's `oauth.internal_admin_token` check. */
+export const MEGA2_INTERNAL_ADMIN_BEARER_MIN_LENGTH = 32;
+
+/**
+ * Lazily reads `MEGA2_INTERNAL_ADMIN_BEARER` (the Bearer token Mega2 accepts as
+ * `MEGA_OAUTH__INTERNAL_ADMIN_TOKEN` on its internal admin endpoints) at request
+ * time, like `getMega2BotAssertionConfig`, so an unset value never blocks
+ * `next build` or human traffic. Returns `null` when unset or blank. A value that
+ * is set but shorter than 32 characters is a misconfiguration and throws
+ * (GC-07): it is never silently treated as unset. The value is never echoed.
+ */
+export function getMega2InternalAdminBearer(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const token = source.MEGA2_INTERNAL_ADMIN_BEARER?.trim();
+  if (!token) {
+    return null;
+  }
+  if (token.length < MEGA2_INTERNAL_ADMIN_BEARER_MIN_LENGTH) {
+    throw new Error(
+      `[@megaui/web] MEGA2_INTERNAL_ADMIN_BEARER must be at least ${MEGA2_INTERNAL_ADMIN_BEARER_MIN_LENGTH} characters when set (GC-07 fail-closed)`,
+    );
+  }
+  return token;
+}

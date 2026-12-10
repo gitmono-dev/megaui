@@ -15,6 +15,7 @@ import { CodeReadmeEditor } from "@/app/[lang]/workspace/admin/code-readme/code-
 import { NotificationsSection } from "./components/notifications-section";
 import { ShortcutsSection } from "./components/shortcuts-section";
 import { SshKeysSection } from "./components/ssh-keys-section";
+import { TokensSection } from "./components/tokens-section";
 import { parseSettingsSection } from "./settings-section";
 
 function SettingsLoading() {
@@ -39,6 +40,7 @@ function SettingsContent() {
     profile: <ProfileForm />,
     "account-security": <AccountSecuritySection />,
     "ssh-keys": <SshKeysSection />,
+    tokens: <TokensSection />,
     appearance: <AppearanceSection />,
     notifications: <NotificationsSection />,
     shortcuts: <ShortcutsSection />,

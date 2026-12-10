@@ -111,7 +111,8 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
   if (url.pathname.endsWith("/workspace/admin/groups")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
-      send(response, 200, "<main><h1>Groups</h1><form><input aria-label=\"Group name\"><button type=\"submit\">Create group</button></form><ul><li><a href=\"groups/9007199254740992\">9007199254740992 Group A</a></li><li><a href=\"groups/9007199254740993\">9007199254740993 Group B</a></li></ul></main>");
+      // The Cedar ACL page as rendered for an `enforce` snapshot (see `groups/cedar-acl-panel.tsx`).
+      send(response, 200, "<main data-mega-admin=\"groups\"><h1>Access control</h1><div data-mega-admin=\"cedar-status\" data-enforcement=\"enforce\">Enforcement: <span data-mega-admin=\"cedar-enforcement\">Enforce</span> Revision: <code data-mega-admin=\"cedar-revision\">0123456789ab</code></div><div role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Cedar groups</button><button role=\"tab\" aria-selected=\"false\">Directory permissions</button></div><section data-cedar-group=\"admin\"><h3>admin</h3></section><section data-cedar-group=\"matainer\"><h3>Maintainers (matainer)</h3></section><table><tr data-cedar-repo=\"/\"><td>/</td></tr></table></main>");
     } catch (error) {
       const status = error instanceof MegaUnauthorizedError ? 401 : 403;
       send(response, status, "forbidden");
@@ -121,7 +122,8 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
   if (url.pathname.endsWith("/workspace/admin/code-admins")) {
     try {
       await requireSystemAdmin(new Headers({ cookie: request.headers.cookie ?? "" }));
-      send(response, 200, "<main><h1>Code admins</h1><ul><li>fs_admin</li></ul></main>");
+      // The code-admins table as rendered from `{ admins, adminEntries }` (see `code-admins/code-admins-panel.tsx`).
+      send(response, 200, "<main data-mega-admin=\"code-admins\"><h1>Code admins</h1><table><tr data-principal=\"fs_admin\"><td>Admin Person</td><td>admin@example.com</td><td><code>fs_admin</code></td><td><button data-mega-admin=\"root-admin-remove\" disabled>Remove</button></td></tr></table><p>The last root admin cannot be removed.</p></main>");
     } catch (error) {
       const status = error instanceof MegaUnauthorizedError ? 401 : 403;
       send(response, status, "forbidden");

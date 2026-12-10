@@ -151,16 +151,48 @@ test.describe("workspace settings credentials (WA-18)", () => {
     await context.close();
   });
 
-  test("removes personal access token UI from settings navigation", async ({ browser }) => {
+  test("personal access tokens: list with expiry, generate with an expiry and reveal once, revoke", async ({ browser }) => {
     const { cookies } = mintSessionCookies();
     const context = await browser.newContext({ baseURL: e2eBaseURL() });
     await context.addCookies(cookies);
     const page = await context.newPage();
     await newCredentialsPage(page);
+    let tokens = [{ id: 1, maskedToken: "mega_aa-******-01", createdAt: "2026-09-01T00:00:00.000Z", expiresAt: null as string | null }];
+    const generated: unknown[] = [];
+    await page.route("**/api/mega/user/tokens**", async (route) => {
+      const request = route.request();
+      const method = request.method();
+      if (method === "GET") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: tokens }) });
+        return;
+      }
+      if (method === "POST") {
+        generated.push(request.postDataJSON());
+        tokens = [...tokens, { id: 2, maskedToken: "mega_bb-******-02", createdAt: "2026-09-04T00:00:00.000Z", expiresAt: "2026-10-04T00:00:00.000Z" }];
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { token: "mega_plaintext_once" } }) });
+        return;
+      }
+      tokens = tokens.filter((token) => token.id !== Number(request.url().split("/").at(-1)));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { deleted: true } }) });
+    });
 
-    await page.goto("/en/workspace/settings?section=ssh-keys");
-    await expect(page.locator('[data-mega-settings="section-tokens"]')).toHaveCount(0);
-    await expect(page.locator('[data-mega-settings="tokens"]')).toHaveCount(0);
+    await page.goto("/en/workspace/settings?section=tokens");
+    await expect(page.locator('[data-mega-settings="section-tokens"]')).toBeVisible();
+    await expect(page.locator('[data-mega-settings="token-row"]')).toHaveCount(1);
+    await expect(page.locator('[data-mega-settings="token-expires"]').first()).toHaveText("Never expires");
+
+    await page.locator('[data-mega-settings="tokens-expiry"]').selectOption("30");
+    await page.locator('[data-mega-settings="tokens-generate"]').click();
+    await expect(page.locator('[data-mega-settings="token-plaintext"]')).toHaveText("mega_plaintext_once");
+    expect(generated).toEqual([{ expiresInDays: 30 }]);
+    await page.locator('[data-mega-settings="token-reveal-done"]').click();
+    await expect(page.getByText("mega_plaintext_once")).toHaveCount(0);
+    await expect(page.locator('[data-mega-settings="token-row"]')).toHaveCount(2);
+
+    await page.locator('[data-mega-settings="token-row"]').filter({ hasText: "mega_aa-******-01" }).locator('[data-mega-settings="token-delete"]').click();
+    await page.locator('[data-mega-settings="token-delete-confirm"]').click();
+    await expect(page.locator('[data-mega-settings="token-row"]')).toHaveCount(1);
+    await expect(page.getByText("mega_aa-******-01")).toHaveCount(0);
     await context.close();
   });
 

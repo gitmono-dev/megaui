@@ -27,6 +27,7 @@ export function mapListToken(row: ListTokenWire): PersonalAccessToken {
     id: row.id,
     maskedToken: row.token,
     createdAt: unixSecondsToIso(row.created_at),
+    expiresAt: row.expires_at ?? null,
   };
 }
 

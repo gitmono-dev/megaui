@@ -1,6 +1,11 @@
-import type { Database } from "@megaui/database";
+import { eq } from "drizzle-orm";
+import { user, type Database } from "@megaui/database";
 import { createAclService, type AclService } from "../acl";
-import { createCollabAuthzService, type CollabAuthzService } from "./authz";
+import {
+  createCollabAuthzService,
+  type CollabAuthzService,
+  type CollabUserBanState,
+} from "./authz";
 import {
   createCollabTokenService,
   type CollabTokenConfig,
@@ -16,9 +21,12 @@ export {
 } from "./token";
 export {
   createCollabAuthzService,
+  isUserBanActive,
+  type CollabAuthzOptions,
   type CollabAuthzService,
   type CollabDocAccessReason,
   type CollabDocAccessResult,
+  type CollabUserBanState,
 } from "./authz";
 export {
   createCollabInternalBridge,
@@ -50,6 +58,18 @@ export interface CollabDomain {
   authz: CollabAuthzService;
 }
 
+/** ADM-21: the `"user"` ban columns of `userId`, or `null` when there is no such user. */
+export function createCollabUserBanReader(database: Database) {
+  return async (userId: string): Promise<CollabUserBanState | null> => {
+    const [row] = await database
+      .select({ banned: user.banned, banExpires: user.banExpires })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    return row ?? null;
+  };
+}
+
 /** Wires the collab-domain services against one `Database` (EG-13). */
 export function createCollabDomain(
   database: Database,
@@ -57,6 +77,6 @@ export function createCollabDomain(
 ): CollabDomain {
   const acl = createAclService(database);
   const token = createCollabTokenService(tokenConfig);
-  const authz = createCollabAuthzService(acl);
+  const authz = createCollabAuthzService(acl, { readUserBan: createCollabUserBanReader(database) });
   return { acl, token, authz };
 }

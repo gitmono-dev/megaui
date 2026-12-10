@@ -146,7 +146,7 @@ Diffs 按文件名识别语言，显示语法颜色、新旧行号和增删标�
 | `notifications` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/notifications-section.tsx@0ff3a9d` | 通知偏好开关/保存 |
 | `shortcuts` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/shortcuts-section.tsx@0ff3a9d` | **只读参考**快捷键列表（无提交） |
 | `ssh-keys` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/ssh-keys-section.tsx@0ff3a9d` | 列表 + 添加/删除对话框与动作按钮 |
-| `tokens` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/tokens-section.tsx@0ff3a9d` | PAT 列表 + 创建/撤销对话框与动作按钮 |
+| `tokens` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/tokens-section.tsx@0ff3a9d` | PAT 列表（掩码、创建时间、到期 / 永不过期 / 已过期）+ 30 / 90 / 365 天有效期选择、一次性明文展示与撤销 |
 
 设计源：`megaui:docs/design/v16-settings-profile.jsx@0ff3a9d`、`megaui:docs/design/v17-settings-keys.jsx@0ff3a9d`、`megaui:docs/design/v18-settings-more.jsx@0ff3a9d`、`megaui:docs/design/v19-settings-overview.jsx@0ff3a9d`。  
 注：计划「适用范围」写「页内 10 区」是 megaui 目标口径；**megaui 现场启用 7 区**，megaui WA-17/WA-18 按计划拆分承接，不以 10 强行对齐 megaui 代码。

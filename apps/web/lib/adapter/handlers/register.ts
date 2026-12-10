@@ -23,3 +23,5 @@ import "./system-admin-bots";
 import "./system-admin-issue-metadata";
 import "./bot-grants";
 import "./system-admin-code";
+import "./system-admin-cedar";
+import "./system-admin-user-credentials";

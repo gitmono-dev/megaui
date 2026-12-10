@@ -73,8 +73,17 @@ async function uploadAvatarFile(file: File): Promise<string> {
   return json.data.url;
 }
 
-// FSL-132: the directory-managed profile UI (read-only name, avatar and notification
-// email) left with the old enterprise mode; every user edits their own profile.
+/**
+ * A Feishu session: its `get-session` projection carries `user.displayName` (FSL-181), the
+ * same single source `selfDisplayName` reads. Feishu owns that user's name and avatar.
+ */
+function isFeishuSessionUser(user: unknown): boolean {
+  return typeof (user as { displayName?: unknown } | undefined)?.displayName === "string";
+}
+
+// FSL-132: legacy users edit their own name, avatar and bio. A Feishu user's name and
+// avatar are synced from Feishu (the Feishu auth instance has no update-user endpoint), so
+// for them the name is read-only, the avatar controls are hidden, and Save writes the bio only.
 export function ProfileForm() {
   const { t } = useTranslation();
   const text = t.workspace.settings.profile;
@@ -89,6 +98,7 @@ export function ProfileForm() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const profileModeReady = prefs.data !== undefined;
+  const feishuSynced = isFeishuSessionUser(session.data?.user);
 
   function mapAvatarUploadError(reason: unknown): string {
     if (reason instanceof AvatarUploadError) {
@@ -128,11 +138,13 @@ export function ProfileForm() {
   const save = useMutation({
     mutationFn: async () => {
       if (!profileModeReady) throw new Error(text.saveError);
-      const trimmedName = name.trim();
-      if (!trimmedName || trimmedName.length > 60) throw new Error(text.displayNameRequired);
       if (bio.length > 280) throw new Error(text.bioTooLong);
-      const userResult = await authClient.updateUser({ name: trimmedName });
-      ensureAuthSuccess(userResult, text.saveError);
+      if (!feishuSynced) {
+        const trimmedName = name.trim();
+        if (!trimmedName || trimmedName.length > 60) throw new Error(text.displayNameRequired);
+        const userResult = await authClient.updateUser({ name: trimmedName });
+        ensureAuthSuccess(userResult, text.saveError);
+      }
       return megaPost<ProfilePrefs>("profile-prefs", { bio });
     },
     onSuccess: () => {
@@ -198,7 +210,19 @@ export function ProfileForm() {
         >
           <label>
             {text.displayName}
-            <input disabled={!profileModeReady} onChange={(event) => setName(event.target.value)} style={fieldStyle} value={name} />
+            <input
+              aria-describedby={feishuSynced ? "profile-name-feishu-hint" : undefined}
+              aria-readonly={feishuSynced || undefined}
+              data-mega-settings="field-display-name"
+              disabled={!profileModeReady}
+              onChange={(event) => setName(event.target.value)}
+              readOnly={feishuSynced}
+              style={fieldStyle}
+              value={name}
+            />
+            {feishuSynced ? (
+              <small data-mega-settings="feishu-synced-hint" id="profile-name-feishu-hint" style={{ color: MEGA_TOKENS.muted }}>{text.feishuSyncedHint}</small>
+            ) : null}
           </label>
           <label>
             {text.username}
@@ -229,7 +253,7 @@ export function ProfileForm() {
             ) : (
               <div aria-hidden="true" className={styles.avatarFallback}>{(name.trim() || prefs.data?.username || "?").slice(0, 1).toUpperCase()}</div>
             )}
-            <DropdownMenu>
+            {feishuSynced ? null : <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className={styles.avatarEdit} data-mega-settings="avatar-edit" disabled={!profileModeReady || uploadAvatar.isPending || removeAvatar.isPending} type="button">
                   <Pencil size={15} aria-hidden="true" />{text.avatarEdit}
@@ -239,9 +263,9 @@ export function ProfileForm() {
                 <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>{text.avatarUploadCta}</DropdownMenuItem>
                 <DropdownMenuItem disabled={!avatarUrl} onSelect={() => removeAvatar.mutate()}>{text.avatarRemove}</DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </div>
-          <input
+          {feishuSynced ? <small data-mega-settings="feishu-avatar-hint" style={{ color: MEGA_TOKENS.muted }}>{text.feishuAvatarHint}</small> : <input
             accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml,image/bmp"
             aria-label={text.avatarUploadCta}
             className={styles.fileInput}
@@ -254,7 +278,7 @@ export function ProfileForm() {
             }}
             ref={fileInputRef}
             type="file"
-          />
+          />}
         </aside>
       </div>
     </SettingsCard>

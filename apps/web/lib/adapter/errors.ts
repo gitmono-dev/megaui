@@ -118,6 +118,26 @@ export function mapMegaErrorToHttpResponse(
   const serialized = serializeMegaError(error);
   const code = serialized.error.code;
 
+  // Mega2 refused a Cedar ACL change (409 conflict / 400 validation): keep its detail,
+  // e.g. which repository still references a group, after the localized summary.
+  if (error instanceof Error && (error.name === "Mega2CedarConflictError" || error.name === "Mega2CedarRejectedError")) {
+    const conflict = error.name === "Mega2CedarConflictError";
+    const messageKey = conflict ? "errors.mega.cedarConflict" : "errors.mega.cedarRejected";
+    const summary = readNestedMessage(getTranslation(locale), messageKey);
+    return {
+      status: conflict ? 409 : 400,
+      body: {
+        error: {
+          code: conflict ? "MEGA2_CEDAR_CONFLICT" : "MEGA2_CEDAR_REJECTED",
+          messageKey,
+          message: error.message ? `${summary}: ${error.message}` : summary,
+        },
+      },
+    };
+  }
+  if (error instanceof Error && error.name === "Mega2UnavailableError") {
+    return { status: 503, body: { error: { code: "MEGA2_UNAVAILABLE", messageKey: "errors.mega.mega2Unavailable", message: readNestedMessage(getTranslation(locale), "errors.mega.mega2Unavailable") } } };
+  }
   if (error instanceof MegaApiInputError || error instanceof z.ZodError) {
     const message =
       error instanceof MegaApiInputError

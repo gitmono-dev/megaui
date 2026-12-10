@@ -8,6 +8,7 @@ import {
   listTokenWireSchema,
   type GeneratedPersonalAccessToken,
   type PersonalAccessToken,
+  type PersonalAccessTokenExpiryDays,
   type SshKey,
 } from "./types";
 import {
@@ -90,12 +91,17 @@ export async function listPersonalAccessTokens(
   return rows.map(mapListToken);
 }
 
+/**
+ * `POST /api/v1/user/token/generate`. Without `expiresInDays` the body stays `{}` (Mega2's
+ * backward-compatible default expiry); with it, Mega2 receives `{ expires_in_days }`.
+ */
 export async function generatePersonalAccessToken(
   headers?: HeadersInit,
+  options: { readonly expiresInDays?: PersonalAccessTokenExpiryDays } = {},
 ): Promise<GeneratedPersonalAccessToken> {
   const token = await postCommonResultJson(
     "/api/v1/user/token/generate",
-    {},
+    options.expiresInDays === undefined ? {} : { expires_in_days: options.expiresInDays },
     z.string(),
     requestOptions(headers),
   );

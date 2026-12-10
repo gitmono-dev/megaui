@@ -21,6 +21,7 @@ import { feishuUserDisplayName } from "@megaui/engine";
 
 import { getAuth } from "./auth";
 import { resolveWebActor, type WebActor } from "./enterprise-session";
+import { feishuMega2Principal } from "./mega2-principal";
 
 export interface Mega2RawSession {
   readonly session: Readonly<{ id: string; expiresAt: Date }>;
@@ -55,10 +56,7 @@ export interface Mega2SessionDependencies {
   readonly log?: (key: typeof FEISHU_LOGIN_PRINCIPAL_CONFLICT) => void;
 }
 
-/** FSL-156: the Mega2 principal of a Feishu user, `fs_<Better Auth user ID>`. */
-export function feishuMega2Principal(userId: string): string {
-  return `fs_${userId}`;
-}
+export { feishuMega2Principal };
 
 function rustTrim(value: string): string {
   return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
@@ -77,6 +75,22 @@ export function deriveMega2Actor(input: {
   const at = input.email?.indexOf("@") ?? -1;
   const localPart = at < 0 ? undefined : rustTrim(input.email!.slice(0, at));
   return localPart === "" ? undefined : localPart;
+}
+
+/**
+ * The Mega2 user name a local user acts as, read from the database rather than a session
+ * (e.g. to revoke a banned user's Mega2 credentials): `fs_<user ID>` for a user with a
+ * Feishu identity or in Feishu mode (FSL-156), otherwise the `deriveMega2Actor` rule.
+ */
+export function mega2PrincipalOfUser(input: {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string | null;
+  /** The user has a `feishu_identities` row, or the deployment runs in Feishu mode. */
+  readonly feishu: boolean;
+}): string | undefined {
+  if (input.feishu) return feishuMega2Principal(input.userId);
+  return deriveMega2Actor({ name: input.name, email: input.email });
 }
 
 export interface Mega2SessionProjection {

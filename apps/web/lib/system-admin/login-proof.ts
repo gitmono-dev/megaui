@@ -12,8 +12,13 @@ import { createEmailSender } from "@megaui/email";
 
 import { consumeSystemAdminBootstrap } from "./bootstrap";
 import { SYSTEM_ADMIN_BOOTSTRAP_LOCK } from "./bootstrap-seal";
+import {
+  bootstrapMega2CedarRootAdmin,
+  type Mega2CedarBootstrapOutcome,
+} from "../adapter/mega2/cedar-bootstrap";
 import { resolveAuthMailRuntime } from "../email-runtime";
 import { getRuntimeSecrets } from "../env";
+import { feishuMega2Principal } from "../mega2-principal";
 
 function isEffectiveAdminAccount(
   row: { readonly role: string | null; readonly banned: boolean | null; readonly banExpires: Date | null },
@@ -36,14 +41,84 @@ export interface FeishuLoginProofInput {
   readonly email: string;
 }
 
+/** Audit action of the Mega2 Cedar root-admin bootstrap that follows a Feishu admin sign-in. */
+export const MEGA2_CEDAR_BOOTSTRAP_ACTION = "mega2.cedar.bootstrap_root_admin";
+
+/** Stable log key when the bootstrap outcome could not be written; the sign-in still succeeds. */
+export const MEGA2_CEDAR_BOOTSTRAP_RECORD_FAILED = "SYSTEM_ADMIN_MEGA2_CEDAR_BOOTSTRAP_RECORD_FAILED";
+
+/**
+ * The `system_admin_audit` row of a bootstrap outcome, or `null` for none: a skipped call
+ * and Mega2's idempotent 409 (`already_bootstrapped`, every later admin sign-in) write no
+ * row. A locally refused attempt is `rejected`; a Mega2 refusal or redirect is
+ * `upstream_failed`; no or a malformed response leaves the outcome `unknown`.
+ */
+export function mega2CedarBootstrapAudit(outcome: Mega2CedarBootstrapOutcome): {
+  readonly result: "success" | "rejected" | "upstream_failed" | "unknown";
+  readonly reasonCode: string;
+} | null {
+  switch (outcome.status) {
+    case "skipped":
+    case "already_bootstrapped":
+      return null;
+    case "bootstrapped":
+      return {
+        result: "success",
+        reasonCode: `BOOTSTRAPPED:removed_placeholders=${outcome.removedPlaceholders.length}`,
+      };
+    case "failed":
+      if (outcome.code === "MEGA2_ADMIN_BEARER_INVALID") {
+        return { result: "rejected", reasonCode: outcome.code };
+      }
+      if (outcome.code === "MEGA2_REJECTED" || outcome.code === "MEGA2_REDIRECT") {
+        return {
+          result: "upstream_failed",
+          reasonCode: outcome.statusCode === undefined ? outcome.code : `${outcome.code}:${outcome.statusCode}`,
+        };
+      }
+      return { result: "unknown", reasonCode: outcome.code };
+  }
+}
+
+/**
+ * Runs after the login proof committed and its connection was released, so the HTTP call
+ * never holds the transaction or the bootstrap advisory lock. It never throws: the caller
+ * deletes the new session on any error, and Mega2 or the audit write must not block a
+ * Feishu sign-in.
+ */
+async function bootstrapMega2CedarAfterFeishuLogin(userId: string): Promise<void> {
+  try {
+    const principal = feishuMega2Principal(userId);
+    const audit = mega2CedarBootstrapAudit(await bootstrapMega2CedarRootAdmin(principal));
+    if (!audit) return;
+    await getPool().query(
+      `insert into system_admin_audit
+         (id, actor_user_id, actor_kind, action, target_user_id, target_ref, result, reason_code)
+       values ($1, $2, 'user', $3, $2, $4, $5, $6)`,
+      [randomBytes(16).toString("hex"), userId, MEGA2_CEDAR_BOOTSTRAP_ACTION, principal, audit.result, audit.reasonCode],
+    );
+  } catch {
+    try {
+      console.error(MEGA2_CEDAR_BOOTSTRAP_RECORD_FAILED);
+    } catch {
+      // The sign-in does not depend on the logger.
+    }
+  }
+}
+
 /**
  * ADM-19: after a Feishu session marker is written, record the email from that
  * verification and, only when the user is already `system_admin`, a session credential.
- * This never changes `user.role`.
+ * This never changes `user.role` (only `consumeSystemAdminBootstrap` may promote).
+ * When the user is `system_admin` after the proof (including a promotion by a pending
+ * bootstrap email in this transaction), Mega2's Cedar root admin is then bootstrapped
+ * as `fs_<user ID>` once the transaction has committed.
  */
 export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Promise<void> {
   const pool = getPool();
   const client = await pool.connect();
+  // Assigned only on the path that commits the proof; every other path returns or throws.
+  let isSystemAdminAfterProof: boolean;
   try {
     await client.query("begin");
     const session = await client.query<{ impersonated_by: string | null }>(
@@ -76,7 +151,8 @@ export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Prom
     );
     await consumeSystemAdminBootstrap(client, { userId: input.userId, email: input.email });
     const role = await client.query<{ role: string | null }>(`select role from "user" where id = $1`, [input.userId]);
-    if (role.rows[0]?.role === "system_admin") {
+    isSystemAdminAfterProof = role.rows[0]?.role === "system_admin";
+    if (isSystemAdminAfterProof) {
       await client.query(
         `insert into system_admin_session (session_id, user_id) values ($1, $2)
          on conflict (session_id) do nothing`,
@@ -90,6 +166,7 @@ export async function recordFeishuLoginProof(input: FeishuLoginProofInput): Prom
   } finally {
     client.release(new Error("return system-admin connection"));
   }
+  if (isSystemAdminAfterProof) await bootstrapMega2CedarAfterFeishuLogin(input.userId);
 }
 
 const ASCII_EMAIL_LIMIT = 320;

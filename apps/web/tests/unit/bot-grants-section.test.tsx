@@ -36,11 +36,12 @@ afterEach(async () => {
 });
 
 describe("BOT-20 settings section 'bot-grants' & BotGrantsSection", () => {
-  it("registers 'bot-grants' as the 7th settings section after removing PAT while preserving prior sections", () => {
-    expect(ENABLED_SETTINGS_SECTIONS).toHaveLength(7);
-    expect(ENABLED_SETTINGS_SECTIONS[6]).toBe("bot-grants");
+  it("registers 'bot-grants' as the 8th settings section, with the restored PAT section 'tokens' after 'ssh-keys'", () => {
+    expect(ENABLED_SETTINGS_SECTIONS).toHaveLength(8);
+    expect(ENABLED_SETTINGS_SECTIONS[7]).toBe("bot-grants");
+    expect(ENABLED_SETTINGS_SECTIONS.indexOf("tokens")).toBe(ENABLED_SETTINGS_SECTIONS.indexOf("ssh-keys") + 1);
     expect(parseSettingsSection("bot-grants")).toBe("bot-grants");
-    expect(parseSettingsSection("tokens")).toBe("profile");
+    expect(parseSettingsSection("tokens")).toBe("tokens");
     for (const prior of [
       "profile",
       "account-security",

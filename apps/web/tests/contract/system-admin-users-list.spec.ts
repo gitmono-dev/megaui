@@ -79,5 +79,38 @@ describe("ADM-05 system admin users", () => {
     expect(secondPage.users.every(user => user.id > after)).toBe(true);
     expect((await read(`${ORIGIN}/api/mega/system-admin/users?limit=101`)).status).toBe(400);
     expect(randomUUID()).toBeTruthy();
+
+    // Every row keeps its fields and gains the Feishu binding and the Mega2 principal.
+    await getPool().query(
+      `insert into "user" (id, name, email, email_verified, role) values ('fs-x9', 'Zed Feishu', 'zed@example.com', true, 'user'),
+                                                                         ('u-under', 'Under_Score', 'under@example.com', true, 'user')`,
+    );
+    await getPool().query(`insert into feishu_identities (app_id, open_id_hmac, user_id) values ('cli_users', $1, 'fs-x9')`, ["e".repeat(64)]);
+    type Row = { id: string; name: string; email: string; role: string | null; banned: boolean | null; banExpires: string | null; feishuBound: boolean; mega2Principal: string | null };
+    const search = async (q: string, extra = "") => ((await (await read(
+      `${ORIGIN}/api/mega/system-admin/users?q=${encodeURIComponent(q)}${extra}`,
+    )).json()).data as { users: Row[]; nextAfter: string | null });
+
+    const zed = await search("zed@EXAMPLE");
+    expect(zed.users).toEqual([{
+      id: "fs-x9", name: "Zed Feishu", email: "zed@example.com", role: "user", banned: false, banExpires: null,
+      feishuBound: true, mega2Principal: "fs_fs-x9",
+    }]);
+    expect((await search("one@")).users).toEqual([expect.objectContaining({ id: "u-101", feishuBound: false, mega2Principal: "u-101" })]);
+    // `fs_<id>` matches by principal; the ID and the name match case-insensitively.
+    expect((await search("fs_u-10")).users.map(user => user.id)).toEqual(["u-101", "u-102"]);
+    expect((await search("V-1")).users.map(user => user.id)).toEqual(["V-100"]);
+    // LIKE wildcards are literal: `_` matches only an underscore, `%` matches nothing here.
+    expect((await search("r_s")).users.map(user => user.id)).toEqual(["u-under"]);
+    // Unescaped, `e_a` would match the "exa" of every email.
+    expect((await search("e_a")).users).toEqual([]);
+    expect((await search("%")).users).toEqual([]);
+    // A search still pages with the same cursor contract.
+    const firstMatch = await search("example.com", "&limit=2");
+    expect(firstMatch.users).toHaveLength(2);
+    expect(firstMatch.nextAfter).toBe(firstMatch.users[1]!.id);
+    const nextMatch = await search("example.com", `&limit=2&after=${encodeURIComponent(firstMatch.nextAfter!)}`);
+    expect(nextMatch.users.every(user => user.id > firstMatch.nextAfter!)).toBe(true);
+    expect((await read(`${ORIGIN}/api/mega/system-admin/users?q=${"x".repeat(201)}`)).status).toBe(400);
   }, 180_000);
 });

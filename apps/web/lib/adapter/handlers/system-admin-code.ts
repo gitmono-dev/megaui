@@ -2,8 +2,7 @@ import { z } from "zod";
 
 import { registerMegaRoute } from "../dispatch";
 import { only } from "./shared";
-import { readCodeAdmins } from "../mega2/code-gate";
-import { createMega2Group } from "../mega2/groups-create";
+import { readCodeAdminsForAdmin } from "../../system-admin/cedar-acl";
 import { listNotificationEventTypes } from "../mega2/notification-event-types-read";
 import { readPushQueue } from "../mega2/push-queue-read";
 import { retryOrionTaskForSystemAdmin } from "../orion-admin-retry";
@@ -14,71 +13,11 @@ import { cancelPushQueueItem } from "../mega2/push-queue-cancel";
 import { clearPushQueueHardStop } from "../mega2/push-queue-hard-stop";
 import { compensatePushQueueAction, runPushQueueAction } from "../mega2/push-queue-run";
 import { restoreNotificationEventType, updateNotificationEventType } from "../mega2/notification-event-types-update";
-import { removeMega2GroupMember } from "../mega2/group-member-remove";
-import { addMega2GroupMembers } from "../mega2/group-members-add";
-import { deleteMega2Group } from "../mega2/groups-delete";
-import { restoreMega2Group, updateMega2Group } from "../mega2/groups-update";
-import { getGroup, getUserGroups, listGroupMembers, listGroups } from "../mega2/groups-read";
-
-const paginationSchema = z.object({
-  pagination: z.object({
-    page: z.number().int().min(1),
-    per_page: z.number().int().min(1).max(100),
-  }).strict(),
-  additional: z.record(z.string(), z.unknown()).default({}),
-}).strict();
-
-function pagination(body: unknown): { page: number; per_page: number } {
-  return paginationSchema.parse(body ?? {}).pagination;
-}
 
 registerMegaRoute({
   match: (method, segments) => method === "GET" && only(segments, ["system-admin", "code-admins"]),
-  handle: async (context) => readCodeAdmins(context.headers),
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "list"]),
-  handle: async (context) => listGroups(context.headers, pagination(context.body)),
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "PUT"
-    && segments.length === 4
-    && segments[0] === "system-admin"
-    && segments[1] === "groups"
-    && segments[3] === "update",
-  handle: async (context) => {
-    const body = z.object({
-      name: z.string(),
-      description: z.string().optional(),
-      operationId: z.string().uuid(),
-    }).strict().parse(context.body);
-    return updateMega2Group({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
-  },
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "restore"]),
-  handle: async (context) => {
-    const body = z.object({ operationId: z.string().uuid(), newOperationId: z.string().uuid() }).strict().parse(context.body);
-    return restoreMega2Group({ headers: context.headers, ...body });
-  },
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "POST"
-    && segments.length === 4
-    && segments[0] === "system-admin"
-    && segments[1] === "groups"
-    && segments[3] === "members-add",
-  handle: async (context) => {
-    const body = z.object({
-      usernames: z.array(z.string()).min(1).max(100),
-      operationId: z.string().uuid(),
-    }).strict().parse(context.body);
-    return addMega2GroupMembers({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
-  },
+  // `{ admins, adminEntries }`: the raw principals plus who each one is locally.
+  handle: async (context) => readCodeAdminsForAdmin(context.headers),
 });
 
 registerMegaRoute({
@@ -131,15 +70,23 @@ registerMegaRoute({
   handle: async (context) => getOrionTaskForSystemAdmin(context.headers, context.segments[3] ?? ""),
 });
 
+/**
+ * The queue id of `POST system-admin/push-queue/cancel/{id}` (Mega2's own shape) or
+ * `POST system-admin/push-queue/{id}/cancel`; `undefined` for any other path. The id
+ * itself is validated by `cancelPushQueueItem`.
+ */
+export function pushQueueCancelId(segments: readonly string[]): string | undefined {
+  if (segments.length !== 4 || segments[0] !== "system-admin" || segments[1] !== "push-queue") return undefined;
+  if (segments[2] === "cancel") return segments[3];
+  if (segments[3] === "cancel") return segments[2];
+  return undefined;
+}
+
 registerMegaRoute({
-  match: (method, segments) => method === "POST"
-    && segments.length === 5
-    && segments[0] === "system-admin"
-    && segments[1] === "push-queue"
-    && segments[3] === "cancel",
+  match: (method, segments) => method === "POST" && pushQueueCancelId(segments) !== undefined,
   handle: async (context) => {
     const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
-    return cancelPushQueueItem({ headers: context.headers, id: context.segments[4] ?? "", ...body });
+    return cancelPushQueueItem({ headers: context.headers, id: pushQueueCancelId(context.segments) ?? "", ...body });
   },
 });
 
@@ -205,70 +152,3 @@ registerMegaRoute({
   handle: async (context) => listNotificationEventTypes(context.headers),
 });
 
-registerMegaRoute({
-  match: (method, segments) => method === "DELETE"
-    && segments.length === 5
-    && segments[0] === "system-admin"
-    && segments[1] === "groups"
-    && segments[3] === "members",
-  handle: async (context) => {
-    const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
-    return removeMega2GroupMember({
-      headers: context.headers,
-      groupId: context.segments[2] ?? "",
-      username: context.segments[4] ?? "",
-      ...body,
-    });
-  },
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "DELETE"
-    && segments.length === 4
-    && segments[0] === "system-admin"
-    && segments[1] === "groups"
-    && segments[3] === "delete",
-  handle: async (context) => {
-    const body = z.object({ operationId: z.string().uuid() }).strict().parse(context.body);
-    return deleteMega2Group({ headers: context.headers, groupId: context.segments[2] ?? "", ...body });
-  },
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "groups", "create"]),
-  handle: async (context) => {
-    const body = z.object({
-      name: z.string(),
-      description: z.string().optional(),
-      operationId: z.string().uuid(),
-    }).strict().parse(context.body);
-    return createMega2Group({ headers: context.headers, ...body });
-  },
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "GET"
-    && segments.length === 3
-    && segments[0] === "system-admin"
-    && segments[1] === "groups",
-  handle: async (context) => getGroup(context.headers, context.segments[2] ?? ""),
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "POST"
-    && segments.length === 5
-    && segments[0] === "system-admin"
-    && segments[1] === "groups"
-    && segments[3] === "members"
-    && segments[4] === "list",
-  handle: async (context) => listGroupMembers(context.headers, context.segments[2] ?? "", pagination(context.body)),
-});
-
-registerMegaRoute({
-  match: (method, segments) => method === "GET"
-    && segments.length === 4
-    && segments[0] === "system-admin"
-    && segments[1] === "users"
-    && segments[3] === "groups",
-  handle: async (context) => getUserGroups(context.headers, context.segments[2] ?? ""),
-});

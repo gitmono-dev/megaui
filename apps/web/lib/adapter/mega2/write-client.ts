@@ -20,6 +20,17 @@ import {
 } from "@megaui/engine";
 import { z } from "zod";
 
+/**
+ * Mega2 answered HTTP 503 (temporarily unavailable, e.g. its Cedar store is not ready).
+ * It stays a `MegaInternalError` for every existing catch site; the BFF maps it to 503.
+ */
+export class Mega2UnavailableError extends MegaInternalError {
+  constructor(message: string) {
+    super(message);
+    this.name = "Mega2UnavailableError";
+  }
+}
+
 interface Mega2WriteInit extends Mega2RequestOptions {
   method: "POST" | "PUT" | "DELETE";
   body?: unknown;
@@ -58,6 +69,16 @@ function buildUrl(
   return url.toString();
 }
 
+/** The `err_message` of a CommonResult error body, or `undefined` when the body is not one. */
+function commonResultErrMessage(raw: string): string | undefined {
+  try {
+    const envelope = commonResultWireSchema(z.unknown()).safeParse(JSON.parse(raw));
+    return envelope.success ? envelope.data.err_message : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function mapHttpError(status: number, message: string, path: string): MegaError {
   const detail = message.trim() || `mega2 request to ${path} failed with status ${status}`;
   if (status === 401) {
@@ -69,8 +90,17 @@ function mapHttpError(status: number, message: string, path: string): MegaError 
   if (status === 404) {
     return new MegaNotFoundError("mega2 resource", path);
   }
+  if (status === 409) {
+    // Mega2 answers a conflict with a non-2xx 409 (usually a CommonResult body):
+    // surface it as the same `MegaConflictError` the CommonResult path raises.
+    const conflict = commonResultErrMessage(message)?.trim();
+    return new MegaConflictError(conflict || detail);
+  }
   if (status === 400 || status === 422) {
     return new MegaBadRequestError(detail);
+  }
+  if (status === 503) {
+    return new Mega2UnavailableError(commonResultErrMessage(message)?.trim() || detail);
   }
   return new MegaInternalError(detail);
 }

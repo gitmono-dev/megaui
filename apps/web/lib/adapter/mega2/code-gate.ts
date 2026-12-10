@@ -14,6 +14,11 @@ export class Mega2CodeAdminRequiredError extends MegaForbiddenError {
 export class CodeAdminApiUnavailableError extends Error {
   readonly status = 503;
   readonly code = "CODE_ADMIN_API_UNAVAILABLE";
+  constructor(message = "CODE_ADMIN_API_UNAVAILABLE") {
+    super(message);
+    // `mapMegaErrorToHttpResponse` maps this error to 503 by name.
+    this.name = "CodeAdminApiUnavailableError";
+  }
 }
 
 export class Mega2CodeAdminUnavailableError extends MegaForbiddenError {

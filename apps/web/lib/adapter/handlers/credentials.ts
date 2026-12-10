@@ -13,6 +13,7 @@ import {
   listPersonalAccessTokens,
   listSshKeys,
 } from "../mega2/user-credentials";
+import type { PersonalAccessTokenExpiryDays } from "../mega2/types";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
 import { invalidRoute, only, segmentNumber } from "./shared";
 
@@ -20,6 +21,10 @@ const addSshKeySchema = z.object({
   title: z.string().trim().min(1),
   publicKey: z.string().trim().min(1),
 });
+/** `{}` keeps Mega2's default expiry; `expiresInDays` is one of `PERSONAL_ACCESS_TOKEN_EXPIRY_DAYS`. */
+const generateTokenSchema = z.object({
+  expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365)]).optional(),
+}).strict() satisfies z.ZodType<{ expiresInDays?: PersonalAccessTokenExpiryDays }>;
 const addGpgKeySchema = z.object({
   publicKey: z.string().trim().max(100_000)
     .startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----")
@@ -50,7 +55,8 @@ async function dispatchCredentialsPost(context: MegaDispatchContext): Promise<un
     return addGpgKey(addGpgKeySchema.parse(body).publicKey, headers);
   }
   if (only(segments, ["user", "tokens", "generate"])) {
-    return generatePersonalAccessToken(headers);
+    const { expiresInDays } = generateTokenSchema.parse(body ?? {});
+    return generatePersonalAccessToken(headers, expiresInDays === undefined ? {} : { expiresInDays });
   }
 
   return invalidRoute(segments);

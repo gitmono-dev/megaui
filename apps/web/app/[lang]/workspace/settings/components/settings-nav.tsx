@@ -34,6 +34,7 @@ function ReadySettingsNav({ active }: { active: ReturnType<typeof parseSettingsS
     profile: t.workspace.settings.nav.profile,
     "account-security": t.workspace.settings.nav.accountSecurity,
     "ssh-keys": t.workspace.settings.nav.keys,
+    tokens: t.workspace.settings.nav.tokens,
     appearance: t.workspace.settings.nav.appearance,
     notifications: t.workspace.settings.nav.notifications,
     shortcuts: t.workspace.settings.nav.shortcuts,
