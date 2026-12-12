@@ -63,7 +63,7 @@ RUN pnpm turbo run build --filter=@megaui/web
 # to the committed lockfile (Release write set = N/A for SC-03).
 FROM deps AS db-init
 COPY . .
-RUN pnpm add -Dw drizzle-kit@0.31.10
+RUN pnpm add -Dw drizzle-kit@0.31.11
 RUN mkdir -p packages/database/drizzle && touch packages/database/drizzle/.gitkeep
 
 # Default command is a stub until PK-05 lands drizzle.config.ts + real

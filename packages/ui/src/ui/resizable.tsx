@@ -2,21 +2,19 @@
 
 // megaui:libs/react-shared/ui/resizable.tsx@0ff3a9d
 //
-// Adapted for the `react-resizable-panels@2.1.7` API actually installed in
-// this package (`PanelGroup`/`Panel`/`PanelResizeHandle` + the
-// `data-panel-group-direction` attribute it sets), which differs from the
-// `Group`/`Panel`/`Separator` names the upstream source imports.
+// Uses the `react-resizable-panels@4.x` API (`Group`/`Panel`/`Separator` +
+// `aria-orientation` attributes).
 import { GripVerticalIcon } from "lucide-react"
-import { Panel, PanelGroup, PanelResizeHandle, type PanelGroupProps, type PanelProps, type PanelResizeHandleProps } from "react-resizable-panels"
+import { Group, Panel, Separator, type GroupProps, type PanelProps, type SeparatorProps } from "react-resizable-panels"
 
 import { cn } from "../lib/cn"
 
-function ResizablePanelGroup({ className, ...props }: PanelGroupProps) {
+function ResizablePanelGroup({ className, ...props }: GroupProps) {
   return (
-    <PanelGroup
+    <Group
       data-slot="resizable-panel-group"
       className={cn(
-        "flex h-full w-full data-[panel-group-direction=vertical]:flex-col",
+        "flex h-full w-full aria-[orientation=vertical]:flex-col",
         className
       )}
       {...props}
@@ -32,12 +30,12 @@ function ResizableHandle({
   withHandle,
   className,
   ...props
-}: PanelResizeHandleProps & { withHandle?: boolean }) {
+}: SeparatorProps & { withHandle?: boolean }) {
   return (
-    <PanelResizeHandle
+    <Separator
       data-slot="resizable-handle"
       className={cn(
-        "relative flex w-px items-center justify-center bg-border after:absolute after:inset-y-0 after:left-1/2 after:w-1 after:-translate-x-1/2 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-hidden data-[panel-group-direction=horizontal]:h-px data-[panel-group-direction=horizontal]:w-full data-[panel-group-direction=horizontal]:after:left-0 data-[panel-group-direction=horizontal]:after:h-1 data-[panel-group-direction=horizontal]:after:w-full data-[panel-group-direction=horizontal]:after:translate-x-0 data-[panel-group-direction=horizontal]:after:-translate-y-1/2 [&[data-panel-group-direction=horizontal]>div]:rotate-90",
+        "relative flex w-px items-center justify-center bg-border after:absolute after:inset-y-0 after:left-1/2 after:w-1 after:-translate-x-1/2 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-hidden aria-[orientation=horizontal]:h-px aria-[orientation=horizontal]:w-full aria-[orientation=horizontal]:after:left-0 aria-[orientation=horizontal]:after:h-1 aria-[orientation=horizontal]:after:w-full aria-[orientation=horizontal]:after:translate-x-0 aria-[orientation=horizontal]:after:-translate-y-1/2 [&[aria-orientation=horizontal]>div]:rotate-90",
         className
       )}
       {...props}
@@ -47,7 +45,7 @@ function ResizableHandle({
           <GripVerticalIcon className="size-2.5" />
         </div>
       )}
-    </PanelResizeHandle>
+    </Separator>
   )
 }
 

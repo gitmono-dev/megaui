@@ -67,7 +67,7 @@ describe("complete CI test execution", () => {
   afterEach(() => vi.unstubAllEnvs());
   it("resolves one worker with the existing complete root collection and isolation", async () => {
     vi.stubEnv("VITEST_MAX_WORKERS", await configuredWorkers());
-    const { vitestConfig } = await resolveConfig({ root, config: path.join(root, "vitest.config.ts"), watch: false }, { envDir: false });
+    const { test: vitestConfig } = await resolveConfig({ root, config: path.join(root, "vitest.config.ts"), watch: false }, { envDir: false });
     expect(vitestConfig.maxWorkers).toBe(1);
     expect(vitestConfig.isolate).toBe(true);
     // The public resolver leaves the enabled default undefined; the next test

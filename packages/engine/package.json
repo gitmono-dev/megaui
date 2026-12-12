@@ -19,15 +19,15 @@
     "bench:search": "vitest run --root ../.. packages/engine/src/services/search/cjk.test.ts -t bench:search"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.43",
+    "@ai-sdk/openai-compatible": "^3.0.104",
     "@megaui/content": "workspace:*",
     "@megaui/core": "workspace:*",
     "@megaui/database": "workspace:*",
     "@megaui/email": "workspace:*",
-    "drizzle-orm": "^0.45.2",
-    "pg": "^8.23.0",
-    "tsx": "^4.21.0",
-    "zod": "^4.6.6"
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"

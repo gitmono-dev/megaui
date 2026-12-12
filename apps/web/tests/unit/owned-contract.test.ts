@@ -63,8 +63,8 @@ async function manifest(root: string): Promise<Record<string, string>> {
   return result;
 }
 
-const ORACLE_OUTPUT_DIRS = new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", "coverage", "dist", "test-results", "playwright-report"]);
-const ORACLE_NODE_MODULES_EXCLUDED = new Set([".cache", ".vite", ".tmp"]);
+const ORACLE_OUTPUT_DIRS = new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", ".vitest-cache", "coverage", "dist", "test-results", "playwright-report"]);
+const ORACLE_NODE_MODULES_EXCLUDED = new Set([".cache", ".vite", ".vitest-cache", ".tmp"]);
 function oracleIncludes(sourceRoot: string, source: string): boolean {
   const relative = path.relative(sourceRoot, source);
   const parts = relative ? relative.split(path.sep) : [];
@@ -246,8 +246,8 @@ describe("owned legacy BFF contracts", () => {
       const parts = relative ? relative.split(path.sep) : [];
       const name = path.basename(value);
       if ((name.startsWith(".env") && name !== ".env.example" && name !== ".env.test.example") || name.endsWith(".tsbuildinfo")) return false;
-      if (!parts.includes("node_modules") && new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", "coverage", "dist", "test-results", "playwright-report"]).has(name)) return false;
-      return !(parts.includes("node_modules") && [".cache", ".vite", ".tmp"].includes(name));
+      if (!parts.includes("node_modules") && new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", ".vitest-cache", "coverage", "dist", "test-results", "playwright-report"]).has(name)) return false;
+      return !(parts.includes("node_modules") && [".cache", ".vite", ".vitest-cache", ".tmp"].includes(name));
     };
     try {
       await mkdir(path.join(source, "apps/web"), { recursive: true });

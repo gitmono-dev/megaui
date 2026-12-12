@@ -11,12 +11,12 @@ afterEach(() => cleanup())
 describe("Resizable (UI-11, upstream:libs/react-shared/ui/resizable.tsx)", () => {
   it("renders a panel group with two panels and a handle between them (smoke)", () => {
     const { container } = render(
-      <ResizablePanelGroup direction="horizontal" data-testid="group">
-        <ResizablePanel defaultSize={50} data-testid="left">
+      <ResizablePanelGroup orientation="horizontal" data-testid="group">
+        <ResizablePanel defaultSize="50%" data-testid="left">
           left
         </ResizablePanel>
         <ResizableHandle data-testid="handle" />
-        <ResizablePanel defaultSize={50} data-testid="right">
+        <ResizablePanel defaultSize="50%" data-testid="right">
           right
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -42,20 +42,20 @@ describe("Resizable (UI-11, upstream:libs/react-shared/ui/resizable.tsx)", () =>
 
   it("renders the grip affordance only when withHandle is set", () => {
     const { container: withoutGrip } = render(
-      <ResizablePanelGroup direction="horizontal">
-        <ResizablePanel defaultSize={50}>a</ResizablePanel>
+      <ResizablePanelGroup orientation="horizontal">
+        <ResizablePanel defaultSize="50%">a</ResizablePanel>
         <ResizableHandle />
-        <ResizablePanel defaultSize={50}>b</ResizablePanel>
+        <ResizablePanel defaultSize="50%">b</ResizablePanel>
       </ResizablePanelGroup>
     )
     expect(withoutGrip.querySelector("svg")).toBeNull()
     cleanup()
 
     const { container: withGrip } = render(
-      <ResizablePanelGroup direction="horizontal">
-        <ResizablePanel defaultSize={50}>a</ResizablePanel>
+      <ResizablePanelGroup orientation="horizontal">
+        <ResizablePanel defaultSize="50%">a</ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel defaultSize={50}>b</ResizablePanel>
+        <ResizablePanel defaultSize="50%">b</ResizablePanel>
       </ResizablePanelGroup>
     )
     expect(withGrip.querySelector("svg")).not.toBeNull()

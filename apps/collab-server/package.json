@@ -13,15 +13,15 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@hocuspocus/server": "4.6.0",
+    "@hocuspocus/server": "4.10.0",
     "@megaui/core": "workspace:*",
-    "yjs": "13.6.32"
+    "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@hocuspocus/provider": "4.6.0",
-    "@types/node": "^26.4.1",
-    "tsx": "^4.19.3",
-    "typescript": "^5.9.2"
+    "@hocuspocus/provider": "4.10.0",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=22.0.0"

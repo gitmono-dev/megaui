@@ -16,7 +16,7 @@ import { createIsolatedPostgres, type IsolatedPostgres } from "@megaui/database/
 import { createDatabaseClient, type DatabaseClient } from "@megaui/database";
 
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const OUTPUT_DIRS = new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", "coverage", "dist", "test-results", "playwright-report"]);
+const OUTPUT_DIRS = new Set([".git", ".libra", ".turbo", ".next", ".pnpm-store", ".cache", ".vite", ".vitest-cache", "coverage", "dist", "test-results", "playwright-report"]);
 const START_TIMEOUT = 120_000;
 const BUILD_TIMEOUT = 240_000;
 const HTTP_TIMEOUT = 180_000;
@@ -56,7 +56,7 @@ function shouldCopy(sourceRoot: string, source: string): boolean {
   const name = path.basename(source);
   if (actualEnvironmentFile(name) || name.endsWith(".tsbuildinfo")) return false;
   if (!parts.includes("node_modules") && OUTPUT_DIRS.has(name)) return false;
-  return !(parts.includes("node_modules") && [".cache", ".vite", ".tmp"].includes(name));
+  return !(parts.includes("node_modules") && [".cache", ".vite", ".vitest-cache", ".tmp"].includes(name));
 }
 
 async function assertPrivateDirectoryRoot(root: string, label: string): Promise<void> {
