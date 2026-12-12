@@ -291,6 +291,47 @@ test.describe("workspace inbox + tags (WA-16)", () => {
     await context.close();
   });
 
+  test("selecting a direct message shows details without navigating", async ({ browser }) => {
+    const { cookies } = mintSessionCookies();
+    const context = await browser.newContext({ baseURL: e2eBaseURL() });
+    await context.addCookies(cookies);
+    const page = await context.newPage();
+    await stubInbox(page, [{
+      id: "notif_dm", kind: "dm", entityType: "chat_message", entityId: "message_1",
+      url: "/chat/dm/1", summary: "Quanyi Ma: Hi", createdAt: "2026-01-01T00:00:00.000Z",
+    }]);
+
+    await page.goto("/en/workspace/inbox");
+    const row = page.locator('[data-mega-inbox="row"]');
+    await expect(row).toContainText("Direct message");
+    await expect(row).toContainText("Unread");
+    await expect(page.locator('[data-mega-inbox="pane-empty"]')).toBeVisible();
+    await row.getByRole("button").click();
+    await expect(page).toHaveURL(/\/workspace\/inbox$/);
+    await expect(row).toHaveAttribute("data-selected", "true");
+    await expect(row.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(row).toContainText("Read");
+    await expect(page.locator('[data-mega-inbox="pane-title"]')).toHaveText("Quanyi Ma: Hi");
+    await expect(page.locator('[data-mega-inbox="pane-open"]')).toHaveAttribute("href", "/en/workspace/chat/dm/1");
+    await expect(page.locator('[data-mega-inbox="row-open"]')).toHaveCount(0);
+    await context.close();
+  });
+
+  test("unread filter keeps selected details after marking read", async ({ browser }) => {
+    const { cookies } = mintSessionCookies();
+    const context = await browser.newContext({ baseURL: e2eBaseURL() });
+    await context.addCookies(cookies);
+    const page = await context.newPage();
+    await stubInbox(page);
+    await page.goto("/en/workspace/inbox");
+    await page.locator('[data-mega-inbox="filter-unread"]').click();
+    await page.locator('[data-mega-inbox="row"]').getByRole("button").click();
+    await expect(page.locator('[data-mega-inbox="row"]')).toHaveCount(0);
+    await expect(page.locator('[data-mega-inbox="pane-title"]')).toHaveText(NOTIF_ISSUE.summary);
+    await expect(page.locator('[data-mega-inbox="quick-reply"]')).toBeVisible();
+    await context.close();
+  });
+
   test("quick reply posts issue comment", async ({ browser }) => {
     const { cookies } = mintSessionCookies();
     const context = await browser.newContext({ baseURL: e2eBaseURL() });

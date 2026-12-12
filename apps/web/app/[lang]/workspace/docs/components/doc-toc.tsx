@@ -3,13 +3,14 @@
 import { SideNavItem } from "@megaui/ui/shell";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
+import { docCountLabel, type DocCountLabel } from "./doc-count";
 import { DocsIcon } from "./docs-icons";
 import type { TocEntry } from "./doc-outline";
 
 export interface DocTocLabels {
   readingTime: string;
   title: string;
-  versions: string;
+  versions: DocCountLabel;
 }
 
 export interface DocTocProps {
@@ -86,7 +87,7 @@ export function DocToc({ activeIndex, entries, labels, minutes, onSelect, versio
           }}
         >
           <DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="history" size={11} />
-          {labels.versions.replace("{count}", String(versionCount))}
+          {docCountLabel(labels.versions, versionCount)}
         </div>
       </div>
     </nav>

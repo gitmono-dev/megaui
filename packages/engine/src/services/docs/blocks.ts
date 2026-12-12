@@ -17,6 +17,7 @@ import {
   type Database,
   type MegaContentBlockVariant,
 } from "@megaui/database";
+import { isRootBlockType } from "./body-format";
 
 const TEXT_SUMMARY_MAX = 120;
 
@@ -41,7 +42,10 @@ type LexicalWalkNode = {
 
 function collectPlainText(node: LexicalWalkNode): string {
   if (typeof node.text === "string") return node.text;
-  return (node.children ?? []).map(collectPlainText).join("");
+  return (node.children ?? [])
+    .filter((child) => !isRootBlockType(child.type))
+    .map(collectPlainText)
+    .join("");
 }
 
 function truncateSummary(text: string): string {
@@ -69,17 +73,6 @@ function mapVariant(node: LexicalWalkNode): MegaContentBlockVariant {
   }
 }
 
-function isIndexableContainer(node: LexicalWalkNode): boolean {
-  return Boolean(
-    node.blockId &&
-      (node.type === "mega-block" ||
-        node.type === "mega-code-block" ||
-        node.type === "mega-table-block" ||
-        node.type === "mega-outline-table" ||
-        node.type === "mega-hr-block"),
-  );
-}
-
 /**
  * Headless walk of Lexical EditorState JSON collecting all nested mega-blocks
  * (depth ≥ 0) including leaf code/table/hr containers.
@@ -101,7 +94,7 @@ export function extractBlocksFromEditorState(editorStateJSON: string): Extracted
     parentBlockId: string | null,
     pathParts: string[],
   ): void => {
-    if (isIndexableContainer(node) && node.blockId) {
+    if (node.blockId && isRootBlockType(node.type)) {
       const textSummary = truncateSummary(collectPlainText(node));
       const nextPath = textSummary ? [...pathParts, textSummary] : pathParts;
       out.push({

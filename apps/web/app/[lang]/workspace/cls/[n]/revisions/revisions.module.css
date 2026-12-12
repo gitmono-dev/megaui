@@ -1,0 +1,76 @@
+.compareBar[data-mega-cls="compare-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  background: var(--mega-subtle);
+}
+
+.compareBar label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--mega-muted);
+  font-size: var(--mega-control-font-size);
+}
+
+.compareBar select[data-mega-cls] {
+  width: auto;
+  min-width: 9ch;
+  padding-block: 4px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.revisionList, .commitList {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revisionList { display: grid; gap: 12px; }
+
+.revisionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.summary {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.metadata { font-variant-numeric: tabular-nums; }
+
+.commitList li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 9px 16px;
+  overflow-wrap: anywhere;
+}
+
+.commitList li + li { border-top: 1px solid var(--mega-border); }
+
+.commitList code {
+  padding: 1px 6px;
+  border-radius: var(--mega-radius-sm);
+  background: var(--mega-subtle);
+  color: var(--mega-muted);
+}
+
+.commitMessage { font-weight: 550; }
+.author { max-width: 22ch; text-align: end; }
+
+@container (max-width: 30rem) {
+  .compareBar[data-mega-cls="compare-bar"], .commitList li { padding-inline: 12px; }
+  .commitList li { grid-template-columns: auto minmax(0, 1fr); }
+  .author { grid-column: 2; max-width: none; text-align: start; }
+}

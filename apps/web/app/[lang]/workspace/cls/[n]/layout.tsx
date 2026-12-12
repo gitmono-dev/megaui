@@ -107,7 +107,7 @@ export default function CLDetailLayout({ children }: { children: ReactNode }) {
             <span>{repoPath || cl.packageId}</span>
           </div>
           <h1 className={styles.title} data-mega-cls="detail-title">
-            {cl.title} <span className={styles.publicId}>{cl.publicId}</span>
+            {cl.title}
           </h1>
           <div className={styles.meta}>
             <span className={styles.state} data-state={cl.state}><GitPullRequest size={14} aria-hidden="true" />{stateLabel}</span>

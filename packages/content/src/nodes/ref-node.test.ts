@@ -47,25 +47,101 @@ describe('refExportContract', () => {
   })
 
   it.each([
-    ['issue', '7', '/workspace/issues/7'],
-    ['cl', '12', '/workspace/cls/12'],
-    ['cl', 'CLtx0AbCd012', '/workspace/cls/CLtx0AbCd012'],
-    ['cl', 'CLtx_AbCd_12', '/workspace/cls/CLtx_AbCd_12'],
-    ['cl', 'CLtx_AbCd-12', '/workspace/cls/CLtx_AbCd-12'],
-    ['user', 'octocat', '/workspace/dm/octocat'],
-  ] as const)('resolves an href for kind=%s', (kind, targetId, href) => {
-    const contract = refExportContract({ kind, targetTitle: 'x', targetId }, { workspaceBase: '/workspace' })
-    expect(contract).toMatchObject({ megaContent: 'ref', href })
+    ['issue', '7', '/workspace/issues/7', '[[x]]'],
+    ['cl', '12', '/workspace/cls/12', '[[x]]'],
+    ['cl', 'CLtx0AbCd012', '/workspace/cls/CLtx0AbCd012', '[[x]]'],
+    ['cl', 'CLtx_AbCd_12', '/workspace/cls/CLtx_AbCd_12', '[[x]]'],
+    ['cl', 'CLtx_AbCd-12', '/workspace/cls/CLtx_AbCd-12', '[[x]]'],
+    ['user', 'octocat', '/workspace/dm/octocat', '@octocat'],
+  ] as const)('resolves an href and display text for kind=%s', (kind, targetId, href, expectedText) => {
+    const targetTitle = kind === 'user' ? 'octocat' : 'x'
+    const contract = refExportContract({ kind, targetTitle, targetId }, { workspaceBase: '/workspace' })
+    expect(contract).toMatchObject({ megaContent: 'ref', href, text: expectedText })
+  })
+
+  it('wraps issue and cl page references in [[ ]] brackets while keeping @user and inline #tag distinct', () => {
+    expect(refExportContract(
+      { kind: 'issue', notation: 'wikilink', targetTitle: 'Fix shortcut issue', targetId: '42' },
+      { workspaceBase: '/en/workspace' },
+    )).toEqual({
+      tagName: 'a',
+      megaContent: 'ref',
+      kind: 'issue',
+      href: '/en/workspace/issues/42',
+      text: '[[Fix shortcut issue]]',
+    })
+    expect(refExportContract(
+      { kind: 'cl', notation: 'wikilink', targetTitle: 'Add feature', targetId: 'CLtx0AbCd012' },
+      { workspaceBase: '/en/workspace' },
+    )).toEqual({
+      tagName: 'a',
+      megaContent: 'ref',
+      kind: 'cl',
+      href: '/en/workspace/cls/CLtx0AbCd012',
+      text: '[[Add feature]]',
+    })
+    expect(refExportContract(
+      { kind: 'user', targetTitle: 'Alice Chen', targetId: 'alice' },
+      { workspaceBase: '/en/workspace' },
+    )).toEqual({
+      tagName: 'a',
+      megaContent: 'ref',
+      kind: 'user',
+      href: '/en/workspace/dm/alice',
+      text: '@Alice Chen',
+    })
+  })
+
+  it('prefers titleById for issue and cl and avoids double brackets', () => {
+    expect(refExportContract(
+      { kind: 'issue', targetTitle: 'Old', targetId: '42' },
+      { workspaceBase: '/workspace', titleById: { '42': 'Fresh Issue' } },
+    ).text).toBe('[[Fresh Issue]]')
+    expect(refExportContract(
+      { kind: 'cl', targetTitle: '[[Already Bracketed]]', targetId: 'CLtx0AbCd012' },
+      { workspaceBase: '/workspace' },
+    ).text).toBe('[[Already Bracketed]]')
+  })
+
+  it('keeps unresolved issue, cl, and user refs free of doc createLabel formatting', () => {
+    expect(refExportContract(
+      { kind: 'issue', targetTitle: 'Missing issue' },
+      { workspaceBase: '/workspace', createLabel: 'Create "{title}"' },
+    )).toEqual({
+      tagName: 'button',
+      megaContent: 'ref-unresolved',
+      kind: 'issue',
+      text: '[[Missing issue]]',
+    })
+    expect(refExportContract(
+      { kind: 'cl', targetTitle: 'Missing CL' },
+      { workspaceBase: '/workspace', createLabel: 'Create "{title}"' },
+    )).toEqual({
+      tagName: 'button',
+      megaContent: 'ref-unresolved',
+      kind: 'cl',
+      text: '[[Missing CL]]',
+    })
+    expect(refExportContract(
+      { kind: 'user', targetTitle: 'alice' },
+      { workspaceBase: '/workspace', createLabel: 'Create "{title}"' },
+    )).toEqual({
+      tagName: 'button',
+      megaContent: 'ref-unresolved',
+      kind: 'user',
+      text: '@alice',
+    })
   })
 
   it('resolves a block ref to a docs-scoped fragment', () => {
     const contract = refExportContract({ kind: 'block', targetTitle: 'x', targetId: 'block-1' }, { workspaceBase: '/workspace' })
     expect(contract.href).toBe('/workspace/docs/block-1#block')
+    expect(contract.text).toBe('x')
   })
 
   it('falls back to a span when an issue targetId is non-numeric (非规则 slug)', () => {
     const contract = refExportContract({ kind: 'issue', targetTitle: 'x', targetId: 'not-a-number' }, { workspaceBase: '/workspace' })
-    expect(contract).toMatchObject({ tagName: 'span', megaContent: 'ref', href: undefined })
+    expect(contract).toMatchObject({ tagName: 'span', megaContent: 'ref', href: undefined, text: '[[x]]' })
   })
 
   it('trims a trailing slash from workspaceBase', () => {
@@ -132,8 +208,21 @@ describe('RefNode (headless editor)', () => {
     const editor = makeEditor()
     editor.update(() => {
       const node = $createRefNode({ kind: 'issue', targetTitle: 'Bug', targetId: '7' })
+      expect(node.getTextContent()).toBe('[[Bug]]')
       const updated = node.setRef({ kind: 'issue', targetTitle: 'Bug (renamed)', targetId: '7' })
       expect(updated.getRef().targetTitle).toBe('Bug (renamed)')
+      expect(updated.getTextContent()).toBe('[[Bug (renamed)]]')
+    }, { discrete: true })
+  })
+
+  it('returns expected getTextContent() across doc, issue, cl, inline tag, and @user refs', () => {
+    const editor = makeEditor()
+    editor.update(() => {
+      expect($createRefNode({ kind: 'doc', targetTitle: 'Roadmap', targetId: 'doc-1' }).getTextContent()).toBe('[[Roadmap]]')
+      expect($createRefNode({ kind: 'issue', notation: 'wikilink', targetTitle: 'Fix crash', targetId: '42' }).getTextContent()).toBe('[[Fix crash]]')
+      expect($createRefNode({ kind: 'cl', notation: 'wikilink', targetTitle: 'Add feature', targetId: 'CLtx0AbCd012' }).getTextContent()).toBe('[[Add feature]]')
+      expect($createRefNode({ kind: 'doc', notation: 'tag', tagPrefix: 'inline', targetTitle: 'Planning', targetId: 'doc-2' }).getTextContent()).toBe('#Planning')
+      expect($createRefNode({ kind: 'user', targetTitle: 'alice', targetId: 'alice' }).getTextContent()).toBe('@alice')
     }, { discrete: true })
   })
 

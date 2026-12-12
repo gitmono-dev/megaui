@@ -8,6 +8,7 @@ import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 import { SettingsCard, SettingsToast } from "./settings-primitives";
+import { BrowserNotificationControl } from "../../components/browser-notification-control";
 
 type WorkspaceNotificationConfig = {
   settings: {
@@ -30,6 +31,24 @@ type Draft = {
 };
 
 export function NotificationsSection() {
+  const { t } = useTranslation();
+  return <>
+    <SettingsCard>
+      <h1 style={{ marginTop: 0 }}>{t.workspace.settings.notificationsPage.pageTitle}</h1>
+      <p style={{ color: MEGA_TOKENS.muted }}>{t.workspace.settings.notificationsPage.pageDesc}</p>
+      <NotificationSettingsForm />
+    </SettingsCard>
+    <SettingsCard>
+      <div data-mega-settings="browser-notifications">
+        <h2>{t.workspace.settings.notificationsPage.browserTitle}</h2>
+        <p style={{ color: MEGA_TOKENS.muted }}>{t.workspace.settings.notificationsPage.browserDescription}</p>
+        <BrowserNotificationControl location="settings" />
+      </div>
+    </SettingsCard>
+  </>;
+}
+
+function NotificationSettingsForm() {
   const { t } = useTranslation();
   const text = t.workspace.settings.notificationsPage;
   const client = useQueryClient();
@@ -71,10 +90,6 @@ export function NotificationsSection() {
     onError: () => setToast({ tone: "error", message: text.saveError }),
   });
 
-  if (query.isPending || !draft) {
-    return <p aria-busy="true">{text.loading}</p>;
-  }
-
   if (query.isError) {
     return (
       <div role="alert">
@@ -84,10 +99,12 @@ export function NotificationsSection() {
     );
   }
 
+  if (query.isPending || !draft) {
+    return <p aria-busy="true">{text.loading}</p>;
+  }
+
   return (
-    <SettingsCard>
-      <h1 style={{ marginTop: 0 }}>{text.pageTitle}</h1>
-      <p style={{ color: MEGA_TOKENS.muted }}>{text.pageDesc}</p>
+    <>
       {toast ? <SettingsToast tone={toast.tone}>{toast.message}</SettingsToast> : null}
       <label>
         <input
@@ -143,6 +160,6 @@ export function NotificationsSection() {
       >
         {save.isPending ? text.saving : text.save}
       </button>
-    </SettingsCard>
+    </>
   );
 }

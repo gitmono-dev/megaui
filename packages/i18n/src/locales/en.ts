@@ -1445,6 +1445,8 @@ export const en = {
         forbidden: "Only mega2 admins can change the Code README."
       },
       notificationsPage: {
+        browserTitle: "Browser notifications",
+        browserDescription: "Show desktop alerts for new Inbox notifications on this browser.",
         pageTitle: "Notifications",
         pageDesc: "Manage how workspace events reach you. These settings are backed by mega2 and apply across Change Lists, Issues and references.",
         loading: "Loading notification settings",
@@ -1539,6 +1541,17 @@ export const en = {
       }
     },
     inbox: {
+      browserNotify: {
+        enable: "Enable browser notifications",
+        on: "Browser notifications on",
+        paused: "Browser notifications paused",
+        blocked: "Browser notifications blocked",
+        blockedHint: "Allow notifications for this site in your browser settings.",
+        unsupported: "Browser notifications unsupported",
+        inboxTitle: "Inbox",
+        fallbackKind: "Notification",
+        batchBody: "{count} new notifications · {summary}",
+      },
       loading: "Loading notifications",
       error: "Notifications are unavailable.",
       retry: "Retry",
@@ -1559,13 +1572,18 @@ export const en = {
       list: {
         listAriaLabel: "Notifications",
         unreadSummary: "{count} unread",
+        unreadOnly: "Unread only",
+        notification: "Notification",
+        read: "Read",
+        unread: "Unread",
         sortUnreadFirst: "Unread first",
         sortLatest: "Latest",
+        emptyUnread: "No unread notifications.",
         empty: "Inbox zero!",
         emptyHint: "Nothing needs your attention here — new mentions, replies, DMs, and invites will land in this list."
       },
       pane: {
-        emptySelection: "Select a notification to read it.",
+        emptySelection: "Select a notification to view its details.",
         loading: "Loading…",
         save: "Save",
         saved: "Saved",
@@ -1662,7 +1680,11 @@ export const en = {
       },
       header: {
         allTitle: "All Docs",
-        stats: "{count} docs · {folders} folders · {authors} authors",
+        stats: {
+          docs: { one: "{count} doc", other: "{count} docs" },
+          folders: { one: "{count} folder", other: "{count} folders" },
+          authors: { one: "{count} author", other: "{count} authors" },
+        },
         searchAriaLabel: "Search documents",
         searchPlaceholder: "Search docs, tags, @people",
         viewAriaLabel: "View mode",
@@ -1687,7 +1709,7 @@ export const en = {
       card: {
         starAriaLabel: "Star {title}",
         unstarAriaLabel: "Unstar {title}",
-        commentsAriaLabel: "{count} comments",
+        commentsAriaLabel: { one: "{count} comment", other: "{count} comments" },
         deleteAriaLabel: "Delete {title}"
       }
     },
@@ -1730,7 +1752,7 @@ export const en = {
       toc: {
         title: "Contents",
         readingTime: "~{minutes} min read",
-        versions: "{count} versions"
+        versions: { one: "{count} version", other: "{count} versions" }
       },
       toolbar: {
         breadcrumbDocs: "Docs",
@@ -1775,8 +1797,8 @@ export const en = {
       article: {
         createdAt: "created {time}",
         updatedAt: "edited {time}",
-        viewsAriaLabel: "{count} views",
-        commentsAriaLabel: "{count} comments",
+        viewsAriaLabel: { one: "{count} view", other: "{count} views" },
+        commentsAriaLabel: { one: "{count} comment", other: "{count} comments" },
         statusPublished: "Published",
         statusDraft: "Draft",
         emptyBody: "This page is empty.",
@@ -1933,7 +1955,7 @@ export const en = {
         breadcrumbAriaLabel: "Block path",
         close: "Close",
         invalid: "This block is no longer available",
-        referenceCount: "{count} references"
+        referenceCount: { one: "{count} reference", other: "{count} references" }
       },
       images: {
         dialog: "Insert image",
@@ -2674,6 +2696,7 @@ export const en = {
           package: "Package",
           milestone: "Milestone",
           linkedCls: "Linked Change Lists",
+          referencingDocs: "Referencing Docs",
           participants: "Participants",
           progress: "{percent}% done",
           none: "None",
@@ -2690,6 +2713,16 @@ export const en = {
             typeOther: "Ref",
             blockContext: "Referenced block: {summary}"
           }
+        },
+        references: {
+          title: "Referenced by",
+          empty: "No docs or change lists reference this issue yet.",
+          error: "Could not load references.",
+          commentHint: "Comment",
+          typeDoc: "Doc",
+          typeCl: "CL",
+          typeIssue: "Issue",
+          typeOther: "Ref"
         }
       }
     }

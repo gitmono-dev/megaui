@@ -4,6 +4,7 @@ import type { Issue, IssueComment } from "@megaui/core";
 import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 
 import { issueErrorMessage, type MegaErrorMessages } from "../lib/issue-error-message";
+import type { IssueBacklinkItem } from "../components/issue-references";
 
 interface IssueActionMessages {
   readonly actionFailed: string;
@@ -48,6 +49,20 @@ export function useIssueDetailData({
     enabled: validNumber && issueQuery.isSuccess,
     retry,
   });
+  const issueRef = issueQuery.data ? String(issueQuery.data.number) : "";
+  const backlinksQuery = useQuery({
+    queryKey: megaQueryKeys.backlinks("issue", issueRef || String(issueNumber)),
+    queryFn: () =>
+      megaGet<{ items: IssueBacklinkItem[] }>(["links", "backlinks"], {
+        kind: "issue",
+        id: issueRef,
+      }),
+    enabled: validNumber && issueQuery.isSuccess && Boolean(issueRef),
+    retry,
+  });
+  const backlinksError =
+    backlinksQuery.isError &&
+    !(backlinksQuery.error instanceof MegaApiError && backlinksQuery.error.status === 404);
   const actionError = (error: unknown) =>
     onToast("error", issueErrorMessage(error, actionMessages.actionFailed, errorMessages));
   const refreshIssueList = () =>
@@ -55,6 +70,9 @@ export function useIssueDetailData({
   const refreshIssueDetail = () => {
     void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issue(issueNumber) });
     void queryClient.invalidateQueries({ queryKey: megaQueryKeys.issueComments(issueNumber) });
+    if (issueRef) {
+      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.backlinks("issue", issueRef) });
+    }
     refreshIssueList();
   };
   const closeMutation = useMutation({
@@ -119,6 +137,8 @@ export function useIssueDetailData({
   });
 
   return {
+    backlinksError,
+    backlinksQuery,
     closeMutation,
     commentMutation,
     commentReactionMutation,

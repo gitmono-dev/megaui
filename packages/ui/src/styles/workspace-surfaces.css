@@ -110,6 +110,7 @@
   [data-mega-agent="new-thread"], [data-mega-agent="composer-send"],
   [data-mega-tags="open-draft"], [data-mega-tags="draft-submit"], [data-mega-tags="publish"],
   [data-mega-cls="new"], [data-mega-cls="new-submit"], [data-mega-cls="merge-action"],
+  [data-mega-cls="trigger-build"],
   [data-mega-settings="save"], [data-mega-settings="notifications-save"],
   [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"],
   [data-mega-chat="create-submit"], [data-mega-chat="composer-send"],
@@ -127,6 +128,7 @@
   [data-mega-agent="new-thread"], [data-mega-agent="composer-send"],
   [data-mega-tags="open-draft"], [data-mega-tags="draft-submit"], [data-mega-tags="publish"],
   [data-mega-cls="new"], [data-mega-cls="new-submit"], [data-mega-cls="merge-action"],
+  [data-mega-cls="trigger-build"],
   [data-mega-settings="save"], [data-mega-settings="notifications-save"],
   [data-mega-settings="ssh-add"], [data-mega-settings="gpg-add"],
   [data-mega-chat="create-submit"], [data-mega-chat="composer-send"],
@@ -143,8 +145,17 @@
   color: var(--mega-active-fg) !important;
 }
 
-:is([data-mega-settings="ssh-delete"], [data-mega-settings="gpg-delete"], [data-mega-settings="ssh-delete-confirm"], [data-mega-settings="gpg-delete-confirm"], [data-mega-chat="member-remove"], [data-mega-chat="member-leave"]) {
+:is(
+  [data-mega-settings="ssh-delete"], [data-mega-settings="gpg-delete"],
+  [data-mega-settings="ssh-delete-confirm"], [data-mega-settings="gpg-delete-confirm"],
+  [data-mega-chat="member-remove"], [data-mega-chat="member-leave"],
+  [data-mega-cls="cancel-build"]
+) {
   color: var(--mega-danger) !important;
+}
+
+[data-mega-cls="cancel-build"] {
+  color: var(--mega-diff-del-fg) !important;
 }
 
 [data-mega-issues="list"] { grid-template-columns: minmax(0, 1fr); }
@@ -272,7 +283,13 @@
 
 [data-mega-inbox="filters"] { margin-top: 12px; }
 
-:is([data-mega-inbox="filter-all"], [data-mega-inbox="filter-unread"])[data-active="true"] {
+[data-mega-browser-notification="control"] { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+[data-mega-browser-notification="hint"] { color: var(--mega-muted); font-size: 12px; }
+[data-mega-inbox="filters"] [data-mega-browser-notification="control"] { max-width: 100%; min-width: 0; }
+[data-mega-inbox="filters"] [data-mega-browser-notification="hint"] { overflow-wrap: anywhere; }
+
+:is([data-mega-inbox="filter-all"], [data-mega-inbox="filter-unread"])[data-active="true"],
+[data-mega-inbox="browser-notify"][aria-pressed="true"] {
   background: var(--mega-active-bg) !important;
   border-color: var(--mega-accent-tint-44);
   color: var(--mega-active-fg) !important;
@@ -295,28 +312,31 @@
 
 [data-mega-inbox="board"] > section:first-child {
   border-right: 1px solid var(--mega-border);
-  flex: 1;
+  flex: 0 0 42%;
+  max-width: 480px;
+  min-width: 300px;
+  overflow-y: auto;
 }
 
-[data-mega-inbox="pane"] { flex: 1.2; padding: 20px; }
+[data-mega-inbox="pane"] { box-sizing: border-box; display: flex; flex: 1; flex-direction: column; overflow-y: auto; padding: 24px; }
 
-:is([data-mega-inbox="empty"], [data-mega-inbox="pane-empty"]) { margin: 0; }
+[data-mega-inbox="empty"] { margin: 0; padding: 20px; }
 
-[data-mega-inbox="empty"] { padding: 20px; }
+[data-mega-inbox="pane-empty"] {
+  color: var(--mega-muted);
+  font-size: var(--mega-density-font-size);
+  margin: auto;
+  text-align: center;
+}
 
 /* Empty copy uses the rail navigation type: density size, regular weight, body color. */
 :is(
   [data-mega-home="card-empty"],
   [data-mega-inbox="empty"],
-  [data-mega-inbox="pane-empty"],
   [data-mega-issues="empty"],
   [data-mega-cls="empty"],
   [data-mega-cls="inline-empty"],
-  [data-mega-cls="commits-empty"],
-  [data-mega-cls="checks-empty"],
   [data-mega-cls="files-empty"],
-  [data-mega-cls="revisions-empty"],
-  [data-mega-cls="deps-empty"],
   [data-mega-code="empty"],
   [data-mega-docs="empty"],
   [data-mega-docs="comments-empty"],
@@ -343,6 +363,51 @@
 }
 
 [data-mega-inbox="list"] { list-style: none; margin: 0; padding: 0; }
+
+[data-mega-inbox="row"] { border-bottom: 1px solid var(--mega-border); }
+[data-mega-inbox="row"][data-read="false"] { background: var(--mega-accent-tint-5); }
+[data-mega-inbox="row"][data-read="false"]:hover { background: var(--mega-accent-tint-10); }
+
+[data-mega-inbox="row"][data-selected="true"] {
+  background: var(--mega-active-bg);
+  box-shadow: inset 3px 0 var(--mega-active-fg);
+}
+[data-mega-inbox="row"][data-selected="true"]:hover { background: var(--mega-accent-tint-14); }
+
+[data-mega-inbox="row"] [data-slot="notification-list-item"] > button {
+  background: transparent;
+  border: 0;
+  border-radius: 0 !important;
+  cursor: pointer;
+  font-weight: 400;
+  padding: 12px;
+}
+[data-mega-inbox="row"][data-read="false"] [data-slot="notification-list-item"] > button { font-weight: 600; }
+[data-mega-inbox="row"] [data-slot="notification-list-item"] > button:hover:not(:disabled) { background: transparent; }
+[data-mega-inbox="row"] [data-slot="notification-list-item"] > button:focus-visible { outline-offset: -2px; }
+
+[data-mega-inbox="pane-body"] { display: flex; flex-direction: column; min-width: 0; }
+[data-mega-inbox="pane-header"] { display: flex; flex-direction: column; gap: 12px; }
+[data-mega-inbox="pane-meta"] { align-items: center; color: var(--mega-muted); display: flex; flex-wrap: wrap; font-size: 12px; gap: 8px; }
+[data-mega-inbox="pane-kind"] { background: var(--mega-active-bg); border-radius: var(--mega-control-radius); color: var(--mega-active-fg); font-weight: 600; padding: 3px 8px; }
+[data-mega-inbox="pane-time"] { font-variant-numeric: tabular-nums; }
+[data-mega-inbox="pane-title"] {
+  color: var(--mega-text);
+  font-family: inherit;
+  font-size: var(--mega-control-font-size);
+  font-weight: 400;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+[data-mega-inbox="pane-open"] { color: var(--mega-active-fg); cursor: pointer; display: inline; font: inherit; text-decoration: none; }
+[data-mega-inbox="pane-open"]:hover { text-decoration: underline; text-underline-offset: 3px; }
+[data-mega-inbox="quick-reply"] { align-items: center; border-top: 1px solid var(--mega-border); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; }
+[data-mega-inbox="quick-reply-input"] { flex: 1 1 160px; min-width: 0; }
+[data-mega-inbox="toast"] { border: 1px solid; border-radius: var(--mega-control-radius); font-size: var(--mega-density-font-size); margin-bottom: 16px; padding: 10px 12px; }
+[data-mega-inbox="toast"][data-mega-toast="success"] { background: color-mix(in srgb, var(--mega-success) 10%, var(--mega-bg)); border-color: color-mix(in srgb, var(--mega-success) 35%, var(--mega-border)); color: color-mix(in srgb, var(--mega-text) 75%, var(--mega-success)); }
+[data-mega-inbox="toast"][data-mega-toast="error"] { background: color-mix(in srgb, var(--mega-danger) 10%, var(--mega-bg)); border-color: color-mix(in srgb, var(--mega-danger) 35%, var(--mega-border)); color: color-mix(in srgb, var(--mega-text) 75%, var(--mega-danger)); }
+
 
 [data-mega-inbox="page"] > :is(p, [role="alert"]) { padding: var(--mega-page-gutter); }
 
@@ -553,12 +618,15 @@
 
 @media (max-width: 840px) {
   [data-mega-settings="page"], [data-mega-inbox="board"] { flex-direction: column !important; }
+  [data-mega-inbox="page"] { flex-shrink: 0; }
+  [data-mega-inbox="board"] { flex: none; }
   [data-mega-tags="card"] { grid-template-columns: 1fr !important; }
   [data-mega-chat="composer-input"], [data-mega-chat="thread-composer-input"] { flex-basis: 100% !important; width: 100%; min-height: 80px; }
   [data-mega-chat="composer"], [data-mega-chat="thread-composer"] { flex-wrap: wrap; }
   [data-mega-settings="nav"] { flex-direction: row !important; flex-wrap: wrap; min-width: 0 !important; }
   [data-mega-inbox="board"] > section { border-right: 0 !important; min-width: 0 !important; width: 100% !important; }
-  [data-mega-inbox="board"] > section:first-child { border-bottom: 1px solid var(--mega-border); }
+  [data-mega-inbox="board"] > section:first-child { border-bottom: 1px solid var(--mega-border); max-height: min(55dvh, 520px); max-width: none; }
+  [data-mega-inbox="pane"] { min-height: 200px; padding: 20px; }
   [data-mega-code="page"]:has([data-mega-code="tree"]) { grid-template-columns: minmax(0, 1fr) !important; }
   [data-mega-code="tree"] { border-bottom: 1px solid var(--mega-border); border-right: 0 !important; max-height: 180px; }
 }

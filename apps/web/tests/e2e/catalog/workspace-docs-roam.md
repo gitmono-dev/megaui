@@ -30,6 +30,7 @@ Keep a writable empty document discoverable as a block outliner while preserving
 | S-14 | A saved collapsed table stays visible in a read-only snapshot; its outline can be toggled locally | User Table follow-up, 2026-10-27 |
 | S-15 | Empty first-column outline cells have separate editable lines; typing and clearing never alter the second column | User Table editing follow-up, 2026-10-27 |
 | S-16 | New and legacy page tags render as one gray-blue hash link; Backspace/Delete preserve neighboring blocks and snapshot tags match | User hashtag follow-up, 2026-10-27 |
+| S-20 | Rename and snapshot boundaries | Current document references share the latest readable title. The snapshot retains stored titles and hides rename and delete. |
 
 ## Assertions
 

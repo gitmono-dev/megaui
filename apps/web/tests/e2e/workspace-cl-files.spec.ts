@@ -588,7 +588,8 @@ test.describe("workspace CL attachment pages (WA-10)", () => {
       const suffix = "/files?range=1..2#diff";
       await page.goto(`/en/workspace/cls/${ref}${suffix}`);
       await expect(page).toHaveURL(`${CL_PATH}${suffix}`);
-      await expect(page.locator('[data-mega-cls="detail-title"]')).toContainText(SAMPLE_CL.publicId);
+      await expect(page.locator('[data-mega-cls="detail-title"]')).toHaveText(SAMPLE_CL.title);
+      await expect(page.locator('[data-mega-cls="detail-title"]')).not.toContainText(SAMPLE_CL.publicId);
       await expect(patchLine(filePatch(page, INDEX_FILE), "addition")).toHaveText("export const ranged = true;");
     });
   }

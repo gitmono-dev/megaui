@@ -66,15 +66,6 @@
 }
 
 .title { margin: 12px 0 10px; }
-.publicId {
-  display: inline-block;
-  color: var(--mega-muted);
-  font-family: var(--mega-font-mono);
-  font-size: .65em;
-  font-weight: 450;
-  letter-spacing: 0;
-  vertical-align: .08em;
-}
 
 .meta {
   flex-wrap: wrap;

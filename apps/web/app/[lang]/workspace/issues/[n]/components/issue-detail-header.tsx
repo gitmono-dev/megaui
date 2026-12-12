@@ -61,7 +61,7 @@ export function IssueDetailHeader({
           data-mega-issues="detail-title"
           style={{ fontSize: "1.75rem", fontWeight: 700, margin: 0 }}
         >
-          {issue.title} <span style={{ color: MEGA_TOKENS.muted, fontWeight: 400 }}>{issue.publicId ?? `#${issue.number}`}</span>
+          {issue.title}
         </h1>
         <span data-mega-issues="state-pill" data-state={issue.state}>
           {issue.state === "open" ? openLabel : closedLabel}

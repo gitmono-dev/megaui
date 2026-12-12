@@ -9,6 +9,7 @@ import { ShellAvatar } from "@megaui/ui/shell";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_SURFACE_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { bodyHasVisibleContent } from "./doc-outline";
+import { docCountLabel, type DocCountLabel } from "./doc-count";
 import { DocsIcon } from "./docs-icons";
 import { RelativeTime } from "./relative-time";
 
@@ -17,7 +18,7 @@ export interface DocArticleLabels {
     forbidden: string;
     unresolved: string;
   };
-  commentsAriaLabel: string;
+  commentsAriaLabel: DocCountLabel;
   createdAt: string;
   createRefPage: string;
   embeds: {
@@ -33,7 +34,7 @@ export interface DocArticleLabels {
   statusPublished: string;
   statusDraft: string;
   updatedAt: string;
-  viewsAriaLabel: string;
+  viewsAriaLabel: DocCountLabel;
 }
 
 export interface DocArticleProps {
@@ -154,14 +155,14 @@ export function DocArticle({
         <span>· {interpolateTime(labels.updatedAt, doc.updatedAt, locale, now)}</span>
         <span style={{ flex: 1 }} />
         <span
-          aria-label={labels.viewsAriaLabel.replace("{count}", String(doc.viewCount))}
+          aria-label={docCountLabel(labels.viewsAriaLabel, doc.viewCount)}
           role="img"
           style={{ alignItems: "center", display: "inline-flex", gap: MEGA_SPACING_TOKENS[4] }}
         >
           <DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="eye" size={13} /> {doc.viewCount}
         </span>
         <span
-          aria-label={labels.commentsAriaLabel.replace("{count}", String(doc.commentCount))}
+          aria-label={docCountLabel(labels.commentsAriaLabel, doc.commentCount)}
           role="img"
           style={{ alignItems: "center", display: "inline-flex", gap: MEGA_SPACING_TOKENS[4] }}
         >

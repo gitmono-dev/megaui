@@ -42,7 +42,7 @@ import {
   type SerializedEmbedNode,
   type SerializedRefNode,
 } from '@megaui/content'
-import { ReferenceChip } from '../ref-chip'
+import { ReferenceChip, useDocReferenceTitle } from '../ref-chip'
 
 export interface RefRouteConfig {
   workspaceBase: string
@@ -67,7 +67,8 @@ export const BlockRefRouteContext = createContext<BlockRefRouteConfig>({ workspa
 /** CE-40 wiki-link chip: resolved -> anchor/span, unresolved -> an explicit "dead link" affordance (never silent). */
 function RefChip({ value }: { value: RefNodeValue }): React.JSX.Element {
   const { workspaceBase, titleById, createLabel } = useContext(RefRouteContext)
-  const contract = refExportContract(value, { workspaceBase, titleById, createLabel })
+  const displayed = useDocReferenceTitle(value)
+  const contract = refExportContract(displayed, { workspaceBase, titleById, createLabel })
   return <ReferenceChip contract={contract} notation={value.notation} />
 }
 

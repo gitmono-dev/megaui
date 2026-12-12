@@ -9,7 +9,6 @@ import { isCLPublicId, isLegacyCLNumber } from "@megaui/core";
 import { useEffect, useState } from "react";
 
 import { MegaApiError } from "@megaui/ui/query";
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
@@ -17,12 +16,9 @@ import { authClient } from "@/lib/auth-client";
 import { IssueBodyPanel } from "./components/issue-body-panel";
 import { IssueCommentComposer } from "./components/issue-comment-composer";
 import { IssueDetailHeader } from "./components/issue-detail-header";
+import { IssueReferences } from "./components/issue-references";
 import { IssueSidebar } from "./components/issue-sidebar";
-import {
-  IssueDetailError,
-  IssueDetailLoading,
-  IssueDetailNotFound,
-} from "./components/issue-detail-state";
+import { IssueDetailError, IssueDetailLoading, IssueDetailNotFound } from "./components/issue-detail-state";
 import { IssueTimeline } from "./components/issue-timeline";
 import { useIssueBodyEditor } from "./hooks/use-issue-body-editor";
 import { useIssueDetailData } from "./hooks/use-issue-detail-data";
@@ -136,22 +132,13 @@ export default function IssueDetailPage() {
   const watching = Boolean(sessionUserId && issue.watcherIds.includes(sessionUserId));
   const transitionPending = data.closeMutation.isPending || data.reopenMutation.isPending;
   return (
-    <main
-      data-mega-issues="detail"
-      className={styles.page}
-    >
+    <main data-mega-issues="detail" className={styles.page}>
       {toast ? (
         <div
+          className={`${styles.toast} ${toast.tone === "error" ? styles.toastError : styles.toastSuccess}`}
           data-mega-issues="toast"
           data-mega-toast={toast.tone}
           role="status"
-          style={{
-            background: toast.tone === "error" ? MEGA_TOKENS.danger : MEGA_TOKENS.success,
-            borderRadius: MEGA_RADIUS_TOKENS.md,
-            color: MEGA_TOKENS.accentForeground,
-            marginBottom: MEGA_SPACING_TOKENS[8],
-            padding: MEGA_SPACING_TOKENS[8],
-          }}
         >
           {toast.message}
         </div>
@@ -195,6 +182,15 @@ export default function IssueDetailPage() {
         savingLabel={detail.body.saving}
         title={detail.body.title}
       />
+      <IssueReferences
+        isError={data.backlinksError}
+        isPending={data.backlinksQuery.isPending}
+        items={data.backlinksQuery.data?.items}
+        labels={{ ...detail.references, retry: issuesText.retry }}
+        loadingLabel={issuesText.loading}
+        onRetry={() => void data.backlinksQuery.refetch()}
+        workspaceBase={workspaceBase}
+      />
       <IssueTimeline
         addReactionLabel={detail.timeline.addReaction}
         authorRoleLabel={detail.timeline.authorRole}
@@ -234,6 +230,8 @@ export default function IssueDetailPage() {
       ) : null}
       </div>
       <IssueSidebar
+        backlinks={data.backlinksQuery.data?.items}
+        backlinksPending={data.backlinksQuery.isPending}
         canEdit={canAct}
         issue={issue}
         linkedClsLabel={detail.sidebar.linkedCls}

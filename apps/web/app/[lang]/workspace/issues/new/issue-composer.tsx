@@ -225,7 +225,7 @@ export function IssueComposer({ listQuery }: { listQuery: string }) {
             </div>
           </div>
 
-          <div className={styles.fieldGroup}>
+          <div className={`${styles.fieldGroup} ${styles.descriptionGroup}`}>
             <label className={styles.fieldLabel} htmlFor="issue-description">
               {addDescLabel}
             </label>

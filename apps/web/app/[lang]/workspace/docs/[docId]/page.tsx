@@ -18,6 +18,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 
 import { extractBlockSubtreeJSON, type Doc, type DocComment } from "@megaui/core";
 import { MegaApiError, isMegaDocLinksQueryKey, megaGet, megaMutationInvalidations, megaPost, megaQueryKeys } from "@megaui/ui/query";
+import { DocReferenceTitles } from "@megaui/ui/content/editor";
 import { BlockSidePanel, DocReferenceBadges, MegaContentReader } from "@megaui/ui/content/reader";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -25,6 +26,7 @@ import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
 
 import { DocArticle } from "../components/doc-article";
+import { docCountLabel } from "../components/doc-count";
 import { DocComments } from "../components/doc-comments";
 import { DocDeleteDialog } from "../components/doc-delete-dialog";
 import { DocMetaSidebar } from "../components/doc-meta-sidebar";
@@ -32,6 +34,7 @@ import { DocReferences, type DocLinkedRefItem } from "../components/doc-referenc
 import { readingMinutes, tocFromBody, type TocEntry } from "../components/doc-outline";
 import { DocShareDialog } from "../components/doc-share-dialog";
 import { DocSplitPane } from "../components/doc-split-pane";
+import { docTitleIndex, pageTitles } from "../components/doc-title-index";
 import { DocToc } from "../components/doc-toc";
 import { DocToolbar } from "../components/doc-toolbar";
 import {
@@ -122,6 +125,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const assertCurrentContext = () => {
     if (currentContext.current !== contextKey) throw new Error("Navigation context is unavailable");
   };
+  const hasVersionQuery = searchParams.has("v");
   const versionParam = searchParams.get("v");
   const versionNumber = versionParam ? Number(versionParam) : undefined;
   const [now] = useState(() => new Date().toISOString());
@@ -144,7 +148,8 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   useEffect(() => {
     setSidePanel(null);
     setLiveBody(null);
-  }, [docId]);
+    setDeleteOpen(false);
+  }, [docId, hasVersionQuery]);
 
   const docQuery = useQuery({
     queryKey: megaQueryKeys.doc(docId),
@@ -204,6 +209,13 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   }, [docQuery.data, versionNumber]);
 
   const readerBody = snapshot?.body ?? docQuery.data?.body;
+  const titles = useQuery({
+    ...docTitleIndex(session?.user?.id),
+    enabled: !hasVersionQuery && Boolean((liveBody ?? readerBody)?.includes('"mega-ref"')),
+    select: pageTitles,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
   const referenceCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of backlinksQuery.data?.items ?? []) {
@@ -426,10 +438,11 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const doc = docQuery.data;
   const canWrite = Boolean(session?.user?.id) && doc.canEdit !== false;
   const canDelete =
+    !hasVersionQuery &&
     Boolean(session?.user?.id) &&
     (doc.canDelete === true || (doc.canDelete === undefined && doc.author.id === session?.user?.id));
-  const canWritePage = canWrite && canMountDocWriter(session?.user?.id, searchParams.has("v"));
-  const viewingSnapshot = searchParams.has("v") && snapshot != null;
+  const canWritePage = canWrite && canMountDocWriter(session?.user?.id, hasVersionQuery);
+  const viewingSnapshot = hasVersionQuery && snapshot != null;
   const viewedDoc = snapshot?.body ? { ...doc, body: snapshot.body } : doc;
   const panelBody = canWritePage ? liveBody ?? doc.body : viewedDoc.body;
   const panelSnapshot = sidePanel ? extractBlockSubtreeJSON(panelBody, sidePanel.blockId) : null;
@@ -438,7 +451,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     <DocReferenceBadges
       articleRef={articleRef}
       counts={referenceCounts}
-      label={t.workspace.docEdit.sidePanel.referenceCount}
+      label={(count) => docCountLabel(t.workspace.docEdit.sidePanel.referenceCount, count)}
       onOpen={(blockId) => setSidePanel({ kind: "references", blockId })}
     />
   );
@@ -492,7 +505,8 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
         versionCount={doc.versions.length}
       />
 
-      <DocSplitPane panel={sidebar} resizeLabel={t.workspace.docEdit.sidePanel.resize}>
+      <DocReferenceTitles.Provider value={hasVersionQuery ? undefined : titles.data}>
+        <DocSplitPane panel={sidebar} resizeLabel={t.workspace.docEdit.sidePanel.resize}>
       <div style={{ display: "flex", flex: 1, flexDirection: "column", minHeight: 0, minWidth: 0 }}>
         {toast ? (
           <div
@@ -511,6 +525,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
         ) : null}
 
         <DocToolbar
+          key={hasVersionQuery ? "snapshot" : doc.id}
           crumbTag={doc.tags[0]?.name}
           deleting={deleteMutation.isPending}
           docsHref={`${workspaceBase}/docs`}
@@ -533,7 +548,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
           }}
           onDelete={canDelete ? () => setDeleteOpen(true) : undefined}
           onRename={
-            canWrite
+            canWritePage
               ? async (title) => {
                   await renameMutation.mutateAsync(title);
                 }
@@ -698,7 +713,8 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
         </div>
       </div>
 
-      </DocSplitPane>
+        </DocSplitPane>
+      </DocReferenceTitles.Provider>
       {sidePanel ? null : <DocMetaSidebar
         activeVersion={snapshot?.version}
         doc={doc}
@@ -737,7 +753,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
         />
       ) : null}
 
-      {deleteOpen ? (
+      {canDelete && deleteOpen ? (
         <DocDeleteDialog
           deleting={deleteMutation.isPending}
           docTitle={doc.title}

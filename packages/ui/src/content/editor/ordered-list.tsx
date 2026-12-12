@@ -103,11 +103,10 @@ function collectVisibleMarkers(
     if (focused && !block.hasAttribute("data-mega-block-focus")) continue;
     if (block.parentElement?.closest('[data-mega-block][data-collapsed="true"]')) continue;
     const rect = block.getBoundingClientRect();
-    const isTodo = block.dataset.megaBlock === "todo";
     markers.push({
       blockId,
       index,
-      left: rect.left - overlayRect.left + (isTodo ? 28 : 4),
+      left: rect.left - overlayRect.left + 4,
       top: rect.top - overlayRect.top + 3,
     });
   }

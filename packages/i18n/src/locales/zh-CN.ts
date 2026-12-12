@@ -1445,6 +1445,8 @@ export const zhCN = {
         forbidden: "只有 mega2 管理员可以修改 Code README。"
       },
       notificationsPage: {
+        browserTitle: "浏览器通知",
+        browserDescription: "在此浏览器中显示收件箱新通知的桌面提醒。",
         pageTitle: "通知",
         pageDesc: "管理工作区事件如何通知你。这些设置由 mega2 保存，适用于 Change List、Issue 与引用事件。",
         loading: "正在加载通知设置",
@@ -1539,6 +1541,17 @@ export const zhCN = {
       }
     },
     inbox: {
+      browserNotify: {
+        enable: "开启浏览器通知",
+        on: "浏览器通知已开启",
+        paused: "浏览器通知已暂停",
+        blocked: "浏览器通知已被阻止",
+        blockedHint: "请在浏览器的网站设置中允许通知。",
+        unsupported: "不支持浏览器通知",
+        inboxTitle: "收件箱",
+        fallbackKind: "通知",
+        batchBody: "{count} 条新通知 · {summary}",
+      },
       loading: "正在加载通知",
       error: "通知暂时不可用。",
       retry: "重试",
@@ -1559,13 +1572,18 @@ export const zhCN = {
       list: {
         listAriaLabel: "通知列表",
         unreadSummary: "{count} 条未读",
+        unreadOnly: "仅看未读",
+        notification: "通知",
+        read: "已读",
+        unread: "未读",
         sortUnreadFirst: "未读优先",
         sortLatest: "最新",
+        emptyUnread: "没有未读通知。",
         empty: "收件箱清空啦！",
         emptyHint: "这里暂时没有需要你关注的内容——新的提及、回复、私信与邀请会出现在这个列表。"
       },
       pane: {
-        emptySelection: "选择一条通知开始阅读。",
+        emptySelection: "选择一条通知查看详情。",
         loading: "加载中…",
         save: "保存",
         saved: "已保存",
@@ -1662,7 +1680,11 @@ export const zhCN = {
       },
       header: {
         allTitle: "All Docs",
-        stats: "{count} 份 · {folders} 个目录 · {authors} 位作者",
+        stats: {
+          docs: { one: "{count} 份", other: "{count} 份" },
+          folders: { one: "{count} 个目录", other: "{count} 个目录" },
+          authors: { one: "{count} 位作者", other: "{count} 位作者" },
+        },
         searchAriaLabel: "搜索文档",
         searchPlaceholder: "搜索文档、标签、@人",
         viewAriaLabel: "视图模式",
@@ -1687,7 +1709,7 @@ export const zhCN = {
       card: {
         starAriaLabel: "收藏 {title}",
         unstarAriaLabel: "取消收藏 {title}",
-        commentsAriaLabel: "{count} 条评论",
+        commentsAriaLabel: { one: "{count} 条评论", other: "{count} 条评论" },
         deleteAriaLabel: "删除 {title}"
       }
     },
@@ -1730,7 +1752,7 @@ export const zhCN = {
       toc: {
         title: "目录",
         readingTime: "阅读约 {minutes} 分钟",
-        versions: "{count} 个历史版本"
+        versions: { one: "{count} 个历史版本", other: "{count} 个历史版本" }
       },
       toolbar: {
         breadcrumbDocs: "Docs",
@@ -1775,8 +1797,8 @@ export const zhCN = {
       article: {
         createdAt: "创建于 {time}",
         updatedAt: "最近编辑 {time}",
-        viewsAriaLabel: "{count} 次浏览",
-        commentsAriaLabel: "{count} 条评论",
+        viewsAriaLabel: { one: "{count} 次浏览", other: "{count} 次浏览" },
+        commentsAriaLabel: { one: "{count} 条评论", other: "{count} 条评论" },
         statusPublished: "已发布",
         statusDraft: "草稿",
         emptyBody: "这篇文档还是空的。",
@@ -1933,7 +1955,7 @@ export const zhCN = {
         breadcrumbAriaLabel: "块路径",
         close: "关闭",
         invalid: "此块已不存在",
-        referenceCount: "{count} 次引用"
+        referenceCount: { one: "{count} 次引用", other: "{count} 次引用" }
       },
       images: {
         dialog: "插入图片",
@@ -2674,6 +2696,7 @@ export const zhCN = {
           package: "Package",
           milestone: "里程碑",
           linkedCls: "关联变更",
+          referencingDocs: "引用文档",
           participants: "参与者",
           progress: "完成 {percent}%",
           none: "无",
@@ -2690,6 +2713,16 @@ export const zhCN = {
             typeOther: "引用",
             blockContext: "被引用块：{summary}"
           }
+        },
+        references: {
+          title: "引用来源",
+          empty: "暂无文档或变更引用此议题。",
+          error: "加载引用来源失败。",
+          commentHint: "评论",
+          typeDoc: "文档",
+          typeCl: "变更",
+          typeIssue: "议题",
+          typeOther: "引用"
         }
       }
     }

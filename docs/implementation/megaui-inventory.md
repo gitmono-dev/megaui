@@ -122,7 +122,7 @@ Diffs 按文件名识别语言，显示语法颜色、新旧行号和增删标�
 
 | # | 路由 | 页面文件 | 核心组件 | 关键交互 | i18n 键域 |
 |---|---|---|---|---|---|
-| 22 | `/{lang}/workspace/inbox` | `megaui:apps/next-app/app/[lang]/workspace/inbox/page.tsx@0ff3a9d` | 通知列表 + 阅读窗格（页内） | 过滤、已读、快捷回复 | `workspace.inbox` |
+| 22 | `/{lang}/workspace/inbox` | `megaui:apps/next-app/app/[lang]/workspace/inbox/page.tsx@0ff3a9d` | 通知列表 + 阅读窗格（页内） | 全部／仅看未读、通知详情与来源链接、已读、议题／变更快捷回复；浏览器授权后在工作区接收新通知桌面提醒（可在 Inbox 或设置中暂停） | `workspace.inbox` |
 
 ### Tags（1）
 
@@ -143,7 +143,7 @@ Diffs 按文件名识别语言，显示语法颜色、新旧行号和增删标�
 | `profile` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/profile-form.tsx@0ff3a9d`（由 `settings/page.tsx` 引入；含 schema、头像校验/上传、字段与保存条） | 编辑资料字段并保存；头像上传/错误文案 |
 | `account-security` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/account-security-section.tsx@0ff3a9d` | **无改密表单**：重置密码链到 `/{locale}/forgot-password`；本区动作 = 撤销其它会话、确认删除账户 |
 | `appearance` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/appearance-section.tsx@0ff3a9d` | 主题/密度等**即时应用**（无独立 Save 按钮） |
-| `notifications` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/notifications-section.tsx@0ff3a9d` | 通知偏好开关/保存 |
+| `notifications` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/notifications-section.tsx@0ff3a9d` | 通知偏好开关/保存；浏览器通知授权、暂停及受阻提示 |
 | `shortcuts` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/shortcuts-section.tsx@0ff3a9d` | **只读参考**快捷键列表（无提交） |
 | `ssh-keys` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/ssh-keys-section.tsx@0ff3a9d` | 列表 + 添加/删除对话框与动作按钮 |
 | `tokens` | `megaui:apps/next-app/app/[lang]/workspace/settings/components/tokens-section.tsx@0ff3a9d` | PAT 列表（掩码、创建时间、到期 / 永不过期 / 已过期）+ 30 / 90 / 365 天有效期选择、一次性明文展示与撤销 |

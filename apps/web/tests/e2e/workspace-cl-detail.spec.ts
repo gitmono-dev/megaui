@@ -265,7 +265,8 @@ test.describe("WA-09 workspace CL list/detail", () => {
     await title.press("Enter");
     await expect(page).toHaveURL(`/en/workspace/cls/${SAMPLE_CL.publicId}`);
     await expect(page.getByRole("heading", { name: new RegExp(SAMPLE_CL.title) })).toBeVisible();
-    await expect(page.locator('[data-mega-cls="detail"]')).toContainText(SAMPLE_CL.publicId);
+    await expect(page.locator('[data-mega-cls="detail-title"]')).toHaveText(SAMPLE_CL.title);
+    await expect(page.locator('[data-mega-cls="detail"]')).not.toContainText(SAMPLE_CL.publicId);
     await context.close();
   });
 
@@ -380,7 +381,8 @@ test.describe("WA-09 workspace CL list/detail", () => {
     await expect(page.locator('[data-mega-cls="detail"]')).toBeVisible();
     await expect(page).toHaveURL(`/en/workspace/cls/${SAMPLE_CL.publicId}`);
     await expect(page.getByRole("heading", { name: new RegExp(SAMPLE_CL.title) })).toBeVisible();
-    await expect(page.locator('[data-mega-cls="detail"]')).toContainText(SAMPLE_CL.publicId);
+    await expect(page.locator('[data-mega-cls="detail-title"]')).toHaveText(SAMPLE_CL.title);
+    await expect(page.locator('[data-mega-cls="detail"]')).not.toContainText(SAMPLE_CL.publicId);
     const patch = page.locator('[data-mega-cls="diff-patch"]');
     await expect(patch).toHaveCount(0);
     await page.locator('[data-mega-cls="diff"] > summary').press("Enter");

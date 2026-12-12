@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   createDatabaseClient,
   megaClComments,
+  megaClLinks,
   megaCls,
   megaClPublicIds,
   megaClCiStatuses,
@@ -39,6 +40,7 @@ import { createBlocksRepo, listBlockAncestorPaths } from "./blocks";
 import {
   createLinksRepo,
   countReadableBlockReferences,
+  documentCLReferences,
   encodeBlockTargetId,
   extractRefsFromEditorState,
   getTitleIndex,
@@ -47,6 +49,7 @@ import {
   listDocUnlinked,
   rebuildDocLinks,
   resolveOrCreateDoc,
+  selectDocumentCLs,
   type LinksRepo,
 } from "./links";
 import { createDocsService } from "./docs";
@@ -221,6 +224,304 @@ describe("extractRefsFromEditorState (EG-03, pure)", () => {
 
   it("returns an empty list for invalid JSON", () => {
     expect(extractRefsFromEditorState("not json")).toEqual([]);
+  });
+
+  it("extracts resolved CL and issue mega-ref nodes", () => {
+    const body = JSON.stringify({
+      root: {
+        children: [
+          {
+            type: "mega-block",
+            blockId: "blk_cl_ref_1",
+            variant: "text",
+            children: [
+              { type: "text", text: "Fixes " },
+              { type: "mega-ref", ref: { kind: "issue", targetTitle: "Bug", targetId: "7" } },
+              { type: "text", text: " in " },
+              { type: "mega-ref", ref: { kind: "cl", targetTitle: "Add libra", targetId: "xOtAzdrbtNuP" } },
+            ],
+          },
+        ],
+      },
+    });
+    expect(extractRefsFromEditorState(body)).toEqual([
+      { targetKind: "cl", targetId: "xOtAzdrbtNuP", contextSummary: "Fixes Bug in Add libra" },
+      { targetKind: "issue", targetId: "7", contextSummary: "Fixes Bug in Add libra" },
+    ]);
+  });
+
+  it("includes live link and cl_m2_ aliases in documentCLReferences", () => {
+    expect(
+      documentCLReferences({
+        id: "cl_m2_TCVYVMMP",
+        number: 1,
+        link: "TCVYVMMP",
+        publicId: "xOtAzdrbtNuP",
+        legacyPublicId: "xOtAzdrbtN-P",
+        underscorePublicId: "xOtAzdrbtN_P",
+      }),
+    ).toEqual([
+      "xOtAzdrbtNuP",
+      "1",
+      "cl_m2_TCVYVMMP",
+      "TCVYVMMP",
+      "xOtAzdrbtN-P",
+      "xOtAzdrbtN_P",
+    ]);
+  });
+});
+
+describe("live CL & issue backlinks/title-index (pure DB mock)", () => {
+  type MockStore = {
+    docs: Array<{ id: string; title: string; deletedAt: Date | null }>;
+    issues: Array<{ id: string; number: number; publicId: string; title: string }>;
+    cls: Array<{ id: string; number: number; link: string | null; title: string }>;
+    clLinks: Array<{ link: string; number: number }>;
+    clPublicIds: Array<{
+      number: number;
+      publicId: string;
+      legacyPublicId: string | null;
+      underscorePublicId: string | null;
+    }>;
+    clComments: Array<{ id: string; clNumber: number }>;
+    users: Array<{ id: string }>;
+  };
+
+  function collectBoundLiterals(expr: unknown, out: unknown[] = []): unknown[] {
+    if (!expr || typeof expr !== "object") return out;
+    if ("value" in expr && !Array.isArray((expr as { value: unknown }).value)) {
+      out.push((expr as { value: unknown }).value);
+    }
+    const chunks = (expr as { queryChunks?: unknown[] }).queryChunks;
+    if (Array.isArray(chunks)) {
+      for (const chunk of chunks) collectBoundLiterals(chunk, out);
+    }
+    return out;
+  }
+
+  function createMockLinksDb(store: MockStore): Database {
+    function buildJoinedClRows() {
+      const clsByNumber = new Map(store.cls.map((row) => [row.number, row]));
+      const linksByNumber = new Map(store.clLinks.map((row) => [row.number, row]));
+      return store.clPublicIds
+        .map((pid) => {
+          const local = clsByNumber.get(pid.number);
+          const live = linksByNumber.get(pid.number);
+          if (!local && !live) return null;
+          return {
+            localId: local?.id ?? null,
+            number: pid.number,
+            localTitle: local?.title ?? null,
+            localLink: local?.link ?? null,
+            liveLink: live?.link ?? null,
+            publicId: pid.publicId,
+            legacyPublicId: pid.legacyPublicId,
+            underscorePublicId: pid.underscorePublicId,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+    }
+
+    const executor = {
+      select(_fields: Record<string, unknown>) {
+        return {
+          from(table: unknown) {
+            let whereExpr: unknown;
+            let rowLimit: number | undefined;
+            const query = {
+              leftJoin() {
+                return query;
+              },
+              innerJoin() {
+                return query;
+              },
+              where(expr: unknown) {
+                whereExpr = expr;
+                return query;
+              },
+              limit(n: number) {
+                rowLimit = n;
+                return query;
+              },
+              then(
+                resolve: (value: unknown[]) => unknown,
+                reject?: (reason: unknown) => unknown,
+              ) {
+                return resolveRows().then(resolve, reject);
+              },
+            };
+
+            async function resolveRows(): Promise<unknown[]> {
+              const literals = collectBoundLiterals(whereExpr);
+              let rows: unknown[];
+              if (table === megaClPublicIds) {
+                const joined = buildJoinedClRows();
+                if (literals.length === 0) {
+                  rows = joined;
+                } else {
+                  rows = joined.filter((row) =>
+                    literals.some((lit) => {
+                      if (typeof lit === "number") return row.number === lit;
+                      if (typeof lit !== "string") return false;
+                      return (
+                        row.publicId === lit ||
+                        row.legacyPublicId === lit ||
+                        row.underscorePublicId === lit ||
+                        row.localId === lit ||
+                        row.localLink === lit ||
+                        row.liveLink === lit
+                      );
+                    }),
+                  );
+                }
+              } else if (table === megaDocs) {
+                rows = store.docs
+                  .filter((doc) => doc.deletedAt === null)
+                  .filter((doc) => literals.length === 0 || literals.includes(doc.id))
+                  .map((doc) => ({ id: doc.id, title: doc.title }));
+              } else if (table === megaIssues) {
+                rows = store.issues.filter(
+                  (issue) =>
+                    literals.length === 0 ||
+                    literals.some(
+                      (lit) =>
+                        issue.id === lit || issue.publicId === lit || issue.number === lit,
+                    ),
+                );
+              } else if (table === megaClComments) {
+                rows = store.clComments.filter((c) => literals.includes(c.id));
+              } else {
+                rows = [];
+              }
+              return rowLimit !== undefined ? rows.slice(0, rowLimit) : rows;
+            }
+
+            return query;
+          },
+        };
+      },
+    };
+    return executor as unknown as Database;
+  }
+
+  it("surfaces megaClLinks CLs in selectDocumentCLs, getTitleIndex, and listBacklinks across link/publicId/number and composite cl_comment sources", async () => {
+    const store: MockStore = {
+      docs: [{ id: "doc_arch", title: "Architecture", deletedAt: null }],
+      issues: [{ id: "iss_1", number: 7, publicId: "IssPubId0007", title: "Libra bug" }],
+      cls: [],
+      clLinks: [{ link: "TCVYVMMP", number: 1 }],
+      clPublicIds: [
+        {
+          number: 1,
+          publicId: "xOtAzdrbtNuP",
+          legacyPublicId: "xOtAzdrbtN-P",
+          underscorePublicId: null,
+        },
+      ],
+      clComments: [],
+      users: [],
+    };
+    const db = createMockLinksDb(store);
+    const acl = {
+      canRead: async () => ({ allow: true }),
+      assert: async () => {},
+    } as unknown as ReturnType<typeof createAclService>;
+    const blocksRepo = createBlocksRepo(db);
+    const ts = new Date("2026-12-12T10:00:00.000Z");
+    const linksRepo: LinksRepo = {
+      rebuildForSource: async () => [],
+      listBySource: async () => [],
+      deleteForSource: async () => {},
+      async listByTarget(targetKind, targetId) {
+        if (targetKind === "cl" && targetId === "xOtAzdrbtNuP") {
+          return [
+            {
+              sourceType: megaContentContainerTypes.DOC,
+              sourceId: "doc_arch",
+              contextSummary: "See !xOtAzdrbtNuP",
+              createdAt: ts,
+            },
+          ];
+        }
+        if (targetKind === "cl" && targetId === "TCVYVMMP") {
+          return [
+            {
+              sourceType: megaContentContainerTypes.CL_COMMENT,
+              sourceId: "1:m2_conv_45",
+              contextSummary: "Follow-up on !TCVYVMMP",
+              createdAt: ts,
+            },
+          ];
+        }
+        if (targetKind === "issue" && targetId === "7") {
+          return [
+            {
+              sourceType: megaContentContainerTypes.CL_COMMENT,
+              sourceId: "1:m2_conv_45",
+              contextSummary: "Fixes #7",
+              createdAt: ts,
+            },
+          ];
+        }
+        return [];
+      },
+    };
+
+    const clRows = await selectDocumentCLs(db);
+    expect(clRows).toEqual([
+      {
+        id: "cl_m2_TCVYVMMP",
+        number: 1,
+        title: "!TCVYVMMP",
+        link: "TCVYVMMP",
+        publicId: "xOtAzdrbtNuP",
+        legacyPublicId: "xOtAzdrbtN-P",
+        underscorePublicId: null,
+      },
+    ]);
+
+    const liveTitleIndex = await getTitleIndex(db, acl, "user_1", {
+      liveCls: [
+        { publicId: "xOtAzdrbtNuP", title: "Add libra support", number: 1, link: "TCVYVMMP" },
+      ],
+    });
+    expect(liveTitleIndex).toContainEqual({
+      kind: "cl",
+      targetTitle: "Add libra support",
+      targetId: "xOtAzdrbtNuP",
+      detail: "xOtAzdrbtNuP",
+      aliases: ["1", "!1", "TCVYVMMP", "xOtAzdrbtN-P"],
+    });
+
+    const expectedClItems = [
+      expect.objectContaining({
+        sourceType: megaContentContainerTypes.DOC,
+        sourceId: "doc_arch",
+        sourceTitle: "Architecture",
+        href: "/docs/doc_arch",
+      }),
+      expect.objectContaining({
+        sourceType: megaContentContainerTypes.CL_COMMENT,
+        sourceId: "1:m2_conv_45",
+        sourceTitle: "!TCVYVMMP",
+        href: "/cls/xOtAzdrbtNuP#comment-m2_conv_45",
+      }),
+    ];
+    for (const ref of ["xOtAzdrbtNuP", "TCVYVMMP", "!TCVYVMMP", "1", "cl_m2_TCVYVMMP", "xOtAzdrbtN-P"]) {
+      const res = await listBacklinks(db, linksRepo, blocksRepo, acl, "cl", ref, "user_1");
+      expect(res.items).toEqual(expectedClItems);
+    }
+
+    const issueByNumber = await listBacklinks(db, linksRepo, blocksRepo, acl, "issue", "7", "user_1");
+    const issueByPublicId = await listBacklinks(db, linksRepo, blocksRepo, acl, "issue", "IssPubId0007", "user_1");
+    expect(issueByPublicId).toEqual(issueByNumber);
+    expect(issueByNumber.items).toEqual([
+      expect.objectContaining({
+        sourceType: megaContentContainerTypes.CL_COMMENT,
+        sourceId: "1:m2_conv_45",
+        href: "/cls/xOtAzdrbtNuP#comment-m2_conv_45",
+      }),
+    ]);
   });
 });
 
@@ -1015,7 +1316,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: docSourceId,
           targetKind: "doc",
           targetId: "doc_rn42_08_y",
-          contextSummary: "Child ref Target X Outer ref Target Y",
+          contextSummary: "Outer ref Target Y",
           createdAt: fixedDate,
         },
       ]);
@@ -1748,7 +2049,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: "S1 nested A -> B",
           sourceBlockId: sharedNest1,
-          sourcePath: ["S1 Parent One | S1 nested A -> B"],
+          sourcePath: ["S1 Parent One |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sharedNest1)}`,
           targetBlockId,
           targetBlockSummary: "Target B summary",
@@ -1757,7 +2058,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: `S1 nested two ${target.title}`,
           sourceBlockId: sharedNest2,
-          sourcePath: ["S1 Parent Two | S1 Mid Two | S1 nested two", "S1 Mid Two | S1 nested two"],
+          sourcePath: ["S1 Parent Two |", "S1 Mid Two |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sharedNest2)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -1775,7 +2076,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: `S1 identical ctx ${target.title}`,
           sourceBlockId: sameDocBlk,
-          sourcePath: ["S1 Same Doc Parent | S1 identical ctx"],
+          sourcePath: ["S1 Same Doc Parent |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sameDocBlk)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -1784,7 +2085,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: `S1 identical ctx ${target.title}`,
           sourceBlockId: sameBlkBlk,
-          sourcePath: [`S1 Same Blk Parent | S1 identical ctx ${target.title}`],
+          sourcePath: ["S1 Same Blk Parent |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(sameBlkBlk)}`,
           targetBlockId,
           targetBlockSummary: "Target B summary",
@@ -1793,7 +2094,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: `S1 twin ctx ${target.title}`,
           sourceBlockId: twin1,
-          sourcePath: ["S1 Twin P1 | S1 twin ctx"],
+          sourcePath: ["S1 Twin P1 |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(twin1)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -1802,7 +2103,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s1.id,
           contextSummary: `S1 twin ctx ${target.title}`,
           sourceBlockId: twin2,
-          sourcePath: ["S1 Twin P2 | S1 twin ctx"],
+          sourcePath: ["S1 Twin P2 |"],
           href: `/docs/${encodeURIComponent(s1.id)}?block=${encodeURIComponent(twin2)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -1811,7 +2112,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s2.id,
           contextSummary: `S2 nested one ${target.title}`,
           sourceBlockId: sharedNest1,
-          sourcePath: ["S2 Parent Alpha | S2 nested one"],
+          sourcePath: ["S2 Parent Alpha |"],
           href: `/docs/${encodeURIComponent(s2.id)}?block=${encodeURIComponent(sharedNest1)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -1820,7 +2121,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           sourceId: s2.id,
           contextSummary: `S2 nested two ${target.title}`,
           sourceBlockId: sharedNest2,
-          sourcePath: ["S2 Parent Beta | S2 Mid Beta | S2 nested two", "S2 Mid Beta | S2 nested two"],
+          sourcePath: ["S2 Parent Beta |", "S2 Mid Beta |"],
           href: `/docs/${encodeURIComponent(s2.id)}?block=${encodeURIComponent(sharedNest2)}`,
           targetBlockId: undefined,
           targetBlockSummary: undefined,
@@ -2255,7 +2556,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
         href: docItems[0]!.href,
       }).toEqual({
         sourceBlockId: readableBlockId,
-        sourcePath: ["CL Ancestor | See CL"],
+        sourcePath: ["CL Ancestor |"],
         href: `/docs/${encodeURIComponent(readable.id)}?block=${encodeURIComponent(readableBlockId)}`,
       });
     } finally {
@@ -2856,7 +3157,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
         href: docItem!.href,
       }).toEqual({
         sourceBlockId: nestedBlockId,
-        sourcePath: ["Issue Parent | Tracks issue"],
+        sourcePath: ["Issue Parent |"],
         href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(nestedBlockId)}`,
       });
     } finally {
@@ -2975,12 +3276,12 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
       ).toEqual({
         doc: {
           sourceBlockId: docSrcBlk,
-          sourcePath: ["Doc Ref Parent | Doc ref"],
+          sourcePath: ["Doc Ref Parent |"],
           href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(docSrcBlk)}`,
         },
         block: {
           sourceBlockId: blkSrcBlk,
-          sourcePath: ["Blk Ref Parent | Blk ref"],
+          sourcePath: ["Blk Ref Parent |"],
           href: `/docs/${encodeURIComponent(source.id)}?block=${encodeURIComponent(blkSrcBlk)}`,
         },
       });
@@ -3107,7 +3408,7 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
           href: raceRes.items[0]!.href,
         }).toEqual({
           sourceBlockId: blockA,
-          sourcePath: ["Path Alpha | Shared race summary"],
+          sourcePath: ["Path Alpha |"],
           href: `/docs/${encodeURIComponent(raceSource.id)}?block=${encodeURIComponent(blockA)}`,
         });
       } finally {
@@ -3115,6 +3416,107 @@ describe.skipIf(!adminDatabaseUrl)("links service (EG-03, throwaway PG)", () => 
       }
     } finally {
       await instrumented.close();
+    }
+  });
+
+  it("indexes and resolves live mega2 CL mappings (megaClLinks) and issue publicIds", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const blocksRepo = createBlocksRepo(client.db);
+      const linksRepo = createLinksRepo(client.db);
+      const docs = createDocsService(client.db, acl, blocksRepo, linksRepo);
+
+      const liveNumber = 5101;
+      const liveLink = "TCVYVMMP";
+      const livePublicId = "xOtAzdrbtNuP";
+      await client.db.insert(megaClLinks).values({ link: liveLink, number: liveNumber });
+      await client.db.insert(megaClPublicIds).values({ number: liveNumber, publicId: livePublicId });
+
+      const issueNumber = 5102;
+      const issuePublicId = "IssLive05102";
+      await client.db.insert(megaIssues).values({
+        id: "issue_live_5102",
+        number: issueNumber,
+        publicId: issuePublicId,
+        title: "Live Issue Backlink",
+        state: megaIssueStates.OPEN,
+        priority: megaIssuePriorities.P2,
+        packageId: "pkg_engine",
+        authorId: USERS.tianjing.id,
+      });
+
+      const titleIndex = await getTitleIndex(client.db, acl, USERS.tianjing.id);
+      expect(titleIndex).toContainEqual(
+        expect.objectContaining({
+          kind: "cl",
+          targetId: livePublicId,
+          detail: livePublicId,
+          aliases: expect.arrayContaining([String(liveNumber), `!${liveNumber}`, liveLink]),
+        }),
+      );
+
+      const docSource = await docs.createDoc(
+        {
+          title: "Live CL Ref Doc",
+          body: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: "mega-block",
+                  blockId: "livecldoc001",
+                  variant: "text",
+                  children: [
+                    { type: "mega-ref", ref: { kind: "cl", targetId: livePublicId, targetTitle: "Add libra" } },
+                    { type: "mega-ref", ref: { kind: "issue", targetId: String(issueNumber), targetTitle: "Live Issue Backlink" } },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
+        USERS.tianjing.id,
+      );
+
+      const liveCommentBody = JSON.stringify({
+        root: {
+          children: [
+            {
+              type: "mega-block",
+              blockId: "liveclcmt001",
+              variant: "text",
+              children: [
+                { type: "mega-ref", ref: { kind: "cl", targetId: liveLink, targetTitle: "!TCVYVMMP" } },
+                { type: "mega-ref", ref: { kind: "issue", targetId: issuePublicId, targetTitle: "Live Issue Backlink" } },
+              ],
+            },
+          ],
+        },
+      });
+      await linksRepo.rebuildForSource(megaContentContainerTypes.CL_COMMENT, `${liveNumber}:m2_conv_5101`, liveCommentBody);
+
+      const byPublicId = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", livePublicId, USERS.rafael.id);
+      const byLink = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", liveLink, USERS.rafael.id);
+      const byNumber = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "cl", String(liveNumber), USERS.rafael.id);
+      expect(byLink).toEqual(byPublicId);
+      expect(byNumber).toEqual(byPublicId);
+      expect(byPublicId.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceType: megaContentContainerTypes.DOC, sourceId: docSource.id }),
+          expect.objectContaining({
+            sourceType: megaContentContainerTypes.CL_COMMENT,
+            sourceId: `${liveNumber}:m2_conv_5101`,
+            href: `/cls/${livePublicId}#comment-m2_conv_5101`,
+          }),
+        ]),
+      );
+
+      const issByNum = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "issue", String(issueNumber), USERS.rafael.id);
+      const issByPub = await listBacklinks(client.db, linksRepo, blocksRepo, acl, "issue", issuePublicId, USERS.rafael.id);
+      expect(issByPub).toEqual(issByNum);
+      expect(issByNum.items).toHaveLength(2);
+    } finally {
+      await client.close();
     }
   });
 });

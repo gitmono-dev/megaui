@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type Ref } from "react";
-import type { WorkspaceUserPresence } from "@megaui/core";
+import { rankTitleIndexCandidates, type WorkspaceUserPresence } from "@megaui/core";
 import {
   BlockCollapsePlugin,
   BlockReferenceSyntaxPlugin,
@@ -72,9 +72,17 @@ async function fetchMentionAndLinkCandidates(): Promise<readonly WikilinkCandida
   if (inflightCandidates) return inflightCandidates;
 
   inflightCandidates = (async () => {
+    let titleIndexOk = true;
+    let usersOk = true;
     const [titleIndex, users] = await Promise.all([
-      megaGet<readonly WikilinkCandidate[]>(["docs", "title-index"]).catch(() => [] as readonly WikilinkCandidate[]),
-      megaGet<readonly WorkspaceUserPresence[]>(["users"]).catch(() => [] as readonly WorkspaceUserPresence[]),
+      megaGet<readonly WikilinkCandidate[]>(["docs", "title-index"]).catch(() => {
+        titleIndexOk = false;
+        return [] as readonly WikilinkCandidate[];
+      }),
+      megaGet<readonly WorkspaceUserPresence[]>(["users"]).catch(() => {
+        usersOk = false;
+        return [] as readonly WorkspaceUserPresence[];
+      }),
     ]);
     const userEntries: WikilinkCandidate[] = [];
     const seenUserHandles = new Set<string>();
@@ -100,30 +108,15 @@ async function fetchMentionAndLinkCandidates(): Promise<readonly WikilinkCandida
 
     const nonUsers = titleIndex.filter((entry) => entry.kind !== "user");
     const items = [...userEntries, ...nonUsers];
-    cachedCandidates = { expiresAt: Date.now() + CANDIDATES_TTL_MS, items };
+    if (titleIndexOk && usersOk) {
+      cachedCandidates = { expiresAt: Date.now() + CANDIDATES_TTL_MS, items };
+    }
     return items;
   })().finally(() => {
     inflightCandidates = null;
   });
 
   return inflightCandidates;
-}
-
-function rankCandidates(candidates: readonly WikilinkCandidate[], query: string): readonly WikilinkCandidate[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return candidates;
-  return candidates
-    .filter((c) =>
-      c.targetTitle.toLowerCase().includes(q) ||
-      (c.targetId?.toLowerCase().includes(q) ?? false) ||
-      (c.detail?.toLowerCase().includes(q) ?? false),
-    )
-    .sort((a, b) => {
-      const aStarts = a.targetTitle.toLowerCase().startsWith(q) || (a.targetId?.toLowerCase().startsWith(q) ?? false);
-      const bStarts = b.targetTitle.toLowerCase().startsWith(q) || (b.targetId?.toLowerCase().startsWith(q) ?? false);
-      if (aStarts !== bStarts) return aStarts ? -1 : 1;
-      return a.targetTitle.localeCompare(b.targetTitle);
-    });
 }
 
 /**
@@ -241,7 +234,7 @@ export function RoamComposer({
 
   const searchCandidates = useCallback(async (query: string) => {
     const all = await fetchMentionAndLinkCandidates();
-    return rankCandidates(all, query);
+    return rankTitleIndexCandidates(all, query);
   }, []);
 
   const uploadImage = useCallback(async (file: File): Promise<string> => {

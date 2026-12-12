@@ -13,8 +13,9 @@
 // - `resolveOrCreateDoc` takes the doc-creation capability as a parameter
 //   (`createEmptyDoc`) instead of importing `./docs` — same reasoning.
 // - Single PG dialect (ADR-ARCH-02): no sqlite/d1 transaction branch.
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
+  megaClLinks,
   megaCls,
   megaClPublicIds,
   megaClComments,
@@ -28,12 +29,20 @@ import {
   user,
   type Database,
 } from "@megaui/database";
-import { buildTitleIndex, isLegacyCLNumber, searchTitleIndex, type TitleIndexEntry } from "@megaui/core";
+import {
+  buildTitleIndex,
+  isCLPublicId,
+  isLegacyCLNumber,
+  searchTitleIndex,
+  type TitleIndexCLInput,
+  type TitleIndexEntry,
+} from "@megaui/core";
 import { parseRoamEmbed } from "@megaui/content";
 import { MegaBadRequestError, MegaConflictError, MegaNotFoundError, MegaTitleConflictError } from "../../errors";
 import type { AclService } from "../acl";
 import { matchesCLPublicId } from "../cls/public-id";
 import { resolvePublicProfiles } from "../public-profile";
+import { isRootBlockType } from "./body-format";
 import { listBlockAncestorPaths, listBlocksForDoc, type BlockAncestorPathKey, type BlocksRepo } from "./blocks";
 import type { BacklinkItem, BacklinkTargetKind, ResolveOrCreateResult, UnlinkedItem } from "./types";
 
@@ -80,12 +89,15 @@ type LexicalWalkNode = {
   children?: LexicalWalkNode[];
 };
 
-function collectPlainText(node: LexicalWalkNode): string {
+function collectPlainText(node: LexicalWalkNode, scope: "block" | "document"): string {
   if (typeof node.text === "string") return node.text;
   if (node.type === "mega-ref" && typeof node.ref?.targetTitle === "string") {
     return node.ref.targetTitle;
   }
-  return (node.children ?? []).map(collectPlainText).join("");
+  return (node.children ?? [])
+    .filter((child) => scope === "document" || !isRootBlockType(child.type))
+    .map((child) => collectPlainText(child, scope))
+    .join("");
 }
 
 function truncateSummary(text: string): string {
@@ -134,11 +146,11 @@ function extractRefsWithSourceBlock(editorStateJSON: string): ExtractedContentLi
     sourceBlockId: string | null,
   ): void => {
     if (node.type === "mega-block") {
-      const summary = truncateSummary(collectPlainText(node));
+      const summary = truncateSummary(collectPlainText(node, "block"));
       const nextSourceBlockId =
         typeof node.blockId === "string" && node.blockId.length > 0 ? node.blockId : null;
       for (const child of node.children ?? []) {
-        walk(child, summary || blockSummary, nextSourceBlockId);
+        walk(child, summary || null, nextSourceBlockId);
       }
       return;
     }
@@ -350,53 +362,120 @@ export async function deleteLinksForDoc(repo: LinksRepo, docId: string): Promise
   await repo.deleteForSource(megaContentContainerTypes.DOC, docId);
 }
 
-/** CLs with locally stored content, indexed by the same public IDs as the workspace list. */
-export function selectDocumentCLs(database: Database) {
+export type DocumentCLRow = {
+  id: string;
+  number: number;
+  title: string;
+  link: string | null;
+  publicId: string;
+  legacyPublicId: string | null;
+  underscorePublicId: string | null;
+};
+
+export interface TitleIndexOptions {
+  liveCls?: readonly TitleIndexCLInput[];
+}
+
+function mapJoinedDocumentCL(row: {
+  localId: string | null;
+  number: number;
+  localTitle: string | null;
+  localLink: string | null;
+  liveLink: string | null;
+  publicId: string;
+  legacyPublicId: string | null;
+  underscorePublicId: string | null;
+}): DocumentCLRow {
+  const link = row.liveLink ?? row.localLink ?? null;
+  return {
+    id: row.localId ?? (link ? `cl_m2_${link}` : String(row.number)),
+    number: row.number,
+    title: row.localTitle ?? (link ? `!${link}` : `CL #${row.number}`),
+    link,
+    publicId: row.publicId,
+    legacyPublicId: row.legacyPublicId,
+    underscorePublicId: row.underscorePublicId,
+  };
+}
+
+function baseDocumentCLsQuery(database: Database) {
   return database
     .select({
-      id: megaCls.id, number: megaCls.number, title: megaCls.title,
+      localId: megaCls.id,
+      number: megaClPublicIds.number,
+      localTitle: megaCls.title,
+      localLink: megaCls.link,
+      liveLink: megaClLinks.link,
       publicId: megaClPublicIds.publicId,
       legacyPublicId: megaClPublicIds.legacyPublicId,
       underscorePublicId: megaClPublicIds.underscorePublicId,
     })
-    .from(megaCls)
-    .innerJoin(megaClPublicIds, eq(megaClPublicIds.number, megaCls.number));
+    .from(megaClPublicIds)
+    .leftJoin(megaCls, eq(megaCls.number, megaClPublicIds.number))
+    .leftJoin(megaClLinks, eq(megaClLinks.number, megaClPublicIds.number));
+}
+
+/** CLs with locally stored content or live mega2 mappings, indexed by the workspace public IDs. */
+export async function selectDocumentCLs(database: Database): Promise<DocumentCLRow[]> {
+  const rows = await baseDocumentCLsQuery(database)
+    .where(or(isNotNull(megaCls.id), isNotNull(megaClLinks.link)));
+  return rows.map(mapJoinedDocumentCL);
 }
 
 /** All addresses that may be stored in a document or its derived link index. */
 export function documentCLReferences(cl: {
   id: string;
   number: number;
+  link?: string | null;
   publicId: string;
   legacyPublicId: string | null;
   underscorePublicId: string | null;
 }): string[] {
   const refs = [cl.publicId, String(cl.number), cl.id];
+  if (cl.link) {
+    refs.push(cl.link, `cl_m2_${cl.link}`);
+  }
   if (cl.legacyPublicId) refs.push(cl.legacyPublicId);
   if (cl.underscorePublicId) refs.push(cl.underscorePublicId);
   return [...new Set(refs)];
 }
 
-async function findDocumentCL(database: Database, ref: string) {
-  const [cl] = await selectDocumentCLs(database)
-    .where(or(
-      matchesCLPublicId(ref),
-      eq(megaCls.id, ref),
-      isLegacyCLNumber(ref) ? eq(megaCls.number, Number(ref)) : undefined,
+async function findDocumentCL(database: Database, ref: string): Promise<DocumentCLRow | undefined> {
+  const trimmed = ref.trim().replace(/^!/, "");
+  if (!trimmed) return undefined;
+  const linkFromProjectedId =
+    trimmed.startsWith("cl_m2_") && trimmed.length > "cl_m2_".length
+      ? trimmed.slice("cl_m2_".length)
+      : null;
+  const [row] = await baseDocumentCLsQuery(database)
+    .where(and(
+      or(isNotNull(megaCls.id), isNotNull(megaClLinks.link)),
+      or(
+        matchesCLPublicId(trimmed),
+        eq(megaCls.id, trimmed),
+        eq(megaCls.link, trimmed),
+        eq(megaClLinks.link, trimmed),
+        linkFromProjectedId
+          ? or(eq(megaCls.link, linkFromProjectedId), eq(megaClLinks.link, linkFromProjectedId))
+          : undefined,
+        isLegacyCLNumber(trimmed) ? eq(megaClPublicIds.number, Number(trimmed)) : undefined,
+      ),
     ))
     .limit(1);
-  return cl;
+  return row ? mapJoinedDocumentCL(row) : undefined;
 }
 
 /**
  * GET title index — doc + issue + CL titles (no soft-deleted docs), read
- * directly off domain tables. Doc entries are filtered fail-closed against
- * the actor's ACL read grant; issue/CL ACL do not exist yet (EG-04/EG-05).
+ * directly off domain tables (plus optional live mega2 CL overrides). Doc
+ * entries are filtered fail-closed against the actor's ACL read grant;
+ * issue/CL ACL do not exist yet (EG-04/EG-05).
  */
 async function readTitleIndex(
   database: Database,
   acl: AclService,
   actorUserId: string | null | undefined,
+  options?: TitleIndexOptions,
 ) {
   const docRows = await database
     .select({ id: megaDocs.id, title: megaDocs.title })
@@ -405,8 +484,23 @@ async function readTitleIndex(
   const readableDocs = await Promise.all(
     docRows.map(async (doc) => ((await acl.canRead(doc.id, actorUserId)).allow ? doc : null)),
   );
-  const issueRows = await database.select({ number: megaIssues.number, title: megaIssues.title }).from(megaIssues);
+  const issueRows = await database
+    .select({ number: megaIssues.number, publicId: megaIssues.publicId, title: megaIssues.title })
+    .from(megaIssues);
   const clRows = await selectDocumentCLs(database);
+  const dbClByPublicId = new Map(clRows.map((cl) => [cl.publicId, cl]));
+  const clsForIndex: TitleIndexCLInput[] = options?.liveCls
+    ? options.liveCls.map((live) => {
+        const dbCl = dbClByPublicId.get(live.publicId);
+        return {
+          ...live,
+          number: live.number ?? dbCl?.number,
+          link: live.link ?? dbCl?.link,
+          legacyPublicId: live.legacyPublicId ?? dbCl?.legacyPublicId,
+          underscorePublicId: live.underscorePublicId ?? dbCl?.underscorePublicId,
+        };
+      })
+    : clRows;
   const userRows = actorUserId
     ? await database
         .select({ id: user.id })
@@ -424,7 +518,7 @@ async function readTitleIndex(
   const entries = buildTitleIndex({
     docs: readableDocs.filter((doc): doc is { id: string; title: string } => doc !== null),
     issues: issueRows,
-    cls: clRows,
+    cls: clsForIndex,
     users,
   });
   return { entries, clRows };
@@ -434,8 +528,9 @@ export async function getTitleIndex(
   database: Database,
   acl: AclService,
   actorUserId: string | null | undefined,
+  options?: TitleIndexOptions,
 ): Promise<TitleIndexEntry[]> {
-  return (await readTitleIndex(database, acl, actorUserId)).entries;
+  return (await readTitleIndex(database, acl, actorUserId, options)).entries;
 }
 
 export async function searchDocTitleIndex(
@@ -518,20 +613,15 @@ async function resolveSourcePresentation(
         : { sourceTitle: sourceId, href: `/docs/${encodeURIComponent(sourceId)}` };
     }
     case megaContentContainerTypes.ISSUE: {
-      const [byId] = await database
+      const [issue] = await database
         .select({ number: megaIssues.number, title: megaIssues.title })
         .from(megaIssues)
-        .where(eq(megaIssues.id, sourceId))
+        .where(or(
+          eq(megaIssues.id, sourceId),
+          isCLPublicId(sourceId) ? eq(megaIssues.publicId, sourceId) : undefined,
+          isLegacyCLNumber(sourceId) ? eq(megaIssues.number, Number(sourceId)) : undefined,
+        ))
         .limit(1);
-      if (byId) return { sourceTitle: byId.title, href: `/issues/${byId.number}` };
-      const number = Number(sourceId);
-      const [issue] = Number.isFinite(number)
-        ? await database
-            .select({ number: megaIssues.number, title: megaIssues.title })
-            .from(megaIssues)
-            .where(eq(megaIssues.number, number))
-            .limit(1)
-        : [];
       return issue
         ? { sourceTitle: issue.title, href: `/issues/${issue.number}` }
         : { sourceTitle: sourceId, href: "/issues" };
@@ -558,13 +648,27 @@ async function resolveSourcePresentation(
       return { sourceTitle: issue?.title ?? `#${comment.issueNumber}`, href };
     }
     case megaContentContainerTypes.CL_COMMENT: {
-      const [cl] = await selectDocumentCLs(database)
-        .innerJoin(megaClComments, eq(megaClComments.clNumber, megaCls.number))
+      const [comment] = await database
+        .select({ clNumber: megaClComments.clNumber })
+        .from(megaClComments)
         .where(eq(megaClComments.id, sourceId))
         .limit(1);
-      return cl
-        ? { sourceTitle: cl.title, href: `/cls/${cl.publicId}#comment-${encodeURIComponent(sourceId)}` }
-        : { sourceTitle: sourceId, href: "/cls" };
+      if (comment) {
+        const cl = await findDocumentCL(database, String(comment.clNumber));
+        return cl
+          ? { sourceTitle: cl.title, href: `/cls/${cl.publicId}#comment-${encodeURIComponent(sourceId)}` }
+          : { sourceTitle: sourceId, href: "/cls" };
+      }
+      const colonIndex = sourceId.indexOf(":");
+      if (colonIndex > 0 && colonIndex < sourceId.length - 1) {
+        const clRef = sourceId.slice(0, colonIndex);
+        const commentId = sourceId.slice(colonIndex + 1);
+        const cl = await findDocumentCL(database, clRef);
+        if (cl) {
+          return { sourceTitle: cl.title, href: `/cls/${cl.publicId}#comment-${encodeURIComponent(commentId)}` };
+        }
+      }
+      return { sourceTitle: sourceId, href: "/cls" };
     }
     case megaContentContainerTypes.DOC_COMMENT: {
       const [comment] = await database
@@ -604,12 +708,20 @@ async function backlinkTargetIds(
       return [id];
     }
     case "issue": {
-      const number = Number(id);
-      const [row] = Number.isFinite(number)
-        ? await database.select({ number: megaIssues.number }).from(megaIssues).where(eq(megaIssues.number, number)).limit(1)
+      const trimmed = id.trim().replace(/^#/, "");
+      const [row] = trimmed
+        ? await database
+            .select({ id: megaIssues.id, number: megaIssues.number, publicId: megaIssues.publicId })
+            .from(megaIssues)
+            .where(or(
+              isLegacyCLNumber(trimmed) ? eq(megaIssues.number, Number(trimmed)) : undefined,
+              isCLPublicId(trimmed) ? eq(megaIssues.publicId, trimmed) : undefined,
+              eq(megaIssues.id, trimmed),
+            ))
+            .limit(1)
         : [];
       if (!row) throw new MegaNotFoundError("Issue", id);
-      return [id];
+      return [...new Set([String(row.number), row.publicId, row.id])];
     }
     case "cl": {
       const cl = await findDocumentCL(database, id);
@@ -839,7 +951,7 @@ export async function listDocBacklinks(
 function bodyPlainText(editorStateJSON: string): string {
   try {
     const parsed = JSON.parse(editorStateJSON) as { root?: LexicalWalkNode };
-    return collectPlainText(parsed.root ?? {}).toLowerCase();
+    return collectPlainText(parsed.root ?? {}, "document").toLowerCase();
   } catch {
     return "";
   }
@@ -852,12 +964,23 @@ export async function listDocUnlinked(
   docBody: string,
   docId: string,
   actorUserId: string | null | undefined,
+  options?: TitleIndexOptions,
 ): Promise<{ items: UnlinkedItem[] }> {
   const plain = bodyPlainText(docBody);
-  const { entries, clRows } = await readTitleIndex(database, acl, actorUserId);
+  const { entries, clRows } = await readTitleIndex(database, acl, actorUserId, options);
   const clAliases = new Map<string, string>();
   for (const cl of clRows) {
     for (const ref of documentCLReferences(cl)) clAliases.set(ref, cl.publicId);
+  }
+  if (options?.liveCls) {
+    for (const live of options.liveCls) {
+      clAliases.set(live.publicId, live.publicId);
+      if (live.number !== undefined) clAliases.set(String(live.number), live.publicId);
+      if (live.link) {
+        clAliases.set(live.link, live.publicId);
+        clAliases.set(`cl_m2_${live.link}`, live.publicId);
+      }
+    }
   }
 
   const linkedTargetIds = new Set<string>();

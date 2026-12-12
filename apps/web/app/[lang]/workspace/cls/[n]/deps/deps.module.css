@@ -1,0 +1,213 @@
+.page {
+  container-type: inline-size;
+  color: var(--mega-text);
+  font-size: var(--mega-density-font-size);
+  line-height: 1.55;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.detailsGrid > * {
+  min-width: 0;
+}
+
+.rowList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  padding: 9px 16px;
+}
+
+.rowList > * + * {
+  border-top: 1px solid var(--mega-border);
+}
+
+.changeText,
+.idLink {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.symbolName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mega-font-mono);
+  font-size: var(--mega-control-font-size);
+  font-weight: 550;
+}
+
+.symbolMeta,
+.trailing {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.titleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  list-style: none;
+  color: var(--mega-muted);
+  font-size: var(--mega-control-font-size);
+  line-height: 1.4;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendSwatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--swatch, var(--mega-muted));
+}
+
+.legendItem[data-kind="upstream"] { --swatch: var(--mega-merged); }
+.legendItem[data-kind="this"] { --swatch: var(--mega-accent); }
+.legendItem[data-kind="downstream"] { --swatch: var(--mega-success); }
+
+.canvasWrap {
+  position: relative;
+  min-width: 0;
+  background: var(--mega-subtle);
+}
+
+.columnHeaders {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 4;
+  padding: 8px 24px;
+}
+
+.columnLabel {
+  max-width: 38%;
+  color: var(--mega-muted);
+  font-size: var(--mega-control-font-size);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.columnLabel:last-child { text-align: end; }
+
+.columnThis {
+  color: var(--mega-active-fg);
+  text-align: center;
+}
+
+.flowContainer {
+  height: 320px;
+}
+
+.flowContainer :global(.react-flow) {
+  background: var(--mega-subtle);
+}
+
+.summaryBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--mega-border);
+  color: var(--mega-muted);
+  font-size: var(--mega-control-font-size);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.node {
+  --node-color: var(--mega-success);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding-inline: 6px;
+  border: 1.5px solid var(--node-color);
+  border-radius: calc(var(--mega-radius-md) * 2);
+  background: var(--mega-bg);
+  color: var(--mega-text);
+}
+
+.node[data-kind="upstream"] { --node-color: var(--mega-merged); }
+.node[data-kind="downstream"] { --node-color: var(--mega-success); }
+
+.node[data-kind="this"] {
+  --node-color: var(--mega-accent);
+  border-width: 2px;
+  background: var(--mega-accent);
+  color: var(--mega-accent-foreground);
+}
+
+.nodeLabel {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--mega-control-font-size);
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nodeMeta {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mega-font-mono);
+  font-size: calc(var(--mega-control-font-size) - 2px);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node[data-kind="this"] .nodeMeta { color: inherit; }
+.node:not([data-kind="this"]) .nodeMeta { color: var(--mega-muted); }
+
+.node :global(.react-flow__handle) {
+  opacity: 0;
+}
+
+@container (max-width: 46rem) {
+  .detailsGrid { grid-template-columns: minmax(0, 1fr); }
+  .columnHeaders { padding-inline: 12px; }
+}

@@ -73,10 +73,22 @@ function displayTitle(ref: RefNodeValue, titleById?: Readonly<Record<string, str
   return ref.targetTitle
 }
 
+function wrapWikilinkBrackets(title: string): string {
+  if (title.startsWith('[[') && title.endsWith(']]') && title.indexOf(']]', 2) === title.length - 2) {
+    return title
+  }
+  return `[[${title}]]`
+}
+
 function referenceText(ref: RefNodeValue, title: string): string {
   if (ref.kind === 'user') return title.startsWith('@') ? title : `@${title}`
-  if (ref.kind === 'doc' && ref.notation === 'tag' && ref.tagPrefix === 'inline') return `#${title}`
-  return ref.kind === 'doc' && ref.notation !== 'tag' ? `[[${title}]]` : title
+  if (ref.kind === 'doc' && ref.notation === 'tag') {
+    return ref.tagPrefix === 'inline' ? `#${title}` : title
+  }
+  if (ref.kind === 'doc' || ref.kind === 'issue' || ref.kind === 'cl') {
+    return wrapWikilinkBrackets(title)
+  }
+  return title
 }
 
 /** Pure export contract for headless tests and server/UI rendering alike (CE-40). */
@@ -96,9 +108,9 @@ export function refExportContract(
       tagName: 'button',
       megaContent: 'ref-unresolved',
       kind: ref.kind,
-      text: ref.kind === 'doc' && ref.notation === 'tag'
-        ? referenceText(ref, title)
-        : options.createLabel ? options.createLabel.replace('{title}', title) : `[[${title}]]`,
+      text: ref.kind === 'doc' && ref.notation !== 'tag' && options.createLabel
+        ? options.createLabel.replace('{title}', title)
+        : referenceText(ref, title),
     }
   }
   const href = resolvedHref(ref, options.workspaceBase)

@@ -6,7 +6,8 @@
 //   (empty array when link is unset; 404 when CL number missing).
 
 import { eq } from "drizzle-orm";
-import { getDb, megaClLinks, megaCls } from "@megaui/database";
+import { parseRefs } from "@megaui/core";
+import { getDb, megaClLinks, megaCls, megaContentContainerTypes } from "@megaui/database";
 import {
   diffNewMentionedUsers,
   fetchClCommits,
@@ -14,6 +15,7 @@ import {
   MegaBadRequestError,
   MegaUnauthorizedError,
   normalizeCLDescriptionJson,
+  normalizeCommentBodyJson,
   notifyMentionedUsers,
   resolveCLNumber,
   resolveMentionedUsers,
@@ -26,7 +28,7 @@ import {
 import { isOrion2Configured } from "@megaui/engine/services/orion2";
 import { z } from "zod";
 
-import { getClsDomain, getNotificationsDomain } from "@/lib/engine";
+import { getClsDomain, getDocsDomain, getNotificationsDomain } from "@/lib/engine";
 import { resolveWebActor } from "@/lib/enterprise-session";
 import { listWorkspaceCLs } from "../cl-list";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
@@ -48,6 +50,92 @@ import {
   readJsonQuery,
   segmentText,
 } from "./shared";
+
+type LexicalJsonNode = Record<string, unknown> & {
+  type?: unknown;
+  text?: unknown;
+  format?: unknown;
+  children?: unknown;
+};
+
+const INLINE_CODE_FORMAT = 16;
+
+function promotePlainRefsInLexicalNode(node: LexicalJsonNode): LexicalJsonNode[] {
+  const type = typeof node.type === "string" ? node.type : "";
+  if (
+    type === "mega-code-block" ||
+    type === "mega-ref" ||
+    type === "mega-block-ref" ||
+    type === "mega-embed"
+  ) {
+    return [node];
+  }
+  if (type === "text" && typeof node.text === "string") {
+    const format = typeof node.format === "number" ? node.format : 0;
+    if ((format & INLINE_CODE_FORMAT) !== 0) return [node];
+    const tokens = parseRefs(node.text);
+    if (!tokens.some((token) => token.kind === "cl" || token.kind === "issue")) {
+      return [node];
+    }
+    return tokens.map((token) => {
+      if (token.kind === "cl") {
+        return {
+          type: "mega-ref",
+          version: 1,
+          ref: {
+            kind: "cl",
+            targetId: token.publicId ?? String(token.number),
+            targetTitle: token.raw,
+          },
+        };
+      }
+      if (token.kind === "issue") {
+        return {
+          type: "mega-ref",
+          version: 1,
+          ref: {
+            kind: "issue",
+            targetId: String(token.number),
+            targetTitle: token.raw,
+          },
+        };
+      }
+      return { ...node, text: token.raw };
+    });
+  }
+  if (!Array.isArray(node.children)) return [node];
+  const nextChildren: unknown[] = [];
+  for (const child of node.children) {
+    if (child && typeof child === "object" && !Array.isArray(child)) {
+      nextChildren.push(...promotePlainRefsInLexicalNode(child as LexicalJsonNode));
+    } else {
+      nextChildren.push(child);
+    }
+  }
+  return [{ ...node, children: nextChildren }];
+}
+
+function buildClLinkIndexBodyJson(rawBody: string, rawBodyJson?: string): string {
+  const trimmedJson = rawBodyJson?.trim();
+  if (trimmedJson) {
+    try {
+      const parsed = JSON.parse(trimmedJson) as { root?: unknown };
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        parsed.root &&
+        typeof parsed.root === "object" &&
+        Array.isArray((parsed.root as { children?: unknown }).children)
+      ) {
+        const [promotedRoot] = promotePlainRefsInLexicalNode(parsed.root as LexicalJsonNode);
+        return JSON.stringify({ root: promotedRoot });
+      }
+    } catch {
+      // Fall back to plain-text ref extraction below.
+    }
+  }
+  return normalizeCommentBodyJson(rawBody);
+}
 
 async function dispatchClsGet(context: MegaDispatchContext): Promise<unknown> {
   const { segments, searchParams, headers } = context;
@@ -215,6 +303,15 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
         actorUserId,
       });
       try {
+        await getDocsDomain().linksRepo.rebuildForSource(
+          megaContentContainerTypes.CL_COMMENT,
+          `${number}:${comment.id}`,
+          buildClLinkIndexBodyJson(parsed.body, parsed.bodyJson),
+        );
+      } catch {
+        // Best-effort link indexing in live mega2 mode.
+      }
+      try {
         const mentioned = await resolveMentionedUsers(database, {
           body: parsed.body,
           bodyJson: parsed.bodyJson,
@@ -259,6 +356,24 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
     const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
     const previousDescription = await cls.getCLDescription(number).catch(() => null);
     const saved = await cls.saveCLDescription(number, parsed.body, actorUserId);
+    if (parsed.bodyJson?.trim()) {
+      try {
+        const [clRow] = await database
+          .select({ id: megaCls.id })
+          .from(megaCls)
+          .where(eq(megaCls.number, number))
+          .limit(1);
+        if (clRow) {
+          await getDocsDomain().linksRepo.rebuildForSource(
+            megaContentContainerTypes.CL,
+            clRow.id,
+            buildClLinkIndexBodyJson(parsed.body, parsed.bodyJson),
+          );
+        }
+      } catch {
+        // Best-effort supplemental link indexing from Lexical bodyJson.
+      }
+    }
     try {
       const added = await diffNewMentionedUsers(database, {
         previousBody: previousDescription?.body,
@@ -366,6 +481,17 @@ async function dispatchClsPost(context: MegaDispatchContext): Promise<unknown> {
   if (segments[0] === "cls" && segments[2] === "comments" && segments.length === 3) {
     const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
     const created = await cls.addCLComment(number, parsed.body, actorUserId);
+    if (parsed.bodyJson?.trim()) {
+      try {
+        await getDocsDomain().linksRepo.rebuildForSource(
+          megaContentContainerTypes.CL_COMMENT,
+          created.id,
+          buildClLinkIndexBodyJson(parsed.body, parsed.bodyJson),
+        );
+      } catch {
+        // Best-effort supplemental link indexing from Lexical bodyJson.
+      }
+    }
     try {
       const mentioned = await resolveMentionedUsers(database, {
         body: parsed.body,

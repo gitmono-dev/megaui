@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import type { DocRefNotation, RefNodeKind } from "@megaui/content";
+import type { DocRefNotation, RefNodeKind, RefNodeValue } from "@megaui/content";
+
+export const DocReferenceTitles = React.createContext<ReadonlyMap<string, string> | undefined>(undefined);
+
+export function useDocReferenceTitle(ref: RefNodeValue): RefNodeValue {
+  const titles = React.useContext(DocReferenceTitles);
+  const title = ref.kind === "doc" && ref.targetId ? titles?.get(ref.targetId) : undefined;
+  return title && title !== ref.targetTitle ? { ...ref, targetTitle: title } : ref;
+}
 
 export interface RefChipContract {
   readonly href?: string;
@@ -11,12 +19,18 @@ export interface RefChipContract {
   readonly text: string;
 }
 
-function wikilinkTitle(contract: RefChipContract): string | null {
-  if (contract.kind !== "doc" || !contract.text.startsWith("[[") || !contract.text.endsWith("]]")) return null;
+function isBracketedRefKind(kind: RefNodeKind): boolean {
+  return kind === "doc" || kind === "issue" || kind === "cl";
+}
+
+function wikilinkTitle(contract: RefChipContract, notation?: DocRefNotation): string | null {
+  if (contract.kind === "doc" && notation === "tag") return null;
+  if (!isBracketedRefKind(contract.kind)) return null;
+  if (!contract.text.startsWith("[[") || !contract.text.endsWith("]]")) return null;
   return contract.text.slice(2, -2);
 }
 
-/** Keeps literal page brackets in document text while limiting link styling to the page title. */
+/** Keeps literal page/entity brackets in document text while limiting link styling to the target title. */
 export function ReferenceChip({
   contract,
   nodeKey,
@@ -28,7 +42,7 @@ export function ReferenceChip({
   readonly refTitle?: string;
   readonly notation?: DocRefNotation;
 }): React.JSX.Element {
-  const title = wikilinkTitle(contract);
+  const title = wikilinkTitle(contract, notation);
   const props: Record<string, unknown> = {
     "data-mega-content": contract.megaContent,
     "data-ref-kind": contract.kind,

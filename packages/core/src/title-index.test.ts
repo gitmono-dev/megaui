@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildTitleIndex, searchTitleIndex, type TitleIndexEntry } from './title-index'
+import {
+  buildTitleIndex,
+  rankTitleIndexCandidates,
+  searchTitleIndex,
+  type TitleIndexEntry,
+} from './title-index'
 
 describe('buildTitleIndex', () => {
   it('returns an empty index for an empty source (空树)', () => {
@@ -68,5 +73,64 @@ describe('searchTitleIndex', () => {
 
   it('trims whitespace-only queries down to "match everything"', () => {
     expect(searchTitleIndex(entries, '   ')).toEqual(entries)
+  })
+
+  it('includes CL aliases (number, mega2 link, legacy codes) and matches !queries', () => {
+    const index = buildTitleIndex({
+      issues: [{ number: 7, publicId: 'IssPubId0007', title: 'Bug' }],
+      cls: [
+        {
+          publicId: 'xOtAzdrbtNuP',
+          title: 'Add libra support',
+          number: 12,
+          link: 'TCVYVMMP',
+          legacyPublicId: 'xOtAzdrbtN-P',
+          underscorePublicId: 'xOtAzdrbtN_P',
+        },
+      ],
+    })
+    expect(index[0]).toEqual({
+      kind: 'issue',
+      targetTitle: 'Bug',
+      targetId: '7',
+      detail: '#7',
+      aliases: ['IssPubId0007'],
+    })
+    expect(index[1]).toEqual({
+      kind: 'cl',
+      targetTitle: 'Add libra support',
+      targetId: 'xOtAzdrbtNuP',
+      detail: 'xOtAzdrbtNuP',
+      aliases: ['12', '!12', 'TCVYVMMP', 'xOtAzdrbtN-P', 'xOtAzdrbtN_P'],
+    })
+
+    expect(searchTitleIndex(index, 'TCVYVMMP')).toEqual([index[1]])
+    expect(searchTitleIndex(index, '!TCVY')).toEqual([index[1]])
+    expect(searchTitleIndex(index, '!12')).toEqual([index[1]])
+    expect(searchTitleIndex(index, '12')).toEqual([index[1]])
+    expect(searchTitleIndex(index, '!libra')).toEqual([index[1]])
+    expect(searchTitleIndex(index, 'xotazdrbtn-p')).toEqual([index[1]])
+    expect(searchTitleIndex(index, 'isspubid0007')).toEqual([index[0]])
+    expect(searchTitleIndex(index, '#IssPub')).toEqual([index[0]])
+  })
+
+  it('ranks prefix and alias matches ahead of substring matches', () => {
+    const candidates: TitleIndexEntry[] = [
+      { kind: 'doc', targetTitle: 'Using TCVYVMMP in prod', targetId: 'doc-2' },
+      {
+        kind: 'cl',
+        targetTitle: 'Add libra support',
+        targetId: 'xOtAzdrbtNuP',
+        detail: 'xOtAzdrbtNuP',
+        aliases: ['12', '!12', 'TCVYVMMP'],
+      },
+    ]
+    expect(rankTitleIndexCandidates(candidates, 'tcvy').map((entry) => entry.targetId)).toEqual([
+      'xOtAzdrbtNuP',
+      'doc-2',
+    ])
+    expect(rankTitleIndexCandidates(candidates, '!libra').map((entry) => entry.targetId)).toEqual([
+      'xOtAzdrbtNuP',
+    ])
   })
 })

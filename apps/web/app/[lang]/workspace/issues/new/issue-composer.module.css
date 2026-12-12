@@ -1,6 +1,10 @@
 .page {
-  margin: 0 auto;
-  max-width: 1120px;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 100%;
+  min-width: 0;
   padding: var(--mega-page-gutter);
   width: 100%;
 }
@@ -43,11 +47,14 @@
 }
 
 .form {
-  align-items: start;
+  align-items: stretch;
   column-gap: clamp(24px, 3vw, 40px);
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 280px);
+  grid-template-rows: minmax(0, 1fr);
   row-gap: 12px;
+  width: 100%;
 }
 
 .mainColumn {
@@ -55,6 +62,7 @@
   flex-direction: column;
   gap: 14px;
   grid-column: 1;
+  min-height: 100%;
   min-width: 0;
 }
 
@@ -62,6 +70,12 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+}
+
+.descriptionGroup {
+  flex: 1 0 auto;
+  min-height: 0;
 }
 
 .fieldLabel {
@@ -170,7 +184,9 @@
   border: 1px solid var(--mega-border);
   border-radius: 6px;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
+  min-width: 0;
   overflow: hidden;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
@@ -181,8 +197,26 @@
 }
 
 .editorSurface {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   min-height: clamp(14rem, 34vh, 26rem);
+  min-width: 0;
   padding: 12px 14px;
+}
+
+.editorSurface > [data-mega-content="outliner"],
+.editorSurface [data-mega-content="editor"],
+.editorSurface [data-mega-content="editor"] > div:has(> [data-mega-content="content-editable"]) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.editorSurface [data-mega-content="content-editable"] {
+  flex: 1 0 auto;
 }
 
 .attachment {
@@ -310,7 +344,7 @@
 .sidebar {
   font-size: 13px;
   grid-column: 2;
-  grid-row: 1 / span 3;
+  grid-row: 1;
   min-width: 0;
 }
 
@@ -598,8 +632,21 @@
 
 @media (max-width: 800px) {
   .form {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
   }
+
+  .mainColumn {
+    min-height: 0;
+  }
+
+  .descriptionGroup,
+  .editor,
+  .editorSurface {
+    flex: none;
+  }
+
   .sidebar {
     grid-column: 1;
     grid-row: auto;

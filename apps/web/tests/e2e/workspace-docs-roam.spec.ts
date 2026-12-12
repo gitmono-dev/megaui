@@ -17,8 +17,8 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(page.locator('[data-mega-docs="page-write"]')).toBeVisible();
     await expect(page.locator('[data-mega-docs="editor"]')).toBeVisible({ timeout: 20_000 });
 
-    const hint = page.locator('[data-mega-docs="empty-block-hint"]');
-    const blocks = page.locator('[data-mega-content="outliner"] [data-mega-block]');
+    const hint = page.locator('[data-mega-docs="editor"] [data-mega-docs="empty-block-hint"]');
+    const blocks = page.locator('[data-mega-docs="editor"] [data-mega-block]');
     await expect(hint).toBeVisible();
     await expect(page.locator('[data-mega-docs="empty-body"]')).toHaveCount(0);
     await expect(blocks).toHaveCount(1);
@@ -125,7 +125,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
       await page.goto(`/${lang}/workspace/docs/${docId}`);
       const editable = page.locator('[data-mega-docs="editor"] [contenteditable="true"]').first();
       await editable.click();
-      const block = page.locator('[data-mega-content="outliner"] [data-mega-block]').first();
+      const block = page.locator('[data-mega-docs="editor"] [data-mega-block]').first();
       const blockId = await block.getAttribute("data-block-id");
       expect(blockId).toBeTruthy();
       for (let index = 0; index < names.length; index += 1) {
@@ -143,7 +143,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     const docId = "doc_roam_quick_todo";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
-    const hint = page.locator('[data-mega-docs="empty-block-hint"]');
+    const hint = page.locator('[data-mega-docs="editor"] [data-mega-docs="empty-block-hint"]');
     await expect(hint).toBeVisible();
     const editable = page.locator('[data-mega-docs="editor"] [contenteditable="true"]').first();
     await editable.click();
@@ -172,31 +172,50 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(checkbox).toHaveAttribute("data-mega-content", "todo-check");
     await expect(checkbox).toHaveAttribute("aria-pressed", "false");
     const todoVisuals = await todo.evaluate((block) => {
-      const checkboxElement = document.querySelector<HTMLElement>('[data-mega-content="todo-check"]');
+      const checkboxElement = block.closest('[data-mega-content="outliner"]')
+        ?.querySelector<HTMLElement>('[data-mega-content="todo-overlay"] [data-mega-content="todo-check"]');
       if (!checkboxElement) throw new Error("Expected the TODO checkbox");
       const checkboxStyles = getComputedStyle(checkboxElement);
       const checkboxRect = checkboxElement.getBoundingClientRect();
       const blockRect = block.getBoundingClientRect();
       const bullet = getComputedStyle(block, "::before");
       return {
+        bulletBackgroundColor: bullet.backgroundColor,
         bulletDisplay: bullet.display,
+        bulletHeight: Number.parseFloat(bullet.height),
         bulletLeft: Number.parseFloat(bullet.left),
         bulletWidth: Number.parseFloat(bullet.width),
+        checkboxBorderWidth: Number.parseFloat(checkboxStyles.borderTopWidth),
         checkboxHeight: checkboxStyles.height,
         checkboxOffset: checkboxRect.left - blockRect.left,
         checkboxWidth: checkboxStyles.width,
+        paddingLeft: Number.parseFloat(getComputedStyle(block).paddingLeft),
         centerDelta: Math.abs(
           checkboxRect.top + checkboxRect.height / 2 - (blockRect.top + blockRect.height / 2),
         ),
       };
     });
-    expect(todoVisuals).toMatchObject({ checkboxHeight: "14px", checkboxWidth: "14px", bulletDisplay: "block" });
-    expect(Math.abs(todoVisuals.checkboxOffset - todoVisuals.bulletLeft)).toBeLessThanOrEqual(1);
+    expect(todoVisuals).toMatchObject({
+      bulletDisplay: "block",
+      bulletWidth: 5,
+      bulletHeight: 5,
+      checkboxHeight: "14px",
+      checkboxWidth: "14px",
+    });
+    expect(todoVisuals.bulletBackgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(todoVisuals.checkboxBorderWidth).toBeGreaterThanOrEqual(1);
+    expect(todoVisuals.checkboxOffset).toBeGreaterThanOrEqual(todoVisuals.bulletLeft + todoVisuals.bulletWidth + 4);
+    expect(todoVisuals.paddingLeft).toBeGreaterThanOrEqual(todoVisuals.checkboxOffset + 14 + 4);
     expect(todoVisuals.centerDelta).toBeLessThanOrEqual(1);
     await checkbox.focus();
     await page.keyboard.press("Space");
     await expect(page.getByRole("button", { name: "Mark TODO incomplete" })).toHaveAttribute("aria-pressed", "true");
     await expect(todo).toHaveAttribute("data-todo-checked", "true");
+    const checkedBullet = await todo.evaluate((block) => {
+      const bullet = getComputedStyle(block, "::before");
+      return { bulletDisplay: bullet.display, bulletWidth: Number.parseFloat(bullet.width) };
+    });
+    expect(checkedBullet).toEqual({ bulletDisplay: "block", bulletWidth: 5 });
   });
 
   test("Backspace at the start of a TODO removes its checkbox and keeps the block text", async ({ page }) => {
@@ -209,7 +228,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(page.locator('[data-mega-content="quick-command-option"]').first()).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
 
-    const blocks = page.locator('[data-mega-content="outliner"] [data-mega-block]');
+    const blocks = page.locator('[data-mega-docs="editor"] [data-mega-block]');
     await expect(blocks.first()).toHaveAttribute("data-mega-block", "todo");
     await page.keyboard.press("Backspace");
     await expect(blocks.first()).toHaveAttribute("data-mega-block", "text");
@@ -286,7 +305,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
 
-    const block = page.locator('[data-mega-content="outliner"] [data-mega-block]').first();
+    const block = page.locator('[data-mega-docs="editor"] [data-mega-block]').first();
     const blockId = await block.getAttribute("data-block-id");
     expect(blockId).toBeTruthy();
     await block.click({ button: "right" });
@@ -370,6 +389,24 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await expect(panel).toHaveCount(0);
   });
 
+  test("renamed pages use the current title in the writer but keep historical snapshot text", async ({ page }) => {
+    const docId = "doc_roam_renamed";
+    const body = JSON.parse(lexicalDocumentWithText("Before"));
+    body.root.children[0].children = [
+      { type: "mega-ref", version: 1, ref: { kind: "doc", targetId: "doc_planning", targetTitle: "Before" } },
+      { type: "mega-ref", version: 1, ref: { kind: "doc", targetId: "doc_planning", targetTitle: "Planning" } },
+    ];
+    await stubWorkspace(page, docId, JSON.stringify(body));
+    await page.goto(`/en/workspace/docs/${docId}`);
+    const refs = page.locator('a[data-ref-kind="doc"][href$="/docs/doc_planning"]');
+    await expect(refs).toHaveText(["Planning", "Planning"]);
+    await expect(page.locator('[data-mega-docs="rename-entry"]')).toBeVisible();
+    await expect(page.locator('[data-mega-docs="toc"]')).toContainText(/1 version\b/);
+    await page.goto(`/en/workspace/docs/${docId}?v=1`);
+    await expect(refs).toHaveText(["Before", "Planning"]);
+    await expect(page.locator('[data-mega-docs="rename-entry"], [data-mega-docs="delete-entry"]')).toHaveCount(0);
+  });
+
   test("a cited block shows its readable reference count and sources", async ({ page }) => {
     const docId = "doc_roam_reference_count";
     await stubWorkspace(page, docId, lexicalDocumentWithBlockTree());
@@ -379,7 +416,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
       body: JSON.stringify({ data: { items: [{ sourceType: "doc", sourceId: "source-1", sourceTitle: "Source document", contextSummary: "Referenced the block", href: "/docs/source-1", targetBlockId: "roam-focus-block" }] } }),
     }));
     await page.goto(`/en/workspace/docs/${docId}`);
-    const badge = page.getByRole("button", { name: "1 references" });
+    const badge = page.getByRole("button", { name: "1 reference", exact: true });
     await expect(badge).toBeVisible();
     await badge.click();
     const panel = page.getByRole("complementary", { name: "Block sidebar" });
@@ -391,7 +428,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     const docId = "doc_roam_table";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
-    const block = page.locator('[data-mega-content="outliner"] [data-mega-block]').first();
+    const block = page.locator('[data-mega-docs="editor"] [data-mega-block]').first();
     await block.click();
     await page.keyboard.type("/table");
     await page.getByRole("option", { name: "Table" }).click();
@@ -434,7 +471,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     const docId = "doc_roam_empty_table_cells";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
-    await page.locator('[data-mega-content="outliner"] [data-mega-block]').first().click();
+    await page.locator('[data-mega-docs="editor"] [data-mega-block]').first().click();
     await page.keyboard.type("/table");
     await page.getByRole("option", { name: "Table" }).click();
     for (const row of [1, 2]) {
@@ -500,7 +537,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     const docId = "doc_roam_image_url";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
-    const block = page.locator('[data-mega-content="outliner"] [data-mega-block]').first();
+    const block = page.locator('[data-mega-docs="editor"] [data-mega-block]').first();
     await block.click();
     await page.keyboard.type("/image");
     await page.getByRole("option", { name: "Image" }).click();
@@ -508,8 +545,8 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await dialog.getByLabel("Image URL").fill("https://example.com/chart.png");
     await dialog.getByLabel("Description").fill("Chart");
     await dialog.getByRole("button", { name: "Insert" }).click();
-    await expect(page.locator('[data-mega-content="editor"] img[alt="Chart"]')).toHaveAttribute("src", "https://example.com/chart.png");
-    const blocks = page.locator('[data-mega-content="outliner"] [data-mega-block]');
+    await expect(page.locator('[data-mega-docs="editor"] img[alt="Chart"]')).toHaveAttribute("src", "https://example.com/chart.png");
+    const blocks = page.locator('[data-mega-docs="editor"] [data-mega-block]');
     await expect(blocks).toHaveCount(2);
     await expect(page.locator('[data-mega-docs="editor"] [contenteditable="true"]').first()).toBeFocused();
     await page.keyboard.type("After image");
@@ -541,7 +578,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     const docId = "doc_roam_image_upload";
     await stubWorkspace(page, docId);
     await page.goto(`/en/workspace/docs/${docId}`);
-    await page.locator('[data-mega-content="outliner"] [data-mega-block]').first().click();
+    await page.locator('[data-mega-docs="editor"] [data-mega-block]').first().click();
     await page.keyboard.type("/image");
     await page.getByRole("option", { name: "Image" }).click();
     const dialog = page.getByRole("dialog", { name: "Insert image" });
@@ -550,11 +587,11 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
       mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64"),
     });
-    const image = page.locator('[data-mega-content="editor"] img[alt="pixel.png"]');
+    const image = page.locator('[data-mega-docs="editor"] img[alt="pixel.png"]');
     await expect(image).toHaveAttribute("src", /\/attachments\/.*\.png$/);
     await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
     await page.keyboard.type("After upload");
-    await expect(page.locator('[data-mega-content="outliner"] [data-mega-block]').nth(1)).toContainText("After upload");
+    await expect(page.locator('[data-mega-docs="editor"] [data-mega-block]').nth(1)).toContainText("After upload");
   });
 
   test("[[Title]] keeps neutral brackets and a colored page title that creates and navigates when clicked", async ({ page }) => {

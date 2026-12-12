@@ -4,12 +4,13 @@ import type { Doc } from "@megaui/core";
 import { ShellAvatar } from "@megaui/ui/shell";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
+import { docCountLabel, type DocCountLabel } from "./doc-count";
 import { DocsIcon } from "./docs-icons";
 import { previewLines } from "./docs-filter";
 import { RelativeTime } from "./relative-time";
 
 export interface DocCardLabels {
-  commentsAriaLabel: string;
+  commentsAriaLabel: DocCountLabel;
   deleteAriaLabel?: string;
   starAriaLabel: string;
   unstarAriaLabel: string;
@@ -220,7 +221,7 @@ export function DocCard({ doc, labels, locale, now, onDelete, onOpen, onToggleSt
           {doc.author.displayName}
         </span>
         <span
-          aria-label={labels.commentsAriaLabel.replace("{count}", String(doc.commentCount))}
+          aria-label={docCountLabel(labels.commentsAriaLabel, doc.commentCount)}
           role="img"
           style={{
             alignItems: "center",

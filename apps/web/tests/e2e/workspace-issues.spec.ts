@@ -567,7 +567,7 @@ test.describe("workspace issues (WA-11)", () => {
   test("detail timeline comments reactions body", async ({ page }) => {
     await stubIssuesApis(page);
     await page.goto("/en/workspace/issues/7");
-    await expect(page.locator('[data-mega-issues="detail-title"]')).toContainText("#7");
+    await expect(page.locator('[data-mega-issues="detail-title"]')).toHaveText(SAMPLE_ISSUE.title);
     await expect(page.locator('[data-mega-issues="body-text"]')).toContainText("Reproduce with stub BFF");
     await expect(page.locator('[data-mega-issues="issue-reactions"]')).toContainText("👍");
     await expect(page.locator('[data-mega-issues="comment"]')).toContainText("Looks reproducible");

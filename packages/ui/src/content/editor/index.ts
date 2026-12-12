@@ -1,6 +1,7 @@
 /** UI-06 public surface for `@megaui/ui/content/editor` (megaui-only barrel, no upstream file). */
 
 export { MegaContentEditor, type MegaContentEditorProps } from "./editor";
+export { DocReferenceTitles } from "../ref-chip";
 export { EditorMirrorPlugin } from "./plugins/editor-mirror";
 export { DocumentEmptyStatePlugin, type DocumentEmptyStatePluginProps } from "./plugins/document-empty-state";
 export { TrailingMediaBlockPlugin } from "./plugins/trailing-media-block";

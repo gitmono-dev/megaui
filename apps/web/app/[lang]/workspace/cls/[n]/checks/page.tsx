@@ -3,16 +3,28 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Clock, MinusCircle, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { CIStatus } from "@megaui/core";
 import { MegaApiError, megaFetch, megaGet, megaQueryKeys } from "@megaui/ui/query";
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-loading";
 import { useTranslation } from "@/hooks/use-translation";
 import { useCurrentCL } from "../cl-route";
 import { BuildLogViewer } from "./components/build-log-viewer";
+
+import shared from "../cl-subpage.module.css";
+import styles from "./checks.module.css";
+
+const statusIcons = {
+  passing: CheckCircle2,
+  failing: XCircle,
+  running: Clock,
+  queued: Clock,
+  skipped: MinusCircle,
+  empty: MinusCircle,
+};
 
 interface OrionTaskSummary {
   readonly task_id: string;
@@ -271,7 +283,7 @@ export default function CLChecksPage() {
 
   if (checksQuery.isPending) {
     return (
-      <section aria-busy="true" data-mega-cls="checks">
+      <section className={shared.stack} aria-busy="true" data-mega-cls="checks">
         <WorkspaceLoading label={checksText.loading} />
       </section>
     );
@@ -279,9 +291,9 @@ export default function CLChecksPage() {
 
   if (checksQuery.isError) {
     return (
-      <section data-mega-cls="checks">
-        <div role="alert" style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8] }}>
-          <p style={{ margin: 0 }}>{checksText.error}</p>
+      <section className={shared.stack} data-mega-cls="checks">
+        <div className={shared.errorBar} role="alert">
+          <span>{checksText.error}</span>
           <button data-mega-cls="retry" onClick={() => void checksQuery.refetch()} type="button">
             {checksText.retry}
           </button>
@@ -306,67 +318,35 @@ export default function CLChecksPage() {
   const anyActionPending =
     triggerMutation.isPending || retryMutation.isPending || cancelMutation.isPending;
 
+  const StatusIcon = statusIcons[status];
+
   return (
-    <section data-mega-cls="checks" style={{ display: "grid", gap: `calc(${MEGA_SPACING_TOKENS[8]} * 2)` }}>
-      <header
-        data-mega-cls="checks-hero"
-        data-status={status}
-        style={{
-          border: `1px solid ${MEGA_TOKENS.border}`,
-          borderRadius: MEGA_RADIUS_TOKENS.md,
-          padding: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
-        }}
-      >
-        <h2 style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>
-          {heroTitle(status, checksText.hero)}
-        </h2>
-        {view.checks.length === 0 ? (
-          <p data-mega-cls="checks-empty" style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[6]} 0 0` }}>
-            {checksText.hero.summary
-              .replace("{ok}", "0")
-              .replace("{total}", "0")
-              .replace("{skipped}", "0")
-              .replace("{duration}", "—")}
-          </p>
-        ) : (
-          <p style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[6]} 0 0` }}>
-            {checksText.hero.summary
-              .replace("{ok}", String(ok))
-              .replace("{total}", String(view.checks.length))
-              .replace("{skipped}", String(skipped))
-              .replace("{duration}", formatDuration(totalDuration))}
-          </p>
-        )}
-        <p style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[6]} 0 0` }}>
+    <section className={shared.stack} data-mega-cls="checks">
+      <header className={shared.panel} data-mega-cls="checks-hero" data-status={status}>
+        <div className={styles.heroTop}>
+          <span className={styles.icon}><StatusIcon aria-hidden="true" size={18} /></span>
+          <div>
+            <h2>{heroTitle(status, checksText.hero)}</h2>
+            <p className={styles.summary} data-mega-cls={view.checks.length === 0 ? "checks-empty" : undefined}>
+              {checksText.hero.summary
+                .replace("{ok}", String(ok))
+                .replace("{total}", String(view.checks.length))
+                .replace("{skipped}", String(skipped))
+                .replace("{duration}", status === "empty" ? "—" : formatDuration(totalDuration))}
+            </p>
+          </div>
+        </div>
+        <p className={styles.runner}>
           {checksText.hero.kvRunner}: {view.runner || "—"}
           {view.queuedAt ? ` · ${checksText.hero.kvQueued}: ${view.queuedAt}` : ""}
         </p>
       </header>
 
       {hasOrionContext ? (
-        <section
-          data-mega-cls="orion-controls"
-          style={{
-            border: `1px solid ${MEGA_TOKENS.border}`,
-            borderRadius: MEGA_RADIUS_TOKENS.md,
-            display: "grid",
-            gap: MEGA_SPACING_TOKENS[8],
-            padding: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
-          }}
-        >
-          <div style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: MEGA_SPACING_TOKENS[8], justifyContent: "space-between" }}>
-            <div>
-              <h3 style={{ fontSize: "0.95rem", fontWeight: 650, margin: 0 }}>{checksText.controls.title}</h3>
-              <p data-mega-cls="orion-task-meta" style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[4]} 0 0` }}>
-                {latestTask
-                  ? checksText.controls.taskMeta
-                      .replace("{taskId}", latestTask.task_id)
-                      .replace("{attemptId}", latestTask.attempt_id)
-                      .replace("{status}", latestTask.status)
-                  : checksText.controls.noTaskYet}
-              </p>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: MEGA_SPACING_TOKENS[8] }}>
+        <section className={shared.panel} data-mega-cls="orion-controls">
+          <div className={shared.panelHeader}>
+            <h3 className={shared.panelTitle}>{checksText.controls.title}</h3>
+            <div className={styles.actions}>
               <button
                 data-mega-cls="trigger-build"
                 disabled={anyActionPending}
@@ -397,66 +377,84 @@ export default function CLChecksPage() {
               ) : null}
             </div>
           </div>
-          {actionError ? (
-            <p data-mega-cls="orion-action-error" role="alert" style={{ color: MEGA_TOKENS.danger, margin: 0 }}>
-              {checksText.controls.actionError.replace("{message}", actionError)}
+          <div className={`${shared.panelBody} ${styles.taskBody}`}>
+            <p className={styles.taskMeta} data-mega-cls="orion-task-meta">
+              {latestTask
+                ? checksText.controls.taskMeta
+                    .replace("{taskId}", latestTask.task_id)
+                    .replace("{attemptId}", latestTask.attempt_id)
+                    .replace("{status}", latestTask.status)
+                : checksText.controls.noTaskYet}
             </p>
-          ) : null}
-          {observedAttempts.length > 1 ? (
-            <div data-mega-cls="orion-task-history" style={{ display: "flex", flexWrap: "wrap", gap: MEGA_SPACING_TOKENS[6] }}>
-              <span style={{ color: MEGA_TOKENS.muted }}>{checksText.controls.attemptHistory}:</span>
-              {observedAttempts.map((entry) => (
-                <button
-                  data-attempt-id={entry.attemptId}
-                  data-mega-cls="select-attempt"
-                  key={entry.attemptId}
-                  onClick={() => setSelectedAttemptId(entry.attemptId)}
-                  type="button"
-                >
-                  {entry.attemptId} ({entry.status})
-                </button>
-              ))}
-            </div>
-          ) : null}
+            {actionError ? (
+              <p data-mega-cls="orion-action-error" className={shared.errorBar} role="alert">
+                {checksText.controls.actionError.replace("{message}", actionError)}
+              </p>
+            ) : null}
+            {observedAttempts.length > 1 ? (
+              <div data-mega-cls="orion-task-history" className={styles.history}>
+                <span className={shared.muted}>{checksText.controls.attemptHistory}:</span>
+                {observedAttempts.map((entry) => (
+                  <button
+                    aria-pressed={entry.attemptId === activeAttemptId}
+                    data-active={entry.attemptId === activeAttemptId ? "true" : undefined}
+                    data-attempt-id={entry.attemptId}
+                    data-mega-cls="select-attempt"
+                    key={entry.attemptId}
+                    onClick={() => setSelectedAttemptId(entry.attemptId)}
+                    type="button"
+                  >
+                    {entry.attemptId} ({entry.status})
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </section>
       ) : null}
 
       {status === "failing" ? (
-        <p data-mega-cls="checks-failed" role="status" style={{ color: MEGA_TOKENS.danger, margin: 0 }}>
+        <p data-mega-cls="checks-failed" className={shared.errorBar} role="status">
           {checksText.hero.someFailed}
         </p>
       ) : null}
 
-      <table data-mega-cls="checks-table" style={{ borderCollapse: "collapse", width: "100%" }}>
-        <thead>
-          <tr>
-            <th style={{ textAlign: "left" }}>{checksText.table.check}</th>
-            <th style={{ textAlign: "left" }}>{checksText.table.matrix}</th>
-            <th style={{ textAlign: "left" }}>{checksText.table.duration}</th>
-            <th style={{ textAlign: "left" }}>{checksText.table.logs}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {view.checks.map((check) => (
-            <tr data-mega-cls="check-row" data-status={check.status} key={check.id}>
-              <td>
-                <span aria-label={checksText.table.statusAriaLabel.replace("{status}", check.status)}>
-                  {check.name}
-                </span>
-              </td>
-              <td>{check.matrix ?? "—"}</td>
-              <td>{formatDuration(check.durationSeconds)}</td>
-              <td>
-                {check.passedCount != null
-                  ? checksText.table.passPill.replace("{count}", String(check.passedCount))
-                  : check.logCount != null
-                    ? String(check.logCount)
-                    : "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className={shared.panel}>
+        <div className={styles.tableWrap}>
+          <table data-mega-cls="checks-table" className={styles.table}>
+            <thead>
+              <tr>
+                <th>{checksText.table.check}</th>
+                <th>{checksText.table.matrix}</th>
+                <th>{checksText.table.duration}</th>
+                <th>{checksText.table.logs}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.checks.map((check) => (
+                <tr data-mega-cls="check-row" data-status={check.status} key={check.id}>
+                  <td>
+                    <span className={styles.checkName} aria-label={checksText.table.statusAriaLabel.replace("{status}", check.status)}>
+                      {check.name}
+                    </span>
+                  </td>
+                  <td>{check.matrix ?? "—"}</td>
+                  <td>{formatDuration(check.durationSeconds)}</td>
+                  <td>
+                    {check.passedCount != null ? (
+                      <span className={shared.pill} data-tone="success">
+                        {checksText.table.passPill.replace("{count}", String(check.passedCount))}
+                      </span>
+                    ) : (
+                      check.logCount ?? "—"
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {hasOrionContext && activeAttemptId ? (
         <BuildLogViewer attemptId={activeAttemptId} labels={checksText.liveLog} />

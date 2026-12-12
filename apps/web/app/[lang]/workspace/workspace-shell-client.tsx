@@ -35,6 +35,7 @@ import { accountAvatarName } from "@/app/[lang]/workspace/account-avatar-name";
 import { showSystemAdminEntry } from "@/app/[lang]/workspace/admin/entry";
 import { AccountMenu } from "@/app/[lang]/workspace/account-menu";
 import { useTranslation } from "@/hooks/use-translation";
+import { useInboxBrowserNotifications } from "@/hooks/use-inbox-browser-notifications";
 import { authClient } from "@/lib/auth-client";
 import { resolvedMegaTheme } from "@/lib/mega-settings/model";
 import { useMegaSettingsOptional } from "@/lib/mega-settings/provider";
@@ -235,6 +236,11 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const sessionReady = !userLoading;
   const isAuthenticated = Boolean(session?.user);
   const railQueriesEnabled = sessionReady && isAuthenticated;
+  useInboxBrowserNotifications({
+    enabled: railQueriesEnabled, userId: session?.user?.id, siteName: resolvedSiteName, workspaceBase,
+    kindTitles: t.workspace.inbox.pane.kindTitles, labels: t.workspace.inbox.browserNotify,
+    onNavigate: (href) => router.push(href),
+  });
   const adminMeQuery = useQuery({
     queryKey: ["system-admin-me"],
     queryFn: () => megaGet<{
@@ -249,6 +255,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     queryFn: () => megaGet<UnreadCountResponse>(["notifications", "unread-count"]),
     enabled: railQueriesEnabled,
     refetchInterval: 15_000,
+    refetchIntervalInBackground: true,
   });
   const clsQuery = useQuery({
     queryKey: megaQueryKeys.cls(),

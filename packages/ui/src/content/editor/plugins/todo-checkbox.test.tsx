@@ -20,7 +20,75 @@ function EditorCapture({ onReady }: { readonly onReady: (editor: LexicalEditor) 
   return null;
 }
 
+function renderTodoOutline() {
+  let editor!: LexicalEditor;
+  const { container } = render(
+    <div data-mega-content="outliner">
+      <MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">
+        <TodoCheckboxPlugin labels={LABELS} />
+        <EditorCapture onReady={(ready) => { editor = ready; }} />
+      </MegaContentEditor>
+    </div>,
+  );
+  act(() => editor.update(() => {
+    const block = $getRoot().getFirstChild();
+    if (!$isMegaBlockNode(block)) throw new Error("Expected the document seed block");
+    block.setVariant("todo");
+  }, { discrete: true }));
+  return { editor, outliner: container.querySelector<HTMLElement>('[data-mega-content="outliner"]')! };
+}
+
 describe("TodoCheckboxPlugin", () => {
+  it("positions the checkbox after the standard bullet", async () => {
+    renderTodoOutline();
+    const checkbox = await screen.findByRole("button", { name: LABELS.markComplete });
+    expect(checkbox.style.left).toBe("20px");
+    expect(checkbox.style.top).toBe("7px");
+  });
+
+  it("repositions the checkbox when the outliner switches to compact spacing", async () => {
+    const { outliner } = renderTodoOutline();
+    const checkbox = await screen.findByRole("button", { name: LABELS.markComplete });
+    outliner.setAttribute("data-mega-content-compact", "true");
+    await waitFor(() => {
+      expect(checkbox.style.left).toBe("16px");
+      expect(checkbox.style.top).toBe("5.5px");
+    });
+    outliner.setAttribute("data-mega-content-compact", "false");
+    await waitFor(() => {
+      expect(checkbox.style.left).toBe("20px");
+      expect(checkbox.style.top).toBe("7px");
+    });
+  });
+
+  it.each([
+    { mode: "normal", left: "20px", top: "7px" },
+    { mode: "compact", left: "16px", top: "5.5px" },
+  ])("aligns the checkbox with the number in $mode mode and restores bullet spacing when cleared", async ({ mode, left, top }) => {
+    const { editor, outliner } = renderTodoOutline();
+    if (mode === "compact") outliner.setAttribute("data-mega-content-compact", "true");
+    const setListKind = (kind: "ordered" | null) => act(() => editor.update(() => {
+      const block = $getRoot().getFirstChild();
+      if (!$isMegaBlockNode(block)) throw new Error("Expected the TODO block");
+      block.setListKind(kind);
+    }, { discrete: true }));
+    const marker = () => outliner.querySelector<HTMLElement>('[data-mega-content="list-index"]');
+    const checkbox = await screen.findByRole("button", { name: LABELS.markComplete });
+    setListKind("ordered");
+    await waitFor(() => {
+      expect(marker()?.textContent).toBe("1.");
+      expect(marker()?.style.left).toBe("4px");
+      expect(checkbox.style.left).toBe("30px");
+      expect(checkbox.style.top).toBe("7px");
+    });
+    setListKind(null);
+    await waitFor(() => {
+      expect(marker()).toBeNull();
+      expect(checkbox.style.left).toBe(left);
+      expect(checkbox.style.top).toBe(top);
+    });
+  });
+
   it("reflects a remote macro update even when the block itself did not change", async () => {
     let editor!: LexicalEditor;
     render(<MegaContentEditor initialStateJSON={createEmptyMegaDocumentEditorStateJSON()} placeholder="Write" preset="document">

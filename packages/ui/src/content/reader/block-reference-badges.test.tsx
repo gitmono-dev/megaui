@@ -34,11 +34,11 @@ describe("DocReferenceBadges", () => {
         <div data-block-id="parent" data-mega-block="text">
           <div data-block-id="child" data-mega-block="text">Child</div>
         </div>
-        <DocReferenceBadges articleRef={articleRef} counts={{ child: 1 }} label="{count} references" onOpen={vi.fn()} />
+        <DocReferenceBadges articleRef={articleRef} counts={{ child: 1 }} label={(count) => `${count} reference`} onOpen={vi.fn()} />
       </div>,
     );
-    expect(await screen.findByRole("button", { name: "1 references" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "1 reference" })).toBeInTheDocument();
     screen.getByText("Child").parentElement?.setAttribute("data-collapsed", "true");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "1 references" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "1 reference" })).not.toBeInTheDocument());
   });
 });

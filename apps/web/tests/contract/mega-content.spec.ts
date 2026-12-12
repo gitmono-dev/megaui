@@ -314,7 +314,8 @@ describe(
               targetBlockId,
               targetBlockSummary: "Contract Target B",
               sourceBlockId: sourceNestedBlockId,
-              sourcePath: ["Contract Ancestor | Block A refs B"],
+              // Keep the parent's own punctuation, without appending the cited child.
+              sourcePath: ["Contract Ancestor |"],
             },
             {
               sourceType: "doc",

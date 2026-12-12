@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getTranslation } from "@megaui/i18n";
@@ -16,6 +17,18 @@ import type {
   ImageRepositoryDetailResponse,
   ImageRepositorySummary,
 } from "@/app/[lang]/workspace/images/types";
+
+it("uses the full workspace width for the image repository list and detail views", () => {
+  const css = readFileSync(new URL("../../app/[lang]/workspace/images/images.module.css", import.meta.url), "utf8");
+  const page = css.match(/\.page\s*\{([^}]*)\}/)?.[1];
+  const containers = css.match(/\.listContainer\s*,\s*\.detailContainer\s*\{([^}]*)\}/)?.[1];
+
+  expect(page).toMatch(/(?:^|;)\s*width:\s*100%\s*;/);
+  expect(page).not.toMatch(/max-width\s*:/);
+  expect(page).not.toMatch(/margin:\s*0\s+auto/);
+  expect(containers).toMatch(/(?:^|;)\s*width:\s*100%\s*;/);
+  expect(containers).toMatch(/min-width:\s*0\s*;/);
+});
 
 describe("image formatting helpers", () => {
   it("formats byte sizes cleanly", () => {

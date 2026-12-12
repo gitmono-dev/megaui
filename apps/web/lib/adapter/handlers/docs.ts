@@ -5,17 +5,19 @@
 // - Doc comments list+create via `domain.docs` (ADR-DC-01 / DC-02);
 //   edit/delete/reactions, collaborators, and block search remain omitted.
 
-import { getDb } from "@megaui/database";
-import { BLOCK_ID_PATTERN } from "@megaui/core";
+import { getDb, type Database } from "@megaui/database";
+import { BLOCK_ID_PATTERN, isCLPublicId, isLegacyCLNumber, type TitleIndexCLInput } from "@megaui/core";
 import {
   countReadableBlockReferences,
   diffNewMentionedUsers,
+  fetchMega2ClDetail,
   getContentLinkGraph,
   getTitleIndex,
   listBacklinks,
   listDocBacklinks,
   listDocUnlinked,
   MegaConflictError,
+  MegaNotFoundError,
   MegaUnauthorizedError,
   notifyMentionedUsers,
   releaseRoomLock,
@@ -25,11 +27,18 @@ import {
   resolveOrCreateDoc,
   resolvePublicProfiles,
   summarizeMentionSnippet,
+  type BacklinkItem,
 } from "@megaui/engine";
 import { z } from "zod";
 
 import { getDocsDomain, getNotificationsDomain } from "@/lib/engine";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
+import {
+  ensureMegaClIdentity,
+  isMega2ClBackendEnabled,
+  listLiveMega2Cls,
+  type ProjectedMega2CL,
+} from "../mega2/cl-projection";
 import { resolveActorUserId } from "../session";
 import {
   backlinkTargetKindSchema,
@@ -39,6 +48,55 @@ import {
   saveDocSchema,
   segmentText,
 } from "./shared";
+
+async function loadLiveMega2TitleCls(
+  database: Database,
+  actorUserId: string | null | undefined,
+  headers: Headers,
+): Promise<readonly ProjectedMega2CL[] | undefined> {
+  if (!isMega2ClBackendEnabled() || !actorUserId?.trim()) return undefined;
+  try {
+    return await listLiveMega2Cls(database, {}, { headers, actorUserId });
+  } catch {
+    return undefined;
+  }
+}
+
+function toTitleIndexCLs(cls: readonly ProjectedMega2CL[]): TitleIndexCLInput[] {
+  return cls.map((cl) => ({
+    publicId: cl.publicId,
+    title: cl.title,
+    number: cl.number,
+    link: cl.link,
+  }));
+}
+
+async function enrichLiveClBacklinks(
+  database: Database,
+  result: { items: BacklinkItem[] },
+  actorUserId: string | null | undefined,
+  headers: Headers,
+): Promise<{ items: BacklinkItem[] }> {
+  if (!isMega2ClBackendEnabled() || !actorUserId?.trim()) return result;
+  const needsEnrichment = result.items.some(
+    (item) => item.sourceType === "cl" || item.sourceType === "cl_comment",
+  );
+  if (!needsEnrichment) return result;
+
+  const liveCls = await loadLiveMega2TitleCls(database, actorUserId, headers);
+  if (!liveCls || liveCls.length === 0) return result;
+  const titleByPublicId = new Map(liveCls.map((cl) => [cl.publicId, cl.title]));
+
+  return {
+    items: result.items.map((item) => {
+      if (item.sourceType !== "cl" && item.sourceType !== "cl_comment") return item;
+      const match = /^\/cls\/([^/#?]+)/.exec(item.href);
+      const publicId = match?.[1];
+      const liveTitle = publicId ? titleByPublicId.get(publicId) : undefined;
+      return liveTitle ? { ...item, sourceTitle: liveTitle } : item;
+    }),
+  };
+}
 
 async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   const { segments, searchParams, headers } = context;
@@ -50,11 +108,17 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
     return domain.docs.listDocs(actorUserId);
   }
   if (only(segments, ["docs", "title-index"])) {
-    return getTitleIndex(database, domain.acl, actorUserId);
+    const liveCls = await loadLiveMega2TitleCls(database, actorUserId, headers);
+    return getTitleIndex(
+      database,
+      domain.acl,
+      actorUserId,
+      liveCls ? { liveCls: toTitleIndexCLs(liveCls) } : undefined,
+    );
   }
   if (segments[0] === "docs" && segments[2] === "backlinks" && segments.length === 3) {
     const docId = segmentText(segments[1]);
-    return listDocBacklinks(
+    const result = await listDocBacklinks(
       database,
       domain.linksRepo,
       domain.blocksRepo,
@@ -62,14 +126,25 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
       docId,
       actorUserId,
     );
+    return enrichLiveClBacklinks(database, result, actorUserId, headers);
   }
   if (segments[0] === "docs" && segments[2] === "comments" && segments.length === 3) {
     return domain.docs.listDocComments(segmentText(segments[1]), actorUserId);
   }
   if (segments[0] === "docs" && segments[2] === "unlinked" && segments.length === 3) {
     const docId = segmentText(segments[1]);
-    const doc = await domain.docs.getDoc(docId, actorUserId);
-    return listDocUnlinked(database, domain.acl, doc.body, docId, actorUserId);
+    const [doc, liveCls] = await Promise.all([
+      domain.docs.getDoc(docId, actorUserId),
+      loadLiveMega2TitleCls(database, actorUserId, headers),
+    ]);
+    return listDocUnlinked(
+      database,
+      domain.acl,
+      doc.body,
+      docId,
+      actorUserId,
+      liveCls ? { liveCls: toTitleIndexCLs(liveCls) } : undefined,
+    );
   }
   if (segments[0] === "docs" && segments.length === 2) {
     return domain.docs.getDoc(segmentText(segments[1]), actorUserId);
@@ -77,15 +152,41 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   if (only(segments, ["links", "backlinks"])) {
     const kind = backlinkTargetKindSchema.parse(searchParams.get("kind"));
     const id = segmentText(searchParams.get("id") ?? undefined);
-    return listBacklinks(
-      database,
-      domain.linksRepo,
-      domain.blocksRepo,
-      domain.acl,
-      kind,
-      id,
-      actorUserId,
-    );
+    try {
+      const result = await listBacklinks(
+        database,
+        domain.linksRepo,
+        domain.blocksRepo,
+        domain.acl,
+        kind,
+        id,
+        actorUserId,
+      );
+      return enrichLiveClBacklinks(database, result, actorUserId, headers);
+    } catch (error) {
+      if (kind === "cl" && error instanceof MegaNotFoundError && isMega2ClBackendEnabled()) {
+        const linkCandidate = id.trim().replace(/^!/, "").replace(/^cl_m2_/, "");
+        if (linkCandidate && !isLegacyCLNumber(linkCandidate) && !isCLPublicId(linkCandidate)) {
+          try {
+            const detail = await fetchMega2ClDetail(linkCandidate, { headers });
+            await ensureMegaClIdentity(database, detail.link);
+            const result = await listBacklinks(
+              database,
+              domain.linksRepo,
+              domain.blocksRepo,
+              domain.acl,
+              kind,
+              id,
+              actorUserId,
+            );
+            return enrichLiveClBacklinks(database, result, actorUserId, headers);
+          } catch {
+            // Preserve the original MegaNotFoundError when mega2 lookup fails.
+          }
+        }
+      }
+      throw error;
+    }
   }
   if (only(segments, ["embed", "resolve"])) {
     const blockParam = searchParams.get("block");

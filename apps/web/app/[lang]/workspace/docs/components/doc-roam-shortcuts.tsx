@@ -4,6 +4,8 @@
 
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { rankTitleIndexCandidates } from "@megaui/core";
 
 import {
   BlockCollapsePlugin,
@@ -30,6 +32,8 @@ import {
 import { megaGet, megaPost } from "@megaui/ui/query";
 
 import { useTranslation } from "@/hooks/use-translation";
+import { authClient } from "@/lib/auth-client";
+import { docTitleIndex } from "./doc-title-index";
 
 interface ResolveOrCreateDocResult {
   created: boolean;
@@ -59,23 +63,6 @@ export interface DocRoamShortcutsProps {
 function workspaceBaseFromPath(pathname: string): string {
   const docsPathStart = pathname.indexOf("/docs/");
   return docsPathStart === -1 ? "/workspace" : pathname.slice(0, docsPathStart);
-}
-
-function rankTitleCandidates(candidates: readonly WikilinkCandidate[], query: string): readonly WikilinkCandidate[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  if (!normalizedQuery) return candidates;
-  return candidates
-    .filter((candidate) => {
-      const titleMatches = candidate.targetTitle.toLocaleLowerCase().includes(normalizedQuery);
-      const idMatches = candidate.targetId?.toLocaleLowerCase().includes(normalizedQuery) ?? false;
-      return titleMatches || idMatches;
-    })
-    .sort((left, right) => {
-      const leftStarts = left.targetTitle.toLocaleLowerCase().startsWith(normalizedQuery);
-      const rightStarts = right.targetTitle.toLocaleLowerCase().startsWith(normalizedQuery);
-      if (leftStarts !== rightStarts) return leftStarts ? -1 : 1;
-      return left.targetTitle.localeCompare(right.targetTitle);
-    });
 }
 
 function blockCandidateFromHit(hit: WorkspaceDocBodyHit): BlockRefCandidate {
@@ -110,24 +97,23 @@ function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverr
     currentContext.current = contextKey;
     return () => { currentContext.current = null; };
   }, [contextKey]);
-  const titleIndexPromiseRef = useRef<Promise<readonly WikilinkCandidate[]> | null>(null);
+  const queryClient = useQueryClient();
+  const userId = authClient.useSession().data?.user?.id;
   const workspaceBase = workspaceBaseFromPath(pathname);
   const currentDocId = decodeURIComponent(pathname.split("/docs/")[1] ?? "");
   const blockFocusId = searchParams.get("block");
 
   const searchTitleIndex = useCallback(async (query: string): Promise<readonly WikilinkCandidate[]> => {
-    if (!titleIndexPromiseRef.current) {
-      titleIndexPromiseRef.current = megaGet<readonly WikilinkCandidate[]>(["docs", "title-index"]);
-    }
-    return rankTitleCandidates(await titleIndexPromiseRef.current, query);
-  }, []);
+    const entries = await queryClient.fetchQuery(docTitleIndex(userId));
+    return rankTitleIndexCandidates(entries, query);
+  }, [queryClient, userId]);
 
   const createPage = useCallback(async (title: string): Promise<CompletedPageReference> => {
     if (currentContext.current !== contextKey) throw new Error("Navigation context is unavailable");
     const result = await megaPost<ResolveOrCreateDocResult>(["docs", "resolve-or-create"], { title });
-    titleIndexPromiseRef.current = null;
+    void queryClient.invalidateQueries({ queryKey: docTitleIndex(userId).queryKey });
     return { kind: "doc", targetId: result.targetId, targetTitle: title };
-  }, [contextKey]);
+  }, [contextKey, queryClient, userId]);
 
   const searchBlocks = useCallback(async (query: string): Promise<readonly BlockRefCandidate[]> => {
     const result = await megaGet<WorkspaceSearchResult>(["search"], { q: query });

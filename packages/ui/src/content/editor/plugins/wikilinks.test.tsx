@@ -179,6 +179,116 @@ describe("WikilinksPlugin ([[ typeahead)", () => {
     expect(screen.queryByText("Add feature")).not.toBeInTheDocument();
   });
 
+  it("recognizes ! for CL triggers across empty, numeric, alphanumeric link/publicId, and title queries without stealing ordinary '!'", async () => {
+    const candidates: WikilinkCandidate[] = [
+      { kind: "doc", targetTitle: "Libra guide", targetId: "doc-libra" },
+      { kind: "issue", targetTitle: "Libra bug", targetId: "12" },
+      {
+        kind: "cl",
+        targetTitle: "Add libra support",
+        targetId: "xOtAzdrbtNuP",
+        detail: "xOtAzdrbtNuP",
+        aliases: ["12", "!12", "TCVYVMMP"],
+      },
+    ];
+    const search = vi.fn().mockImplementation(async (query: string) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return candidates;
+      return candidates.filter(
+        (c) =>
+          c.targetTitle.toLowerCase().includes(q) ||
+          (c.targetId?.toLowerCase().includes(q) ?? false) ||
+          (c.detail?.toLowerCase().includes(q) ?? false) ||
+          (c.aliases?.some((a) => a.toLowerCase().includes(q)) ?? false),
+      );
+    });
+    let editor!: LexicalEditor;
+    render(
+      <Harness onReady={(e) => (editor = e)}>
+        <WikilinksPlugin labels={LABELS} search={search} />
+      </Harness>,
+    );
+
+    // Empty ! lists CL candidates only.
+    typeTrailingText(editor, "see !");
+    await waitFor(() => expect(search).toHaveBeenCalledWith(""));
+    await waitFor(() => expect(screen.getByText("Add libra support")).toBeInTheDocument());
+    expect(screen.queryByText("Libra guide")).not.toBeInTheDocument();
+    expect(screen.queryByText("Libra bug")).not.toBeInTheDocument();
+
+    // Alphanumeric mega2 link query (!TCVYVMMP).
+    typeTrailingText(editor, "see !TCVYVMMP");
+    await waitFor(() => expect(search).toHaveBeenCalledWith("TCVYVMMP"));
+    await waitFor(() => expect(screen.getByText("Add libra support")).toBeInTheDocument());
+
+    // Title query with letters/hyphen/CJK (!libra / !fix-bug_1 / !修复).
+    typeTrailingText(editor, "see !libra");
+    await waitFor(() => expect(search).toHaveBeenCalledWith("libra"));
+    await waitFor(() => expect(screen.getByText("Add libra support")).toBeInTheDocument());
+
+    // Selecting the CL candidate inserts a CL EditorRefNode with targetId.
+    const clOption = screen.getByText("Add libra support");
+    await act(async () => {
+      clOption.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      clOption.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+
+    editor.getEditorState().read(() => {
+      const [paragraph] = $getRoot().getChildren() as [ElementNode];
+      const refNode = paragraph.getChildren().find($isEditorRefNode) as EditorRefNode | undefined;
+      expect(refNode).toBeDefined();
+      expect(refNode?.getRef()).toMatchObject({
+        kind: "cl",
+        targetTitle: "Add libra support",
+        targetId: "xOtAzdrbtNuP",
+      });
+    });
+
+    // Ordinary '!' punctuation and markdown image syntax do not trigger the menu.
+    for (const nonTrigger of ["Hello!", "Wait!!", "Whoa ! ", "What !?", "![alt]"]) {
+      search.mockClear();
+      typeTrailingText(editor, nonTrigger);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(search).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-mega-content="wikilink-menu"]')).toBeNull();
+    }
+  });
+
+  it("allows selecting a CL candidate from [[ wikilink typeahead", async () => {
+    const candidates: WikilinkCandidate[] = [
+      { kind: "doc", targetTitle: "Roadmap", targetId: "doc-1" },
+      { kind: "cl", targetTitle: "Add libra support", targetId: "xOtAzdrbtNuP", detail: "xOtAzdrbtNuP" },
+    ];
+    const search = vi.fn().mockResolvedValue(candidates);
+    let editor!: LexicalEditor;
+    render(
+      <Harness onReady={(e) => (editor = e)}>
+        <WikilinksPlugin labels={LABELS} search={search} />
+      </Harness>,
+    );
+
+    typeTrailingText(editor, "[[Add libra");
+    await waitFor(() => expect(screen.getByText("Add libra support")).toBeInTheDocument());
+
+    const clOption = screen.getByText("Add libra support");
+    await act(async () => {
+      clOption.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      clOption.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+
+    editor.getEditorState().read(() => {
+      const [paragraph] = $getRoot().getChildren() as [ElementNode];
+      const refNode = paragraph.getChildren().find($isEditorRefNode) as EditorRefNode | undefined;
+      expect(refNode?.getRef()).toMatchObject({
+        kind: "cl",
+        targetTitle: "Add libra support",
+        targetId: "xOtAzdrbtNuP",
+      });
+    });
+  });
+
   it("treats a non-numeric #query as a page tag while preserving #N for Issue references", async () => {
     const candidates: WikilinkCandidate[] = [
       { kind: "doc", targetTitle: "Planning", targetId: "doc-1" },

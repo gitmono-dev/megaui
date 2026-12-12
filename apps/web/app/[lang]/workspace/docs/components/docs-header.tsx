@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 import { KbdChip } from "@megaui/ui/shell";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
+import { docCountLabel, type DocCountLabel } from "./doc-count";
 import { DocsIcon, type DocsIconName } from "./docs-icons";
 import type { DocsSort } from "./docs-filter";
 
@@ -15,7 +16,7 @@ export interface DocsHeaderLabels {
   searchPlaceholder: string;
   sortTitle: string;
   sortUpdated: string;
-  stats: string;
+  stats: { docs: DocCountLabel; folders: DocCountLabel; authors: DocCountLabel };
   viewAriaLabel: string;
   viewGrid: string;
   viewList: string;
@@ -99,10 +100,11 @@ export function DocsHeader({
           data-mega-docs="stats"
           style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 2px)", margin: 0 }}
         >
-          {labels.stats
-            .replace("{count}", String(docCount))
-            .replace("{folders}", String(folderCount))
-            .replace("{authors}", String(authorCount))}
+          {[
+            docCountLabel(labels.stats.docs, docCount),
+            docCountLabel(labels.stats.folders, folderCount),
+            docCountLabel(labels.stats.authors, authorCount),
+          ].join(" · ")}
         </p>
       </div>
       <span style={{ flex: 1 }} />

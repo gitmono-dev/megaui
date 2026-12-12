@@ -12,7 +12,7 @@ export function DocReferenceBadges({
 }: {
   articleRef: RefObject<HTMLDivElement | null>;
   counts: Readonly<Record<string, number>>;
-  label: string;
+  label: string | ((count: number) => string);
   onOpen: (blockId: string) => void;
 }) {
   const [badges, setBadges] = useState<Badge[]>([]);
@@ -52,7 +52,7 @@ export function DocReferenceBadges({
     <div data-mega-docs="reference-badges" style={{ inset: 0, pointerEvents: "none", position: "absolute" }}>
       {badges.map(({ blockId, count, top }) => (
         <button
-          aria-label={label.replace("{count}", String(count))}
+          aria-label={typeof label === "function" ? label(count) : label.replace("{count}", String(count))}
           data-block-id={blockId}
           data-mega-docs="reference-count"
           key={blockId}

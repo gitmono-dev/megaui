@@ -1,13 +1,15 @@
 /* FIX-RO-02: paper-like Roam visual grammar for the document-preset mega-block tree. */
 [data-mega-content="outliner"] {
   --mega-outliner-bullet: #384a55;
+  --mega-outliner-bullet-left: var(--mega-space-8);
   --mega-outliner-bullet-size: 5px;
   --mega-outliner-child-offset: 27px;
   --mega-outliner-guide: #bdcbd4;
   --mega-outliner-leading: 24px;
   --mega-outliner-ordered-leading: 28px;
-  --mega-outliner-todo-leading: 34px;
-  --mega-outliner-todo-ordered-leading: 54px;
+  --mega-outliner-todo-border: #aabcca;
+  --mega-outliner-todo-leading: 42px;
+  --mega-outliner-todo-ordered-leading: 52px;
   color: var(--mega-text);
   font-family: var(--mega-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   font-size: var(--mega-doc-font-size, 14px);
@@ -17,6 +19,7 @@
 .dark [data-mega-content="outliner"] {
   --mega-outliner-bullet: #8a9ba8;
   --mega-outliner-guide: #30404d;
+  --mega-outliner-todo-border: #5c7080;
 }
 
 /* Headless Roam composer variant for Chat, Channel, Issue, and CL inputs (same font/size as Doc). */
@@ -33,18 +36,18 @@
   top: 7px;
 }
 
+[data-mega-content="outliner"][data-mega-content-compact="true"] {
+  --mega-outliner-bullet-left: 5px;
+  --mega-outliner-leading: 18px;
+  --mega-outliner-todo-leading: 36px;
+}
+
 [data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-block]:not([data-mega-content="reader"] *) {
   min-height: 24px;
-  padding-left: 18px;
 }
 
 [data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-block]:not([data-mega-content="reader"] *)::before {
-  left: 5px;
   top: 10px;
-}
-
-[data-mega-content="outliner"][data-mega-content-compact="true"] [data-mega-docs="empty-block-hint"] {
-  left: 18px;
 }
 
 /* Bold uses the strong element. Italic and strikethrough need classes: a bold-italic
@@ -245,15 +248,24 @@
 }
 
 [data-mega-content="todo-check"] {
-  background: transparent;
-  border: 0;
+  align-items: center;
+  background: var(--mega-bg);
+  border: 1.5px solid var(--mega-outliner-todo-border, #aabcca);
+  border-radius: 2px;
   box-sizing: border-box;
   cursor: pointer;
+  display: inline-flex;
   height: 14px;
+  justify-content: center;
   padding: 0;
   pointer-events: auto;
   position: absolute;
   width: 14px;
+}
+
+[data-mega-content="todo-check"]:focus-visible {
+  outline: 2px solid var(--mega-accent);
+  outline-offset: 1px;
 }
 
 [data-mega-content="todo-check"][aria-pressed="true"] {
@@ -262,10 +274,11 @@
 }
 
 [data-mega-content="todo-check"][aria-pressed="true"]::after {
-  color: var(--mega-bg);
+  color: var(--mega-accent-foreground, var(--mega-bg));
   content: "✓";
   display: block;
   font-size: 0.6875rem;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -323,7 +336,7 @@
   box-shadow: 0 8px 20px color-mix(in srgb, var(--mega-text) 12%, transparent);
   color: var(--mega-text);
   font: inherit;
-  font-size: var(--mega-density-font-size);
+  font-size: var(--mega-density-compact-font-size);
   min-width: 14rem;
   padding: var(--mega-space-3) 0;
 }
@@ -446,7 +459,7 @@
   border-radius: var(--mega-radius-pill);
   content: "";
   height: var(--mega-outliner-bullet-size);
-  left: var(--mega-space-8);
+  left: var(--mega-outliner-bullet-left);
   position: absolute;
   top: 11.5px;
   width: var(--mega-outliner-bullet-size);
@@ -468,28 +481,12 @@
   padding-left: var(--mega-outliner-ordered-leading);
 }
 
-[data-mega-content="outliner"] [data-mega-block]:not([data-mega-block="todo"])[data-list-kind="ordered"]:not([data-mega-content="reader"] *)::before {
+[data-mega-content="outliner"] [data-mega-block][data-list-kind="ordered"]:not([data-mega-content="reader"] *)::before {
   display: none;
 }
 
 [data-mega-content="outliner"] [data-mega-block="todo"][data-list-kind="ordered"]:not([data-mega-content="reader"] *) {
   padding-left: var(--mega-outliner-todo-ordered-leading);
-}
-
-/* Roam-style checkbox replaces the bullet as soon as a block becomes a todo. */
-[data-mega-content="outliner"] [data-mega-block="todo"]:not([data-mega-content="reader"] *)::before {
-  background: var(--mega-bg);
-  border: 1.5px solid #aabcca;
-  border-radius: 2px;
-  height: 14px;
-  left: 12px;
-  top: 7px;
-  width: 14px;
-}
-
-[data-mega-content="outliner"] [data-mega-block="todo"][data-todo-checked="true"]:not([data-mega-content="reader"] *)::before {
-  background: var(--mega-accent) center / 10px 10px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2 4.6 9 10 3' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  border-color: var(--mega-accent);
 }
 
 [data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *) > [data-mega-block] {
@@ -513,7 +510,7 @@
   border-left: 1px solid var(--mega-outliner-guide);
   content: "";
   height: 100%;
-  left: calc(var(--mega-space-8) + var(--mega-outliner-bullet-size) / 2 - var(--mega-outliner-child-offset));
+  left: calc(var(--mega-outliner-bullet-left) + var(--mega-outliner-bullet-size) / 2 - var(--mega-outliner-child-offset));
   pointer-events: none;
   position: absolute;
   top: 0;
@@ -808,6 +805,13 @@
 :where([data-mega-content="ref"], [data-mega-content="ref-unresolved"])[data-ref-notation="tag"] {
   color: var(--mega-muted);
   font-weight: 400;
+}
+
+/* Document page references use the same gray for brackets and tags. */
+:root:not(.dark) :where([data-mega-docs="editor"], [data-mega-docs="reader"], [data-mega-docs="sidebar-editor"])
+  :is([data-mega-content="ref-bracket"], [data-ref-kind="doc"][data-ref-notation="tag"]) {
+  color: #a7b6c2;
+  opacity: 1;
 }
 
 [data-mega-content="block-ref"],

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import shared from "../../cl-subpage.module.css";
+import styles from "../checks.module.css";
 
 export const MAX_LOG_LINES = 5000;
 
@@ -17,6 +18,13 @@ export interface BuildLogViewerLabels {
 }
 
 type StreamState = "connecting" | "streaming" | "closed" | "error";
+
+const streamTones = {
+  connecting: "warning",
+  streaming: "accent",
+  closed: "muted",
+  error: "danger",
+} as const;
 
 interface ParsedSsePayload {
   readonly text: string;
@@ -158,15 +166,6 @@ export function BuildLogViewer({
     };
   }, [attemptId]);
 
-  const statusLabel =
-    streamState === "streaming"
-      ? labels.streaming
-      : streamState === "closed"
-        ? labels.closed
-        : streamState === "error"
-          ? labels.error
-          : labels.connecting;
-
   const visibleLines =
     buffer.partialLine.length > 0
       ? buffer.completedLines.concat(buffer.partialLine)
@@ -177,44 +176,20 @@ export function BuildLogViewer({
       data-attempt-id={attemptId}
       data-mega-cls="build-log-viewer"
       data-stream-state={streamState}
-      style={{
-        border: `1px solid ${MEGA_TOKENS.border}`,
-        borderRadius: MEGA_RADIUS_TOKENS.md,
-        padding: `calc(${MEGA_SPACING_TOKENS[8]} * 1.5)`,
-      }}
+      className={shared.panel}
     >
-      <div
-        style={{
-          alignItems: "center",
-          display: "flex",
-          gap: MEGA_SPACING_TOKENS[8],
-          justifyContent: "space-between",
-        }}
-      >
-        <h3 style={{ fontSize: "0.95rem", fontWeight: 650, margin: 0 }}>{labels.title}</h3>
-        <span data-mega-cls="build-log-status" style={{ color: MEGA_TOKENS.muted }}>
-          {statusLabel}
+      <div className={shared.panelHeader}>
+        <h3 className={shared.panelTitle}>{labels.title}</h3>
+        <span className={shared.pill} data-mega-cls="build-log-status" data-tone={streamTones[streamState]}>
+          {labels[streamState]}
         </span>
       </div>
       {buffer.truncated ? (
-        <p data-mega-cls="build-log-truncated" style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[6]} 0 0` }}>
+        <p className={styles.truncated} data-mega-cls="build-log-truncated">
           {labels.truncated.replace("{limit}", String(MAX_LOG_LINES))}
         </p>
       ) : null}
-      <pre
-        data-mega-cls="build-log-output"
-        style={{
-          background: MEGA_TOKENS.subtle,
-          borderRadius: MEGA_RADIUS_TOKENS.sm,
-          margin: `${MEGA_SPACING_TOKENS[8]} 0 0`,
-          maxHeight: "360px",
-          overflow: "auto",
-          padding: MEGA_SPACING_TOKENS[8],
-          whiteSpace: "pre-wrap",
-        }}
-      >
-        {visibleLines.length === 0 ? labels.empty : visibleLines.join("\n")}
-      </pre>
+      <pre className={styles.output} data-mega-cls="build-log-output">{visibleLines.length === 0 ? labels.empty : visibleLines.join("\n")}</pre>
     </section>
   );
 }

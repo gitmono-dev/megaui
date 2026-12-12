@@ -20,18 +20,22 @@ type TodoCheckboxControl = Readonly<{
 
 function collectTodoControls(root: HTMLElement, overlay: HTMLElement): readonly TodoCheckboxControl[] {
   const overlayRect = overlay.getBoundingClientRect();
+  const outliner = root.closest('[data-mega-content="outliner"]');
+  const focused = Boolean(outliner?.hasAttribute("data-mega-block-focus"));
+  const compact = outliner?.getAttribute("data-mega-content-compact") === "true";
   return [...root.querySelectorAll<HTMLElement>('[data-mega-block="todo"][data-block-id]')].flatMap((block) => {
     const blockId = block.dataset.blockId;
     if (!blockId) return [];
     if (block.closest('[data-mega-content="reader"]')) return [];
-    if (root.closest('[data-mega-content="outliner"]')?.hasAttribute("data-mega-block-focus") && !block.hasAttribute("data-mega-block-focus")) return [];
+    if (focused && !block.hasAttribute("data-mega-block-focus")) return [];
     if (block.parentElement?.closest('[data-mega-block][data-collapsed="true"]')) return [];
     const rect = block.getBoundingClientRect();
+    const isOrdered = block.dataset.listKind === "ordered";
     return [{
       blockId,
       checked: block.dataset.todoChecked === "true",
-      left: rect.left - overlayRect.left + 12,
-      top: rect.top - overlayRect.top + 7,
+      left: rect.left - overlayRect.left + (isOrdered ? 30 : compact ? 16 : 20),
+      top: rect.top - overlayRect.top + (isOrdered || !compact ? 7 : 5.5),
     }];
   });
 }
@@ -77,10 +81,17 @@ export function TodoCheckboxPlugin({ labels }: { readonly labels: TodoCheckboxLa
     const unregisterUpdate = editor.registerUpdateListener(syncControls);
     const observer = new MutationObserver(syncControls);
     observer.observe(root, { attributes: true, childList: true, subtree: true });
+    const outliner = root.closest('[data-mega-content="outliner"]');
+    if (outliner) {
+      observer.observe(outliner, { attributeFilter: ["data-mega-block-focus", "data-mega-content-compact"] });
+    }
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncControls) : undefined;
+    resizeObserver?.observe(root);
     window.addEventListener("resize", syncControls);
     return () => {
       unregisterUpdate();
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", syncControls);
     };
   }, [editor, syncControls]);

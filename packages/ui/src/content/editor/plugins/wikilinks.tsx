@@ -29,6 +29,7 @@ export interface WikilinkCandidate {
   targetTitle: string;
   targetId?: string;
   detail?: string;
+  aliases?: readonly string[];
 }
 
 export interface WikilinksPluginLabels {
@@ -60,7 +61,7 @@ class WikilinkOption extends MenuOption {
 
 const TRIGGER_PATTERN = /\[\[([^\]]{0,80})$/;
 const TAG_TRIGGER_PATTERN = /(?:^|\s)#([^\s#]{0,80})$/;
-const DIRECT_REF_TRIGGER_PATTERN = /(?:^|\s)(#([0-9]*)|!([0-9]*)|@([^\s@]{0,60}))$/;
+const DIRECT_REF_TRIGGER_PATTERN = /(?:^|\s)(#([0-9]*)|!([\p{L}\p{N}_-]{0,60})|@([^\s@]{0,60}))$/u;
 type WikilinkTriggerKind = "wikilink" | "tag" | "issue" | "cl" | "user";
 
 function isPageTrigger(triggerKind: WikilinkTriggerKind): boolean {
@@ -79,7 +80,7 @@ function $inDocumentCodeBlock(editor: LexicalEditor): boolean {
   );
 }
 
-/** CE-40/62: `[[`, `#tag`, `#N`, and `!N` typeahead inserting RefNodes. */
+/** CE-40/62: `[[`, `#tag`, `#N`, `!query`, and `@user` typeahead inserting RefNodes. */
 export function WikilinksPlugin({ allowCreate = true, createPage, labels, search }: WikilinksPluginProps) {
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
   const [candidates, setCandidates] = useState<readonly WikilinkCandidate[]>([]);
   const [sessionId, setSessionId] = useState(0);
   const queryRef = useRef<string | null>(null);
+  const triggerKindRef = useRef<WikilinkTriggerKind>("wikilink");
   const requestIdRef = useRef(0);
 
   const clearMenuState = useCallback(() => {
@@ -95,6 +97,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
       queryRef.current = null;
       setSessionId((current) => current + 1);
     }
+    triggerKindRef.current = "wikilink";
     setQuery(null);
     setCandidates((current) => (current.length === 0 ? current : []));
   }, []);
@@ -183,7 +186,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
 
   const onSelectOption = useCallback(
     (option: WikilinkOption, nodeToRemove: TextNode | null, closeMenu: () => void) => {
-      const isTag = triggerKind === "tag";
+      const isTag = triggerKindRef.current === "tag";
       closeMenu();
       if (!nodeToRemove) return;
 
@@ -207,7 +210,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
         : option.candidate;
       replaceTriggerWithReference(nodeToRemove, candidate, isTag);
     },
-    [createPage, replaceTriggerWithReference, resolveCreatedReference, triggerKind],
+    [createPage, replaceTriggerWithReference, resolveCreatedReference],
   );
 
   const handleQueryChange = useCallback(
@@ -228,6 +231,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
       if (wikilinkMatch) {
         const nextQuery = wikilinkMatch[1] ?? "";
         queryRef.current = nextQuery;
+        triggerKindRef.current = "wikilink";
         setTriggerKind("wikilink");
         setQuery(nextQuery);
         return {
@@ -242,6 +246,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
         const tagQuery = tagMatch[1] ?? "";
         if (!/^\d+$/.test(tagQuery)) {
           queryRef.current = tagQuery;
+          triggerKindRef.current = "tag";
           setTriggerKind("tag");
           setQuery(tagQuery);
           return {
@@ -258,6 +263,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
         const kind: WikilinkTriggerKind = token.startsWith("#") ? "issue" : token.startsWith("!") ? "cl" : "user";
         const directQuery = (kind === "issue" ? directRefMatch[2] : kind === "cl" ? directRefMatch[3] : directRefMatch[4]) ?? "";
         queryRef.current = directQuery;
+        triggerKindRef.current = kind;
         setTriggerKind(kind);
         setQuery(directQuery);
         return {
@@ -303,10 +309,15 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
                     >
                       {option.isCreate ? (
                         labels.createPage.replace("{title}", option.candidate.targetTitle)
-                      ) : option.candidate.kind === "user" && option.candidate.detail ? (
+                      ) : (option.candidate.kind === "user" || option.candidate.kind === "cl" || option.candidate.kind === "issue") && option.candidate.detail ? (
                         <span style={{ alignItems: "baseline", display: "inline-flex", gap: 6, maxWidth: "100%", overflow: "hidden" }}>
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{option.candidate.targetTitle}</span>
-                          <span style={{ color: "var(--mega-muted)", fontSize: "0.85em", flexShrink: 0 }}>{option.candidate.detail}</span>
+                          <span
+                            aria-hidden={option.candidate.kind === "user" ? undefined : "true"}
+                            style={{ color: "var(--mega-muted)", fontSize: "0.85em", flexShrink: 0 }}
+                          >
+                            {option.candidate.detail}
+                          </span>
                         </span>
                       ) : (
                         option.candidate.targetTitle

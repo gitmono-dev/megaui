@@ -20,6 +20,7 @@ vi.mock("@megaui/ui/query", async (original) => ({
   megaPost: mocks.post,
 }));
 import { IssueComposer } from "@/app/[lang]/workspace/issues/new/issue-composer";
+import styles from "@/app/[lang]/workspace/issues/new/issue-composer.module.css";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -49,6 +50,25 @@ describe("issue composer (GitHub style + headless Roam editor)", () => {
     expect(node.querySelector('button[aria-label="粗体"]')).toBeNull();
     // 6 sidebar property triggers: Assignees, Labels, Type, Fields(Priority), Projects, Milestone.
     expect(node.querySelectorAll('button[data-mega-control="issue-property"]')).toHaveLength(6);
+
+    const page = node.querySelector<HTMLElement>('main[data-mega-issues="create"]')!;
+    const form = page.querySelector<HTMLFormElement>("form")!;
+    const mainColumn = form.querySelector<HTMLElement>(`.${styles.mainColumn}`)!;
+    const titleGroup = node.querySelector('[data-mega-issues="new-title"]')!.closest(`.${styles.fieldGroup}`)!;
+    const descriptionGroup = node.querySelector('[data-mega-issues="new-body"]')!.closest(`.${styles.fieldGroup}`)!;
+    const pageClass = styles.page ?? "";
+    const formClass = styles.form ?? "";
+    const descriptionGroupClass = styles.descriptionGroup ?? "";
+    expect(pageClass).not.toBe("");
+    expect(formClass).not.toBe("");
+    expect(descriptionGroupClass).not.toBe("");
+    expect(page.classList.contains(pageClass)).toBe(true);
+    expect(form.classList.contains(formClass)).toBe(true);
+    expect(mainColumn).not.toBeNull();
+    expect(titleGroup.classList.contains(descriptionGroupClass)).toBe(false);
+    expect(descriptionGroup.classList.contains(descriptionGroupClass)).toBe(true);
+    expect(descriptionGroup.querySelector(`.${styles.editor} > .${styles.editorSurface} [data-mega-issues="new-body"]`)).not.toBeNull();
+    expect(form.querySelector(`aside.${styles.sidebar}`)).not.toBeNull();
 
     await act(async () => root.unmount());
     client.clear();

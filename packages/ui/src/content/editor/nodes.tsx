@@ -18,9 +18,7 @@
  * downgrade back to the base, chip-less class on the very first edit. Every subclass below
  * overrides both.
  *
- * Route/title resolution (workspace-aware hrefs, live `titleById` lookups) is a UI-07 reader
- * concern and intentionally not ported here — chips render with a fixed workspace base and
- * the raw title/label text from the pure `*ExportContract` helpers.
+ * Live page titles are display-only. The serialized reference stays unchanged.
  */
 'use client'
 
@@ -45,7 +43,7 @@ import {
   type SerializedEmbedNode,
   type SerializedRefNode,
 } from "@megaui/content";
-import { ReferenceChip } from "../ref-chip";
+import { ReferenceChip, useDocReferenceTitle } from "../ref-chip";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { EmbedRouteContext } from "../reader/embed-context";
 import { EmbedRenderer } from "../reader/embed-renderer";
@@ -59,8 +57,9 @@ const EMBED_MACRO = new RegExp(`^\\{\\{\\[\\[embed\\]\\]:\\s*\\(\\((${BLOCK_ID_S
 
 function EditorRefChip({ refValue, nodeKey }: { readonly refValue: RefNodeValue; readonly nodeKey: string }) {
   const workspaceBase = React.useContext(EditorWorkspaceBaseContext);
-  const contract = refExportContract(refValue, { workspaceBase });
-  return <ReferenceChip contract={contract} nodeKey={nodeKey} refTitle={refValue.targetTitle} notation={refValue.notation} />;
+  const displayed = useDocReferenceTitle(refValue);
+  const contract = refExportContract(displayed, { workspaceBase });
+  return <ReferenceChip contract={contract} nodeKey={nodeKey} refTitle={displayed.targetTitle} notation={refValue.notation} />;
 }
 
 /** CE-40: `[[wikilink]]` / entity reference chip. */

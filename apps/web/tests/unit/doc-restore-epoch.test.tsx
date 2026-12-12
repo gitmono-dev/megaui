@@ -205,6 +205,9 @@ describe("BOT-44 DocDetailPage version restore expectedBotWriteEpoch & 409 refre
 
     const restoreBtn = container!.querySelector<HTMLButtonElement>('[data-mega-docs="restore"]');
     expect(restoreBtn).not.toBeNull();
+    for (const action of ["rename-entry", "rename-form", "delete-entry", "publication"]) {
+      expect(container!.querySelector(`[data-mega-docs="${action}"]`)).toBeNull();
+    }
     expect(docGetCalls).toBe(1);
 
     // Click restore -> sends expectedBotWriteEpoch: 3, gets 409, shows conflict toast & triggers doc refetch!

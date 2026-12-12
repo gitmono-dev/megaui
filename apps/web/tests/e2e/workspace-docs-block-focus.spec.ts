@@ -75,7 +75,7 @@ test.describe("workspace document block focus", () => {
 
     await page.goto(`/en/workspace/docs/${docId}?block=roam-focus-block`);
 
-    const outliner = page.locator('[data-mega-content="outliner"]');
+    const outliner = page.locator('[data-mega-docs="editor"][data-mega-content="outliner"]');
     await expect(outliner).toHaveAttribute("data-mega-block-focus", "roam-focus-block");
     await expect(outliner.locator('[data-mega-block-focus="target"]')).toContainText("Focused block");
     await expect(outliner.locator('[data-mega-block-focus="descendant"]')).toContainText("Focused child");
@@ -99,7 +99,7 @@ test.describe("workspace document block focus", () => {
     await page.getByRole("menuitem", { name: "Focus on block" }).click();
 
     await expect(page).toHaveURL(new RegExp(`/en/workspace/docs/${docId}\\?block=roam-focus-block$`));
-    await expect(page.locator('[data-mega-content="outliner"]')).toHaveAttribute("data-mega-block-focus", "roam-focus-block");
+    await expect(page.locator('[data-mega-docs="editor"][data-mega-content="outliner"]')).toHaveAttribute("data-mega-block-focus", "roam-focus-block");
   });
 
   test("block actions use the compact workspace menu density", async ({ page }) => {

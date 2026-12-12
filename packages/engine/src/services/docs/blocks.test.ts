@@ -69,6 +69,23 @@ describe("extractBlocksFromEditorState (EG-03, pure)", () => {
     expect(byId.get("blk_c_______")).toMatchObject({ depth: 1, parentBlockId: "blk_b_______", variant: "todo" });
   });
 
+  it("keeps inline content in ancestor labels without absorbing child rows or code", () => {
+    const blocks = extractBlocksFromEditorState(JSON.stringify({
+      root: { children: [{
+        type: "mega-block", blockId: "parent", children: [
+          { type: "text", text: "Parent " },
+          { type: "link", children: [{ type: "text", text: "link" }] },
+          { type: "mega-block", blockId: "child", children: [{ type: "text", text: "Child" }] },
+          { type: "mega-code-block", blockId: "code", children: [{ type: "text", text: "raw" }] },
+          { type: "mega-outline-table", children: [{ type: "text", text: "cell" }] },
+        ],
+      }] },
+    }));
+    expect(blocks.map(({ textSummary, pathParts }) => [textSummary, pathParts])).toEqual([
+      ["Parent link", []], ["Child", ["Parent link"]], ["raw", ["Parent link"]],
+    ]);
+  });
+
   it("maps code/table/hr leaf containers and truncates long text summaries", () => {
     const longText = "x".repeat(500);
     const body = JSON.stringify({

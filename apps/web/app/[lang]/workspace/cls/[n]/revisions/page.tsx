@@ -1,16 +1,27 @@
 // megaui-only (WA-10): lean revisions page — cards + compare link + commits.
 "use client";
 
+import { GitCommitHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { CIStatus } from "@megaui/core";
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-loading";
 import { useTranslation } from "@/hooks/use-translation";
 import { useCurrentCL } from "../cl-route";
+import shared from "../cl-subpage.module.css";
+import styles from "./revisions.module.css";
+
+const ciTone = {
+  passing: "success",
+  failing: "danger",
+  running: "accent",
+  queued: "accent",
+  skipped: "muted",
+} satisfies Record<CIStatus, string>;
 
 interface ClCommit {
   sha: string;
@@ -39,24 +50,15 @@ export default function CLRevisionsPage() {
     : null;
 
   return (
-    <section data-mega-cls="revisions" style={{ display: "grid", gap: `calc(${MEGA_SPACING_TOKENS[8]} * 2)` }}>
+    <section data-mega-cls="revisions" className={shared.stack}>
       {revisions.length === 0 ? (
-        <p data-mega-cls="revisions-empty">{revisionsText.empty}</p>
+        <div className={shared.panel}>
+          <p className={shared.empty} data-mega-cls="revisions-empty">{revisionsText.empty}</p>
+        </div>
       ) : (
         <>
-          <div
-            data-mega-cls="compare-bar"
-            style={{
-              alignItems: "center",
-              border: `1px solid ${MEGA_TOKENS.border}`,
-              borderRadius: MEGA_RADIUS_TOKENS.md,
-              display: "flex",
-              flexWrap: "wrap",
-              gap: MEGA_SPACING_TOKENS[8],
-              padding: MEGA_SPACING_TOKENS[8],
-            }}
-          >
-            <span>{revisionsText.compareBar.compare}</span>
+          <div className={`${shared.panel} ${styles.compareBar}`} data-mega-cls="compare-bar">
+            <strong>{revisionsText.compareBar.compare}</strong>
             <label>
               {revisionsText.compareBar.fromAriaLabel}
               <select
@@ -90,70 +92,79 @@ export default function CLRevisionsPage() {
               </select>
             </label>
             {compareHref ? (
-              <Link data-mega-cls="view-range-diff" href={compareHref}>
+              <Link className={shared.actionLink} data-mega-cls="view-range-diff" href={compareHref}>
                 {revisionsText.compareBar.viewRangeDiff}
               </Link>
             ) : null}
           </div>
 
-          <ul data-mega-cls="revision-list" style={{ display: "grid", gap: MEGA_SPACING_TOKENS[8], listStyle: "none", margin: 0, padding: 0 }}>
+          <ul className={styles.revisionList} data-mega-cls="revision-list" aria-label={revisionsText.timelineAriaLabel}>
             {revisions.map((rev, index) => (
-              <li
-                data-mega-cls="revision-card"
-                key={rev.id}
-                style={{
-                  border: `1px solid ${MEGA_TOKENS.border}`,
-                  borderRadius: MEGA_RADIUS_TOKENS.md,
-                  padding: MEGA_SPACING_TOKENS[8],
-                }}
-              >
-                <strong>{revisionsText.card.title.replace("{rev}", String(rev.number))}</strong>
-                {index === revisions.length - 1 ? (
-                  <span data-mega-cls="revision-current" style={{ color: MEGA_TOKENS.accent, marginLeft: MEGA_SPACING_TOKENS[6] }}>
-                    {revisionsText.card.current}
+              <li className={shared.panel} data-mega-cls="revision-card" key={rev.id}>
+                <header className={shared.panelHeader}>
+                  <div className={styles.revisionHeading}>
+                    <h2 className={shared.panelTitle}>
+                      {revisionsText.card.title.replace("{rev}", String(rev.number))}
+                    </h2>
+                    {index === revisions.length - 1 ? (
+                      <span className={shared.pill} data-tone="accent" data-mega-cls="revision-current">
+                        {revisionsText.card.current}
+                      </span>
+                    ) : null}
+                    {rev.forcePushed ? (
+                      <span className={shared.pill} data-tone="warning">{revisionsText.card.forcePush}</span>
+                    ) : null}
+                  </div>
+                  <span className={shared.pill} data-tone={ciTone[rev.ci]}>
+                    {revisionsText.card.ci.replace("{status}", revisionsText.card.ciStatuses[rev.ci] ?? rev.ci)}
                   </span>
-                ) : null}
-                {rev.forcePushed ? (
-                  <span style={{ color: MEGA_TOKENS.warning, marginLeft: MEGA_SPACING_TOKENS[6] }}>
-                    {revisionsText.card.forcePush}
-                  </span>
-                ) : null}
-                <p style={{ color: MEGA_TOKENS.muted, margin: `${MEGA_SPACING_TOKENS[6]} 0 0` }}>
-                  {rev.summary} · {revisionsText.card.commits.replace("{count}", String(rev.commitList.length))} ·{" "}
-                  {revisionsText.card.ci.replace(
-                    "{status}",
-                    revisionsText.card.ciStatuses[rev.ci] ?? rev.ci,
-                  )}
-                </p>
+                </header>
+                <div className={shared.panelBody}>
+                  <p className={styles.summary}>{rev.summary}</p>
+                  <p className={`${shared.muted} ${styles.metadata}`}>
+                    {revisionsText.card.commits.replace("{count}", String(rev.commitList.length))}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
         </>
       )}
 
-      <section data-mega-cls="cl-commits">
-        <h2 style={{ fontSize: "1rem", fontWeight: 700, margin: 0 }}>{revisionsText.clCommits.title}</h2>
-        {commitsQuery.isPending ? <WorkspaceLoading label={revisionsText.clCommits.loading} /> : null}
-        {commitsQuery.isError ? (
-          <div role="alert" style={{ display: "flex", gap: MEGA_SPACING_TOKENS[8] }}>
-            <p style={{ margin: 0 }}>{revisionsText.clCommits.error}</p>
-            <button data-mega-cls="retry" onClick={() => void commitsQuery.refetch()} type="button">
-              {revisionsText.clCommits.retry}
-            </button>
+      <section className={shared.panel} data-mega-cls="cl-commits">
+        <header className={shared.panelHeader}>
+          <h2 className={shared.panelTitle}>
+            <GitCommitHorizontal size={17} aria-hidden />
+            {revisionsText.clCommits.title}
+            {commitsQuery.isSuccess ? <span className={shared.count}>{commitsQuery.data.length}</span> : null}
+          </h2>
+        </header>
+        {commitsQuery.isPending ? (
+          <div className={shared.panelBody}>
+            <WorkspaceLoading label={revisionsText.clCommits.loading} />
           </div>
-        ) : null}
-        {commitsQuery.isSuccess && commitsQuery.data.length === 0 ? (
-          <p data-mega-cls="commits-empty">{revisionsText.clCommits.empty}</p>
-        ) : null}
-        {commitsQuery.isSuccess && commitsQuery.data.length > 0 ? (
-          <ul data-mega-cls="commits-list" style={{ listStyle: "none", margin: `${MEGA_SPACING_TOKENS[8]} 0 0`, padding: 0 }}>
+        ) : commitsQuery.isError ? (
+          <div className={shared.panelBody}>
+            <div className={shared.errorBar} role="alert">
+              {revisionsText.clCommits.error}
+              <button data-mega-cls="retry" onClick={() => void commitsQuery.refetch()} type="button">
+                {revisionsText.clCommits.retry}
+              </button>
+            </div>
+          </div>
+        ) : commitsQuery.data.length === 0 ? (
+          <p className={shared.empty} data-mega-cls="commits-empty">{revisionsText.clCommits.empty}</p>
+        ) : (
+          <ul className={styles.commitList} data-mega-cls="commits-list">
             {commitsQuery.data.map((commit) => (
-              <li data-mega-cls="commit-row" key={commit.sha} style={{ fontFamily: MEGA_TOKENS.fontMono, padding: `${MEGA_SPACING_TOKENS[4]} 0` }}>
-                <code>{commit.sha.slice(0, 7)}</code> {commit.message}
+              <li data-mega-cls="commit-row" key={commit.sha}>
+                <code className={shared.mono} title={commit.sha}>{commit.sha.slice(0, 7)}</code>
+                <span className={styles.commitMessage}>{commit.message}</span>
+                <span className={`${shared.muted} ${styles.author}`}>{commit.authorName}</span>
               </li>
             ))}
           </ul>
-        ) : null}
+        )}
       </section>
     </section>
   );
