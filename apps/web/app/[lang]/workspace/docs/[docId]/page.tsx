@@ -12,23 +12,42 @@
 
 import { WorkspaceLoading } from "../../components/workspace-loading";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { extractBlockSubtreeJSON, type Doc, type DocComment } from "@megaui/core";
 import { MegaApiError, isMegaDocLinksQueryKey, megaGet, megaMutationInvalidations, megaPost, megaQueryKeys } from "@megaui/ui/query";
-import { DocReferenceTitles } from "@megaui/ui/content/editor";
+import {
+  DocReferenceTitles,
+  InlineEmbedContext,
+  type InlineSource,
+} from "@megaui/ui/content/editor";
 import { BlockSidePanel, DocReferenceBadges, MegaContentReader } from "@megaui/ui/content/reader";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
 
+import { DocFinder } from "../components/doc-finder";
+import {
+  announceDocChange,
+  useDocSession,
+  useDocUpdates,
+  PagePanel,
+  useDocPanels,
+  MirrorTarget,
+  panelKey,
+  type Panel,
+} from "../components/doc-panels";
+import tools from "../components/doc-tools.module.css";
+import { DocViews } from "../components/doc-views";
 import { DocArticle } from "../components/doc-article";
 import { docCountLabel } from "../components/doc-count";
 import { DocComments } from "../components/doc-comments";
 import { DocDeleteDialog } from "../components/doc-delete-dialog";
+import { DocMentions } from "../components/doc-mentions";
 import { DocMetaSidebar } from "../components/doc-meta-sidebar";
 import { DocReferences, type DocLinkedRefItem } from "../components/doc-references";
 import { readingMinutes, tocFromBody, type TocEntry } from "../components/doc-outline";
@@ -36,6 +55,7 @@ import { DocShareDialog } from "../components/doc-share-dialog";
 import { DocSplitPane } from "../components/doc-split-pane";
 import { docTitleIndex, pageTitles } from "../components/doc-title-index";
 import { DocToc } from "../components/doc-toc";
+import { downloadPages } from "../components/doc-transfer";
 import { DocToolbar } from "../components/doc-toolbar";
 import {
   canMountDocWriter,
@@ -60,7 +80,7 @@ function megaErrorMessage(
   return megaErrors.internal;
 }
 
-type SidePanelState = { kind: "block" | "references"; blockId: string };
+
 
 type OutlineNode = { blockId?: string; children?: OutlineNode[]; text?: string };
 
@@ -116,6 +136,20 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const detail = t.workspace.docDetail;
   const workspaceBase = `/${locale}/workspace`;
   const docId = decodeURIComponent(params?.docId ?? "");
+  const [inline, setInline] = useState<InlineSource | null>(null);
+  const [drawer, setDrawer] = useState<"toc" | "sidebar" | null>(null);
+  const [roam, setRoam] = useState(false);
+  const [short, setShort] = useState(false);
+  useEffect(() => {
+    try {
+      setRoam(localStorage.getItem("megaui.roam.keys") === "1");
+      setShort(localStorage.getItem("megaui.roam.short") === "1");
+    } catch {
+      /* private browsing */
+    }
+  }, []);
+  const desk = useDocPanels(docId, session?.user?.id);
+  useDocUpdates();
   const contextKey = `${pathname}?${searchParams.toString()}`;
   const currentContext = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -136,17 +170,23 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const [commentJsonDraft, setCommentJsonDraft] = useState<string | undefined>(undefined);
   const [writerChrome, setWriterChrome] = useState<DocWriterChrome | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const [sidePanel, setSidePanel] = useState<SidePanelState | null>(null);
-  const [sidebarTarget, setSidebarTarget] = useState<HTMLDivElement | null>(null);
-  const closeSidebar = useCallback(() => setSidePanel(null), []);
-  const focusSidebar = useCallback((blockId: string) => setSidePanel({ kind: "block", blockId }), []);
+  const [targets, setTargets] = useState(() => new Map<string, HTMLElement>());
+  const mountTarget = useCallback((id: string, element: HTMLElement | null) => {
+    setTargets((old) => {
+      if ((old.get(id) ?? null) === element) return old;
+      const next = new Map(old);
+      if (element) next.set(id, element);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const [liveBody, setLiveBody] = useState<string | null>(null);
   const publicationFlushRef = useRef<(() => Promise<void>) | null>(null);
   const articleRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setSidePanel(null);
+    setInline(null);
     setLiveBody(null);
     setDeleteOpen(false);
   }, [docId, hasVersionQuery]);
@@ -155,9 +195,12 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     queryKey: megaQueryKeys.doc(docId),
     queryFn: () => megaGet<Doc>(["docs", docId]),
     enabled: Boolean(docId),
+    refetchOnWindowFocus:"always",
+    refetchOnReconnect:"always",
     retry: (count, error) => !(error instanceof MegaApiError && error.status === 404) && count < 2,
   });
 
+  useDocSession(!hasVersionQuery&&docQuery.isSuccess?docQuery.data:undefined);
   const backlinksQuery = useQuery({
     queryKey: megaQueryKeys.docBacklinks(docId),
     queryFn: () => megaGet<{ items: DocLinkedRefItem[] }>(["docs", docId, "backlinks"]),
@@ -211,18 +254,39 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const readerBody = snapshot?.body ?? docQuery.data?.body;
   const titles = useQuery({
     ...docTitleIndex(session?.user?.id),
-    enabled: !hasVersionQuery && Boolean((liveBody ?? readerBody)?.includes('"mega-ref"')),
+    enabled: !hasVersionQuery && Boolean(/"mega-(ref|embed)"/.test(liveBody??readerBody??"")),
     select: pageTitles,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
+  const displayedTitles = useMemo(
+    () =>
+      !titles.isSuccess
+        ? Object.assign(new Map<string, string>(), { complete: true })
+        : short && titles.data
+          ? Object.assign(
+              new Map(
+                [...titles.data].map(([id, title]) => [
+                  id,
+                  title.split("/").filter(Boolean).at(-1) ?? title,
+                ]),
+              ),
+              { complete: true },
+            )
+          : titles.data,
+    [short, titles.data, titles.isSuccess],
+  );
+  const linkedItems =
+    backlinksQuery.isSuccess && Array.isArray(backlinksQuery.data?.items)
+      ? backlinksQuery.data.items
+      : undefined;
   const referenceCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const item of backlinksQuery.data?.items ?? []) {
+    for (const item of linkedItems ?? []) {
       if (item.targetBlockId) counts[item.targetBlockId] = (counts[item.targetBlockId] ?? 0) + 1;
     }
     return counts;
-  }, [backlinksQuery.data?.items]);
+  }, [linkedItems]);
   const toc = useMemo(() => (readerBody ? tocFromBody(readerBody) : []), [readerBody]);
   const minutes = useMemo(() => (readerBody ? readingMinutes(readerBody) : 1), [readerBody]);
 
@@ -266,6 +330,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
       return megaPost<Doc>(["docs", docId, "rename"], { title });
     },
     onSuccess: (next) => {
+      announceDocChange();
       queryClient.setQueryData(megaQueryKeys.doc(docId), next);
       for (const key of megaMutationInvalidations.docRename(docId)) {
         void queryClient.invalidateQueries({ queryKey: key });
@@ -324,18 +389,26 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
       pathname: string;
       versionNumber: number | undefined;
       expectedBotWriteEpoch: number;
+      expectedBodyRevision?:number;
     }) => {
       if (currentContext.current !== origin.contextKey) throw new Error("Navigation context is unavailable");
       const doc = await megaPost<Doc>(["docs", origin.docId, "save"], {
         body: origin.body,
         summary: `Restored v${origin.versionNumber ?? ""}`,
         expectedBotWriteEpoch: origin.expectedBotWriteEpoch,
+        ...(origin.expectedBodyRevision
+          ? {
+              restoreVersion: origin.versionNumber,
+              expectedBodyRevision: origin.expectedBodyRevision,
+            }
+          : {}),
       });
       // React Query may replace pending mutation options on a later render.
       // Preserve the action's origin both before admission and after completion.
       return { doc, origin };
     },
     onSuccess: ({ doc, origin }) => {
+      announceDocChange();
       queryClient.setQueryData(megaQueryKeys.doc(origin.docId), doc);
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docs() });
       setToast({ tone: "success", message: detail.restoreSuccess });
@@ -445,67 +518,204 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
   const viewingSnapshot = hasVersionQuery && snapshot != null;
   const viewedDoc = snapshot?.body ? { ...doc, body: snapshot.body } : doc;
   const panelBody = canWritePage ? liveBody ?? doc.body : viewedDoc.body;
-  const panelSnapshot = sidePanel ? extractBlockSubtreeJSON(panelBody, sidePanel.blockId) : null;
-  const panelSources = (backlinksQuery.data?.items ?? []).filter((item) => item.targetBlockId === sidePanel?.blockId);
+
   const referenceBadges = (
     <DocReferenceBadges
       articleRef={articleRef}
       counts={referenceCounts}
       label={(count) => docCountLabel(t.workspace.docEdit.sidePanel.referenceCount, count)}
-      onOpen={(blockId) => setSidePanel({ kind: "references", blockId })}
+      onOpen={(blockId) => desk.open(docId,blockId,"references")}
     />
   );
   const editHref = `${workspaceBase}/docs/${encodeURIComponent(doc.id)}`;
-  const sidebar = sidePanel ? (
-          <BlockSidePanel
-            collapseOnBlur={false}
-            crumbs={blockCrumbs(panelBody, sidePanel.blockId)}
-            labels={{
-              ariaLabel: t.workspace.docEdit.sidePanel.ariaLabel,
-              breadcrumbAriaLabel: t.workspace.docEdit.sidePanel.breadcrumbAriaLabel,
-              close: t.workspace.docEdit.sidePanel.close,
-              invalid: t.workspace.docEdit.sidePanel.invalid,
-              pageCrumb: doc.title,
-            }}
-            onClose={closeSidebar}
-            onNavigate={(blockId) => setSidePanel(blockId ? { kind: "block", blockId } : null)}
-            valid={Boolean(panelSnapshot)}
+  const close = (panel: Panel) => desk.replace(desk.panels.filter((p) => p !== panel));
+  const change = (panel: Panel, next: Panel) =>
+    desk.replace(desk.panels.map((p) => (p === panel ? next : p)));
+  const raise = (panel: Panel) => desk.replace([panel, ...desk.panels.filter((p) => p !== panel)]);
+  function localSidebar(panel: Panel, index: number) {
+    const sidePanel = { blockId: panel.block!, kind: panel.kind };
+    const panelSnapshot = extractBlockSubtreeJSON(panelBody, sidePanel.blockId);
+    const panelSources = (linkedItems ?? []).filter(
+      (item) => item.targetBlockId === sidePanel.blockId,
+    );
+    return (
+      <div
+        key={panelKey(panel)}
+        style={{
+          height: panel.collapsed ? "auto" : desk.panels.length > 1 ? "50%" : "100%",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        <div style={{ display: "flex", gap: 8, padding: "4px 12px" }}>
+          <button
+            type="button"
+            aria-expanded={!panel.collapsed}
+            aria-label={
+              panel.collapsed ? t.workspace.docs.expandPanel : t.workspace.docs.collapsePanel
+            }
+            onClick={() => change(panel, { ...panel, collapsed: !panel.collapsed })}
           >
-            {sidePanel.kind === "block" && panelSnapshot ? (
-              canWritePage ? (
-                <div data-mega-docs="sidebar-editor" data-mega-content="outliner" ref={setSidebarTarget} style={{ position: "relative" }} />
-              ) : <MegaContentReader stateJSON={panelSnapshot} workspaceBase={workspaceBase} />
-            ) : null}
-            {sidePanel.kind === "references" ? (
-              <section data-mega-docs="block-reference-sources">
-                <h2 style={{ fontSize: 15, marginTop: 0 }}>{detail.meta.backlinks.title} ({panelSources.length})</h2>
-                {panelSources.length === 0 ? <p>{detail.meta.backlinks.empty}</p> : null}
-                {panelSources.map((item, index) => (
-                  <p key={`${item.sourceType}:${item.sourceId}:${index}`}>
-                    <Link href={`${workspaceBase}${item.href.startsWith("/") ? item.href : `/${item.href}`}`}>{item.sourceTitle}</Link>
-                    {item.contextSummary ? <span style={{ display: "block" }}>{item.contextSummary}</span> : null}
-                  </p>
-                ))}
-              </section>
-            ) : null}
-          </BlockSidePanel>
+            {panel.collapsed ? "▸" : "▾"}
+          </button>
+          {index > 0 && (
+            <button
+              type="button"
+              aria-label={t.workspace.docs.raisePanel}
+              onClick={() => raise(panel)}
+            >
+              ↑
+            </button>
+          )}
+          {panel.collapsed && (
+            <>
+              <span>{blockCrumbs(panelBody, sidePanel.blockId).at(-1)?.label || doc.title}</span>
+              <button
+                type="button"
+                aria-label={t.workspace.docEdit.sidePanel.close}
+                onClick={() => close(panel)}
+              >
+                ×
+              </button>
+            </>
+          )}
+        </div>
+        {!panel.collapsed && (
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <BlockSidePanel
+              collapseOnBlur={false}
+              crumbs={blockCrumbs(panelBody, sidePanel.blockId)}
+              labels={{
+                ariaLabel: t.workspace.docEdit.sidePanel.ariaLabel,
+                breadcrumbAriaLabel: t.workspace.docEdit.sidePanel.breadcrumbAriaLabel,
+                close: t.workspace.docEdit.sidePanel.close,
+                invalid: t.workspace.docEdit.sidePanel.invalid,
+                pageCrumb: doc.title,
+              }}
+              onClose={() => close(panel)}
+              onNavigate={(blockId) =>
+                blockId ? change(panel, { ...panel, kind: "block", block: blockId }) : close(panel)
+              }
+              valid={Boolean(panelSnapshot)}
+            >
+              {sidePanel.kind === "block" && panelSnapshot ? (
+                canWritePage ? (
+                  <MirrorTarget block={sidePanel.blockId} owner={docId} mount={mountTarget} />
+                ) : (
+                  <MegaContentReader stateJSON={panelSnapshot} workspaceBase={workspaceBase} />
+                )
+              ) : null}
+              {sidePanel.kind === "references" ? (
+                <section data-mega-docs="block-reference-sources">
+                  <h2 style={{ fontSize: 15, marginTop: 0 }}>
+                    {detail.meta.backlinks.title} ({panelSources.length})
+                  </h2>
+                  {panelSources.length === 0 ? <p>{detail.meta.backlinks.empty}</p> : null}
+                  {panelSources.map((item, index) => (
+                    <p key={`${item.sourceType}:${item.sourceId}:${index}`}>
+                      <Link
+                        href={`${workspaceBase}${item.href.startsWith("/") ? item.href : `/${item.href}`}`}
+                      >
+                        {item.sourceTitle}
+                      </Link>
+                      {item.contextSummary ? (
+                        <span style={{ display: "block" }}>{item.contextSummary}</span>
+                      ) : null}
+                    </p>
+                  ))}
+                </section>
+              ) : null}
+            </BlockSidePanel>
+          </div>
+        )}
+      </div>
+    );
+  }
+  function openPanel(id: string, block?: string) {
+    if (inline?.id === id && id !== docId) setInline(null);
+    desk.open(id, block);
+  }
+  const sidebar = desk.panels.length ? (
+    <div style={{ height: "100%", overflow: "auto", background: MEGA_TOKENS.bg }}>
+      {desk.panels.map((panel, index) =>
+        panel.kind ? (
+          localSidebar(panel, index)
+        ) : (
+          <PagePanel
+            key={panel.id}
+            panel={panel}
+            user={session?.user?.id}
+            onUpdate={(next) => change(panel, next)}
+            onClose={() => close(panel)}
+            onRaise={index ? () => raise(panel) : undefined}
+          />
+        ),
+      )}
+    </div>
   ) : undefined;
-
   return (
     <main
+      onClickCapture={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || hasVersionQuery) return;
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>("a[href]");
+        if (!link) return;
+        // A plain click on an editable block reference opens its syntax field.
+        if (!event.shiftKey && link.closest('[data-mega-content-chip="block-ref"]')) return;
+        const url = new URL(link.href);
+        if (url.origin !== location.origin || url.searchParams.has("v")) return;
+        // Editor chips omit the locale, while workspace links include it.
+        const path = url.pathname.startsWith("/workspace/docs/")
+          ? "/" + locale + url.pathname
+          : url.pathname;
+        const prefix = workspaceBase + "/docs/";
+        if (!path.startsWith(prefix)) return;
+        const id = path.slice(prefix.length);
+        if (!/^[\w-]+$/.test(id) || id === "graph") return;
+        const block = url.searchParams.get("block") ?? undefined;
+        if (id === docId && !block) return;
+        if (!event.shiftKey && !desk.panels.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.shiftKey) openPanel(id, block);
+        else router.push(desk.destination(path + url.search + url.hash, id));
+      }}
+      className={tools.document}
+      data-drawer={drawer}
+      onKeyDown={event=>{if(event.key==="Escape")setDrawer(null);}}
+      data-roam-keys={roam}
       data-mega-docs={canWritePage ? "page-write" : "detail"}
       style={{ background: MEGA_TOKENS.bg, display: "flex", height: "100%", minHeight: 0 }}
     >
+      <div className={tools.drawerBar}>
+        <button
+          type="button"
+          aria-expanded={drawer === "toc"}
+          onClick={() => setDrawer(drawer === "toc" ? null : "toc")}
+        >
+          {detail.toc.title}
+        </button>
+        {!sidebar && (
+          <button
+            type="button"
+            aria-expanded={drawer === "sidebar"}
+            onClick={() => setDrawer(drawer === "sidebar" ? null : "sidebar")}
+          >
+            {detail.meta.recentVersions}
+          </button>
+        )}
+      </div>
       <DocToc
         activeIndex={activeIndex}
         entries={toc}
         labels={detail.toc}
         minutes={minutes}
-        onSelect={scrollToEntry}
+        onSelect={entry=>{setDrawer(null);scrollToEntry(entry);}}
         versionCount={doc.versions.length}
       />
 
-      <DocReferenceTitles.Provider value={hasVersionQuery ? undefined : titles.data}>
+      <InlineEmbedContext.Provider value={canWritePage?{active:inline,change:setInline,unavailable:desk.panels.filter(p=>!p.kind).map(panel=>panel.id)}:null}>
+      <DocReferenceTitles.Provider value={hasVersionQuery ? undefined : displayedTitles}>
         <DocSplitPane panel={sidebar} resizeLabel={t.workspace.docEdit.sidePanel.resize}>
       <div style={{ display: "flex", flex: 1, flexDirection: "column", minHeight: 0, minWidth: 0 }}>
         {toast ? (
@@ -563,6 +773,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
             onClick: () => publicationMutation.mutate(doc.status !== "published"),
           } : undefined}
           onShare={() => setShareOpen(true)}
+          onExport={()=>downloadPages([{id:doc.id,title:doc.title,body:panelBody}])}
           onStar={() => starMutation.mutate()}
           showEditEntry={!canWritePage && canWrite}
           starring={starMutation.isPending}
@@ -570,6 +781,44 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
           writerChrome={canWritePage ? writerChrome : null}
         />
 
+        {!hasVersionQuery && (
+          <div className={tools.bar} style={{ padding: 0 }}>
+            <DocFinder
+              destination={desk.destination}
+              currentTitle={doc.title}
+              currentId={doc.id}
+              onPanel={openPanel}
+              roam={roam}
+              short={short}
+              setRoam={(value) => {
+                setRoam(value);
+                try {
+                  localStorage.setItem("megaui.roam.keys", value ? "1" : "0");
+                } catch {
+                  /* session only */
+                }
+              }}
+              setShort={(value) => {
+                setShort(value);
+                try {
+                  localStorage.setItem("megaui.roam.short", value ? "1" : "0");
+                } catch {
+                  /* session only */
+                }
+              }}
+            />
+            {!!desk.panels.length && session?.user?.id && (
+              <button type="button" onClick={desk.save}>
+                {desk.saved ? t.workspace.docs.savedSet : t.workspace.docs.saveSet}
+              </button>
+            )}
+            {desk.available && (
+              <button type="button" onClick={desk.restore}>
+                {t.workspace.docs.restorePanels}
+              </button>
+            )}
+          </div>
+        )}
         {viewingSnapshot ? (
           <div
             data-mega-docs="snapshot-banner"
@@ -607,6 +856,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                       pathname,
                       versionNumber,
                       expectedBotWriteEpoch: doc.botWriteEpoch ?? 1,
+                      expectedBodyRevision:doc.bodyRevision,
                     });
                   }
                 }}
@@ -655,13 +905,16 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                   saved: t.workspace.docEdit.saved,
                   saving: t.workspace.docEdit.saving,
                 }}
-                sidebar={sidebarTarget && sidePanel?.kind === "block" && panelSnapshot ? {
-                  target: sidebarTarget, blockId: sidePanel.blockId, onClose: closeSidebar, onFocus: focusSidebar,
-                } : undefined}
+                sidebars={desk.panels.flatMap(panel=>{
+                  const target=panel.kind==="block" && panel.block && targets.get(panel.block);
+                  return target?[{target,blockId:panel.block!,onClose:()=>close(panel),onFocus:(block:string)=>change(panel,{...panel,block})}]:[];
+                })}
+                inline={inline?.id===doc.id?inline:null}
+                onInlineClose={()=>setInline(null)}
                 publicationFlushRef={publicationFlushRef}
                 onChromeChange={setWriterChrome}
                 onBodyChange={setLiveBody}
-                onOpenBlock={(blockId) => setSidePanel({ kind: "block", blockId })}
+                onOpenBlock={(blockId) => desk.open(docId,blockId)}
                 onToast={setToast}
               />
             </DocArticle>
@@ -677,6 +930,13 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
               workspaceBase={workspaceBase}
             />
           )}
+          {!hasVersionQuery && (
+            <DocViews
+              article={articleRef}
+              titles={titles.isSuccess ? titles.data : undefined}
+              doc={canWritePage && liveBody ? { ...doc, body: liveBody } : doc}
+            />
+          )}
           <DocReferences
             labels={{
               empty: detail.meta.backlinks.empty,
@@ -686,15 +946,18 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
               typeIssue: detail.meta.backlinks.typeIssue,
               typeOther: detail.meta.backlinks.typeOther,
               unlinkedEmpty: detail.meta.backlinks.unlinkedEmpty,
-              unlinkedTitle: detail.meta.backlinks.unlinkedTitle,
+              unlinkedTitle: t.workspace.docs.outgoing,
+              filter: t.workspace.docs.filterRefs,
+              clear: t.workspace.docs.clearFilter,
             }}
-            linked={Array.isArray(backlinksQuery.data?.items) ? backlinksQuery.data.items : []}
+            linked={linkedItems ?? []}
             linkedPending={backlinksQuery.isPending}
             loadingLabel={detail.loading}
             unlinked={Array.isArray(unlinkedQuery.data?.items) ? unlinkedQuery.data.items : []}
             unlinkedPending={unlinkedQuery.isPending}
             workspaceBase={workspaceBase}
           />
+          {!hasVersionQuery && <DocMentions key={docId} id={docId} title={doc.title} write={canWritePage} signedIn={!!session?.user?.id}/>}
           <DocComments
             authorId={doc.author.id}
             comments={commentsQuery.data}
@@ -715,7 +978,13 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
         </DocSplitPane>
       </DocReferenceTitles.Provider>
-      {sidePanel ? null : <DocMetaSidebar
+      {canWritePage && inline && inline.id!==doc.id && !desk.panels.some(panel=>panel.id===inline.id) &&
+        createPortal(<InlineEmbedContext.Provider value={null}>
+          <PagePanel key={inline.id} panel={{id:inline.id,block:inline.block}} user={session?.user?.id}
+             onUpdate={next=>setInline(next.block?{...inline,block:next.block}:null)} onClose={()=>setInline(null)}/>
+        </InlineEmbedContext.Provider>,inline.target)}
+      </InlineEmbedContext.Provider>
+      {sidebar ? null : <DocMetaSidebar
         activeVersion={snapshot?.version}
         doc={doc}
         labels={{
@@ -760,7 +1029,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
           labels={detail.toolbar.deleteDialog}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={() => deleteMutation.mutate()}
-          referenceCount={Array.isArray(backlinksQuery.data?.items) ? backlinksQuery.data.items.length : 0}
+          referenceCount={linkedItems?.length ?? 0}
         />
       ) : null}
     </main>

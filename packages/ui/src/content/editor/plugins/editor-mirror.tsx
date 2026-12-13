@@ -1,20 +1,31 @@
 // megaui-only: two views of one document, with one collaboration/save/history owner.
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
 import {
-  $addUpdateTag, $getNodeByKey, $getSelection, $isElementNode, $isRangeSelection, $isTextNode,
-  COMMAND_PRIORITY_CRITICAL, REDO_COMMAND, SKIP_DOM_SELECTION_TAG, UNDO_COMMAND,
-  type EditorState, type LexicalEditor,
+  $addUpdateTag,
+  $getNodeByKey,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  $isTextNode,
+  COMMAND_PRIORITY_CRITICAL,
+  HISTORY_MERGE_TAG,
+  HISTORY_PUSH_TAG,
+  REDO_COMMAND,
+  SKIP_DOM_SELECTION_TAG,
+  UNDO_COMMAND,
+  type EditorState,
+  type LexicalEditor,
 } from "lexical";
 import { MegaContentEditor } from "../editor";
 
 const MIRROR_SYNC = "mega-mirror-sync";
 
-function applyState(target: LexicalEditor, incoming: EditorState) {
+function applyState(target: LexicalEditor, incoming: EditorState, merge = false, origin?:string) {
   if (incoming.isEmpty()) return;
   // Preserve an active view's caret during remote changes, validating points
   // against the incoming tree (a remote delete can remove either endpoint).
@@ -42,6 +53,8 @@ function applyState(target: LexicalEditor, incoming: EditorState) {
   }
   target.update(() => {
     target.setEditorState(incoming.clone(selection), { tag: MIRROR_SYNC });
+    if(origin)$addUpdateTag(origin);
+    if (merge) $addUpdateTag(HISTORY_MERGE_TAG);
     $addUpdateTag(SKIP_DOM_SELECTION_TAG);
   }, { discrete: true });
 }
@@ -49,16 +62,46 @@ function applyState(target: LexicalEditor, incoming: EditorState) {
 /** Both editors use the same node registrations and immutable Lexical state keys. */
 export function EditorMirrorBinding({ source }: { source: LexicalEditor }) {
   const [mirror] = useLexicalComposerContext();
+  const origin=useId();
   useEffect(() => {
+    let typing: {key:string;offset:number;time:number}|undefined;
     applyState(mirror, source.getEditorState());
     mirror.setEditable(source.isEditable());
     return mergeRegister(
       source.registerEditableListener((editable) => mirror.setEditable(editable)),
       source.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
-        if (!tags.has(MIRROR_SYNC) && (dirtyElements.size || dirtyLeaves.size)) applyState(mirror, editorState);
+        if (!tags.has(origin) && (dirtyElements.size || dirtyLeaves.size)) {
+          typing = undefined;
+          applyState(mirror, editorState);
+        }
       }),
       mirror.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
-        if (!tags.has(MIRROR_SYNC) && source.isEditable() && (dirtyElements.size || dirtyLeaves.size)) applyState(source, editorState);
+        if (
+          tags.has(MIRROR_SYNC) ||
+          !source.isEditable() ||
+          !(dirtyElements.size || dirtyLeaves.size)
+        )
+          return;
+        const next = editorState.read(() => {
+          const range = $getSelection();
+          if (
+            !$isRangeSelection(range) ||
+            !range.isCollapsed() ||
+            tags.has(HISTORY_PUSH_TAG) ||
+            dirtyLeaves.size !== 1 ||
+            !dirtyLeaves.has(range.anchor.key)
+          )
+            return;
+          return { key: range.anchor.key, offset: range.anchor.offset, time: Date.now() };
+        });
+        const merge =
+          next &&
+          typing &&
+          typing.key === next.key &&
+          next.time - typing.time < 500 &&
+          Math.abs(typing.offset - next.offset) <= 1;
+        typing = next;
+        applyState(source, editorState, !!merge, origin);
       }),
       ...[UNDO_COMMAND, REDO_COMMAND].map((command) => mirror.registerCommand(command, () => {
         // Leave the mirror command context before changing the owner history.
@@ -66,7 +109,7 @@ export function EditorMirrorBinding({ source }: { source: LexicalEditor }) {
         return true;
       }, COMMAND_PRIORITY_CRITICAL)),
     );
-  }, [mirror, source]);
+  }, [mirror, source,origin]);
   return null;
 }
 

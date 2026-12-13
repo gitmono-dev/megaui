@@ -28,6 +28,8 @@ export interface SaveDocInput {
   expectedBotWriteEpoch?: number;
   /** ADR-BOT-04 (BOT-29): Mandatory Bot optimistic concurrency guard against any body edit. */
   expectedBodyRevision?: number;
+  /** Invalidate old editor sessions after an out-of-band mention rewrite. */
+  replaceExternalBody?: boolean;
   /** ADR-BOT-04 (BOT-29): Set when this save is executed by a delegated Bot principal. */
   actorBotId?: string;
   /** BOT-45: Optional pre-commit fence (e.g. room-lock verify). Returning false or throwing rolls back with MegaConflictError. */

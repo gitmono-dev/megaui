@@ -11,6 +11,8 @@ import type { Doc } from "@megaui/core";
 import { buildDocContainerRoomName } from "@megaui/core";
 import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import {
+  InlineEmbedContext,
+  type InlineSource,
   DocumentEmptyStatePlugin,
   EditorMirrorPlugin,
   resolveCollabMode,
@@ -21,6 +23,7 @@ import {
 
 import { authClient } from "@/lib/auth-client";
 import { selfDisplayName } from "@/lib/self-display-name";
+import { announceDocChange } from "./doc-discovery";
 import { bodyHasVisibleContent } from "./doc-outline";
 import { DocRoamShortcuts } from "./doc-roam-shortcuts";
 
@@ -57,13 +60,22 @@ export interface DocWriterLabels {
 }
 
 export interface DocWriterProps {
+  inline?: InlineSource | null;
+  onInlineClose?: () => void;
+  panelFocus?: { blockId: string | null; onFocus: (id: string) => void; onExit: () => void };
   conflictMessage: string;
   doc: Doc;
   forbiddenError: string;
   genericError: string;
   labels: DocWriterLabels;
   publicationFlushRef?: RefObject<(() => Promise<void>) | null>;
-  sidebar?: { target: HTMLElement; blockId: string; onClose: () => void; onFocus: (blockId: string) => void };
+  sidebars?: NonNullable<DocWriterProps["sidebar"]>[];
+  sidebar?: {
+    target: HTMLElement;
+    blockId: string;
+    onClose: () => void;
+    onFocus: (blockId: string) => void;
+  };
   onChromeChange?(chrome: DocWriterChrome): void;
   onBodyChange?(body: string): void;
   onOpenBlock?(blockId: string): void;
@@ -143,6 +155,10 @@ export function DocWriter({
   onChromeChange,
   publicationFlushRef,
   sidebar,
+  sidebars,
+  panelFocus,
+  inline,
+  onInlineClose,
   onBodyChange,
   onOpenBlock,
   onToast,
@@ -246,6 +262,7 @@ export function DocWriter({
       onConnectionStatus: (status) => {
         setCollabSynced(status === "connected");
         if (status === "epoch-stale") {
+          void queryClient.invalidateQueries({queryKey:megaQueryKeys.doc(docId)});
           const snapshot = readStateRef.current?.() ?? pendingBodyRef.current;
           if (snapshot) setDraftBody(snapshot);
           setSaveState("conflict");
@@ -253,12 +270,14 @@ export function DocWriter({
           return;
         }
         if (status !== "auth-failed") return;
+        void queryClient.invalidateQueries({queryKey:megaQueryKeys.doc(docId)});
         const snapshot = readStateRef.current?.();
         if (snapshot) setDraftBody(snapshot);
         setCollabFailed(true);
       },
     };
   }, [
+    queryClient,
     collabFailed,
     collabPublicUrl,
     collabRoomName,
@@ -286,13 +305,16 @@ export function DocWriter({
         setSaveState("saving");
         try {
           const expectedBotWriteEpoch = sessionBotWriteEpochRef.current;
-          const saved = await megaPost<Doc>(["docs", docId, "save"], {
-            body,
-            expectedBotWriteEpoch,
-          });
+          const payload = { body, expectedBotWriteEpoch };
+          const saved = await megaPost<Doc>(["docs", docId, "save"], payload);
           void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
-          void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docBacklinks(docId) });
+          void queryClient.invalidateQueries({ queryKey: ["mega", "links", "backlinks"] });
+          void queryClient.invalidateQueries({ queryKey: megaQueryKeys.contentLinkGraph() });
           if (pendingBodyRef.current === null) {
+            if (queryClient.getQueryData<Doc>(megaQueryKeys.doc(docId))?.body !== saved.body) {
+              announceDocChange();
+              window.dispatchEvent(new CustomEvent("megaui:source-saved", { detail: docId }));
+            }
             queryClient.setQueryData(megaQueryKeys.doc(docId), saved);
             void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docs() });
             setDraftBody(null);
@@ -301,6 +323,8 @@ export function DocWriter({
         } catch (error) {
           if (pendingBodyRef.current === null) pendingBodyRef.current = body;
           const conflict = error instanceof MegaApiError && error.status === 409;
+          if (conflict || (error instanceof MegaApiError && error.status === 403))
+            void queryClient.invalidateQueries({ queryKey: megaQueryKeys.doc(docId) });
           if (conflict) {
             setDraftBody(body);
           }
@@ -353,6 +377,7 @@ export function DocWriter({
   return (
     <div
       data-mega-docs="editor"
+      data-doc-owner={docId}
       data-mega-content="outliner"
       style={{
         background: "transparent",
@@ -413,6 +438,7 @@ export function DocWriter({
       {isEditorEmpty ? <div aria-hidden="true" data-mega-docs="empty-block-hint">{labels.placeholder}</div> : null}
       <MegaContentEditor
         collab={collabConfig}
+        autoFocus={!panelFocus && isEditorEmpty}
         initialStateJSON={effectiveInitialBody}
         key={`${doc.id}-${collabMode}-e${docEpoch}`}
         onAutoSave={onAutoSave}
@@ -425,18 +451,27 @@ export function DocWriter({
       >
         <DocumentEmptyStatePlugin onEmptyChange={onEditorEmptyChange} />
         <DocRoamShortcuts
+          sourceId={doc.id}
+          focusOverride={panelFocus}
           onOpenBlock={onOpenBlock}
           onReferenceCreateError={() => onToast({ tone: "error", message: genericError })}
         />
-        {sidebar && collabMode !== "readonly" ? (
-          <EditorMirrorPlugin target={sidebar.target} placeholder={labels.placeholder}>
+        {inline && onInlineClose && collabMode!=="readonly" && <InlineEmbedContext.Provider value={null}>
+          <EditorMirrorPlugin target={inline.target} placeholder={labels.placeholder}>
+            <DocRoamShortcuts sourceId={docId} focusOverride={{blockId:inline.block,onFocus:onOpenBlock??onInlineClose,onExit:onInlineClose}}
+             onReferenceCreateError={()=>onToast({tone:"error",message:genericError})}/>
+          </EditorMirrorPlugin>
+        </InlineEmbedContext.Provider>}
+        {collabMode !== "readonly" && (sidebars??(sidebar?[sidebar]:[])).map(sidebar=>(
+          <EditorMirrorPlugin key={sidebar.blockId} target={sidebar.target} placeholder={labels.placeholder}>
             <DocRoamShortcuts
+              sourceId={docId}
               focusOverride={{ blockId: sidebar.blockId, onFocus: sidebar.onFocus, onExit: sidebar.onClose }}
               onOpenBlock={sidebar.onFocus}
               onReferenceCreateError={() => onToast({ tone: "error", message: genericError })}
             />
           </EditorMirrorPlugin>
-        ) : null}
+        ))}
       </MegaContentEditor>
     </div>
   );

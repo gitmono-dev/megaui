@@ -38,6 +38,7 @@ export interface RefNodeValue {
   /** New tags own their hash; legacy tags store it in the preceding text node. */
   tagPrefix?: 'inline'
   targetTitle: string
+  alias?: string
   /** Empty / omitted means unresolved (create-page entry). */
   targetId?: string
 }
@@ -69,6 +70,7 @@ function resolvedHref(ref: RefNodeValue, workspaceBase: string): string | undefi
 }
 
 function displayTitle(ref: RefNodeValue, titleById?: Readonly<Record<string, string>>): string {
+  if (ref.kind === "doc" && ref.alias?.trim()) return ref.alias
   if (ref.targetId && titleById?.[ref.targetId]) return titleById[ref.targetId]!
   return ref.targetTitle
 }

@@ -46,7 +46,11 @@ describe("room-lock-client (BOT-38)", () => {
     expect((init?.headers as Record<string, string>).Authorization).toBe(
       `Bearer ${SECRET_TOKEN}`,
     );
-    expect(JSON.parse(String(init?.body))).toEqual({ docId: "doc-1", ttlMs: 5_000 });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      docId: "doc-1",
+      ttlMs: 5_000,
+      leaseId: expect.stringMatching(/^[a-f\d-]{36}$/),
+    });
   });
 
   it("passes through 409 DOC_ACTIVE_COLLAB_SESSION and 409 DOC_WRITE_LOCKED without retrying", async () => {

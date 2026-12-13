@@ -1,5 +1,6 @@
 /* FIX-RO-02: paper-like Roam visual grammar for the document-preset mega-block tree. */
 [data-mega-content="outliner"] {
+  --mega-outliner-embed: #eaf0f4;
   --mega-outliner-bullet: #384a55;
   --mega-outliner-bullet-left: var(--mega-space-8);
   --mega-outliner-bullet-size: 5px;
@@ -17,6 +18,7 @@
 }
 
 .dark [data-mega-content="outliner"] {
+  --mega-outliner-embed: var(--mega-subtle);
   --mega-outliner-bullet: #8a9ba8;
   --mega-outliner-guide: #30404d;
   --mega-outliner-todo-border: #5c7080;
@@ -446,6 +448,7 @@
 [data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *) {
   box-sizing: border-box;
   min-height: var(--mega-density-row-height);
+  overflow-wrap: anywhere;
   padding: var(--mega-space-3) var(--mega-space-4) var(--mega-space-3) var(--mega-outliner-leading);
   position: relative;
 }
@@ -522,6 +525,11 @@
   display: none;
 }
 
+/* Terminate the last text branch at its bullet. Checklist guides span the whole subtree. */
+[data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *) > [data-mega-block="text"]:last-child::after {
+  height: calc(11.5px + var(--mega-outliner-bullet-size) / 2);
+}
+
 /* A copied block URL keeps its ancestor path and subtree, without duplicating document state. */
 [data-mega-content="outliner"][data-mega-block-focus] [data-mega-block]:not([data-mega-content="reader"] *):not([data-mega-block-focus]),
 [data-mega-content="outliner"][data-mega-block-focus] [data-mega-leaf-block="code"]:not([data-mega-block-focus]),
@@ -596,7 +604,7 @@
 }
 
 [data-mega-content="outliner"] [data-mega-content="embed-outline-preview"] {
-  background: var(--mega-subtle);
+  background: var(--mega-outliner-embed);
   border-radius: var(--mega-radius-sm);
   box-sizing: border-box;
   min-height: var(--mega-outliner-leading);
@@ -814,6 +822,13 @@
   opacity: 1;
 }
 
+@media (prefers-contrast: more) {
+  :root:not(.dark) :where([data-mega-docs="editor"], [data-mega-docs="reader"], [data-mega-docs="sidebar-editor"])
+    :is([data-mega-content="ref-bracket"], [data-ref-kind="doc"][data-ref-notation="tag"]) {
+    color: #415a68;
+  }
+}
+
 [data-mega-content="block-ref"],
 [data-mega-content="block-ref"] a {
   color: var(--mega-accent);
@@ -985,4 +1000,33 @@
 [data-mega-content="image-dialog-actions"] button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+[data-mega-content="outliner"] span[data-doc-view]::after,
+[data-mega-docs="reader"] span[data-doc-view]::after {
+  content: attr(data-doc-view);
+  color: var(--mega-accent);
+  font-weight: 600;
+  padding-inline-start: 0.6em;
+  pointer-events: none;
+}
+
+[data-mega-content="embed-views"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+[data-mega-content="embed-views"] summary { cursor: pointer; list-style: none; font-size: .85em; }
+[data-mega-content="embed-views"] button {
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: .85em;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+[data-mega-content="embed-views"] button:is(:hover,[aria-pressed=true]) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }

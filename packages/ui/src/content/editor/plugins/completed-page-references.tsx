@@ -63,7 +63,15 @@ export function CompletedPageReferencesPlugin({
     const unregisterTransform = editor.registerNodeTransform(TextNode, (node) => {
       const title = completedPageTitle(node.getTextContent());
       if (title === null || node.hasFormat("code") || $megaCodeBlockFromNode(node)) return;
-      node.replace($createEditorRefNode({ kind: "doc", targetTitle: title }));
+      const sep = title.indexOf("|");
+      const alias = sep > 0 ? title.slice(sep + 1).trim() : "";
+      node.replace(
+        $createEditorRefNode({
+          kind: "doc",
+          targetTitle: alias ? title.slice(0, sep).trim() : title,
+          ...(alias ? { alias } : {}),
+        }),
+      );
     });
     editor.update(() => {
       $getRoot().getAllTextNodes().forEach((node) => node.getWritable());

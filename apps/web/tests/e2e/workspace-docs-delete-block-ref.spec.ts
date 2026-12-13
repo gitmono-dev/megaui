@@ -58,7 +58,9 @@ test.describe("workspace outline deletion and block-reference appearance", () =>
     await expect(syntax).toHaveValue(`((${blockId}))`);
     await syntax.press("End");
     await syntax.press("ArrowRight");
-    await expect(page.locator('[data-mega-content="content-editable"]')).toBeFocused();
+    await expect(
+      page.locator('[data-mega-docs="article"] [data-mega-content="content-editable"]'),
+    ).toBeFocused();
     await page.keyboard.type(" Added");
     await page.getByRole("heading", { level: 1 }).click();
     await expect(row).toContainText("Added");
@@ -80,7 +82,9 @@ test.describe("workspace outline deletion and block-reference appearance", () =>
       targetDocId: "remote-doc", targetBlockId: "remote-block", label: "Cross-document source", status: "ok",
     } }) }));
     await page.goto("/en/workspace/docs/doc_plain_inline_ref");
-    const editable = page.locator('[data-mega-content="content-editable"]');
+    const editable = page.locator(
+      '[data-mega-docs="article"] [data-mega-content="content-editable"]',
+    );
     await editable.click();
     await page.keyboard.type("Before ((remote-block)) after");
     await page.getByRole("heading", { level: 1 }).click();
@@ -134,7 +138,9 @@ test.describe("workspace outline deletion and block-reference appearance", () =>
     const ref = page.locator('[data-mega-content="block-ref"] a');
     await expect(ref).toHaveText("Referenced block");
     const appearance = await ref.evaluate((link) => {
-      const editor = document.querySelector('[data-mega-content="content-editable"]');
+      const editor = document.querySelector(
+        '[data-mega-docs="article"] [data-mega-content="content-editable"]',
+      );
       if (!editor) throw new Error("Expected document editor");
       return {
         color: getComputedStyle(link).color,

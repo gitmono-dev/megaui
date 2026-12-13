@@ -28,6 +28,8 @@ export interface DocsSidebarProps {
   docs: readonly Doc[];
   folders: readonly Folder[];
   labels: DocsSidebarLabels;
+  onTasks(): void;
+  tasks: boolean;
   onNewDoc(): void;
   onOpenDoc(doc: Doc): void;
   onScopeChange(scope: DocsScope): void;
@@ -58,6 +60,8 @@ export function DocsSidebar({
   docs,
   folders,
   labels,
+  onTasks,
+  tasks,
   onNewDoc,
   onOpenDoc,
   onScopeChange,
@@ -71,7 +75,6 @@ export function DocsSidebar({
   const tagCount = (tagId: string) => docs.filter((doc) => doc.tags.some((tag) => tag.id === tagId)).length;
   const starredDocs = docs.filter((doc) => doc.starred);
   const deferredRows = [
-    { icon: "check" as const, label: labels.tasks },
     { icon: "clock" as const, label: labels.calendar },
     { icon: "sparkle" as const, label: labels.imagine },
     { icon: "users" as const, label: labels.shared },
@@ -176,6 +179,8 @@ export function DocsSidebar({
             semantics="filter"
           />
         </ActiveWrap>
+        <SideNavItem active={tasks} onSelect={onTasks} semantics="filter" label={labels.tasks} data-nav="tasks"
+          icon={<DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="check" size={13} />} />
         {deferredRows.map((row) => (
           <SideNavItem
             disabled

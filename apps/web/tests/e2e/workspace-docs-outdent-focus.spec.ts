@@ -8,7 +8,7 @@ test("Shift+Tab outdents a nested block and keeps the typing focus in it", async
   await context.addCookies(mintSessionCookies().cookies);
   await stubWorkspace(page, "doc_roam_outdent_focus", lexicalDocumentWithBlockTree());
   await page.goto("/en/workspace/docs/doc_roam_outdent_focus");
-  const editor = page.locator('[data-mega-content="content-editable"]');
+  const editor = page.locator('[data-mega-docs="article"] [data-mega-content="content-editable"]');
   const child = editor.locator('[data-block-id="roam-focused-child"]');
   await child.click();
   await expect(editor).toBeFocused();

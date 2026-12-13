@@ -43,6 +43,7 @@ import {
   type MegaListKind,
 } from "@megaui/content";
 import { $getSelectedMegaBlock, $selectFollowingMegaBlock } from "../commands";
+import { registerOutlineClipboard } from "./outline-clipboard";
 import { $megaCodeBlockFromNode } from "./code-block";
 
 const MAX_PASTE_DEPTH = 32;
@@ -1148,6 +1149,7 @@ function $insertPasteBlocks(blocks: readonly PasteBlock[], focusedBlockId: strin
  */
 export function OutlinePastePlugin(): null {
   const [editor] = useLexicalComposerContext();
+  useEffect(()=>registerOutlineClipboard(editor),[editor]);
 
   useEffect(() => {
     const unregisterRepair = editor.registerUpdateListener(({ editorState, tags }) => {

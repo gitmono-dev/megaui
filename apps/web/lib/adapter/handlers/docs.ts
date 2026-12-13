@@ -131,6 +131,12 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   if (segments[0] === "docs" && segments[2] === "comments" && segments.length === 3) {
     return domain.docs.listDocComments(segmentText(segments[1]), actorUserId);
   }
+  if (segments[0] === "docs" && segments[2] === "session-state" && segments.length === 3) {
+    return domain.docs.sessionState(segmentText(segments[1]), actorUserId);
+  }
+  if (segments[0] === "docs" && segments[2] === "mentions" && segments.length === 3) {
+    return domain.docs.listIncomingMentions(segmentText(segments[1]), actorUserId);
+  }
   if (segments[0] === "docs" && segments[2] === "unlinked" && segments.length === 3) {
     const docId = segmentText(segments[1]);
     const [doc, liveCls] = await Promise.all([
@@ -223,6 +229,44 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
   const domain = getDocsDomain();
   const database = getDb();
 
+  if (segments[0] === "docs" && segments.length === 3 && segments[2] === "mentions") {
+    const input = z
+      .object({
+        id: z.string().min(1),
+        title: z.string().min(1),
+        revision: z.number().int().positive(),
+        keys: z.array(z.string().min(1)).min(1),
+      })
+      .parse(body);
+    return domain.docs.linkMentions(segmentText(segments[1]), input, actorUserId);
+  }
+  if (segments[0] === "docs" && segments.length === 3 && segments[2] === "undo-mentions") {
+    const input = z
+      .object({
+        body: z.string().min(1),
+        revision: z.number().int().positive(),
+        epoch: z.number().int().positive(),
+      })
+      .parse(body);
+    return domain.docs.undoMentions({ ...input, id: segmentText(segments[1]) }, actorUserId);
+  }
+  if (segments[0] === "docs" && segments.length === 3 && segments[2] === "rebuild-indexes") {
+    return domain.docs.rebuildIndexes(segmentText(segments[1]), actorUserId);
+  }
+  if (only(segments, ["docs", "import"])) {
+    const pages = z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          title: z.string().trim().min(1),
+          body: z.string().min(1),
+        }),
+      )
+      .min(1)
+      .max(100)
+      .parse(body);
+    return domain.docs.importDrafts(pages, actorUserId);
+  }
   if (only(segments, ["docs", "resolve-or-create"])) {
     const input = z.object({ title: z.string().trim().min(1) }).parse(body);
     const authorId = actorUserId?.trim();
@@ -303,10 +347,28 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
         "expectedBotWriteEpoch is required for document body saves",
       );
     }
-    const previousBody = input.body !== undefined
-      ? (await domain.docs.getDoc(docId, actorUserId).catch(() => null))?.body
-      : undefined;
-    const saved = await domain.docs.saveDoc(docId, input, actorUserId);
+    const previous =
+      input.body !== undefined
+        ? await domain.docs.getDoc(docId, actorUserId).catch(() => null)
+        : undefined;
+    const previousBody = previous?.body;
+    const restoring = input.restoreVersion !== undefined;
+    if (
+      restoring &&
+      (!previous ||
+        !input.body ||
+        !input.expectedBodyRevision ||
+        previous.versions.find((item) => item.version === input.restoreVersion)?.body !==
+          input.body)
+    ) {
+      throw new MegaConflictError("The source version is unavailable");
+    }
+    const saved = await domain.docs.saveDoc(
+      docId,
+      restoring ? { ...input, replaceExternalBody: true } : input,
+      actorUserId,
+    );
+    if (restoring) await releaseRoomLock(docId, "doc-restore", saved.botWriteEpoch);
     if (input.body !== undefined && actorUserId) {
       try {
         const addedMentions = await diffNewMentionedUsers(database, {

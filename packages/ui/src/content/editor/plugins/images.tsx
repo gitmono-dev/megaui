@@ -20,6 +20,8 @@ export interface ImagePluginLabels {
   cancel: string;
   invalid: string;
   uploading: string;
+  retry?: string;
+  tooLarge?: string;
 }
 
 function findBlock(blockId: string, nodes: readonly LexicalNode[]): MegaBlockNode | null {
@@ -55,6 +57,8 @@ export function ImagePlugin({ labels, upload, onError }: {
   const [url, setUrl] = useState("");
   const [alt, setAlt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failedFile, setFailedFile] = useState<File | null>(null);
+  const [tooLarge, setTooLarge] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
   const insert = useCallback((targetId: string, src: string, imageAlt: string) => {
@@ -65,6 +69,8 @@ export function ImagePlugin({ labels, upload, onError }: {
       $selectFollowingMegaBlock(block);
     });
     setBlockId(null);
+    setFailedFile(null);
+    setTooLarge(false);
     setUrl("");
     setAlt("");
     setInvalid(false);
@@ -72,7 +78,15 @@ export function ImagePlugin({ labels, upload, onError }: {
   }, [editor]);
 
   const insertFile = useCallback(async (targetId: string, file: File) => {
+    setFailedFile(null);
+    setInvalid(false);
+    setTooLarge(file.size > 10 * 1024 * 1024);
+    if (file.size > 10 * 1024 * 1024) {
+      setBlockId(targetId);
+      return;
+    }
     if (!/^image\/(png|jpeg|gif|webp|bmp)$/.test(file.type)) {
+      setBlockId(targetId);
       setInvalid(true);
       return;
     }
@@ -81,6 +95,8 @@ export function ImagePlugin({ labels, upload, onError }: {
       const src = await upload(file);
       insert(targetId, src, alt || file.name);
     } catch (error) {
+      setBlockId(targetId);
+      setFailedFile(file);
       onError(error);
     } finally {
       setBusy(false);
@@ -129,13 +145,35 @@ export function ImagePlugin({ labels, upload, onError }: {
         <label>{labels.alt}<input onChange={(event) => setAlt(event.target.value)} type="text" value={alt} /></label>
         <label>{labels.file}<input accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" disabled={busy} onChange={(event) => {
           const file = event.target.files?.[0];
+          event.target.value="";
           if (file) void insertFile(blockId, file);
         }} type="file" /></label>
+        {tooLarge && <p role="alert">{labels.tooLarge ?? labels.invalid}</p>}
+        {failedFile && (
+          <button type="button" disabled={busy} onClick={() => void insertFile(blockId, failedFile)}>
+            {labels.retry ?? labels.file} · {failedFile.name}
+          </button>
+        )}
         {invalid ? <p role="alert">{labels.invalid}</p> : null}
         {busy ? <p role="status">{labels.uploading}</p> : null}
         <div data-mega-content="image-dialog-actions">
-          <button onClick={() => setBlockId(null)} type="button">{labels.cancel}</button>
-          <button disabled={busy || !url.trim()} type="submit">{labels.insert}</button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setBlockId(null);
+              setFailedFile(null);
+              setTooLarge(false);
+              setAlt("");
+              setUrl("");
+              setInvalid(false);
+            }}
+            type="button"
+          >
+            {labels.cancel}
+          </button>
+          <button disabled={busy || !url.trim()} type="submit">
+            {labels.insert}
+          </button>
         </div>
       </form>
     </div>,

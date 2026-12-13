@@ -453,7 +453,11 @@ test.describe("workspace document embeds and nested outline", () => {
       });
     });
     await page.goto("/en/workspace/docs/doc_embed_typeahead");
-    await page.locator('[data-mega-content="outliner"] [data-mega-block]').first().click();
+    const editor = page.locator(
+      '[data-mega-docs="article"] [data-mega-content="content-editable"]',
+    );
+    await editor.locator("[data-mega-block]").first().click();
+    await expect(editor).toBeFocused();
     await page.keyboard.type("{{Referenced");
     const option = page.locator('[data-mega-content="embed-option"][data-embed-kind="block"]');
     await expect(option).toContainText("Referenced block");

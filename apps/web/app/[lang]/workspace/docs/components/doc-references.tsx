@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment } from "react";
+import styles from "./doc-tools.module.css";
+import { Fragment, useState } from "react";
 
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
@@ -24,6 +25,8 @@ export interface DocUnlinkedRefItem {
 }
 
 export interface DocReferencesLabels {
+  filter?: string;
+  clear?: string;
   empty: string;
   title: string;
   typeCl: string;
@@ -191,13 +194,31 @@ export function DocReferences({
   unlinkedPending,
   workspaceBase,
 }: DocReferencesProps) {
-  const linkedItems = groupLinkedReferences(Array.isArray(linked) ? linked : []);
+  const [filter, setFilter] = useState("");
+  const [closed, setClosed] = useState<string[]>([]);
+  const needle = filter.toLowerCase().trim();
+  const matches = (Array.isArray(linked) ? linked : []).filter(
+    (item) =>
+      !needle ||
+      [
+        item.sourceTitle,
+        item.contextSummary,
+        item.targetBlockSummary,
+        ...(item.sourcePath ?? []),
+      ].some((text) => text?.toLowerCase().includes(needle)),
+  );
+  const linkedItems = groupLinkedReferences(matches);
   const unlinkedItems = Array.isArray(unlinked) ? unlinked : [];
 
   return (
     <>
       <section data-mega-docs="linked-refs" style={sectionStyle}>
         <h2 style={headingStyle}>{labels.title}</h2>
+        {!!linked?.length && labels.filter && <div className={styles.bar}>
+          <input type="search" aria-label={labels.filter} placeholder={labels.filter} value={filter} onChange={event=>setFilter(event.target.value)}/>
+          <output>{matches.length} / {linked.length}</output>
+          {filter && <button type="button" onClick={()=>setFilter("")}>{labels.clear}</button>}
+        </div>}
         {linkedPending ? <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{loadingLabel}</p> : null}
         {!linkedPending && linkedItems.length === 0 ? (
           <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{labels.empty}</p>
@@ -206,6 +227,12 @@ export function DocReferences({
           <ul style={listStyle}>
             {linkedItems.map((group) => (
               <li data-mega-docs="linked-ref" key={`${group.sourceType}:${group.sourceId}`}>
+                <button type="button" aria-label={group.sourceTitle} aria-expanded={!!needle||!closed.includes(group.sourceType+":"+group.sourceId)}
+                  disabled={!!needle} style={{border:0,background:"transparent",color:"inherit",cursor:"pointer"}}
+                  onClick={()=>{
+                    const id=group.sourceType+":"+group.sourceId;
+                    setClosed(closed.includes(id)?closed.filter(item=>item!==id):[...closed,id]);
+                  }}>{!needle&&closed.includes(group.sourceType+":"+group.sourceId)?"▸":"▾"}</button>
                 <Link
                   data-mega-docs="linked-ref-title"
                   href={resolveSourceTitleHref(workspaceBase, group.sourceType, group.sourceId, group.href)}
@@ -220,7 +247,7 @@ export function DocReferences({
                     </sup>
                   ) : null}
                 </Link>
-                <ul style={itemListStyle}>
+                <ul style={!needle&&closed.includes(group.sourceType+":"+group.sourceId)?{display:"none"}:itemListStyle}>
                   {group.items.map((refItem, index) => {
                     const contextText = nonEmptySummary(refItem.contextSummary);
                     const targetText = nonEmptySummary(refItem.targetBlockSummary);

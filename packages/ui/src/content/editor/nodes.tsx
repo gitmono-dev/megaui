@@ -59,7 +59,14 @@ function EditorRefChip({ refValue, nodeKey }: { readonly refValue: RefNodeValue;
   const workspaceBase = React.useContext(EditorWorkspaceBaseContext);
   const displayed = useDocReferenceTitle(refValue);
   const contract = refExportContract(displayed, { workspaceBase });
-  return <ReferenceChip contract={contract} nodeKey={nodeKey} refTitle={displayed.targetTitle} notation={refValue.notation} />;
+  return (
+    <ReferenceChip
+      contract={contract}
+      nodeKey={nodeKey}
+      refTitle={refValue.targetId ? displayed.targetTitle : refValue.targetTitle}
+      notation={refValue.notation}
+    />
+  );
 }
 
 /** CE-40: `[[wikilink]]` / entity reference chip. */
@@ -206,10 +213,19 @@ function EditorEmbedPreview({ nodeKey, value }: { readonly nodeKey: string; read
       aria-label={isChinese ? "嵌入块" : "Embedded block"}
       data-mega-content="editor-embed-shell"
       onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("a, button, input")) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest("a, button, input, summary, [data-inline-editor]")
+        )
+          return;
         event.currentTarget.focus();
       }}
       onKeyDownCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-inline-editor],button,input,summary")
+        )
+          return;
         if (event.key === "Enter" && event.target === event.currentTarget) {
           event.preventDefault();
           event.stopPropagation();

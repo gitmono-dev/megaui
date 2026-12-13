@@ -20,3 +20,5 @@ export * from './feishu/provider-admission'
 // Node-only collab ticket helpers live at `@megaui/core/collab/ticket`
 // (package.json exports subpath) so browser consumers of the root barrel
 // never resolve `node:crypto`.
+export * from './doc-copy'
+export * from './doc-archive'

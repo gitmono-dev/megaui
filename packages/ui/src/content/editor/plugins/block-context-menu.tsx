@@ -6,7 +6,8 @@ import { createPortal } from "react-dom";
 import { $getRoot, COMMAND_PRIORITY_LOW, KEY_DOWN_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
-import { $getSelectedMegaBlock } from "../commands";
+import { $selectedBlocks } from "./outline-clipboard";
+import { $getSelectedMegaBlock, $moveMegaBlockUp, $moveMegaBlockDown } from "../commands";
 
 export interface BlockContextMenuLabels {
   readonly ariaLabel: string;
@@ -31,6 +32,8 @@ export interface BlockContextMenuPluginProps {
   readonly onFocusBlock?: (blockId: string) => void;
   readonly onOpenInSidebar?: (blockId: string) => void;
   readonly sourceDocId?: string;
+  readonly onExitFocus?:()=>void;
+  readonly focusedBlock?:string|null;
 }
 
 type BlockContextMenuState = Readonly<{
@@ -76,7 +79,7 @@ function blockLink(blockId: string): string {
 }
 
 /** Provides real block actions without exposing transient IDs in the authoring surface. */
-export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, sourceDocId }: BlockContextMenuPluginProps): React.ReactNode {
+export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, sourceDocId,onExitFocus,focusedBlock }: BlockContextMenuPluginProps): React.ReactNode {
   const [editor] = useLexicalComposerContext();
   const [menu, setMenu] = useState<BlockContextMenuState | null>(null);
   const [refSubmenuOpen, setRefSubmenuOpen] = useState(false);
@@ -161,7 +164,70 @@ export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, 
     editor.focus();
   }, [copy, editor, sourceDocId]);
 
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Enter" ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        event.altKey ||
+        !(event.ctrlKey || event.metaKey)
+      )
+        return;
+      if (
+        document.activeElement !== document.body ||
+        document.querySelector('dialog[open],[role="dialog"]')
+      )
+        return;
+      const root = editor.getRootElement();
+      if (
+        !root?.closest('[data-mega-docs="article"]') ||
+        root.closest("[data-inline-editor]") ||
+        !editor.isEditable()
+      )
+        return;
+      event.preventDefault();
+      editor.update(() => {
+        const children = $getRoot().getChildren().filter($isMegaBlockNode);
+        const focused = focusedBlock ? findBlock(focusedBlock, children) : null;
+        const target = focused ?? (event.shiftKey ? children.at(-1) : children[0]);
+        if (event.shiftKey) target?.selectEnd();
+        else target?.selectStart();
+      });
+      editor.focus();
+    };
+    window.addEventListener("keydown", jump);
+    return () => window.removeEventListener("keydown", jump);
+  }, [editor, focusedBlock]);
+
   useEffect(() => editor.registerCommand(KEY_DOWN_COMMAND, (event) => {
+    if (event.isComposing || editor.isComposing()) return false;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+      const selected = $getSelectedMegaBlock();
+      if (
+        event.shiftKey &&
+        selected &&
+        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        editor.getRootElement()?.closest('[data-roam-keys="true"]')
+      ) {
+        event.preventDefault();
+        if (event.key === "ArrowUp") $moveMegaBlockUp(selected);
+        else $moveMegaBlockDown(selected);
+        return true;
+      }
+      if (!event.shiftKey && event.key === "." && selected && onFocusBlock) {
+        event.preventDefault();
+        onFocusBlock(selected.getBlockId());
+        return true;
+      }
+      if (!event.shiftKey && event.key === "," && focusedBlock && onExitFocus) {
+        event.preventDefault();
+        const parent = findBlock(focusedBlock, $getRoot().getChildren())?.getParent();
+        if ($isMegaBlockNode(parent) && onFocusBlock) onFocusBlock(parent.getBlockId());
+        else onExitFocus();
+        return true;
+      }
+    }
     if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "o" && onOpenInSidebar) {
       const blockId = editor.getEditorState().read(() => $getSelectedMegaBlock()?.getBlockId());
       if (!blockId) return false;
@@ -172,6 +238,14 @@ export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, 
     if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return false;
     const key = event.key.toLowerCase();
     if (key !== "e" && key !== "c") return false;
+    if (key === "c") {
+      const selected = $selectedBlocks();
+      if (selected.length > 1) {
+        event.preventDefault();
+        copy(selected.map((block) => `((${block.getBlockId()}))`).join("\n"));
+        return true;
+      }
+    }
     const blockId = editor.getEditorState().read(() => $getSelectedMegaBlock()?.getBlockId());
     if (!blockId) return false;
     event.preventDefault();
@@ -180,7 +254,7 @@ export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, 
       copyBlockReference(blockId);
     }
     return true;
-  }, COMMAND_PRIORITY_LOW), [copyBlockReference, copyEmbed, editor, onOpenInSidebar]);
+  }, COMMAND_PRIORITY_LOW), [copy,copyBlockReference, copyEmbed, editor, onOpenInSidebar,onFocusBlock,focusedBlock,onExitFocus]);
 
   const runAction = useCallback((action: BlockContextAction) => {
     if (!menu) return;

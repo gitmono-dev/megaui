@@ -47,9 +47,41 @@ export interface QuickCommandsPluginLabels {
   quote?: string;
   divider?: string;
   code?: string;
+  extended?:Record<ExtendedAction,string>;
 }
 
-type QuickCommandAction = "todo" | "table" | "image" | "page-reference" | "block-reference" | "tag-page" | "heading1" | "heading2" | "heading3" | "quote" | "divider" | "code";
+type ExtendedAction =
+  | "date"
+  | "tomorrow"
+  | "yesterday"
+  | "time"
+  | "alias"
+  | "embed"
+  | "calc"
+  | "query"
+  | "template"
+  | "timer"
+  | "pomo"
+  | "word-count"
+  | "character-count"
+  | "callout"
+  | "kanban"
+  | "diagram"
+  | "math";
+type QuickCommandAction =
+  | ExtendedAction
+  | "todo"
+  | "table"
+  | "image"
+  | "page-reference"
+  | "block-reference"
+  | "tag-page"
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "quote"
+  | "divider"
+  | "code";
 
 interface QuickCommandDefinition {
   readonly action: QuickCommandAction;
@@ -383,6 +415,50 @@ function dividerVisible(editor: LexicalEditor): boolean {
 
 function triggerForAction(action: QuickCommandAction): string | null {
   switch (action) {
+    case "date":
+    case "tomorrow":
+    case "yesterday": {
+      const now = new Date();
+      now.setDate(now.getDate() + (action === "tomorrow" ? 1 : action === "yesterday" ? -1 : 0));
+      return (
+        "[[" +
+        [
+          now.getFullYear(),
+          String(now.getMonth() + 1).padStart(2, "0"),
+          String(now.getDate()).padStart(2, "0"),
+        ].join("-") +
+        "]]"
+      );
+    }
+    case "time":
+      return new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    case "alias":
+      return "[[";
+    case "embed":
+      return "{{";
+    case "calc":
+      return "{{calc: ";
+    case "query":
+      return "{{query: ";
+    case "timer":
+      return "{{timer}}";
+    case "pomo":
+      return "{{POMO: 25}}";
+    case "math":
+      return "$$";
+    case "word-count":
+    case "character-count":
+    case "kanban":
+      return "{{" + action + "}}";
+    case "diagram":
+    case "callout":
+      return "{{" + action + ": ";
+    case "template":
+      return ";;";
     case "page-reference":
       return "[[";
     case "block-reference":
@@ -466,13 +542,54 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     }
     if (labels.divider && offerDivider) commands.push({ action: "divider", label: labels.divider, shortcut: "---" });
     if (labels.code && offerCode) commands.push({ action: "code", label: labels.code, shortcut: "```" });
+    if (labels.extended) {
+      for (const action of Object.keys(labels.extended) as ExtendedAction[]) {
+        commands.push({ action, label: labels.extended[action], shortcut: action });
+      }
+    }
     return commands;
-  }, [labels.blockReference, labels.code, labels.divider, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo, offerCode, offerDivider]);
+  }, [labels.extended, labels.blockReference, labels.code, labels.divider, labels.heading1, labels.heading2, labels.heading3, labels.image, labels.pageReference, labels.quote, labels.table, labels.tagPage, labels.todo, offerCode, offerDivider]);
 
   const options = useMemo(() => {
     const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
     return definitions
-      .filter((definition) => definition.label.toLocaleLowerCase().includes(normalizedQuery))
+      .filter(({ label, action }) =>
+        [
+          label,
+          action,
+          {
+            date: "today 日期 今天",
+            tomorrow: "明天",
+            yesterday: "昨天",
+            time: "时间",
+            alias: "别名",
+            embed: "嵌入",
+            calc: "计算",
+            query: "查询",
+            timer: "计时器",
+            template: "模板",
+            pomo: "番茄钟",
+            "word-count": "词数",
+            "character-count": "字符数",
+            callout: "提示",
+            kanban: "看板",
+            diagram: "图表",
+            math: "公式 数学 LaTeX",
+            todo: "待办 任务",
+            table: "表格",
+            image: "图片",
+            "page-reference": "页面引用",
+            "block-reference": "块引用",
+            "tag-page": "标签",
+            code: "代码",
+            divider: "分割线",
+            heading1: "标题1",
+            heading2: "标题2",
+            heading3: "标题3",
+            quote: "引用",
+          }[action],
+        ].some((value) => value.toLowerCase().includes(normalizedQuery)),
+      )
       .map((definition) => new QuickCommandOption(definition));
   }, [definitions, query]);
 

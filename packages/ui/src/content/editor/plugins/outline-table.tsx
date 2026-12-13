@@ -2,7 +2,16 @@
 
 import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { $createParagraphNode, $getNodeByKey, $getRoot, $getSelection, $isRangeSelection, REDO_COMMAND, UNDO_COMMAND, type LexicalEditor } from "lexical";
+import {
+  $createParagraphNode,
+  $getNodeByKey,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  REDO_COMMAND,
+  UNDO_COMMAND,
+  type LexicalEditor,
+} from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
   $createMegaBlock, $ensureTableCell, $findMegaBlockById, $isMegaBlockNode,
@@ -10,6 +19,7 @@ import {
   generateBlockId, type MegaBlockNode,
 } from "@megaui/content";
 import { en, zhCN } from "@megaui/i18n";
+import { $isolateOutlineEdit } from "./outline-history";
 
 type Cell = { blockId: string; text: string; editable: boolean };
 type TableView = { rows: Cell[][]; columns: number; sourceExists: boolean };
@@ -22,7 +32,7 @@ export function requestNewTableFocus(editor: LexicalEditor, sourceId: string, ce
   pendingTableFocus.set(editor, { sourceId, cellId });
 }
 
-function TableCellEditor({ cell, row, column, columns, rowCount, isChinese, editable, onEdit, onFocus, onAction }: {
+function TableCellEditor({ cell, row, column, columns, rowCount, isChinese, editable, onEdit, onGrid, onFocus, onAction }: {
   cell: Cell | undefined;
   row: number;
   column: number;
@@ -31,6 +41,7 @@ function TableCellEditor({ cell, row, column, columns, rowCount, isChinese, edit
   isChinese: boolean;
   editable: boolean;
   onEdit: (value: string) => void;
+  onGrid: (values:string[][]) => void;
   onFocus: () => void;
   onAction: (action: Action) => void;
 }): React.JSX.Element {
@@ -49,6 +60,15 @@ function TableCellEditor({ cell, row, column, columns, rowCount, isChinese, edit
   return <textarea
     aria-label={isChinese ? `第 ${row + 1} 行，第 ${column + 1} 列` : `Row ${row + 1}, column ${column + 1}`}
     data-mega-content="outline-table-cell"
+    onPaste={(event)=>{
+      if (!editable || composing.current || cell?.editable === false) return;
+      const raw=event.clipboardData.getData("text/plain");
+      if(!raw.includes("\t"))return;
+      event.preventDefault();
+      event.stopPropagation();
+      const values=raw.replace(/\r\n?/g,"\n").replace(/\n$/,"").split("\n").map(line=>line.split("\t"));
+      onGrid(values);
+    }}
     onChange={(event) => {
       const value = event.target.value;
       setDraft(value);
@@ -194,6 +214,62 @@ export function OutlineTableView({ sourceBlockId, nodeKey }: { sourceBlockId: st
     });
   }, [$source, editor]);
 
+  const [gridError, setGridError] = useState(false);
+  const pasteGrid = (row: number, column: number, values: string[][]) => {
+    setGridError(false);
+    if (values.length > 500 || values.some((line) => line.length + column > 32)) {
+      setGridError(true);
+      return;
+    }
+    editor.update(
+      () => {
+        const source = $source();
+        if (!source || !editor.isEditable()) return;
+        const rows = $tableRows(source);
+        if (
+          values.some((line, i) =>
+            line.some((_, j) => {
+              const cell = rows[row + i]?.[column + j];
+              return cell && !$isPlainTableCell(cell);
+            }),
+          )
+        ) {
+          setGridError(true);
+          return;
+        }
+        $isolateOutlineEdit(editor);
+        values.forEach((line, i) => {
+          let parent = rows[row + i]?.[0];
+          if (!parent) {
+            parent = $createMegaBlock("text", generateBlockId());
+            source.append(parent);
+          }
+          for (const [j, text] of line.entries())
+            $setTableCellText($ensureTableCell(parent, column + j), text);
+        });
+      },
+    );
+  };
+  const mergeRight = (row: number, column: number) => {
+    editor.update(
+      () => {
+        const source = $source();
+        if (!source || !editor.isEditable()) return;
+        const cells = $tableRows(source)[row];
+        const left = cells?.[column],
+          right = cells?.[column + 1];
+        if (!left || !right || !$isPlainTableCell(left) || !$isPlainTableCell(right)) return;
+        $isolateOutlineEdit(editor);
+        // Keep the right block ID and its children addressable.
+        $setTableCellText(
+          left,
+          [$tableCellText(left), $tableCellText(right)].filter(Boolean).join(" "),
+        );
+        $setTableCellText(right, "");
+      },
+    );
+  };
+
   const run = useCallback((action: Action, rowIndex: number, columnIndex: number) => {
     editor.update(() => {
       const source = $source();
@@ -256,6 +332,7 @@ export function OutlineTableView({ sourceBlockId, nodeKey }: { sourceBlockId: st
                 editable={editor.isEditable()}
                 isChinese={isChinese}
                 onAction={(action) => run(action, rowIndex, columnIndex)}
+                onGrid={(values)=>pasteGrid(rowIndex,columnIndex,values)}
                 onEdit={(value) => editCell(rowIndex, columnIndex, value)}
                 onFocus={() => setActive({ row: rowIndex, column: columnIndex })}
                 row={rowIndex}
@@ -265,7 +342,10 @@ export function OutlineTableView({ sourceBlockId, nodeKey }: { sourceBlockId: st
           })}
         </tr>)}</tbody>
       </table></div>
+      {gridError && <p role="alert">{labels.pasteFailed}</p>}
       {active && editor.isEditable() ? <div data-mega-content="outline-table-actions">
+        {view.rows[active.row]?.[active.column]?.editable && view.rows[active.row]?.[active.column+1]?.editable &&
+          <button type="button" onPointerDown={event=>event.preventDefault()} onClick={()=>mergeRight(active.row,active.column)}>{labels.mergeRight}</button>}
         {ACTIONS.map((action) => <button
           aria-label={labels[action]}
           disabled={action === "addColumn" && view.columns >= 32}

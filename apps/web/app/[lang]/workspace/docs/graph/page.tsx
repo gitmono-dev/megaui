@@ -7,20 +7,29 @@
 import { WorkspaceLoading } from "../../components/workspace-loading";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { Suspense, useCallback, useState } from "react";
 
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_SPACING_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
 
+import { neighborhood } from "./components/neighborhood";
+import styles from "../components/doc-tools.module.css";
 import type { ContentLinkGraph } from "./components/graph-view";
 
 const ContentLinkGraphView = dynamic(() => import("./components/graph-view"), { ssr: false });
 
 export default function DocsGraphPage() {
+  return <Suspense><GraphPage /></Suspense>;
+}
+
+function GraphPage() {
+  const center=useSearchParams()?.get("doc")??null;
+  const [orphans,setOrphans]=useState(true);
+  const [daily,setDaily]=useState(true);
   const { locale, t } = useTranslation();
   const router = useRouter();
   const graphText = t.workspace.docs.graph;
@@ -61,6 +70,8 @@ export default function DocsGraphPage() {
     );
   }
 
+  const graph=neighborhood(graphQuery.data,center,orphans,daily);
+  const labels=t.workspace.docs;
   return (
     <main data-mega-docs="graph" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} * 2) calc(${MEGA_SPACING_TOKENS[8]} * 3.5)` }}>
       <p style={{ margin: 0 }}>
@@ -69,7 +80,42 @@ export default function DocsGraphPage() {
       <h1 data-mega-docs="graph-title" style={{ fontSize: "1.35rem", fontWeight: 700, margin: `${MEGA_SPACING_TOKENS[8]} 0` }}>
         {graphText.title}
       </h1>
-      <ContentLinkGraphView graph={graphQuery.data} labels={graphText} onNavigate={onNavigate} />
+      <div className={styles.bar}>
+        <select
+          aria-label={labels.nearby}
+          value={center ?? ""}
+          onChange={(event) =>
+            router.push(
+              workspaceBase +
+                "/docs/graph" +
+                (event.target.value ? "?doc=" + encodeURIComponent(event.target.value) : ""),
+            )
+          }
+        >
+          <option value="">{labels.allGraph}</option>
+          {graphQuery.data.nodes
+            .filter((node) => node.kind === "doc")
+            .map((node) => (
+              <option value={node.entityId} key={node.id}>
+                {node.title}
+              </option>
+            ))}
+        </select>
+        {!center && (
+          <label>
+            <input type="checkbox" checked={orphans} onChange={(e) => setOrphans(e.target.checked)} />
+            {labels.orphans}
+          </label>
+        )}
+        <label>
+          <input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} />
+          {labels.dailyPages}
+        </label>
+        <output>
+          {graph.nodes.length} · {graph.edges.length}
+        </output>
+      </div>
+      <ContentLinkGraphView key={JSON.stringify([center,orphans,daily])} graph={graph} labels={graphText} onNavigate={onNavigate} />
     </main>
   );
 }

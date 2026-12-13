@@ -9,6 +9,7 @@ import { megaContentContainerTypes, megaDocComments, megaMessages } from "@megau
 import type { CL, Doc, Issue } from "@megaui/core";
 import {
   containsCjkScript,
+  extractBlocksFromEditorState,
   rankByTitleScore,
   searchCjk,
   searchEnglish,
@@ -43,6 +44,7 @@ export interface WorkspaceBodyHit {
   blockId: string;
   title: string;
   parentTitle?: string;
+  path?: string[];
   entityNumber?: number;
   publicId?: string;
   docId?: string;
@@ -231,11 +233,15 @@ async function resolveBodyHit(
     case "doc": {
       try {
         const doc = await docsDomain.docs.getDoc(hit.sourceId, actorUserId);
+        const path = extractBlocksFromEditorState(doc.body).find(
+          (block) => block.blockId === hit.blockId,
+        )?.pathParts;
         return {
           kind,
           sourceId: hit.sourceId,
           blockId: hit.blockId,
           title: doc.title,
+          ...(path?.length ? { path } : {}),
           snippet,
           highlightTerms,
         };

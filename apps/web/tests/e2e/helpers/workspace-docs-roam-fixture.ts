@@ -96,6 +96,7 @@ export async function stubWorkspace(
   body = emptyLexicalDocument(),
 ): Promise<{ resolveOrCreateCalls: () => number }> {
   let resolveOrCreateCalls = 0;
+  let createdTitle: string | undefined;
   const doc = {
     id: docId,
     title: "Empty outliner",
@@ -167,6 +168,7 @@ export async function stubWorkspace(
           data: [
             { kind: "doc", targetId: "doc_planning", targetTitle: "Planning" },
             { kind: "doc", targetId: "doc_roadmap", targetTitle: "Roadmap" },
+            ...(createdTitle ? [{ kind: "doc", targetId: "doc_created", targetTitle: createdTitle }] : []),
             { kind: "issue", targetId: "42", targetTitle: "Fix shortcut issue" },
           ],
         }),
@@ -175,6 +177,7 @@ export async function stubWorkspace(
     }
     if (url.includes("/resolve-or-create") && method === "POST") {
       resolveOrCreateCalls += 1;
+      createdTitle = route.request().postDataJSON().title;
       await route.fulfill({
         status: 200,
         contentType: "application/json",

@@ -5,7 +5,7 @@
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { rankTitleIndexCandidates } from "@megaui/core";
+import { rankTitleIndexCandidates, type Doc } from "@megaui/core";
 
 import {
   BlockCollapsePlugin,
@@ -20,6 +20,7 @@ import {
   QuickCommandsPlugin,
   TodoCheckboxPlugin,
   TableControlsPlugin,
+  TemplatesPlugin,
   TrailingMediaBlockPlugin,
   WikilinksPlugin,
   type BlockRefCandidate,
@@ -44,6 +45,7 @@ interface WorkspaceDocBodyHit {
   blockId: string;
   kind: "doc";
   snippet: string;
+  path?: string[];
   sourceId: string;
   title: string;
 }
@@ -55,9 +57,14 @@ interface WorkspaceSearchResult {
 }
 
 export interface DocRoamShortcutsProps {
+  readonly sourceId?: string;
   readonly onReferenceCreateError: (error: unknown) => void;
   readonly onOpenBlock?: (blockId: string) => void;
-  readonly focusOverride?: { blockId: string; onFocus: (blockId: string) => void; onExit: () => void };
+  readonly focusOverride?: {
+    blockId: string | null;
+    onFocus: (blockId: string) => void;
+    onExit: () => void;
+  };
 }
 
 function workspaceBaseFromPath(pathname: string): string {
@@ -67,10 +74,11 @@ function workspaceBaseFromPath(pathname: string): string {
 
 function blockCandidateFromHit(hit: WorkspaceDocBodyHit): BlockRefCandidate {
   const label = hit.snippet || hit.title;
+  const sourcePath = [hit.title, ...(hit.path ?? [])].join(" › ");
   return {
-    detail: `${hit.title} › ${label}`,
+    detail: `${sourcePath} › ${label}`,
     label,
-    sourcePath: hit.title,
+    sourcePath,
     targetBlockId: hit.blockId,
     targetDocId: hit.sourceId,
   };
@@ -85,12 +93,13 @@ export function DocRoamShortcuts(props: DocRoamShortcutsProps): ReactNode {
   return <ReadyDocRoamShortcuts {...props} pathname={pathname} searchParams={searchParams} />;
 }
 
-function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverride, pathname, searchParams }: DocRoamShortcutsProps & {
+function ReadyDocRoamShortcuts({ sourceId, onReferenceCreateError, onOpenBlock, focusOverride, pathname, searchParams }: DocRoamShortcutsProps & {
   pathname: string;
   searchParams: NonNullable<ReturnType<typeof useSearchParams>>;
 }): ReactNode {
   const { t } = useTranslation();
   const router = useRouter();
+  const library=t.workspace.docs;
   const contextKey = `${pathname}?${searchParams.toString()}`;
   const currentContext = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -100,9 +109,10 @@ function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverr
   const queryClient = useQueryClient();
   const userId = authClient.useSession().data?.user?.id;
   const workspaceBase = workspaceBaseFromPath(pathname);
-  const currentDocId = decodeURIComponent(pathname.split("/docs/")[1] ?? "");
+  const currentDocId = sourceId ?? decodeURIComponent(pathname.split("/docs/")[1] ?? "");
   const blockFocusId = searchParams.get("block");
 
+  const loadTemplates=useCallback(()=>megaGet<Doc[]>("docs"),[]);
   const searchTitleIndex = useCallback(async (query: string): Promise<readonly WikilinkCandidate[]> => {
     const entries = await queryClient.fetchQuery(docTitleIndex(userId));
     return rankTitleIndexCandidates(entries, query);
@@ -190,26 +200,71 @@ function ReadyDocRoamShortcuts({ onReferenceCreateError, onOpenBlock, focusOverr
 
   return (
     <>
-      <BlockFocusPlugin blockId={focusOverride?.blockId ?? blockFocusId} onExit={exitBlockFocus} />
+      <BlockFocusPlugin blockId={focusOverride ? focusOverride.blockId : blockFocusId} onExit={exitBlockFocus} />
       <TrailingMediaBlockPlugin />
+      <TemplatesPlugin docId={currentDocId} label={library.insertTemplate} load={loadTemplates} />
       <BlockCollapsePlugin labels={t.workspace.docEdit.blockCollapse} />
       <TodoCheckboxPlugin labels={t.workspace.docEdit.todoCheckbox} />
-      <BlockContextMenuPlugin labels={t.workspace.docEdit.blockContextMenu} onFocusBlock={focusBlock} onOpenInSidebar={onOpenBlock} sourceDocId={currentDocId} />
+      <BlockContextMenuPlugin
+        onExitFocus={exitBlockFocus}
+        focusedBlock={focusOverride ? focusOverride.blockId : blockFocusId}
+        labels={t.workspace.docEdit.blockContextMenu}
+        onFocusBlock={focusBlock}
+        onOpenInSidebar={onOpenBlock}
+        sourceDocId={currentDocId}
+      />
       <BlockEmbedPastePlugin currentDocId={currentDocId} resolve={resolveEmbedSource} />
       <BlockReferenceSyntaxPlugin currentDocId={currentDocId} resolve={resolveBlockReference} />
-      <QuickCommandsPlugin labels={{
-        ...t.workspace.docEdit.quickCommands,
-        heading1: t.workspace.docEdit.slashMenu.heading1,
-        heading2: t.workspace.docEdit.slashMenu.heading2,
-        heading3: t.workspace.docEdit.slashMenu.heading3,
-        quote: t.workspace.docEdit.slashMenu.quote,
-        divider: t.workspace.docEdit.slashMenu.divider,
-        code: t.workspace.docEdit.slashMenu.code,
-      }} />
-      <ImagePlugin labels={t.workspace.docEdit.images} onError={onReferenceCreateError} upload={uploadImage} />
+      <QuickCommandsPlugin
+        labels={{
+          ...t.workspace.docEdit.quickCommands,
+          extended: {
+            math: library.math,
+            pomo: library.pomo,
+            "word-count": library.wordCount,
+            "character-count": library.characterCount,
+            callout: library.callout,
+            kanban: library.columns,
+            diagram: library.diagram,
+            tomorrow: library.insertTomorrow,
+            yesterday: library.insertYesterday,
+            date: library.insertDate,
+            time: library.insertTime,
+            embed: library.insertEmbed,
+            alias: library.insertAlias,
+            query: library.insertQuery,
+            calc: library.insertCalc,
+            timer: library.insertTimer,
+            template: library.insertTemplate,
+          },
+          heading1: t.workspace.docEdit.slashMenu.heading1,
+          heading2: t.workspace.docEdit.slashMenu.heading2,
+          heading3: t.workspace.docEdit.slashMenu.heading3,
+          quote: t.workspace.docEdit.slashMenu.quote,
+          divider: t.workspace.docEdit.slashMenu.divider,
+          code: t.workspace.docEdit.slashMenu.code,
+        }}
+      />
+      <ImagePlugin
+        labels={{
+          ...t.workspace.docEdit.images,
+          retry: library.retryUpload,
+          tooLarge: library.imageTooLarge,
+        }}
+        onError={onReferenceCreateError}
+        upload={uploadImage}
+      />
       <TableControlsPlugin labels={t.workspace.docEdit.tableControls} />
-      <WikilinksPlugin createPage={createPage} labels={t.workspace.docEdit.wikilinks} search={searchTitleIndex} />
-      <BlockRefsPlugin labels={t.workspace.docEdit.blockRefs} search={searchBlocks} />
+      <WikilinksPlugin
+        createPage={createPage}
+        labels={t.workspace.docEdit.wikilinks}
+        search={searchTitleIndex}
+      />
+      <BlockRefsPlugin
+        sourceId={currentDocId}
+        labels={{ ...t.workspace.docEdit.blockRefs, create: library.createBlock }}
+        search={searchBlocks}
+      />
       <EmbedsPlugin labels={t.workspace.docEdit.embeds} search={searchEmbeds} />
       <CompletedPageReferencesPlugin createPage={createPage} onCreateError={onReferenceCreateError} onNavigate={navigateToPage} />
     </>

@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { mintSessionCookies } from "./helpers/session";
 
-type ContentNode = { type?: string; blockId?: string; sourceBlockId?: string; children?: ContentNode[]; blockRef?: { targetBlockId: string } };
+type ContentNode = {
+  type?: string;
+  text?: string;
+  blockId?: string;
+  sourceBlockId?: string;
+  children?: ContentNode[];
+  blockRef?: { targetBlockId: string };
+};
 const walk = (node: ContentNode): ContentNode[] => [node, ...(node.children ?? []).flatMap(walk)];
 
 const e2eOrigin = new URL(process.env.E2E_BASE_URL?.trim() || "http://127.0.0.1:3000").origin;
@@ -38,6 +45,8 @@ test("12-character block IDs survive creation, splitting, table insertion, copyi
     await expect(second.locator('[data-mega-content-chip="block-ref"]')).toBeVisible();
     await page.keyboard.type(" suffix");
     await page.keyboard.press("Enter");
+    await page.keyboard.type("Before table");
+    await page.keyboard.press("Enter");
     await page.keyboard.type("/table");
     await page.getByRole("option", { name: "Table", exact: true }).click();
     await expect(editor.locator('[data-mega-outline-table] td')).toHaveCount(4);
@@ -48,12 +57,25 @@ test("12-character block IDs survive creation, splitting, table insertion, copyi
       const response = await page.request.get(`/api/mega/docs/${doc.id}`);
       const payload = await response.json() as { data: { body: string } };
       saved = JSON.parse(payload.data.body) as { root: ContentNode };
-      return walk(saved.root).some(node => node.type === "mega-outline-table") &&
-        walk(saved.root).some(node => node.blockRef?.targetBlockId === sourceId);
+      return (
+        walk(saved.root).some(
+          (node) => node.type === "mega-roam-macro" && node.text === "{{[[table]]}}",
+        ) && walk(saved.root).some((node) => node.blockRef?.targetBlockId === sourceId)
+      );
     }, { timeout: 20_000 }).toBe(true);
     const nodes = walk(saved.root);
+    const table = nodes.find(
+      (node) =>
+        node.type === "mega-block" &&
+        node.children?.some((child) => child.text === "{{[[table]]}}"),
+    );
+    const rows = table?.children?.filter((child) => child.type === "mega-block");
+    expect(rows).toHaveLength(2);
+    for (const row of rows!)
+      expect(row.children?.filter((cell) => cell.type === "mega-block")).toHaveLength(1);
     const ids = nodes.flatMap(node => node.blockId ? [node.blockId] : []);
     expect(ids.length).toBeGreaterThanOrEqual(8);
+    expect(nodes.some(node => node.text === "Before table")).toBe(true);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
     for (const node of nodes) if (node.sourceBlockId) expect(ids).toContain(node.sourceBlockId);

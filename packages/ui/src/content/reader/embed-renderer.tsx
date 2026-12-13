@@ -29,6 +29,7 @@ import {
   type EmbedPlaceholderKind,
   type EmbedRendererLabels,
 } from './embed-context'
+import { EmbedViews } from './embed-views'
 import { MegaContentReaderCore } from './reader-core'
 
 export type { EmbedChainEntry, EmbedPlaceholderKind, EmbedRendererLabels }
@@ -53,6 +54,7 @@ type EmbedResolvePayload = {
   cycle: boolean
   tooDeep: boolean
   referenceCount?: number
+  canEdit?: boolean
   botWriteEpoch?: number
 }
 
@@ -110,7 +112,7 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
   const clientTooDeep = clientEmbedWouldExceedDepth(chain, EMBED_MAX_DEPTH)
 
   const hostRef = useRef<HTMLDivElement>(null)
-  const [inView, setInView] = useState(false)
+  const [inView, setInView] = useState(presentation === 'outline')
 
   useEffect(() => {
     const el = hostRef.current
@@ -120,7 +122,7 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
       (entries) => {
         setInView(entries.some((entry) => entry.isIntersecting))
       },
-      { root: null, rootMargin: '0px', threshold: 0 },
+      { root: null, rootMargin: '120px 0px', threshold: 0 },
     )
     observer.observe(el)
     return () => observer.disconnect()
@@ -135,13 +137,14 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
         ...(value.targetBlockId ? { block: value.targetBlockId } : {}),
       },
     ),
-    enabled: inView && !clientCycle && !clientTooDeep,
+    enabled: (inView || presentation === "outline") && !clientCycle && !clientTooDeep,
     staleTime: 30_000,
     retry: 1,
   })
 
   const containerKind = value.targetBlockId ? 'embed-block' : 'embed-page'
 
+  const preview = inView || (!renderLiveSlot && !!resolveQuery.data)
   if (clientCycle) {
     return <EmbedPlaceholder href={href} kind="cycle" labels={labels} />
   }
@@ -157,17 +160,17 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
       ref={hostRef}
       {...(value.targetBlockId ? { 'data-target-block': value.targetBlockId } : {})}
     >
-      {!inView ? (
+      {!preview ? (
         <div data-mega-content="embed-lazy">{labels.loading}</div>
       ) : null}
       {inView && resolveQuery.isLoading ? (
         <div data-mega-content="embed-loading">{labels.loading}</div>
       ) : null}
-      {inView && resolveQuery.isError ? (
+      {preview && resolveQuery.isError ? (
         // Fetch/transport failure: still an explicit placeholder, never a silent blank container.
         <EmbedPlaceholder href={href} kind="unresolved" labels={labels} />
       ) : null}
-      {inView && resolveQuery.data ? (() => {
+      {preview && !resolveQuery.isError && resolveQuery.data ? (() => {
         const placeholder = mapEmbedResolveToPlaceholder(resolveQuery.data)
         if (placeholder) {
           return <EmbedPlaceholder href={href} kind={placeholder} labels={labels} />
@@ -179,6 +182,14 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
         const containerBody = resolveQuery.data.containerBody ?? snapshotBody
         const title = resolveQuery.data.title
         const nestedChain = [...chain, next]
+        const snapshot = (body: string) => (
+          <MegaContentReaderCore
+            embedLabels={labels}
+            renderEmbed={EmbedRenderer}
+            stateJSON={body}
+            workspaceBase={workspaceBase}
+          />
+        );
         return (
           <EmbedChainContext.Provider value={nestedChain}>
             {presentation === 'default' ? (
@@ -209,12 +220,12 @@ export function EmbedRenderer({ presentation = 'default', value }: { value: Embe
                     botWriteEpoch: resolveQuery.data.botWriteEpoch,
                   })
                   : (
-                    <MegaContentReaderCore
-                      embedLabels={labels}
-                      renderEmbed={EmbedRenderer}
-                      stateJSON={snapshotBody}
-                      workspaceBase={workspaceBase}
-                    />
+                    value.targetBlockId && chain.length===0
+                      ? <EmbedViews id={value.targetDocId} block={value.targetBlockId} body={containerBody}
+                          editable={presentation==='outline' && resolveQuery.data.canEdit===true} render={snapshot}>
+                          {snapshot(snapshotBody)}
+                        </EmbedViews>
+                      : snapshot(snapshotBody)
                   )}
               </EmbedLiveSlot>
             </div>

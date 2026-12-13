@@ -120,7 +120,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
     }
     let cancelled = false;
     const requestId = ++requestIdRef.current;
-    void search(query)
+    void search(triggerKind==="tag"?query:query.split("|")[0]!.trim())
       .then((results) => {
         if (!cancelled && requestIdRef.current === requestId) {
           const filtered = isPageTrigger(triggerKind)
@@ -143,7 +143,7 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
 
   const options = useMemo(() => {
     const matched = candidates.map((candidate) => new WikilinkOption(candidate));
-    const trimmed = (query ?? "").trim();
+    const trimmed = (triggerKind==="tag"?query:query?.split("|")[0])?.trim()??"";
     if (!allowCreate || !trimmed || !isPageTrigger(triggerKind)) {
       return matched;
     }
@@ -161,6 +161,9 @@ export function WikilinksPlugin({ allowCreate = true, createPage, labels, search
         kind: candidate.kind,
         notation: isTag ? "tag" : "wikilink",
         ...(isTag ? { tagPrefix: "inline" as const } : {}),
+        ...(!isTag && candidate.kind === "doc" && nodeToRemove.getTextContent().includes("|")
+          ? { alias: nodeToRemove.getTextContent().split("|").slice(1).join("|").trim() }
+          : {}),
         targetTitle: candidate.targetTitle,
         targetId: candidate.targetId,
       });

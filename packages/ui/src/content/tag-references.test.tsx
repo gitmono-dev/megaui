@@ -55,6 +55,10 @@ describe("tag references compatibility", () => {
     rerender(tree(new Map([["a", "New"]])));
     await waitFor(() => expect(container.textContent).toBe("[[New]][[Fallback]][[Issue]][[Old]]"));
     expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(saved);
+    rerender(tree(Object.assign(new Map([["a", "New"]]), { complete: true })));
+    expect(container.textContent).toBe("[[New]][[…]][[Issue]][[Old]]");
+    expect(container.innerHTML).not.toContain("Fallback");
+    expect(JSON.stringify(editor.getEditorState().toJSON())).toBe(saved);
     rerender(tree());
     expect(container.textContent).toBe("[[Old]][[Fallback]][[Issue]][[Old]]");
   });

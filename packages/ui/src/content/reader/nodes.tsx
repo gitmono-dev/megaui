@@ -42,7 +42,7 @@ import {
   type SerializedEmbedNode,
   type SerializedRefNode,
 } from '@megaui/content'
-import { ReferenceChip, useDocReferenceTitle } from '../ref-chip'
+import { ReferenceChip, useDocReferenceTitle, useDisplayedBlockRef } from '../ref-chip'
 
 export interface RefRouteConfig {
   workspaceBase: string
@@ -103,7 +103,11 @@ export class ReaderRefNode extends RefNode {
 
 function BlockRefChip({ value }: { value: BlockRefValue }): React.JSX.Element {
   const { workspaceBase, unresolvedLabel, forbiddenLabel } = useContext(BlockRefRouteContext)
-  const contract = blockRefExportContract(value, { workspaceBase, unresolvedLabel, forbiddenLabel })
+  const contract = blockRefExportContract(useDisplayedBlockRef(value), {
+    workspaceBase,
+    unresolvedLabel,
+    forbiddenLabel,
+  });
 
   if (contract.megaContent === 'block-ref' && contract.href) {
     return (

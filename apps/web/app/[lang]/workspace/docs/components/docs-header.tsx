@@ -28,6 +28,8 @@ export interface DocsHeaderProps {
   docCount: number;
   folderCount: number;
   labels: DocsHeaderLabels;
+  list: boolean;
+  onViewChange(list:boolean):void;
   onNewDoc(): void;
   onSearchChange(text: string): void;
   onSortToggle(): void;
@@ -37,12 +39,14 @@ export interface DocsHeaderProps {
   title: string;
 }
 
-/** v6 / DC-01 header: stacked title+stats, ⌘F search, Grid-only view, sort, New doc. */
+/** v6 / DC-01 header: stacked title+stats, ⌘F search, grid/list views, sort, New doc. */
 export function DocsHeader({
   authorCount,
   docCount,
   folderCount,
   labels,
+  list,
+  onViewChange,
   onNewDoc,
   onSearchChange,
   onSortToggle,
@@ -52,9 +56,9 @@ export function DocsHeader({
   title,
 }: DocsHeaderProps) {
   const views: { active?: boolean; icon: DocsIconName; label: string }[] = [
-    { icon: "layers", active: true, label: labels.viewGrid },
+    { icon: "layers", active: !list, label: labels.viewGrid },
     { icon: "stack", label: labels.viewWall },
-    { icon: "file", label: labels.viewList },
+    { icon: "file", active: list, label: labels.viewList },
   ];
 
   return (
@@ -167,19 +171,20 @@ export function DocsHeader({
         {views.map((view, index) => (
           <button
             aria-pressed={Boolean(view.active)}
-            disabled={!view.active}
+            disabled={view.active === undefined}
+            onClick={() => onViewChange(view.icon === "file")}
             key={view.label}
             style={{
               alignItems: "center",
               background: view.active ? MEGA_TOKENS.activeBg : "transparent",
               border: "none",
               borderRight: index < views.length - 1 ? `1px solid ${MEGA_TOKENS.border}` : "none",
-              cursor: view.active ? "default" : "not-allowed",
+              cursor: view.active === undefined ? "not-allowed" : "pointer",
               display: "flex",
-              opacity: view.active ? 1 : 0.5,
+              opacity: view.active === undefined ? 0.5 : 1,
               padding: `${MEGA_SPACING_TOKENS[6]} calc(${MEGA_SPACING_TOKENS[8]} + ${MEGA_SPACING_TOKENS[1]})`,
             }}
-            title={view.active ? view.label : labels.deferredTooltip}
+            title={view.active === undefined ? labels.deferredTooltip : view.label}
             type="button"
           >
             <DocsIcon

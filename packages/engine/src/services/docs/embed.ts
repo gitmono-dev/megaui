@@ -29,6 +29,7 @@ export interface EmbedChainEntry {
 }
 
 export interface EmbedResolveResult {
+  canEdit?:boolean;
   access: EmbedAccess;
   status: EmbedResolveStatus;
   docId: string;
@@ -265,6 +266,8 @@ export async function resolveEmbed(
 
   return {
     access: "ok",
+    canEdit:
+      status === "ok" && !!actorUserId && (await acl.canWrite(normalizedDocId, actorUserId)).allow,
     status,
     docId: normalizedDocId,
     blockId: normalizedBlockId,

@@ -87,6 +87,69 @@ describe("ImagePlugin", () => {
     expect(JSON.stringify(editor.getEditorState().toJSON())).not.toContain("mega-image");
   });
 
+  it("keeps the failed clipboard file for an explicit retry and rejects oversized attachments before upload", async () => {
+    let editor!: LexicalEditor;
+    const upload = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce("https://example.com/retry.png");
+    const onError = vi.fn();
+    render(
+      <MegaContentEditor
+        initialStateJSON={createEmptyMegaDocumentEditorStateJSON()}
+        placeholder="Write"
+        preset="document"
+      >
+        <ImagePlugin
+          labels={{ ...labels, retry: "Retry", tooLarge: "Too large" }}
+          onError={onError}
+          upload={upload}
+        />
+        <Capture
+          onReady={(value) => {
+            editor = value;
+          }}
+        />
+      </MegaContentEditor>,
+    );
+    const paste = (file: File) => {
+      act(() =>
+        editor.update(
+          () => {
+            const row = $getRoot().getFirstChild();
+            if ($isMegaBlockNode(row)) row.selectEnd();
+          },
+          { discrete: true },
+        ),
+      );
+      act(() => {
+        editor.dispatchCommand(PASTE_COMMAND, {
+          clipboardData: { files: [file] },
+          preventDefault: vi.fn(),
+        } as unknown as ClipboardEvent);
+      });
+    };
+    const large = new File(["pixels"], "large.png", { type: "image/png" });
+    Object.defineProperty(large, "size", { value: 10 * 1024 * 1024 + 1 });
+    paste(large);
+    expect(screen.getByRole("alert")).toHaveTextContent("Too large");
+    expect(upload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Cancel"));
+    const file = new File(["pixels"], "small.png", { type: "image/png" });
+    paste(file);
+    const retry = await screen.findByText(/Retry · small.png/);
+    expect(onError).toHaveBeenCalledOnce();
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByAltText("small.png")).toHaveAttribute(
+        "src",
+        "https://example.com/retry.png",
+      ),
+    );
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenLastCalledWith(file);
+  });
+
   it("uploads a clipboard image and inserts it in the selected block", async () => {
     let editor!: LexicalEditor;
     const upload = vi.fn().mockResolvedValue("https://example.com/upload.png");

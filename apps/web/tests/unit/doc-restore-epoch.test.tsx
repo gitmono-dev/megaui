@@ -224,6 +224,8 @@ describe("BOT-44 DocDetailPage version restore expectedBotWriteEpoch & 409 refre
         body: SNAPSHOT_BODY,
         summary: "Restored v1",
         expectedBotWriteEpoch: 3,
+        restoreVersion: 1,
+        expectedBodyRevision: 3,
       },
     ]);
 

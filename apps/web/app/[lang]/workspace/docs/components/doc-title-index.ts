@@ -16,5 +16,5 @@ export function pageTitles(entries: readonly TitleIndexEntry[]) {
   for (const entry of entries) {
     if (entry.kind === "doc" && entry.targetId) titles.set(entry.targetId, entry.targetTitle);
   }
-  return titles;
+  return Object.assign(titles, { complete: true });
 }

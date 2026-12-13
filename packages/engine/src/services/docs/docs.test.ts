@@ -1,3 +1,4 @@
+import { exportPages, importPages } from "@megaui/core";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -30,7 +31,7 @@ import { createBot } from "../bots";
 import { createBlocksRepo, listBlocksForDoc } from "./blocks";
 import { BODY_FORMAT_VERSION_LEGACY } from "./body-format";
 import { createDocsService } from "./docs";
-import { createLinksRepo } from "./links";
+import { createLinksRepo, listDocUnlinked, resolveOrCreateDoc } from "./links";
 import { validateDocBodyJson } from "./validation";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -102,6 +103,97 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     } finally {
       await client.close();
     }
+  });
+
+  it("resolves concurrent trimmed names once and preserves distinct case and access", async ()=>{
+    const client=createDatabaseClient({connectionString});
+    try {
+      const acl=createAclService(client.db);
+      const links=createLinksRepo(client.db);
+      const docs=createDocsService(client.db,acl,createBlocksRepo(client.db),links);
+      const open=(name:string,actor=USERS.tianjing.id as string)=>resolveOrCreateDoc(client.db,links,acl,docs.createEmptyDoc,name,actor);
+      const [first,second]=await Promise.all([open("  Name parity  "),open("Name parity")]);
+      expect(first.targetId).toBe(second.targetId);
+      expect(Number(first.created)+Number(second.created)).toBe(1);
+      expect((await open("name parity")).targetId).not.toBe(first.targetId);
+      await client.db.insert(megaDocCollaborators).values({id:randomUUID(),docId:first.targetId,userId:USERS.rafael.id,role:"denied"});
+      await expect(open("Name parity",USERS.rafael.id)).rejects.toBeInstanceOf(MegaConflictError);
+    }finally{await client.close();}
+  });
+
+  it("remaps page and block references during a draft import and rolls back a title conflict",async()=>{
+    const client=createDatabaseClient({connectionString});
+    try{
+      const actor=USERS.tianjing.id;
+      const docs=createDocsService(client.db,createAclService(client.db),createBlocksRepo(client.db),createLinksRepo(client.db));
+      const pages=importPages(JSON.stringify([
+        {title:"Import A",uid:"aaaa",children:[{uid:"source",string:"[[Import B]] and ((target))"}]},
+        {title:"Import B",uid:"bbbb",children:[{uid:"target",string:"target text",open:false,children:[{string:"child"}]}]},
+      ]));
+      await expect(docs.importDrafts(pages,null)).rejects.toBeInstanceOf(MegaUnauthorizedError);
+      const {ids}=await docs.importDrafts(pages,actor);
+      const [first,second]=await Promise.all(ids.map(id=>docs.getDoc(id,actor)));
+      expect(first!.status).toBe("draft");
+      const row=JSON.parse(second!.body).root.children[0];
+      expect(row.collapsed).toBe(true);
+      expect(row.blockId).toMatch(/^[A-Za-z0-9_-]{12}$/);
+      expect(pages[1]!.body).not.toContain(row.blockId);
+      const parts=JSON.parse(first!.body).root.children[0].children;
+      expect(parts[0].ref.targetId).toBe(ids[1]);
+      expect(parts[2].blockRef).toMatchObject({targetDocId:ids[1],targetBlockId:row.blockId});
+      expect(JSON.parse(exportPages([first!])).pages[0]).toEqual({title:first!.title,id:first!.id,body:first!.body});
+      await expect(docs.importDrafts([{...pages[0]!,title:"Rollback only"},pages[1]!],actor)).rejects.toBeInstanceOf(MegaTitleConflictError);
+      const rollback=await client.db.select({id:megaDocs.id}).from(megaDocs).where(eq(megaDocs.title,"Rollback only"));
+      expect(rollback).toHaveLength(0);
+    }finally{await client.close();}
+  });
+
+  it("isolates incoming mentions, stale previews, and reindexing from body history",async()=>{
+    const client=createDatabaseClient({connectionString});
+    try {
+      const actor=USERS.tianjing.id;
+      const acl=createAclService(client.db);
+      const docs=createDocsService(client.db,acl,createBlocksRepo(client.db),createLinksRepo(client.db));
+      const target=await docs.createDoc({title:"Parity.+",body:EMPTY_BODY},actor);
+      const body=JSON.stringify({root:{type:"root",version:1,children:[
+        {type:"mega-block",blockId:"parity000001",variant:"text",version:1,children:[
+          {type:"mega-ref",version:1,ref:{kind:"doc",targetId:target.id,targetTitle:target.title}},
+          {type:"text",text:" Parity.+ / Parity.+ "},
+          {type:"text",format:16,text:"Parity.+"},
+          {type:"text",text:" [[Parity.+]] {{query: [[Parity.+]]}} ((Parity.+)) `Parity.+`"},
+        ]},
+        {type:"mega-code-block",version:1,blockId:"parity000002",children:[{type:"text",text:"Parity.+"}]}
+      ]}});
+      const source=await docs.createDoc({title:"Parity source",body},actor);
+      await client.db.insert(megaDocCollaborators).values({id:randomUUID(),docId:source.id,userId:USERS.rafael.id,role:"denied"});
+      const incoming=async(user:string)=>(await docs.listIncomingMentions(target.id,user)).sources;
+      expect(await incoming(USERS.rafael.id)).toEqual([]);
+      const [row]=await incoming(actor);
+      expect(row!.items).toHaveLength(2);
+      expect((await listDocUnlinked(client.db,acl,source.body,source.id,actor)).items).toContainEqual({kind:"doc",targetId:target.id,targetTitle:target.title});
+      const batch={id:source.id,title:target.title,revision:row!.revision,keys:[row!.items[0]!.key]};
+      await expect(docs.linkMentions(target.id,batch,USERS.rafael.id)).rejects.toThrow();
+      await expect(docs.linkMentions(target.id,{...batch,keys:["wrong"]},actor)).rejects.toBeInstanceOf(MegaConflictError);
+      const first=await docs.linkMentions(target.id,batch,actor);
+      expect(first.converted).toBe(1);
+      await expect(docs.linkMentions(target.id,batch,actor)).rejects.toBeInstanceOf(MegaConflictError);
+      const [remaining]=await incoming(actor);
+      expect(remaining!.items).toHaveLength(1);
+      const second=await docs.linkMentions(target.id,{...batch,revision:remaining!.revision,keys:remaining!.items.map(i=>i.key)},actor);
+      expect(await incoming(actor)).toEqual([]);
+      const before=await docs.getDoc(source.id,actor);
+      expect(before.botWriteEpoch).toBe(source.botWriteEpoch!+2);
+      await docs.rebuildIndexes(source.id,actor);
+      await docs.rebuildIndexes(source.id,actor);
+      expect(await docs.getDoc(source.id,actor)).toEqual(before);
+      const links=await createLinksRepo(client.db).listByTarget("doc",target.id);
+      expect(links.filter(l=>l.sourceId===source.id)).toHaveLength(3);
+      await expect(docs.undoMentions(first.undo,actor)).rejects.toBeInstanceOf(MegaConflictError);
+      await expect(docs.undoMentions(second.undo,USERS.rafael.id)).rejects.toThrow();
+      await docs.undoMentions(second.undo,actor);
+      expect((await incoming(actor))[0]!.items).toEqual(remaining!.items);
+      await expect(docs.undoMentions(second.undo,actor)).rejects.toBeInstanceOf(MegaConflictError);
+    }finally{await client.close();}
   });
 
   it("persists Roam macro and image source through document creation, save and reload", async () => {

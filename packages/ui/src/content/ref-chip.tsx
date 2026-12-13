@@ -1,14 +1,57 @@
 "use client";
 
 import * as React from "react";
-import type { DocRefNotation, RefNodeKind, RefNodeValue } from "@megaui/content";
+import { megaGet } from "../query/fetcher";
+import type { BlockRefValue, DocRefNotation, RefNodeKind, RefNodeValue } from "@megaui/content";
 
-export const DocReferenceTitles = React.createContext<ReadonlyMap<string, string> | undefined>(undefined);
+export const DocReferenceTitles = React.createContext<
+  (ReadonlyMap<string, string> & { complete?: boolean }) | undefined
+>(undefined);
 
 export function useDocReferenceTitle(ref: RefNodeValue): RefNodeValue {
   const titles = React.useContext(DocReferenceTitles);
-  const title = ref.kind === "doc" && ref.targetId ? titles?.get(ref.targetId) : undefined;
+  if (ref.kind === "doc" && ref.targetId && titles?.complete && !titles.has(ref.targetId)) {
+    return { ...ref, alias: undefined, targetTitle: "…" };
+  }
+  const title =
+    ref.kind === "doc" && ref.targetId ? ref.alias?.trim() || titles?.get(ref.targetId) : undefined;
   return title && title !== ref.targetTitle ? { ...ref, targetTitle: title } : ref;
+}
+
+export function useDisplayedBlockRef(value: BlockRefValue, local = false): BlockRefValue {
+  const live = !!React.useContext(DocReferenceTitles)?.complete;
+  const { targetDocId: doc, targetBlockId: block, status } = value;
+  const [resolved, setResolved] = React.useState<BlockRefValue | null>(null);
+  const enabled = live && !local && !!doc && !!block && (!status || status === "ok");
+  React.useEffect(() => {
+    if (!enabled) return;
+    let request = 0;
+    function refresh(event?: Event) {
+      if (event instanceof CustomEvent && event.detail !== doc) return;
+      const current = ++request;
+      void megaGet<BlockRefValue>(["blocks", "resolve"], { block, doc, exact: "true" })
+        .then((next) => {
+          if (request === current) setResolved(next);
+        })
+        .catch(() => {
+          if (request === current) setResolved(null);
+        });
+    }
+    refresh();
+    window.addEventListener("megaui:source-saved", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      request++;
+      window.removeEventListener("megaui:source-saved", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [enabled, doc, block]);
+  if (!enabled) return value;
+  return resolved?.targetDocId === doc && resolved.targetBlockId === block
+    ? resolved
+    : { ...value, label: "…", status: "unresolved" };
 }
 
 export interface RefChipContract {

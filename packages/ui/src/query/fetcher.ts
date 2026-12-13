@@ -122,11 +122,23 @@ export function megaGet<T>(path: MegaPath, query?: MegaQueryParams): Promise<T> 
   return megaFetch<T>(path, {}, query)
 }
 
+// A navigation may interrupt an autosave that started before pagehide.
+// The keepalive quota is shared by all open panels, in bytes, not characters.
+let retainedBytes = 0
+
 export function megaPost<T>(path: MegaPath, body?: unknown): Promise<T> {
-  return megaFetch<T>(path, {
-    method: 'POST',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const encoded = body === undefined ? undefined : JSON.stringify(body)
+  const init: RequestInit = { method: 'POST', body: encoded }
+  if (Array.isArray(path) && path.length === 3 && path[0] === 'docs' && path[2] === 'save' && encoded) {
+    const size = new TextEncoder().encode(encoded).byteLength
+    if (retainedBytes + size <= 64 * 1024) {
+      retainedBytes += size
+      return megaFetch<T>(path, { ...init, keepalive: true }).finally(() => {
+        retainedBytes -= size
+      })
+    }
+  }
+  return megaFetch<T>(path, init)
 }
 
 export function megaPut<T>(path: MegaPath, body?: unknown): Promise<T> {

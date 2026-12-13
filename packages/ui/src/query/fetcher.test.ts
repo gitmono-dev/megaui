@@ -159,6 +159,21 @@ describe('request construction (megaGet/megaPost/megaPut/megaDelete)', () => {
     expect((init.headers as Headers).get('Content-Type')).toBe('application/json')
   })
 
+  it('shares a byte budget for concurrent document saves and releases it on failure', async () => {
+    const save = () => megaPost(['docs', 'owner', 'save'], { body: '字'.repeat(12000) })
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    const results = await Promise.allSettled([save(), save()])
+    expect(results.map(row => row.status)).toEqual(['rejected', 'fulfilled'])
+    expect(fetchMock.mock.calls[0]![1].keepalive).toBe(true)
+    expect(fetchMock.mock.calls[1]![1].keepalive).toBeUndefined()
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: null }))
+    await save()
+    expect(fetchMock.mock.calls[2]![1].keepalive).toBe(true)
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: null }))
+    await megaPost(['docs', 'owner', 'save'], { body: '字'.repeat(24000) })
+    expect(fetchMock.mock.calls[3]![1].keepalive).toBeUndefined()
+  })
+
   it('megaPost with no body omits Content-Type and sends undefined body', async () => {
     await megaPost('issues/7/watch')
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]

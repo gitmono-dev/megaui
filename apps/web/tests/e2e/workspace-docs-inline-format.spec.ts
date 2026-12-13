@@ -148,7 +148,10 @@ test("RN-33-12 a saved strikethrough mark is lined through in the reader", async
       return textNodes(parsed.root).some((node) => node.text === word && ((node.format ?? 0) & 4) === 4 && !node.text.includes("~"));
     });
     await page.keyboard.type(`~~${word}~~`);
-    await saved;
+    const request = await saved;
+    const response = await request.response();
+    expect(response?.ok()).toBe(true);
+    await response!.finished();
     await page.goto(`/en/workspace/docs/${id}?v=0`);
     const reader = page.locator('[data-mega-content="reader"]');
     const struck = reader.locator(".mega-inline-strikethrough", { hasText: word });
@@ -215,9 +218,12 @@ test("RN-33-16 going back returns the latest snapshot without reloading", async 
   try {
     await page.goto(`/en/workspace/docs/${id}`);
     await page.getByRole("link", { name: "View version 2 snapshot" }).click();
+    await expect(page.locator('[data-mega-content="reader"]')).toContainText("最新独有");
     await page.evaluate(() => { (window as Window & { __rn33Stay?: number }).__rn33Stay = 1; });
     await page.getByRole("link", { name: "View version 1 snapshot" }).click();
+    await expect(page.locator('[data-mega-content="reader"]')).toContainText("版本一独有");
     await page.goBack();
+    await expect(page).toHaveURL(`/en/workspace/docs/${id}?v=2`);
     await expect.poll(() => page.evaluate(() => (window as Window & { __rn33Stay?: number }).__rn33Stay)).toBe(1);
     const article = page.locator('[data-mega-docs="article"]');
     await expect(article).toContainText("最新独有");
@@ -250,8 +256,11 @@ test("RN-33-18 the latest snapshot's shared text is struck and not italic", asyn
   try {
     await page.goto(`/en/workspace/docs/${id}`);
     await page.getByRole("link", { name: "View version 2 snapshot" }).click();
+    await expect(page.locator('[data-mega-content="reader"]')).toContainText("最新独有");
     await page.getByRole("link", { name: "View version 1 snapshot" }).click();
+    await expect(page.locator('[data-mega-content="reader"]')).toContainText("版本一独有");
     await page.goBack();
+    await expect(page).toHaveURL(`/en/workspace/docs/${id}?v=2`);
     const shared = page.locator('[data-mega-docs="article"] .mega-inline-strikethrough', { hasText: "同段" });
     await expect(shared).toBeVisible();
     const style = await shared.evaluate((element) => {

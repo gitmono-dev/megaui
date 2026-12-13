@@ -1,6 +1,7 @@
 /** UI-06 public surface for `@megaui/ui/content/editor` (megaui-only barrel, no upstream file). */
 
 export { MegaContentEditor, type MegaContentEditorProps } from "./editor";
+export { InlineEmbedContext,type InlineSource } from "../reader/embed-views";
 export { DocReferenceTitles } from "../ref-chip";
 export { EditorMirrorPlugin } from "./plugins/editor-mirror";
 export { DocumentEmptyStatePlugin, type DocumentEmptyStatePluginProps } from "./plugins/document-empty-state";
@@ -78,3 +79,4 @@ export {
   type CollectionTypingPeer,
   type UseCollectionRoomOptions,
 } from "./collab/use-collection-room";
+export { TemplatesPlugin } from "./plugins/templates";

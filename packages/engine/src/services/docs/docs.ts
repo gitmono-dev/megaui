@@ -49,6 +49,7 @@ import {
   MegaTitleConflictError,
   MegaUnauthorizedError,
 } from "../../errors";
+import { acquireRoomLock, releaseRoomLock, verifyRoomLock } from "../collab/room-lock-client";
 import type { AclService } from "../acl";
 import { fallbackPublicProfile, resolvePublicProfiles } from "../public-profile";
 import { replaceBlocksForSourceOnTx, type BlocksRepo } from "./blocks";
@@ -58,6 +59,8 @@ import {
   prepareWritableDocBody,
 } from "./body-format";
 import { addDocComment, countDocComments, listDocComments } from "./comments";
+import { copyIds, copyOutline, type ArchivePage, type CopyMap } from "@megaui/core";
+import { documentMentions } from "./mentions";
 import { replaceLinksForSourceOnTx, type LinksRepo } from "./links";
 import type { CreateDocInput, SaveDocInput, UpdateDocMetaInput } from "./types";
 import { extractBlockInlineTexts, unlinkDeletedDocReferences } from "./unlink-references";
@@ -357,6 +360,10 @@ export function createDocsService(
     actorUserId: string | null | undefined,
     options?: { tx?: Database; actorBotId?: string },
   ): Promise<Doc> {
+    return insertDoc(newDocId("doc"),input,actorUserId,options);
+  }
+
+  async function insertDoc(id:string,input:CreateDocInput,actorUserId:string|null|undefined,options?:{tx?:Database;actorBotId?:string}):Promise<Doc>{
     const author = actorUserId?.trim();
     if (!author) throw new MegaUnauthorizedError("A signed-in session is required");
     validateDocTitle(input.title);
@@ -367,7 +374,6 @@ export function createDocsService(
     const excerpt = input.excerpt?.trim() ?? "";
     const resolvedActorBotId = options?.actorBotId ?? input.actorBotId ?? null;
     const now = new Date();
-    const id = newDocId("doc");
     const versionId = newDocId("doc_version");
     const collabId = newDocId("doc_collab");
     const bodyEnvelope = JSON.parse(normalizedBody) as Record<string, unknown>;
@@ -532,6 +538,13 @@ export function createDocsService(
             docUpdateSet.botWriteEpoch = lockedDoc.botWriteEpoch + 1;
             docUpdateSet.actorBotId = input.actorBotId ?? null;
           } else {
+            if (
+              input.expectedBodyRevision !== undefined &&
+              input.expectedBodyRevision !== lockedDoc.bodyRevision
+            ) {
+              throw new MegaConflictError("Document changed since preview");
+            }
+            if (input.replaceExternalBody) docUpdateSet.botWriteEpoch = lockedDoc.botWriteEpoch + 1;
             if (input.expectedBotWriteEpoch !== undefined) {
               if (input.expectedBotWriteEpoch !== lockedDoc.botWriteEpoch) {
                 throw new MegaConflictError(
@@ -928,7 +941,204 @@ export function createDocsService(
     return loadDoc(id, actorUserId);
   }
 
+  async function importDrafts(pages: ArchivePage[], actor: string | null | undefined) {
+    if (!actor) throw new MegaUnauthorizedError("A signed-in session is required");
+    const map: CopyMap = new Map();
+    const ready = pages.map((page) => {
+      if (map.has(page.id)) throw new MegaBadRequestError("Duplicate page ID");
+      validateDocTitle(page.title);
+      const body = prepareWritableDocBody(page.body);
+      validateDocBodyJson(body);
+      const data = JSON.parse(body);
+      try {
+        map.set(page.id, { id: newDocId("doc"), blocks: copyIds(data.root.children) });
+      } catch {
+        throw new MegaBadRequestError("Invalid block IDs");
+      }
+      return { page, data };
+    });
+    return database.transaction(async (tx) => {
+      const ids = [];
+      for (const { page, data } of ready) {
+        data.root.children = copyOutline(data.root.children, page.id, map, true);
+        const id = map.get(page.id)!.id;
+        await insertDoc(id, { title: page.title, body: JSON.stringify(data) }, actor, { tx });
+        ids.push(id);
+      }
+      return { ids };
+    });
+  }
+
+  async function sessionState(id: string, actor: string | null | undefined) {
+    await acl.assert(id, actor, "read");
+    const [row] = await database
+      .select({
+        title: megaDocs.title,
+        epoch: megaDocs.botWriteEpoch,
+        revision: megaDocs.bodyRevision,
+      })
+      .from(megaDocs)
+      .where(and(eq(megaDocs.id, id), isNull(megaDocs.deletedAt)))
+      .limit(1);
+    if (!row) throw new MegaNotFoundError("Document", id);
+    return { ...row, canEdit: (await acl.canWrite(id, actor)).allow };
+  }
+
+  async function listIncomingMentions(id: string, actor: string | null | undefined) {
+    const target = await getDoc(id, actor);
+    const rows = await database
+      .select({
+        id: megaDocs.id,
+        title: megaDocs.title,
+        revision: megaDocs.bodyRevision,
+        body: megaContent.bodyJson,
+      })
+      .from(megaDocs)
+      .innerJoin(
+        megaContent,
+        and(
+          eq(megaContent.containerType, megaContentContainerTypes.DOC),
+          eq(megaContent.containerId, megaDocs.id),
+        ),
+      )
+      .where(
+        and(
+          isNull(megaDocs.deletedAt),
+          ne(megaDocs.id, id),
+          sql`strpos(lower(${megaContent.bodyJson}::text),lower(${JSON.stringify(target.title).slice(1, -1)})) > 0`,
+        ),
+      )
+      .orderBy(megaDocs.id);
+    const sources = [];
+    for (const row of rows) {
+      if (row.id === target.id || !row.body || !(await acl.canRead(row.id, actor)).allow) continue;
+      const { items } = documentMentions(JSON.stringify(row.body), target);
+      if (items.length)
+        sources.push({
+          id: row.id,
+          title: row.title,
+          revision: row.revision,
+          canEdit: (await acl.canWrite(row.id, actor)).allow,
+          items,
+        });
+    }
+    return { sources };
+  }
+
+  async function saveMentionEdit(
+    id: string,
+    input: SaveDocInput,
+    actor: string | null | undefined,
+  ) {
+    await acl.assert(id, actor, "write");
+    const lease = await acquireRoomLock(id);
+    if (!lease.acquired)
+      throw new MegaConflictError("Close the active source editor before linking");
+    let committedEpoch: number | undefined;
+    try {
+      await saveDoc(
+        id,
+        {
+          ...input,
+          replaceExternalBody: true,
+          beforeCommit: async (tx) => {
+            if (input.beforeCommit && !(await input.beforeCommit(tx))) return false;
+            return verifyRoomLock(id, lease.leaseId, 500);
+          },
+        },
+        actor,
+      );
+      committedEpoch = (input.expectedBotWriteEpoch ?? 1) + 1;
+    } finally {
+      await releaseRoomLock(id, lease.leaseId, committedEpoch);
+    }
+  }
+
+  async function linkMentions(
+    targetId: string,
+    input: { id: string; title: string; revision: number; keys: string[] },
+    actor: string | null | undefined,
+  ) {
+    await acl.assert(input.id, actor, "write");
+    const [source, target] = await Promise.all([getDoc(input.id, actor), getDoc(targetId, actor)]);
+    if (
+      source.id === targetId ||
+      target.title !== input.title ||
+      source.bodyRevision !== input.revision
+    )
+      throw new MegaConflictError("Mention preview is stale");
+    const next = documentMentions(source.body, target, new Set(input.keys));
+    if (!next.converted || next.converted !== input.keys.length)
+      throw new MegaConflictError("Mention changed");
+    await saveMentionEdit(
+      input.id,
+      {
+        body: next.body,
+        expectedBotWriteEpoch: source.botWriteEpoch,
+        expectedBodyRevision: input.revision,
+        beforeCommit: async (raw) => {
+          const tx = raw as Database;
+          const [live] = await tx
+            .select({ title: megaDocs.title })
+            .from(megaDocs)
+            .where(and(eq(megaDocs.id, targetId), isNull(megaDocs.deletedAt)))
+            .for("share");
+          return (
+            live?.title === target.title &&
+            (await acl.canRead(targetId, actor)).allow &&
+            (await acl.canWrite(source.id, actor)).allow
+          );
+        },
+      },
+      actor,
+    );
+    return {
+      converted: next.converted,
+      undo: {
+        id: source.id,
+        body: source.body,
+        revision: input.revision + 1,
+        epoch: (source.botWriteEpoch ?? 1) + 1,
+      },
+    };
+  }
+
+  async function undoMentions(
+    input: { id: string; body: string; revision: number; epoch: number },
+    actor: string | null | undefined,
+  ) {
+    await saveMentionEdit(
+      input.id,
+      {
+        body: input.body,
+        expectedBodyRevision: input.revision,
+        expectedBotWriteEpoch: input.epoch,
+        beforeCommit: async () => (await acl.canWrite(input.id, actor)).allow,
+      },
+      actor,
+    );
+    return { restored: true };
+  }
+
+  async function rebuildIndexes(id: string, actor: string | null | undefined) {
+    await acl.assert(id, actor, "write");
+    await database.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`,
+      );
+      const doc = await loadDoc(id, actor, tx);
+      await rebuildDerivedIndexesOnTx(tx, id, doc.body);
+    });
+    return { rebuilt: true };
+  }
+
   return {
+    importDrafts,
+    listIncomingMentions,
+    sessionState,
+    linkMentions,
+    undoMentions,
+    rebuildIndexes,
     listDocs,
     getDoc,
     createDoc,
@@ -941,8 +1151,12 @@ export function createDocsService(
     registerDocView,
     listDocComments: (docId: string, actorUserId: string | null | undefined) =>
       listDocComments(database, acl, docId, actorUserId),
-    addDocComment: (docId: string, body: string, actorUserId: string | null | undefined, bodyJson?: string) =>
-      addDocComment(database, acl, docId, body, actorUserId, bodyJson),
+    addDocComment: (
+      docId: string,
+      body: string,
+      actorUserId: string | null | undefined,
+      bodyJson?: string,
+    ) => addDocComment(database, acl, docId, body, actorUserId, bodyJson),
   };
 }
 

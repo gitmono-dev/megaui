@@ -35,6 +35,7 @@ export interface DocToolbarProps {
   onDelete?(): void;
   onRename?(title: string): Promise<void>;
   onShare(): void;
+  onExport?():void;
   onStar(): void;
   showEditEntry: boolean;
   starring: boolean;
@@ -77,6 +78,7 @@ export function DocToolbar({
   publication,
   onShare,
   onStar,
+  onExport,
   showEditEntry,
   starring,
   title,
@@ -249,7 +251,7 @@ export function DocToolbar({
       <button disabled style={{ ...chipStyle, cursor: "not-allowed", opacity: 0.5 }} title={labels.deferredTooltip} type="button">
         {labels.history}
       </button>
-      <button disabled style={{ ...chipStyle, cursor: "not-allowed", opacity: 0.5 }} title={labels.deferredTooltip} type="button">
+      <button disabled={!onExport} onClick={onExport} style={chipStyle} type="button">
         {labels.exportDoc}
       </button>
       {writerChrome ? (

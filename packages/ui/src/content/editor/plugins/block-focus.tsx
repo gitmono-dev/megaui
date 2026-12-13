@@ -1,7 +1,21 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useRef } from "react";
-import { $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND, KEY_ESCAPE_COMMAND, type LexicalNode } from "lexical";
+import {
+  $getNodeByKey,
+  $isElementNode,
+  $isTextNode,
+  $setSelection,
+  type RangeSelection,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_NORMAL,
+  KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
+  type LexicalNode,
+} from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isMegaBlockNode, type MegaBlockNode } from "@megaui/content";
 import { $getSelectedMegaBlock } from "../commands";
@@ -28,6 +42,8 @@ function findBlock(blockId: string, nodes: readonly LexicalNode[]): MegaBlockNod
 function clearBlockFocus(root: HTMLElement): void {
   root.closest<HTMLElement>('[data-mega-content="outliner"]')?.removeAttribute("data-mega-block-focus");
   for (const block of root.querySelectorAll<HTMLElement>("[data-block-id]")) {
+    if (block.closest("[contenteditable=true]") !== root && root.hasAttribute("contenteditable"))
+      continue;
     block.removeAttribute("data-mega-block-focus");
   }
 }
@@ -43,7 +59,10 @@ function syncBlockFocus(root: HTMLElement, blockId: string | null): boolean {
   clearBlockFocus(root);
   if (!blockId) return false;
 
-  const blocks = [...root.querySelectorAll<HTMLElement>("[data-block-id]")];
+  const blocks = [...root.querySelectorAll<HTMLElement>("[data-block-id]")].filter(
+    (block) =>
+      !root.hasAttribute("contenteditable") || block.closest("[contenteditable=true]") === root,
+  );
   const target = blocks.find((candidate) => candidate.dataset.blockId === blockId);
   const outliner = root.closest<HTMLElement>('[data-mega-content="outliner"]');
   if (!target || !outliner) return false;
@@ -61,6 +80,11 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
   const [editor] = useLexicalComposerContext();
   const splitAtSelection = useContext(megaBlockSplitContext);
   const onExitRef = useRef(onExit);
+  const previous = useRef(blockId);
+  const positions = useRef(
+    new Map<string | null, { selection: RangeSelection | null; scroll: [HTMLElement, number][] }>(),
+  );
+  const restored = useRef(false);
   onExitRef.current = onExit;
   const sync = useCallback(() => {
     const root = editor.getRootElement();
@@ -68,6 +92,43 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
   }, [blockId, editor]);
 
   useEffect(() => {
+    restored.current = false;
+    const root = editor.getRootElement();
+    if (root && previous.current !== blockId) {
+      const scroll: [HTMLElement, number][] = [];
+      for (let element: HTMLElement | null = root; element; element = element.parentElement) {
+        if (element.scrollHeight > element.clientHeight) scroll.push([element, element.scrollTop]);
+      }
+      const selection = editor.getEditorState().read(() => {
+        const range = $getSelection();
+        return $isRangeSelection(range) ? range.clone() : null;
+      });
+      positions.current.set(previous.current, { selection, scroll });
+      previous.current = blockId;
+      const saved = positions.current.get(blockId);
+      if (saved) {
+        positions.current.delete(blockId);
+        const range = saved.selection;
+        if (range) {
+          editor.update(() => {
+            for (const point of [range.anchor, range.focus]) {
+              const node = $getNodeByKey(point.key);
+              if (point.type === "text" && $isTextNode(node))
+                point.offset = Math.min(point.offset, node.getTextContentSize());
+              else if (point.type === "element" && $isElementNode(node))
+                point.offset = Math.min(point.offset, node.getChildrenSize());
+              else return;
+            }
+            $setSelection(range);
+            restored.current = true;
+          });
+        }
+        window.requestAnimationFrame(() => {
+          if (previous.current === blockId)
+            for (const [node, top] of saved.scroll) node.scrollTop = top;
+        });
+      }
+    }
     sync();
     const unregisterUpdate = editor.registerUpdateListener(() => sync());
     return () => {
@@ -75,13 +136,14 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
       const root = editor.getRootElement();
       if (root) clearBlockFocus(root);
     };
-  }, [editor, sync]);
+  }, [blockId,editor, sync]);
 
   useEffect(() => {
     if (!blockId) return undefined;
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
+        if (event?.isComposing || editor.isComposing() || event?.shiftKey) return false;
         const selection = $getSelection();
         if ($isRangeSelection(selection) && $megaCodeBlockFromNode(selection.anchor.getNode())) return false;
         if ($getSelectedMegaBlock()?.getBlockId() !== blockId) return false;
@@ -97,7 +159,7 @@ export function BlockFocusPlugin({ blockId, onExit }: BlockFocusPluginProps): nu
 
   useEffect(() => {
     if (!blockId) return undefined;
-    let focused = false;
+    let focused = restored.current;
     let focusFrame: number | null = null;
     const focusTarget = () => {
       if (focused) return;

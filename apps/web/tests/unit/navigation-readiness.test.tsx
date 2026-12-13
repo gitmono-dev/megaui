@@ -64,6 +64,7 @@ vi.mock("@megaui/ui/content/editor", async (importOriginal) => ({
   EmbedsPlugin: () => null, QuickCommandsPlugin: () => null,
   TodoCheckboxPlugin: () => null, TableControlsPlugin: () => null,
   TrailingMediaBlockPlugin: () => null, WikilinksPlugin: () => null,
+  TemplatesPlugin: () => null,
   CompletedPageReferencesPlugin: (props: NonNullable<typeof callbacks.completed>) => { callbacks.completed = props; return null; },
   ImagePlugin: (props: NonNullable<typeof callbacks.image>) => { callbacks.image = props; return null; },
   BlockFocusPlugin: (props: NonNullable<typeof callbacks.focus>) => { callbacks.focus = props; return null; },

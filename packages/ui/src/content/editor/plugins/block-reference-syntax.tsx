@@ -28,6 +28,9 @@ export function BlockReferenceSyntaxPlugin({ currentDocId, resolve }: {
       const pending = editor.getEditorState().read(() => walk($getRoot()).flatMap(node => {
         if (!$isEditorBlockRefNode(node)) return [];
         const value = node.getBlockRef();
+        // Resolved blocks have a live, permission-checked display. Refreshing
+        // their label must not edit the document containing the reference.
+        if (value.status === "ok" && value.binding !== "search") return [];
         const signature = signatureFor(node.getKey(), value);
         if (attempted.has(signature)) return [];
         attempted.add(signature);
@@ -89,10 +92,23 @@ export function BlockReferenceSyntaxPlugin({ currentDocId, resolve }: {
       const target = parts[match.index === 0 ? 0 : 1];
       if ($isTextNode(target)) target.replace(create(match[1]!));
     });
+    const refresh = () => {
+      attempted.clear();
+      resolveNodes();
+    };
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
     const unregisterUpdate = editor.registerUpdateListener(resolveNodes);
     editor.update(() => $getRoot().getAllTextNodes().forEach(node => node.getWritable()));
     resolveNodes();
-    return () => { disposed = true; unregisterPaste(); unregisterTransform(); unregisterUpdate(); };
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+      unregisterPaste();
+      unregisterTransform();
+      unregisterUpdate();
+    };
   }, [currentDocId, editor, resolve]);
   return null;
 }

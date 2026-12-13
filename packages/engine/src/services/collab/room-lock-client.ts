@@ -100,7 +100,7 @@ export async function acquireRoomLock(
   const bridge = createCollabInternalBridge(config);
   const res = await bridge.postInternalJson<AcquirePayload>(
     "/internal/room-lock/acquire",
-    { docId, ttlMs },
+    { docId, ttlMs, leaseId: crypto.randomUUID() },
     { timeoutMs: config?.timeoutMs ?? DEFAULT_ROOM_LOCK_TIMEOUT_MS, maxAttempts: 1 },
   );
 

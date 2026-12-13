@@ -1,9 +1,24 @@
 "use client";
 
+import {useDisplayedBlockRef} from "../ref-chip";
 import * as React from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createTextNode, $getNodeByKey, COMMAND_PRIORITY_LOW, KEY_ENTER_COMMAND, SELECTION_CHANGE_COMMAND } from "lexical";
-import { $isBlockRefNode, blockRefExportContract, type BlockRefValue } from "@megaui/content";
+import {
+  $getRoot,
+  $isElementNode,
+  type LexicalNode,
+  $createTextNode,
+  $getNodeByKey,
+  COMMAND_PRIORITY_LOW,
+  KEY_ENTER_COMMAND,
+  SELECTION_CHANGE_COMMAND,
+} from "lexical";
+import {
+  $isMegaBlockNode,
+  $isBlockRefNode,
+  blockRefExportContract,
+  type BlockRefValue,
+} from "@megaui/content";
 import { en, zhCN } from "@megaui/i18n";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 
@@ -19,7 +34,39 @@ export function EditorBlockReferenceChip({ nodeKey, value }: { nodeKey: string; 
   const inputRef = React.useRef<HTMLInputElement>(null);
   const finished = React.useRef(false);
   const restoreFocus = React.useRef(false);
-  const contract = blockRefExportContract(value, { workspaceBase: "/workspace" });
+  const [local, setLocal] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    function read() {
+      if (
+        editor.getRootElement()?.closest("[data-doc-owner]")?.getAttribute("data-doc-owner") !==
+        value.targetDocId
+      )
+        return;
+      editor.getEditorState().read(() => {
+        function find(node: LexicalNode): string | null {
+          if ($isMegaBlockNode(node) && node.getBlockId() === value.targetBlockId)
+            return node
+              .getChildren()
+              .filter((child) => !$isMegaBlockNode(child))
+              .map((n) => n.getTextContent())
+              .join("");
+          if ($isElementNode(node))
+            for (const child of node.getChildren()) {
+              const result = find(child);
+              if (result !== null) return result;
+            }
+          return null;
+        }
+        setLocal(find($getRoot()));
+      });
+    }
+    read();
+    return editor.registerUpdateListener(read);
+  }, [editor, value.targetDocId, value.targetBlockId]);
+  const displayed = useDisplayedBlockRef(value, local !== null);
+  const contract = blockRefExportContract(local !== null ? { ...value, label: local } : displayed, {
+    workspaceBase: "/workspace",
+  });
   const labels = typeof document !== "undefined" && document.documentElement.lang.startsWith("zh") ? zhCN : en;
 
   React.useEffect(() => {

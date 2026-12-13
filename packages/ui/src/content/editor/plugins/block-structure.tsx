@@ -268,7 +268,8 @@ export function BlockStructurePlugin({
     const unregisterTab = editor.registerCommand(
       KEY_TAB_COMMAND,
       (event) => {
-        if (documentCodeSelection(editor)) return false;
+        if (event?.isComposing || editor.isComposing() || documentCodeSelection(editor))
+          return false;
         if (!allowNesting) {
           return false;
         }
@@ -288,7 +289,13 @@ export function BlockStructurePlugin({
     const unregisterEnter = editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
-        if (documentCodeSelection(editor)) return false;
+        if (
+          event?.isComposing ||
+          editor.isComposing() ||
+          event?.shiftKey ||
+          documentCodeSelection(editor)
+        )
+          return false;
         let handled = false;
         editor.update(() => {
           handled = splitAtSelection("sibling");
@@ -304,7 +311,8 @@ export function BlockStructurePlugin({
     const unregisterBackspace = editor.registerCommand(
       KEY_BACKSPACE_COMMAND,
       (event) => {
-        if (documentCodeSelection(editor)) return false;
+        if (event?.isComposing || editor.isComposing() || documentCodeSelection(editor))
+          return false;
         if (!isAtBlockStart()) {
           return false;
         }

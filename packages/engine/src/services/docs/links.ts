@@ -42,6 +42,7 @@ import { MegaBadRequestError, MegaConflictError, MegaNotFoundError, MegaTitleCon
 import type { AclService } from "../acl";
 import { matchesCLPublicId } from "../cls/public-id";
 import { resolvePublicProfiles } from "../public-profile";
+import { plainRuns } from "./mentions";
 import { isRootBlockType } from "./body-format";
 import { listBlockAncestorPaths, listBlocksForDoc, type BlockAncestorPathKey, type BlocksRepo } from "./blocks";
 import type { BacklinkItem, BacklinkTargetKind, ResolveOrCreateResult, UnlinkedItem } from "./types";
@@ -949,12 +950,7 @@ export async function listDocBacklinks(
 }
 
 function bodyPlainText(editorStateJSON: string): string {
-  try {
-    const parsed = JSON.parse(editorStateJSON) as { root?: LexicalWalkNode };
-    return collectPlainText(parsed.root ?? {}, "document").toLowerCase();
-  } catch {
-    return "";
-  }
+  return plainRuns(editorStateJSON).join("\n").toLowerCase();
 }
 
 /** CE-42: entities mentioned in a doc's plain text but not yet `[[linked]]`. */
@@ -994,7 +990,7 @@ export async function listDocUnlinked(
     if (entry.kind === "user") continue;
     if (entry.kind === "doc" && entry.targetId === docId) continue;
     const key = `${entry.kind}:${entry.targetId}`;
-    if (linkedTargetIds.has(key)) continue;
+    if (entry.kind !== "doc" && linkedTargetIds.has(key)) continue;
     const needle = entry.targetTitle.trim().toLowerCase();
     if (needle.length < 2) continue;
     if (!plain.includes(needle)) continue;

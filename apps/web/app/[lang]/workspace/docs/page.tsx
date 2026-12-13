@@ -4,7 +4,7 @@
 // - Library chrome matches v6 / DC-01 (sidebar + masonry cards + ⌘F + sort).
 // - Folder/tag catalogs are derived from live docs (no DOC_FOLDERS / DOC_TAGS fixtures).
 // - Create still opens the reader, not /edit.
-// - Tasks / Calendar / Imagine / Shared and Wall / List views stay deferred.
+// - The list and task views use the same readable documents as the grid.
 "use client";
 
 import { WorkspaceLoading } from "../components/workspace-loading";
@@ -27,6 +27,9 @@ import {
   type DocsScope,
   type DocsSort,
 } from "./components/docs-filter";
+import { useDocUpdates, announceDocChange } from "./components/doc-panels";
+import { DocFinder } from "./components/doc-finder";
+import { DocLibraryList } from "./components/doc-library-list";
 import { DocsGrid } from "./components/docs-grid";
 import { DocsHeader } from "./components/docs-header";
 import { DocsSidebar } from "./components/docs-sidebar";
@@ -48,6 +51,7 @@ function DocsLibraryContent() {
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  useDocUpdates();
   const docsText = t.workspace.docs;
   const workspaceBase = `/${locale}/workspace`;
   const [now] = useState(() => new Date().toISOString());
@@ -57,8 +61,13 @@ function DocsLibraryContent() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const view = searchParams?.get('view') ?? null;
   const scope = scopeFromParams(searchParams);
-  const search = searchParams?.get("q") ?? "";
+  const urlSearch = searchParams?.get("q") ?? "";
+  const [search, setSearch] = useState(urlSearch);
+  useEffect(() => {
+    setSearch(urlSearch);
+  }, [urlSearch]);
   const sort: DocsSort = searchParams?.get("sort") === "title" ? "title" : "updated";
 
   const setParams = (patch: Record<string, string | null>) => {
@@ -68,6 +77,7 @@ function DocsLibraryContent() {
       else params.set(key, value);
     }
     params.delete("new");
+    if ("filter" in patch && view === "tasks") params.delete("view");
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
@@ -140,6 +150,7 @@ function DocsLibraryContent() {
         unlinkedReferenceCount?: number;
       }>(["docs", doc.id, "delete"]),
     onSuccess: (result, doc) => {
+      announceDocChange();
       deleteStaleCollabIndexedDb(doc.id, doc.botWriteEpoch ?? 1);
       queryClient.setQueryData<Doc[]>(megaQueryKeys.docs(), (current) =>
         current?.filter((row) => row.id !== doc.id) ?? current,
@@ -224,6 +235,8 @@ function DocsLibraryContent() {
         labels={docsText.sidebar}
         onNewDoc={() => setDialogOpen(true)}
         onOpenDoc={openDoc}
+        onTasks={() => setParams({view: view === "tasks" ? null : "tasks"})}
+        tasks={view === "tasks"}
         onScopeChange={setScope}
         scope={scope}
         tags={catalogs.tags}
@@ -244,13 +257,22 @@ function DocsLibraryContent() {
           folderCount={new Set(docs.map((doc) => doc.folderId).filter(Boolean)).size}
           labels={docsText.header}
           onNewDoc={() => setDialogOpen(true)}
-          onSearchChange={(value) => setParams({ q: value })}
+          onSearchChange={(value) => {
+            setSearch(value);
+            const url=new URL(window.location.href);
+            if(value)url.searchParams.set("q",value);
+            else url.searchParams.delete("q");
+            window.history.replaceState(null,"",url);
+          }}
           onSortToggle={() => setParams({ sort: sort === "updated" ? "title" : null })}
           search={search}
           searchInputRef={searchInputRef}
           sort={sort}
-          title={scopeTitle}
+          list={view === "list"}
+          onViewChange={list => setParams({view: list ? "list" : null})}
+          title={view === "tasks" ? docsText.sidebar.tasks : scopeTitle}
         />
+        <DocFinder searchInput={searchInputRef} search={search} />
         {deleteToast ? (
           <div
             data-mega-docs="toast"
@@ -284,7 +306,8 @@ function DocsLibraryContent() {
               </button>
             </div>
           ) : (
-            <DocsGrid
+            <>
+            {view !== "tasks" && view !== "list" && <DocsGrid
               docs={rows}
               emptyLabel={emptyLabel}
               labels={docsText.card}
@@ -296,7 +319,10 @@ function DocsLibraryContent() {
               }}
               onOpen={openDoc}
               onToggleStar={(doc) => starMutation.mutate(doc.id)}
-            />
+            />}
+            {(view === "tasks" || view === "list" || search.trim()) && <DocLibraryList
+              view={view} docs={docs} rows={rows} scoped={filterDocs(docs, scope, "")} search={search} />}
+            </>
           )}
         </div>
       </div>

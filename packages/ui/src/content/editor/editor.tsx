@@ -64,12 +64,14 @@ function isSafeHref(url: string): boolean {
 }
 
 function MegaContentEditable({
+  collabSeed,
   contentEditableProps,
   editable,
   minHeight = 240,
   onAutoSave,
   placeholder,
 }: {
+  collabSeed?: string;
   contentEditableProps?: Record<string, string | undefined>;
   editable: boolean;
   minHeight?: number | string;
@@ -80,12 +82,21 @@ function MegaContentEditable({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onAutoSaveRef = useRef(onAutoSave);
   onAutoSaveRef.current = onAutoSave;
+  const initialSeed = useRef(collabSeed);
+  const baseline = useRef<string | undefined>(undefined);
+  const saveChanged = () => {
+    const body = JSON.stringify(editor.getEditorState().toJSON());
+    if (body === baseline.current || !onAutoSaveRef.current) return;
+    onAutoSaveRef.current(body);
+    baseline.current = body;
+  };
   const scheduleSave = () => {
     if (!onAutoSaveRef.current) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      timer.current = undefined;
       try {
-        onAutoSaveRef.current?.(JSON.stringify(editor.getEditorState().toJSON()));
+        saveChanged();
       } catch {
         // Container-level readers (e.g. issue body) fall back to DOM text when export fails.
       }
@@ -98,27 +109,44 @@ function MegaContentEditable({
 
   useEffect(() => {
     if (!onAutoSaveRef.current) return undefined;
-    return editor.registerUpdateListener(scheduleSave);
+    // Collaboration starts with an empty editor. Compare against the canonical
+    // seed so that initial hydration (including legacy field removal) is not an edit.
+    const seed = initialSeed.current;
+    let initial = editor.getEditorState();
+    if (seed) {
+      try {
+        initial = editor.parseEditorState(seed);
+      } catch {
+        // A legacy empty root may lack a node type. Leave bootstrap to the provider.
+      }
+    }
+    baseline.current = JSON.stringify(initial.toJSON());
+    return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+      if (dirtyElements.size || dirtyLeaves.size) scheduleSave();
+    });
   }, [editor]);
 
-  useEffect(
-    () => () => {
-      // Flush pending debounce so panel/unmount paths do not drop the last edit.
-      if (timer.current !== undefined) {
-        clearTimeout(timer.current);
-        timer.current = undefined;
-        try {
-          onAutoSaveRef.current?.(JSON.stringify(editor.getEditorState().toJSON()));
-        } catch {
-          // Ignore export failures on teardown.
-        }
+  useEffect(() => {
+    // A full navigation fires pagehide without unmounting the React tree.
+    const flush = () => {
+      if (timer.current === undefined) return;
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      try {
+        saveChanged();
+      } catch {
+        // Ignore export failures on teardown.
       }
-    },
-    [editor],
-  );
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [editor]);
 
   return (
-    <div onInputCapture={scheduleSave} onKeyUpCapture={scheduleSave}>
+    <div onInputCapture={scheduleSave}>
       <ContentEditable
         {...contentEditableProps}
         aria-label={contentEditableProps?.["aria-label"] ?? placeholder}
@@ -265,7 +293,7 @@ function EditorActionsPlugin({
 function EditorAutoFocusPlugin({ autoFocus }: { autoFocus?: boolean }) {
   const [editor] = useLexicalComposerContext();
   useEffect(() => {
-    if (autoFocus) editor.focus();
+    if (autoFocus && document.activeElement===document.body) editor.focus();
   }, [autoFocus, editor]);
   return null;
 }
@@ -417,7 +445,14 @@ export function MegaContentEditor({
       >
         <RichTextPlugin
           contentEditable={
-            <MegaContentEditable contentEditableProps={contentEditableProps} editable={!readOnly} minHeight={minHeight} onAutoSave={readOnly ? undefined : onAutoSave} placeholder={placeholder} />
+            <MegaContentEditable
+              collabSeed={collabActive ? collab?.initialEditorStateJSON ?? initialStateJSON : undefined}
+              contentEditableProps={contentEditableProps}
+              editable={!readOnly}
+              minHeight={minHeight}
+              onAutoSave={readOnly ? undefined : onAutoSave}
+              placeholder={placeholder}
+            />
           }
           ErrorBoundary={LexicalErrorBoundary}
           placeholder={headless ? null : <div aria-hidden="true">{placeholder}</div>}

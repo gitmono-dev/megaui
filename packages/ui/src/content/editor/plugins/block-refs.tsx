@@ -12,12 +12,15 @@ import { createPortal } from "react-dom";
 import {
   COMMAND_PRIORITY_HIGH,
   $getSelection,
+  $createTextNode,
   $isRangeSelection,
   type LexicalEditor,
   type TextNode,
 } from "lexical";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $createMegaBlock, generateBlockId } from "@megaui/content";
+import { $getSelectedMegaBlock } from "../commands";
 import { $createEditorBlockRefNode } from "../nodes";
 import { $megaCodeBlockFromNode } from "./code-block";
 
@@ -33,10 +36,12 @@ export interface BlockRefCandidate {
 export interface BlockRefsPluginLabels {
   ariaLabel: string;
   empty: string;
+  create?:string;
 }
 
 export interface BlockRefsPluginProps {
   labels: BlockRefsPluginLabels;
+  sourceId?:string;
   search(query: string): Promise<readonly BlockRefCandidate[]>;
 }
 
@@ -64,7 +69,7 @@ function $inDocumentCodeBlock(editor: LexicalEditor): boolean {
 }
 
 /** CE-51: `((` typeahead inserting BlockRefNodes from blocks/search. */
-export function BlockRefsPlugin({ labels, search }: BlockRefsPluginProps) {
+export function BlockRefsPlugin({ labels, search,sourceId }: BlockRefsPluginProps) {
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<readonly BlockRefCandidate[]>([]);
@@ -202,9 +207,54 @@ export function BlockRefsPlugin({ labels, search }: BlockRefsPluginProps) {
                       ref={option.setRefElement}
                       role="option"
                     >
-                      {option.candidate.label}
+                      <span>{option.candidate.label}</span>
+                      {option.candidate.sourcePath && (
+                        <small style={{ display: "block" }}>{option.candidate.sourcePath}</small>
+                      )}
                     </li>
                   ))
+                )}
+                {query?.trim() && sourceId && labels.create && (
+                  <li>
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        const value = query.trim();
+                        editor.update(() => {
+                          const block = $getSelectedMegaBlock();
+                          const selection = $getSelection();
+                          if (
+                            !block ||
+                            !$isRangeSelection(selection) ||
+                            !selection.isCollapsed() ||
+                            editor.isComposing()
+                          )
+                            return;
+                          const anchor = selection.anchor;
+                          const text = anchor.getNode().getTextContent();
+                          const from = anchor.offset - query.length - 2;
+                          if (from < 0 || text.slice(from, anchor.offset) !== "((" + query) return;
+                          const id = generateBlockId();
+                          block.insertAfter(
+                            $createMegaBlock("text", id).append($createTextNode(value)),
+                          );
+                          anchor.set(anchor.key, from, "text");
+                          selection.insertNodes([
+                            $createEditorBlockRefNode({
+                              targetDocId: sourceId,
+                              targetBlockId: id,
+                              label: value,
+                              status: "ok",
+                            }),
+                          ]);
+                        });
+                        clearMenuState();
+                      }}
+                    >
+                      {labels.create} · {query.trim()}
+                    </button>
+                  </li>
                 )}
               </ul>,
               anchorRef.current,

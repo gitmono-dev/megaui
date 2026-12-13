@@ -51,7 +51,13 @@ export function BlockSidePanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const panels = document.querySelectorAll('[data-mega-content="block-side-panel"]');
+      if (panels.length > 1) {
+        const focused = document.activeElement?.closest('[data-mega-content="block-side-panel"]');
+        if (rootRef.current !== (focused ?? panels[0])) return;
+      }
+      onClose();
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
