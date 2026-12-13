@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { checkComposerCommands } from "./helpers/quick-command-menu";
 import { mintSessionCookies, type SessionCookie } from "./helpers/session";
 
 const AUTHOR = {
@@ -66,7 +67,6 @@ const SAMPLE_DOC = {
   ],
   starred: false,
   preview: ["Hello from WA-12"],
-  status: "draft",
   viewCount: 3,
   commentCount: 1,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -561,6 +561,13 @@ test.describe("workspace docs (WA-12)", () => {
     await expect(page.locator('[data-mega-docs="detail"]')).toBeVisible();
     await expect(page.locator('[data-mega-docs="editor"]')).toHaveCount(0);
     await expect(page.locator('[data-mega-docs="page-write"]')).toHaveCount(0);
+  });
+
+  test("compact slash menu in document comments", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await stubDocsApis(page);
+    await page.goto("/en/workspace/docs/doc_welcome");
+    await checkComposerCommands(page.locator('[data-mega-docs="comment-draft"]'));
   });
 
   test("reader comment composer visibility (new)", async ({ page }) => {

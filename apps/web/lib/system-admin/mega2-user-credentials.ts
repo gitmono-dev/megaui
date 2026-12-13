@@ -1,7 +1,5 @@
-// megaui-only: a system code admin manages another user's Mega2 credentials (personal
-// access tokens + SSH keys) from `/workspace/admin/users`. Every call is gated by
-// `requireSystemCodeAdmin`, addresses the user by local ID (resolved to their Mega2
-// principal here, never taken from the client), and every revocation writes an audit row.
+// Self-service uses only the caller's personal endpoints. Other targets and bulk
+// revocations require live authorization from both systems.
 import {
   MegaBadRequestError,
   MegaConflictError,
@@ -10,7 +8,9 @@ import {
   MegaUpstreamUnknownError,
 } from "@megaui/engine";
 
-import { requireSystemCodeAdmin } from "../adapter/mega2/code-gate";
+import { requireSystemAdmin } from "./gate";
+import { deletePersonalAccessToken, deleteSshKey, listPersonalAccessTokens, listSshKeys } from "../adapter/mega2/user-credentials";
+import { requireCodeAdminAccess } from "../adapter/mega2/code-gate";
 import {
   deleteAdminMega2UserSshKey,
   deleteAdminMega2UserToken,
@@ -35,11 +35,18 @@ function credentialId(value: string, kind: "token" | "SSH key"): string {
 export async function listUserMega2CredentialsForAdmin(headers: Headers, userId: string): Promise<{
   readonly userId: string;
   readonly principal: string;
+  readonly personal?: boolean;
   readonly tokens: readonly AdminMega2Token[];
   readonly sshKeys: readonly AdminMega2SshKey[];
 }> {
-  await requireSystemCodeAdmin(headers);
+  const actor = await requireSystemAdmin(headers);
+  const personal = actor.userId === userId;
+  if (!personal) await requireCodeAdminAccess(headers);
   const { principal } = await readUserMega2Principal(userId);
+  if (personal) {
+    const [tokens, sshKeys] = await Promise.all([listPersonalAccessTokens(headers), listSshKeys(headers)]);
+    return { userId, principal, tokens, sshKeys, personal };
+  }
   const credentials = await listAdminMega2UserCredentials(headers, principal);
   return { userId, principal, ...credentials };
 }
@@ -50,18 +57,23 @@ async function revokeOne(input: {
   readonly id: string;
   readonly kind: "token" | "ssh";
 }): Promise<{ readonly deleted: boolean }> {
-  const actor = await requireSystemCodeAdmin(input.headers);
+  const actor = await requireSystemAdmin(input.headers);
+  const personal = actor.userId === input.userId;
+  if (!personal) await requireCodeAdminAccess(input.headers);
   const id = credentialId(input.id, input.kind === "token" ? "token" : "SSH key");
   const { principal } = await readUserMega2Principal(input.userId);
   const action = input.kind === "token" ? MEGA2_USER_TOKEN_REVOKE_ACTION : MEGA2_USER_SSH_REVOKE_ACTION;
   const audit = {
-    actorUserId: actor.systemActor.userId,
+    actorUserId: actor.userId,
     action,
     targetUserId: input.userId,
     targetRef: `${principal}/${input.kind === "token" ? "tokens" : "ssh"}/${id}`,
   };
   try {
-    const result = input.kind === "token"
+    if (personal && !Number.isSafeInteger(Number(id))) throw new MegaBadRequestError("Invalid credential id");
+    const result = personal
+      ? await (input.kind === "token" ? deletePersonalAccessToken(Number(id), input.headers) : deleteSshKey(Number(id), input.headers))
+      : input.kind === "token"
       ? await deleteAdminMega2UserToken(input.headers, principal, id)
       : await deleteAdminMega2UserSshKey(input.headers, principal, id);
     await writeSystemAdminAudit({
@@ -94,11 +106,12 @@ export async function revokeAllUserMega2CredentialsForAdmin(headers: Headers, us
   readonly revokedTokens: number;
   readonly revokedSshKeys: number;
 }> {
-  const actor = await requireSystemCodeAdmin(headers);
+  const actor = await requireSystemAdmin(headers);
+  await requireCodeAdminAccess(headers);
   const { principal } = await readUserMega2Principal(userId);
   const revocation = await revokeAllMega2UserCredentials(principal, { actorCookieHeaders: headers });
   await writeSystemAdminAudit({
-    actorUserId: actor.systemActor.userId,
+    actorUserId: actor.userId,
     action: MEGA2_CREDENTIAL_REVOCATION_ACTION,
     targetUserId: userId,
     targetRef: principal,

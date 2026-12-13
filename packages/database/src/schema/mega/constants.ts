@@ -46,13 +46,6 @@ export const megaContentBlockVariants = {
 export type MegaContentBlockVariant =
   (typeof megaContentBlockVariants)[keyof typeof megaContentBlockVariants];
 
-export const megaDocStatus = {
-  DRAFT: "draft",
-  PUBLISHED: "published",
-} as const;
-
-export type MegaDocStatus = (typeof megaDocStatus)[keyof typeof megaDocStatus];
-
 export const megaDocCollaboratorRoles = {
   OWNER: "owner",
   EDITOR: "editor",

@@ -329,29 +329,39 @@
   outline-offset: 1px;
 }
 
-/* Slash commands share the block context menu's surface and compact density. */
+/* Editor popovers are portaled outside the outliner. Use the slash menu scale
+ * for every suggestion list, including empty results and create actions. */
 [data-mega-content="block-context-menu"],
-[data-mega-content="quick-command-menu"] {
+[data-mega-content="block-context-submenu"],
+[data-mega-content="image-dialog"] form,
+[data-mega-content="quick-command-panel"],
+[data-mega-content][role="listbox"] {
   background: var(--mega-bg);
   border: 1px solid var(--mega-border);
   border-radius: var(--mega-radius-md);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--mega-text) 12%, transparent);
+  box-sizing: border-box;
   color: var(--mega-text);
   font: inherit;
   font-size: var(--mega-density-compact-font-size);
-  min-width: 14rem;
   padding: var(--mega-space-3) 0;
 }
 
 [data-mega-content="block-context-menu"] {
+  min-width: 14rem;
   overflow: visible;
   position: fixed;
   z-index: 20;
 }
 
-[data-mega-content="quick-command-menu"] {
-  max-width: calc(100vw - 16px);
-  width: 14rem;
+[data-mega-content][role="listbox"] {
+  list-style: none;
+  margin: 0;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  position: relative;
+  width: min(14rem, calc(100vw - 16px));
+  z-index: 1;
 }
 
 [data-mega-content="block-context-group"] {
@@ -363,12 +373,7 @@
 }
 
 [data-mega-content="block-context-submenu"] {
-  background: var(--mega-bg);
-  border: 1px solid var(--mega-border);
-  border-radius: var(--mega-radius-md);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--mega-text) 12%, transparent);
   min-width: 13rem;
-  padding: var(--mega-space-3) 0;
   position: absolute;
   top: calc(-1 * var(--mega-space-3));
   z-index: 1;
@@ -383,19 +388,52 @@
 }
 
 [data-mega-content="block-context-action"],
-[data-mega-content="quick-command-option"] {
+[data-mega-content][role="listbox"] > li,
+[data-mega-content][role="listbox"] > li > button {
   align-items: center;
   background: transparent;
   border: 0;
+  box-sizing: border-box;
   color: inherit;
-  cursor: pointer;
   display: flex;
   font: inherit;
   font-weight: 500;
+  gap: var(--mega-space-6);
   min-height: var(--mega-density-row-height);
+  overflow-wrap: anywhere;
   padding: 0 var(--mega-space-8);
-  text-align: left;
+  text-align: start;
   width: 100%;
+}
+
+[data-mega-content="block-context-action"],
+[data-mega-content][role="listbox"] [role="option"],
+[data-mega-content][role="listbox"] button {
+  cursor: pointer;
+}
+
+[data-mega-content][role="listbox"] > li:has(> button) {
+  padding: 0;
+}
+
+[data-mega-content][role="listbox"] > [data-mega-content="block-ref-option"] {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0;
+  justify-content: center;
+}
+
+[data-mega-content="block-ref-option"] small {
+  color: var(--mega-muted);
+  font-size: 0.8em;
+}
+
+[data-mega-content][role="listbox"] > li:not([role="option"], :has(> button)) {
+  color: var(--mega-muted);
+}
+
+[data-mega-content][role="listbox"] > [data-mega-content="wikilink-create"] {
+  color: var(--mega-accent);
 }
 
 [data-mega-content="block-context-shortcut"],
@@ -419,7 +457,8 @@
 
 [data-mega-content="block-context-action"]:hover,
 [data-mega-content="block-context-action"]:focus-visible,
-[data-mega-content="quick-command-option"][aria-selected="true"],
+[data-mega-content][role="listbox"] > [aria-selected="true"],
+[data-mega-content][role="listbox"] button:is(:hover, :focus-visible),
 [data-mega-content="block-context-heading"]:hover,
 [data-mega-content="block-context-heading"]:focus-visible {
   background: var(--mega-accent-tint-5);
@@ -508,6 +547,113 @@
   margin-left: calc(var(--mega-outliner-child-offset) - var(--mega-outliner-todo-ordered-leading));
 }
 
+/* A code leaf occupies one outline row. Its gutter is never copied as source. */
+code[data-mega-leaf-block="code"],
+[data-mega-content="code-controls"] {
+  --code-leading: var(--mega-outliner-leading, 24px);
+  box-sizing: border-box;
+  font: 400 14px/21px var(--mega-font-mono, ui-monospace, Menlo, Consolas, monospace);
+  letter-spacing: normal;
+}
+
+code[data-mega-leaf-block="code"] {
+  --code-bg: #f5f5f5;
+  background: linear-gradient(to right, transparent var(--code-leading), var(--code-bg) var(--code-leading)) !important;
+  border: 0;
+  border-radius: 0;
+  color: var(--mega-code-text);
+  display: block;
+  margin: 3px 0;
+  min-height: 50px;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  padding: 4px 8px 25px calc(var(--code-leading) + var(--code-digits, 1ch) + 28px);
+  position: relative;
+  tab-size: 4;
+  white-space: pre;
+  word-break: normal;
+}
+
+.dark code[data-mega-leaf-block="code"] { --code-bg: var(--mega-code-bg); color-scheme: dark; }
+
+code[data-mega-leaf-block="code"]::before,
+code[data-mega-leaf-block="code"]::after {
+  pointer-events: none;
+  position: absolute;
+  user-select: none;
+}
+
+code[data-mega-leaf-block="code"]::before {
+  background: var(--mega-outliner-bullet, var(--mega-muted));
+  border-radius: 50%;
+  content: "";
+  height: var(--mega-outliner-bullet-size, 5px);
+  left: var(--mega-outliner-bullet-left, 8px);
+  top: 12px;
+  width: var(--mega-outliner-bullet-size, 5px);
+}
+
+code[data-mega-leaf-block="code"]::after {
+  color: var(--mega-muted);
+  content: attr(data-code-lines);
+  left: calc(var(--code-leading) + 8px);
+  text-align: right;
+  top: 4px;
+  white-space: pre;
+}
+
+code[data-mega-leaf-block="code"] > [data-code-folded] { display: none; }
+
+[data-mega-content="code-controls"] {
+  pointer-events: none;
+  position: absolute;
+}
+
+[data-mega-content="code-language"],
+[data-mega-content="code-fold"] {
+  background: transparent;
+  border: 0;
+  color: var(--mega-muted);
+  height: 21px;
+  padding: 0;
+  pointer-events: auto;
+  position: absolute;
+}
+
+[data-mega-content="code-language"] {
+  bottom: 2px;
+  color: var(--mega-text);
+  field-sizing: content;
+  font: 400 13px/21px var(--mega-font-sans, sans-serif);
+  max-width: 60%;
+  right: 8px;
+}
+
+select[data-mega-content="code-language"], [data-mega-content="code-fold"] { cursor: pointer; }
+[data-mega-content="code-fold"] { width: 18px; }
+[data-mega-content="code-fold"]::after {
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+  content: "";
+  display: inline-block;
+  height: 5px;
+  transform: translateY(-2px) rotate(45deg);
+  width: 5px;
+}
+[data-mega-content="code-fold"][aria-expanded="false"]::after { transform: rotate(-45deg); }
+::highlight(mega-code-comment) { color: #a54200; }
+::highlight(mega-code-keyword) { color: #810497; }
+::highlight(mega-code-function) { color: #1537cc; }
+::highlight(mega-code-string) { color: #bd1515; }
+::highlight(mega-code-value) { color: #16576b; }
+::highlight(mega-code-type) { color: #10624e; }
+.dark ::highlight(mega-code-comment) { color: #ffb780; }
+.dark ::highlight(mega-code-keyword) { color: #ce93d8; }
+.dark ::highlight(mega-code-function) { color: #9ebcff; }
+.dark ::highlight(mega-code-string) { color: #ff9292; }
+.dark ::highlight(mega-code-value) { color: #83d4e8; }
+.dark ::highlight(mega-code-type) { color: #81cfba; }
+
 /* Each child carries its parent's guide through its full row and subtree. */
 [data-mega-content="outliner"] [data-mega-block]:not([data-mega-content="reader"] *) > [data-mega-block]::after {
   border-left: 1px solid var(--mega-outliner-guide);
@@ -538,7 +684,10 @@
 }
 
 [data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="target"] [data-mega-leaf-block="code"],
-[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="descendant"] [data-mega-leaf-block="code"],
+[data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="descendant"] [data-mega-leaf-block="code"] {
+  display: block;
+}
+
 [data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="target"] hr[data-block-id],
 [data-mega-content="outliner"][data-mega-block-focus] [data-mega-block-focus="descendant"] hr[data-block-id] {
   display: revert;
@@ -682,94 +831,64 @@
   top: var(--mega-space-3);
 }
 
-/* FIX-RO-03: suggestion popovers are transient controls, not editor frames. */
-:where(
-  [data-mega-content="quick-command-menu"],
-  [data-mega-content="wikilink-menu"],
-  [data-mega-content="block-ref-menu"],
-  [data-mega-content="embed-menu"]
-) {
-  background: var(--mega-bg);
-  border: 1px solid var(--mega-border);
-  border-radius: var(--mega-radius-sm);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--mega-text) 16%, transparent);
-  font: inherit;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
-  list-style: none;
-  margin: 0;
-  min-width: 25rem;
-  padding: var(--mega-space-2) 0;
-  position: relative;
-  z-index: 1;
+/* Keep Lexical's portal anchor out of the page scroll area. */
+.mega-quick-command-anchor {
+  position: fixed !important;
+  pointer-events: none;
 }
 
-:where(
-  [data-mega-content="quick-command-option"],
-  [data-mega-content="wikilink-option"],
-  [data-mega-content="wikilink-create"],
-  [data-mega-content="block-ref-option"],
-  [data-mega-content="embed-option"]
-) {
-  align-items: center;
-  color: var(--mega-text);
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  gap: var(--mega-space-6);
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 2.25rem;
-  padding: var(--mega-space-3) var(--mega-space-6);
-}
-
-:where(
-  [data-mega-content="quick-command-option"],
-  [data-mega-content="wikilink-option"],
-  [data-mega-content="wikilink-create"],
-  [data-mega-content="block-ref-option"],
-  [data-mega-content="embed-option"]
-)[aria-selected="true"] {
-  background: color-mix(in srgb, var(--mega-text) 12%, var(--mega-bg));
-}
-
-/* Page references use the same compact surface and selection as slash commands. */
-[data-mega-content="wikilink-menu"] {
-  border-radius: var(--mega-radius-md);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--mega-text) 12%, transparent);
-  box-sizing: border-box;
-  color: var(--mega-text);
-  font-size: var(--mega-density-font-size);
-  line-height: 1.45;
-  max-height: min(18rem, 50vh);
-  min-width: 0;
-  overflow-y: auto;
-  padding: var(--mega-space-3) 0;
-  width: min(18rem, calc(100vw - 16px));
-}
-
-[data-mega-content="wikilink-option"],
-[data-mega-content="wikilink-create"],
-[data-mega-content="wikilink-empty"] {
-  box-sizing: border-box;
-  display: block;
-  font: inherit;
-  min-height: var(--mega-density-row-height);
+[data-mega-content="quick-command-panel"] {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  padding: var(--mega-space-3) var(--mega-space-8);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  pointer-events: auto;
+  position: fixed;
+  width: min(14rem, calc(100vw - 16px));
+  z-index: 20;
 }
 
-[data-mega-content="wikilink-option"][aria-selected="true"],
-[data-mega-content="wikilink-create"][aria-selected="true"] {
-  background: var(--mega-accent-tint-5);
+[data-mega-content="quick-command-menu"][role="listbox"] {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 0;
+  width: 100%;
 }
 
-[data-mega-content="wikilink-create"] { color: var(--mega-accent); }
-[data-mega-content="wikilink-empty"] { color: var(--mega-muted); }
-
-[data-mega-content="embed-empty"] {
+[data-mega-content="quick-command-navigation"] {
+  align-items: center;
+  border-top: 1px solid var(--mega-border);
   color: var(--mega-muted);
-  padding: var(--mega-space-3) var(--mega-space-6);
+  display: flex;
+  flex: none;
+  font-size: var(--mega-control-font-size);
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  margin-top: var(--mega-space-3);
+  padding: var(--mega-space-3) 4px 0 var(--mega-space-8);
+}
+
+[data-mega-content="quick-command-navigation"] button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--mega-radius-md);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  width: 32px;
+}
+
+[data-mega-content="quick-command-navigation"] span { margin-right: auto; }
+
+[data-mega-content="quick-command-navigation"] button:hover {
+  background: var(--mega-accent-tint-10);
+  color: var(--mega-accent);
 }
 
 [data-mega-content="quick-command-label"] {
@@ -882,14 +1001,6 @@
 }
 
 [data-mega-content="image-dialog"] form {
-  background: var(--mega-bg);
-  border: 1px solid var(--mega-border);
-  border-radius: calc(var(--mega-radius-md) * 3);
-  box-shadow: 0 20px 60px color-mix(in srgb, var(--mega-text) 25%, transparent);
-  box-sizing: border-box;
-  color: var(--mega-text);
-  font-family: inherit;
-  font-size: var(--mega-density-font-size);
   line-height: 1.5;
   max-height: calc(100dvh - 32px);
   max-width: 440px;

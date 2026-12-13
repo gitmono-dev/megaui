@@ -46,12 +46,21 @@ export class EmailSender {
     this.provider = createEmailProvider(config.provider);
   }
 
+  private resolveOverride?: () => Promise<EmailSenderConfig | null>;
+
+  withOverride(resolve: () => Promise<EmailSenderConfig | null>): this {
+    this.resolveOverride = resolve;
+    return this;
+  }
+
   async sendEmail(options: SendEmailOptions): Promise<EmailResponse> {
     if (containsCompatibilityRecipient(options.to)
       || containsCompatibilityRecipient(options.cc)
       || containsCompatibilityRecipient(options.bcc)) {
       throw new Error("EMAIL_COMPATIBILITY_ADDRESS_REJECTED");
     }
+    const override = await this.resolveOverride?.();
+    if (override) return new EmailSender(override).sendEmail(options);
     return this.provider.send({ ...options, from: options.from || this.defaultFrom });
   }
 

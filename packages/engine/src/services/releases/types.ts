@@ -46,10 +46,12 @@ export interface AddReleaseAssetInput {
 }
 
 export interface ListReleasesInput {
+  query?: string;
   pagination?: PaginationInput;
 }
 
 export interface ListReleasesResult {
+  latestId?: string;
   items: EngineRelease[];
   total: number;
   offset: number;

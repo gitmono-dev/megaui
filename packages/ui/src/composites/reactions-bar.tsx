@@ -20,7 +20,9 @@
 //   union keyed off `onReactionAdd`) so the whole prop stays a single flat
 //   interface that composites can spread through unchanged (a
 //   discriminated union collapses when spread via JSX `{...props}`).
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
+import { SmilePlus } from "lucide-react"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 
 import { cn } from "../lib/cn"
 
@@ -39,7 +41,8 @@ export interface ReactionsBarAddAction {
 }
 
 export interface ReactionsBarProps {
-  /** Renders a dashed "+" trigger that opens an emoji picker when supplied. */
+  /** Optional artwork for the chat picker and its reaction pills. */
+  renderEmoji?(emoji: string): ReactNode
   addAction?: ReactionsBarAddAction
   className?: string
   onReactionToggle?(reaction: ReactionItem): void
@@ -48,8 +51,10 @@ export interface ReactionsBarProps {
 
 function ReactionPill({
   onToggle,
+  renderEmoji,
   reaction,
 }: {
+  renderEmoji?: ReactionsBarProps["renderEmoji"]
   onToggle?(reaction: ReactionItem): void
   reaction: ReactionItem
 }) {
@@ -63,7 +68,7 @@ function ReactionPill({
   if (!onToggle) {
     return (
       <span className={className} data-reaction-readonly="true">
-        {reaction.emoji} {reaction.count}
+        {renderEmoji?.(reaction.emoji) ?? reaction.emoji} {reaction.count}
       </span>
     )
   }
@@ -75,7 +80,7 @@ function ReactionPill({
       onClick={() => onToggle(reaction)}
       type="button"
     >
-      {reaction.emoji} {reaction.count}
+      {renderEmoji?.(reaction.emoji) ?? reaction.emoji} {reaction.count}
     </button>
   )
 }
@@ -126,18 +131,50 @@ function AddReactionButton({
   )
 }
 
+function ChatReactionPicker({ action, renderEmoji }: {
+  action: ReactionsBarAddAction
+  renderEmoji: NonNullable<ReactionsBarProps["renderEmoji"]>
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <span data-slot="reactions-bar-add">
+        <PopoverTrigger asChild>
+          <button type="button" data-mega-control="chat-reaction" aria-label={action.label} title={action.label}>
+            <SmilePlus aria-hidden="true" size={17} />
+          </button>
+        </PopoverTrigger>
+      </span>
+      <PopoverContent align="start" aria-label={action.label} collisionPadding={8} data-mega-chat="reaction-picker">
+        <div data-slot="reactions-bar-add" role="group" aria-label={action.label}>
+          {action.emojiOptions.map((emoji) => (
+            <button key={emoji} type="button" aria-label={emoji} onClick={() => {
+              action.onAdd(emoji)
+              setOpen(false)
+            }}>
+              {renderEmoji(emoji)}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** Shared reaction-pill row consumed by `CommentThread` and `ChatMessage`. */
-export function ReactionsBar({ addAction, className, onReactionToggle, reactions }: ReactionsBarProps) {
+export function ReactionsBar({ addAction, className, onReactionToggle, reactions, renderEmoji }: ReactionsBarProps) {
   if (reactions.length === 0 && !addAction) return null
 
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)} data-slot="reactions-bar">
       {reactions.map((reaction) => (
-        <ReactionPill key={reaction.emoji} onToggle={onReactionToggle} reaction={reaction} />
+        <ReactionPill key={reaction.emoji} onToggle={onReactionToggle} reaction={reaction} renderEmoji={renderEmoji} />
       ))}
-      {addAction && (
+      {addAction && (renderEmoji ? (
+        <ChatReactionPicker action={addAction} renderEmoji={renderEmoji} />
+      ) : (
         <AddReactionButton emojiOptions={addAction.emojiOptions} label={addAction.label} onAdd={addAction.onAdd} />
-      )}
+      ))}
     </div>
   )
 }

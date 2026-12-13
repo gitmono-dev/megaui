@@ -19,6 +19,7 @@ import {
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   KEY_BACKSPACE_COMMAND,
+  KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
   PASTE_COMMAND,
@@ -41,6 +42,7 @@ type LinkMatcherResult = NonNullable<ReturnType<LinkMatcher>>;
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
   $createMegaBlock,
+  $createMegaCodeBlock,
   $isMegaBlockNode,
   $isMegaCodeBlockNode,
   $isMegaHrBlockNode,
@@ -122,9 +124,34 @@ function $removeEmptyCode(code: MegaCodeBlockNode): void {
     $selectOwnTextStart(next);
     return;
   }
-  const fresh = $createMegaBlock("text", generateBlockId());
+  const fresh = $createMegaBlock("text", code.getBlockId() || generateBlockId());
   code.replace(fresh);
   fresh.select(0, 0);
+}
+
+export function $insertCodeAtTrigger(block: MegaBlockNode, query: TextNode, language = "", fenceLength = 3): void {
+  query.remove();
+  const reuse = block.getChildrenSize() === 0 && block.getVariant() === "text" && !block.getListKind();
+  const code = $createMegaCodeBlock(reuse ? block.getBlockId() : generateBlockId(), language);
+  code.setFenceLength(fenceLength);
+  if (reuse) block.replace(code);
+  else block.insertAfter(code);
+  code.select(0, 0);
+}
+
+function $convertFence(editor: LexicalEditor): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed() || editor.isComposing()) return false;
+  const node = selection.anchor.getNode();
+  if (!$isTextNode(node) || node.hasFormat("code") || selection.anchor.offset !== node.getTextContentSize()) return false;
+  const match = /^(`{3,5})([\w+.#-]*)\s*$/.exec(node.getTextContent());
+  if (!match) return false;
+  const block = node.getParent();
+  if (!$isMegaBlockNode(block) || block.getChildrenSize() !== 1 || block.getVariant() !== "text") return false;
+  const focus = editor.getElementByKey(block.getKey())?.dataset.megaBlockFocus;
+  if (focus === "target" || focus === "ancestor") return false;
+  $insertCodeAtTrigger(block, node, match[2]?.toLowerCase(), match[1]!.length);
+  return true;
 }
 
 function $insertNewline(code: MegaCodeBlockNode): void {
@@ -517,11 +544,29 @@ export function DocumentAutoLinkPlugin({ matchers }: { matchers: readonly LinkMa
 export function CodeBlockKeyPlugin(): null {
   const [editor] = useLexicalComposerContext();
   useEffect(() => {
+    const closeInline = editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event) => {
+        if (event.key !== "`" || editor.isComposing() || event.metaKey || event.ctrlKey || event.altKey) return false;
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed() || !selection.hasFormat("code")) return false;
+        const node = selection.anchor.getNode();
+        if (!$isTextNode(node) || $megaCodeBlockFromNode(node) || selection.anchor.offset !== node.getTextContentSize()) return false;
+        selection.toggleFormat("code");
+        event.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH,
+    );
     const enter = editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
         const code = $codeFromSelection();
-        if (!code) return false;
+        if (!code) {
+          if (event?.metaKey || event?.ctrlKey || event?.shiftKey || !$convertFence(editor)) return false;
+          event?.preventDefault();
+          return true;
+        }
         if (event?.metaKey || event?.ctrlKey) $exitAfterCode(code);
         else $insertNewline(code);
         event?.preventDefault();
@@ -592,6 +637,7 @@ export function CodeBlockKeyPlugin(): null {
       COMMAND_PRIORITY_CRITICAL,
     );
     return () => {
+      closeInline();
       enter();
       tab();
       backspace();

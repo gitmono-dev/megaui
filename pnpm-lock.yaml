@@ -433,6 +433,9 @@ importers:
       react-resizable-panels:
         specifier: 4.27.2
         version: 4.27.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      shiki:
+        specifier: 4.4.3
+        version: 4.4.3
       sonner:
         specifier: 2.0.8
         version: 2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7530,7 +7533,7 @@ snapshots:
       micromark-util-sanitize-uri: 2.0.1
       trim-lines: 3.0.1
       unist-util-position: 5.0.0
-      unist-util-visit: 5.1.0
+      unist-util-visit: 5.2.0
       vfile: 6.0.3
 
   mdast-util-to-markdown@2.1.2:
@@ -8476,7 +8479,7 @@ snapshots:
 
   y-protocols@1.0.7(yjs@13.6.33):
     dependencies:
-      lib0: 0.2.117
+      lib0: 0.2.120
       yjs: 13.6.33
 
   yjs@13.6.33:

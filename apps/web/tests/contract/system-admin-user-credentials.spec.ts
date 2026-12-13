@@ -7,9 +7,11 @@ import type { AddressInfo } from "node:net";
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 
+const operator = vi.hoisted(() => ({ kind: "feishu", userId: "admin-1", sessionId: "s-1" }));
+
 vi.mock("@/lib/system-admin/gate", async importOriginal => ({
   ...(await importOriginal<typeof import("@/lib/system-admin/gate")>()),
-  requireSystemAdmin: async () => ({ kind: "feishu", userId: "admin-1", sessionId: "s-1" }),
+  requireSystemAdmin: async () => operator,
 }));
 
 import { closeDatabaseClient, getPool } from "@megaui/database";
@@ -43,7 +45,9 @@ function handleMega2(req: IncomingMessage, res: ServerResponse): void {
   req.on("end", () => {
     const url = new URL(req.url ?? "/", "http://mega2");
     seen.push({ method: req.method ?? "", url: url.pathname, cookie: req.headers.cookie ?? null, authorization: req.headers.authorization ?? null });
-    if (url.pathname === "/api/v1/admin/me") return reply(res, 200, { is_admin: req.headers.cookie === COOKIE });
+    if (url.pathname === "/api/v1/admin/me") return reply(res, 200, { is_admin: req.headers.cookie === COOKIE && operator.kind === "feishu" });
+    if (url.pathname === "/api/v1/user/token/list" || url.pathname === "/api/v1/user/ssh/list") return reply(res, 200, []);
+    if (url.pathname === "/api/v1/user/token/9" && req.method === "DELETE") return reply(res, 200, null);
     const match = url.pathname.match(/^\/api\/v1\/admin\/users\/([^/]+)\/(.+)$/);
     if (!match) return reply(res, 404, null, "not found");
     const user = decodeURIComponent(match[1]!);
@@ -160,5 +164,13 @@ describe("per-user Mega2 credential administration", () => {
       { action: "mega2.user.ssh.revoke", actor_user_id: "admin-1", target_user_id: "u-1", target_ref: "fs_u-1/ssh/99", result: "rejected", reason_code: "NOT_DELETED" },
       { action: "mega2.user.credentials.revoke_all", actor_user_id: "admin-1", target_user_id: "u-1", target_ref: "fs_u-1", result: "success", reason_code: "REVOKED:tokens=1,ssh_keys=1" },
     ]);
+
+    Object.assign(operator, { kind: "legacy", userId: "u-2" });
+    const start = seen.length;
+    expect((await bff("GET", "system-admin/users/u-2/credentials")).data).toMatchObject({ personal: true, tokens: [], sshKeys: [] });
+    expect((await bff("DELETE", "system-admin/users/u-2/tokens/9")).data).toEqual({ deleted: true });
+    expect((await bff("GET", "system-admin/users/u-1/credentials")).status).toBe(403);
+    expect((await bff("POST", "system-admin/users/u-2/credentials/revoke-all", {})).status).toBe(403);
+    expect(seen.slice(start).every(call => !call.authorization && call.cookie === COOKIE && !call.url.startsWith("/api/v1/admin/users/"))).toBe(true);
   }, 180_000);
 });

@@ -1,12 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Shuffle } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import type { IssueMetadataCatalog } from "@megaui/core";
 import { getTranslation, type SupportedLocale } from "@megaui/i18n";
 import { MegaApiError, megaDelete, megaGet, megaPatch, megaPost } from "@megaui/ui/query";
 
+import { useTranslation } from "@/hooks/use-translation";
 import styles from "../admin.module.css";
 
 type IssueMetadataTab = "labels" | "types" | "priorities" | "projects" | "milestones";
@@ -37,6 +39,8 @@ function SwatchPicker({
   onChange: (next: string) => void;
   label: string;
 }) {
+  const { t } = useTranslation();
+  const random = t.workspace.admin.issues.randomColor;
   return (
     <div className={styles.colorRow}>
       {SWATCH_COLORS.map((hex) => (
@@ -57,6 +61,14 @@ function SwatchPicker({
         type="color"
         value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#106ba3"}
       />
+      <button type="button" aria-label={random} title={random} className={styles.btnGhost}
+        onClick={() => {
+          const current = Number.parseInt(value.slice(1), 16) || 0;
+          const next = (current + 1 + Math.floor(Math.random() * 0xffffff)) % 0x1000000;
+          onChange("#" + next.toString(16).padStart(6, "0"));
+        }}>
+        <Shuffle size={14} aria-hidden />{random}
+      </button>
     </div>
   );
 }

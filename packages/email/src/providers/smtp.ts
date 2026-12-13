@@ -33,6 +33,7 @@ export interface SmtpProviderConfig {
   host: string;
   port: number;
   secure?: boolean;
+  requireTLS?: boolean;
   auth?: { user: string; pass: string };
 }
 
@@ -62,6 +63,7 @@ export function createSmtpEmailProvider(options: CreateSmtpEmailProviderOptions)
       host: cfg.host,
       port: cfg.port,
       secure: cfg.secure ?? false,
+      requireTLS: cfg.requireTLS ?? false,
       auth: cfg.auth,
     });
 

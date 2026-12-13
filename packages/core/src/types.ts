@@ -558,6 +558,8 @@ export interface Release {
   tag: string
   title: string
   state: 'draft' | 'published'
+  createdAt?: ISODateString
+  publisher?: User
   publishedAt?: ISODateString
   targetSha: string
   author: User
@@ -620,8 +622,6 @@ export interface Doc {
   hero?: 'mountain' | 'stream'
   /** Card preview lines derived from the source content at fixture-build time. */
   preview: readonly string[]
-  /** Lifecycle chip. */
-  status?: 'draft' | 'published'
   /** Actor-specific edit capability, resolved by the server ACL. */
   canEdit?: boolean
   /** Actor-specific delete/manage capability, resolved by the server ACL. */

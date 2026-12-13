@@ -337,6 +337,21 @@ describe("OutlinePastePlugin", () => {
     expect(repaired.root.children[0]?.children?.[0]?.text).toBe("Recovered");
   });
 
+  it("pastes Markdown with an inner code fence as one editable code leaf", () => {
+    const { editor } = mountDocEditor();
+    const lines = ["```rust", "fn main() {", "    // [[literal]]", "}", "```"];
+    act(() => {
+      editor.update(() => {
+        $getRoot().getFirstChild()?.selectStart();
+        const source = ["````markdown", ...lines, "````"].join("\n");
+        editor.dispatchCommand(PASTE_COMMAND, makePasteEvent({ "text/plain": source }));
+      }, { discrete: true });
+    });
+    const { root } = editor.getEditorState().toJSON() as unknown as { root: { children: JsonNode[] } };
+    expect(root.children).toMatchObject([{ type: "mega-code-block", language: "markdown", fenceLength: 4 }]);
+    expect(root.children[0]?.children?.map((node) => node.text ?? "\n").join("")).toBe(lines.join("\n"));
+  });
+
   it("keeps single-line plain text and code-block paste intact", () => {
     const { editor } = mountDocEditor();
     act(() => {

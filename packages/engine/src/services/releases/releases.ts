@@ -38,8 +38,7 @@
 // - `listReleases` adds pagination (`ListReleasesInput.pagination` via the
 //   shared `parsePagination` parser) — upstream's `listReleases()` returned
 //   every row. It also adds a stable tie-break (`id` ascending) after the
-//   draft-first/publishedAt-desc primary sort: `mega_releases` has no
-//   `createdAt` column, so multiple drafts (all sorting via the same
+//   draft-first/publishedAt-desc primary sort. Multiple drafts (all sorting via the same
 //   `'9999'` sentinel) would otherwise come back in whatever order
 //   Postgres feels like — undefined order breaks the pagination-boundary
 //   AC. Out-of-range offsets and empty result sets both return
@@ -51,6 +50,7 @@
 //   the raw Postgres violation to `MegaConflictError` (docs.ts
 //   `isPgUniqueViolation` convention) instead of leaking a raw driver error.
 import { randomUUID } from "node:crypto";
+import { lexicalJsonToMarkdown } from "@megaui/content";
 import type { ReleaseNote, ReleaseNoteKind } from "@megaui/core";
 import {
   megaContent,
@@ -236,7 +236,7 @@ export function createReleasesService(database: Database) {
     return notes.map(({ containerId, envelope }) => ({
       id: containerId,
       kind: envelope.kind,
-      text: envelope.text,
+      text: envelope.root ? lexicalJsonToMarkdown(JSON.stringify({ root: envelope.root })) || envelope.text : envelope.text,
       body: JSON.stringify({ root: envelope.root }),
       linkedCLs: envelope.linkedCLs,
     }));
@@ -275,8 +275,8 @@ export function createReleasesService(database: Database) {
 
   async function loadRelease(releaseId: string): Promise<EngineRelease> {
     const row = await loadReleaseRow(releaseId);
-    const author = (await resolvePublicProfiles(database, [row.authorId])).get(row.authorId)
-      ?? fallbackPublicProfile(row.authorId);
+    const profiles = await resolvePublicProfiles(database, row.publisherId ? [row.authorId, row.publisherId] : [row.authorId]);
+    const author = profiles.get(row.authorId) ?? fallbackPublicProfile(row.authorId);
     const [notes, assets] = await Promise.all([loadReleaseNotes(row.id), loadReleaseAssets(row.id)]);
 
     return {
@@ -284,8 +284,10 @@ export function createReleasesService(database: Database) {
       tag: row.tag,
       title: row.title,
       state: row.status === megaReleaseStatuses.PUBLISHED ? "published" : "draft",
+      createdAt: toIso(row.createdAt),
       publishedAt: toIso(row.publishedAt),
-      targetSha: row.sha,
+      publisher: row.publisherId ? profiles.get(row.publisherId) : undefined,
+      targetSha: /^0+$/.test(row.sha) ? "" : row.sha,
       author,
       commitsSince: row.commitsSince,
       sinceTag: row.sinceTag ?? undefined,
@@ -302,12 +304,27 @@ export function createReleasesService(database: Database) {
     const rows = await database.select({ id: megaReleases.id }).from(megaReleases);
     const releases = await Promise.all(rows.map((row) => loadRelease(row.id)));
     const sorted = sortReleases(releases);
-    const items = sorted.slice(offset, offset + limit);
-    return { items, total: sorted.length, offset, limit };
+    const latestId = sorted.find(item => item.state === "published" && !item.prerelease)?.id;
+    const query = input.query?.trim().toLowerCase();
+    const matches = query ? sorted.filter(item =>
+      [item.title, item.tag, item.author.displayName, item.publisher?.displayName, item.targetSha]
+        .some(value => value?.toLowerCase().includes(query)),
+    ) : sorted;
+    const items = matches.slice(offset, offset + limit);
+    return { items, total: matches.length, offset, limit, latestId };
   }
 
   async function getRelease(releaseId: string): Promise<EngineRelease> {
     return loadRelease(releaseId);
+  }
+
+  async function recentPublishedTags() {
+    return database
+      .select({ name: megaReleases.tag, date: megaReleases.publishedAt })
+      .from(megaReleases)
+      .where(eq(megaReleases.status, megaReleaseStatuses.PUBLISHED))
+      .orderBy(desc(megaReleases.publishedAt), megaReleases.id)
+      .limit(3);
   }
 
   async function latestPublishedTagOnTx(tx: Database): Promise<string | undefined> {
@@ -330,7 +347,7 @@ export function createReleasesService(database: Database) {
     const targetSha = input.targetSha.trim();
     if (!tag) throw new MegaBadRequestError("Release tag is required");
     if (!title) throw new MegaBadRequestError("Release title is required");
-    if (!targetSha) throw new MegaBadRequestError("Release targetSha is required");
+    if (!targetSha || /^0+$/.test(targetSha)) throw new MegaBadRequestError("Release targetSha is required");
 
     const id = newReleaseId("release");
     const now = new Date();
@@ -361,6 +378,7 @@ export function createReleasesService(database: Database) {
           tag,
           title,
           sha: targetSha,
+          createdAt: now,
           publishedAt: null,
           prerelease: input.prerelease ?? false,
           major: input.major ?? false,
@@ -395,6 +413,20 @@ export function createReleasesService(database: Database) {
     return loadRelease(id);
   }
 
+  async function bindDraftTarget(releaseId: string, sha: string, actorUserId: string | null | undefined): Promise<EngineRelease> {
+    await assertWorkspaceMember(actorUserId);
+    if (!sha.trim() || /^0+$/.test(sha.trim())) throw new MegaBadRequestError("Release targetSha is required");
+    await database.transaction(async (tx) => {
+      const [row] = await tx.select().from(megaReleases).where(eq(megaReleases.id, releaseId)).for("update").limit(1);
+      if (!row) throw new MegaNotFoundError("Release", releaseId);
+      if (row.status !== megaReleaseStatuses.DRAFT || !/^0*$/.test(row.sha.trim())) {
+        throw new MegaConflictError("Release target already set");
+      }
+      await tx.update(megaReleases).set({ sha: sha.trim() }).where(eq(megaReleases.id, releaseId));
+    });
+    return loadRelease(releaseId);
+  }
+
   /**
    * AC: draft→publish state machine. The only legal transition is
    * `draft --publish--> published`; publishing an already-published
@@ -403,11 +435,11 @@ export function createReleasesService(database: Database) {
    * release cannot both succeed.
    */
   async function publishRelease(releaseId: string, actorUserId: string | null | undefined): Promise<EngineRelease> {
-    await assertWorkspaceMember(actorUserId);
+    const publisherId = await assertWorkspaceMember(actorUserId);
 
     await database.transaction(async (tx) => {
       const [row] = await tx
-        .select({ id: megaReleases.id, status: megaReleases.status, tag: megaReleases.tag })
+        .select({ id: megaReleases.id, status: megaReleases.status, tag: megaReleases.tag, sha: megaReleases.sha })
         .from(megaReleases)
         .where(eq(megaReleases.id, releaseId))
         .for("update")
@@ -416,9 +448,10 @@ export function createReleasesService(database: Database) {
       if (row.status === megaReleaseStatuses.PUBLISHED) {
         throw new MegaConflictError(`Release ${row.tag} is already published`);
       }
+      if (/^0*$/.test(row.sha.trim())) throw new MegaBadRequestError("Bind a commit before publishing");
       await tx
         .update(megaReleases)
-        .set({ status: megaReleaseStatuses.PUBLISHED, publishedAt: new Date() })
+        .set({ status: megaReleaseStatuses.PUBLISHED, publisherId, publishedAt: new Date() })
         .where(eq(megaReleases.id, row.id));
     });
 
@@ -473,8 +506,10 @@ export function createReleasesService(database: Database) {
 
   return {
     listReleases,
+    recentPublishedTags,
     getRelease,
     createDraftRelease,
+    bindDraftTarget,
     publishRelease,
     addReleaseAsset,
   };

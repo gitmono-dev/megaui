@@ -2,7 +2,8 @@
 // starts the three reference triggers rather than duplicating their searches.
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   $createTextNode,
@@ -26,15 +27,18 @@ import {
 import { autoLinkEmailMatcher, autoLinkUrlMatcher } from "@lexical/link";
 import { LexicalTypeaheadMenuPlugin, MenuOption } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createMegaBlock, $createMegaCodeBlock, $createMegaHrBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, parseRoamImageSource, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
+import { $createMegaBlock, $createMegaHrBlock, $createRoamTable, $isMegaBlockNode, $isMegaCodeBlockNode, $isMegaTableBlockNode, $isRoamMacroNode, generateBlockId, parseRoamImageSource, type MegaBlockNode, type MegaBlockVariant } from "@megaui/content";
 import { BLOCK_ID_SOURCE } from "@megaui/core";
 import { OPEN_IMAGE_DIALOG_COMMAND } from "./image-command";
 import { requestNewTableFocus } from "./outline-table";
 import { parseRoamEmbedInput } from "./block-embed-paste";
-import { $megaCodeBlockFromNode } from "./code-block";
+import { codeLanguages } from "../code-languages";
+import { $insertCodeAtTrigger, $megaCodeBlockFromNode } from "./code-block";
 
 export interface QuickCommandsPluginLabels {
   ariaLabel: string;
+  previousCommand?: string;
+  nextCommand?: string;
   blockReference: string;
   pageReference: string;
   tagPage: string;
@@ -47,6 +51,8 @@ export interface QuickCommandsPluginLabels {
   quote?: string;
   divider?: string;
   code?: string;
+  codeInline?: string;
+  codeMarkdown?: string;
   extended?:Record<ExtendedAction,string>;
 }
 
@@ -87,9 +93,12 @@ interface QuickCommandDefinition {
   readonly action: QuickCommandAction;
   readonly label: string;
   readonly shortcut: string;
+  readonly language?: string;
+  readonly inline?: boolean;
 }
 
 interface QuickCommandMenuProps {
+  query: string;
   labels: QuickCommandsPluginLabels;
   options: readonly QuickCommandOption[];
   selectedIndex: number;
@@ -103,14 +112,66 @@ class QuickCommandOption extends MenuOption {
   readonly definition: QuickCommandDefinition;
 
   constructor(definition: QuickCommandDefinition) {
-    super(definition.action);
+    super(definition.action === "code" ? definition.label : definition.action);
     this.definition = definition;
   }
 }
 
 const TRIGGER_PATTERN = /(?:^|\s)\/([^\s]{0,40})$/;
 
+const VISIBLE_COMMANDS = 6;
+
+// Lexical checks space inside the editor, which is often just one line in a composer.
+function useCommandPlacement(query: string, count: number) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const selection = window.getSelection();
+    if (!panel || !selection?.rangeCount) return;
+    const range = selection.getRangeAt(0).cloneRange();
+    if (range.startContainer.nodeType === Node.TEXT_NODE) {
+      range.setStart(range.startContainer, Math.max(0, range.startOffset - query.length - 1));
+    }
+    const viewport = window.visualViewport;
+    const place = (event?: Event) => {
+      if (event?.target instanceof Node && panel.contains(event.target)) return;
+      const margin = 8;
+      const gap = 4;
+      const rect = range.getBoundingClientRect();
+      const left = (viewport?.offsetLeft ?? 0) + margin;
+      const top = (viewport?.offsetTop ?? 0) + margin;
+      const width = (viewport?.width ?? window.innerWidth) - 2 * margin;
+      const bottom = top + (viewport?.height ?? window.innerHeight) - 2 * margin;
+      const below = bottom - rect.bottom - gap;
+      const above = rect.top - gap - top;
+      panel.style.maxWidth = Math.max(0, width) + "px";
+      panel.style.maxHeight = "";
+      const upwards = below < panel.offsetHeight && above > below;
+      panel.dataset.placement = upwards ? "above" : "below";
+      panel.style.maxHeight = Math.max(0, upwards ? above : below) + "px";
+      panel.style.left = Math.max(left, Math.min(rect.left, left + width - panel.offsetWidth)) + "px";
+      panel.style.top = (upwards ? rect.top - gap - panel.offsetHeight : rect.bottom + gap) + "px";
+    };
+    place();
+    const observer = new ResizeObserver(() => place());
+    observer.observe(panel);
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", place, true);
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
+    };
+  }, [query, count]);
+  return panelRef;
+}
+
 function QuickCommandMenu({
+  query,
   labels,
   options,
   selectedIndex,
@@ -124,37 +185,63 @@ function QuickCommandMenu({
     return () => onSelectOptionReady(null);
   }, [onSelectOptionReady, selectOptionAndCleanUp]);
 
+  const panelRef = useCommandPlacement(query, options.length);
+  const move = (step: number) => {
+    const index = (selectedIndex + step + options.length) % options.length;
+    onHighlight(index);
+    setHighlightedIndex(index);
+  };
+
   return (
-    <ul aria-label={labels.ariaLabel} data-mega-content="quick-command-menu" data-mega-typeahead="open" role="listbox">
-      {options.map((option, index) => (
-        <li
-          aria-label={option.definition.label}
-          aria-selected={selectedIndex === index}
-          data-mega-content="quick-command-option"
-          id={`typeahead-item-${index}`}
-          key={option.key}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            onHighlight(index);
-            setHighlightedIndex(index);
-            selectOptionAndCleanUp(option);
-          }}
-          onPointerMove={(event) => {
-            if (event.movementX === 0 && event.movementY === 0) return;
-            onHighlight(index);
-            setHighlightedIndex(index);
-          }}
-          ref={option.setRefElement}
-          role="option"
-        >
-          <span data-mega-content="quick-command-label">{option.definition.label}</span>
-          <span aria-hidden="true" data-mega-content="quick-command-shortcut">
-            {option.definition.shortcut}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div ref={panelRef} data-mega-content="quick-command-panel">
+      <ul
+        aria-label={labels.ariaLabel}
+        data-mega-content="quick-command-menu"
+        data-mega-typeahead="open"
+        role="listbox"
+        style={{ maxHeight: "calc(" + VISIBLE_COMMANDS + " * var(--mega-density-row-height))" }}
+      >
+        {options.map((option, index) => (
+          <li
+            aria-label={option.definition.label}
+            aria-selected={selectedIndex === index}
+            data-mega-content="quick-command-option"
+            id={`typeahead-item-${index}`}
+            key={option.key}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              onHighlight(index);
+              setHighlightedIndex(index);
+              selectOptionAndCleanUp(option);
+            }}
+            onPointerMove={(event) => {
+              if (event.movementX === 0 && event.movementY === 0) return;
+              onHighlight(index);
+              setHighlightedIndex(index);
+            }}
+            ref={option.setRefElement}
+            role="option"
+          >
+            <span data-mega-content="quick-command-label">{option.definition.label}</span>
+            <span aria-hidden="true" data-mega-content="quick-command-shortcut">
+              {option.definition.shortcut}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {options.length > VISIBLE_COMMANDS && (
+        <div data-mega-content="quick-command-navigation" onMouseDown={(event) => event.preventDefault()}>
+          <span>{selectedIndex + 1} / {options.length}</span>
+          <button type="button" tabIndex={-1} aria-label={labels.previousCommand} onClick={() => move(-1)}>
+            <ChevronUp size={16} aria-hidden="true" />
+          </button>
+          <button type="button" tabIndex={-1} aria-label={labels.nextCommand} onClick={() => move(1)}>
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -385,15 +472,19 @@ function applyDivider(query: TextNode): boolean {
   return true;
 }
 
-function applyCodeBlock(query: TextNode): boolean {
+function applyCodeBlock(query: TextNode, command: QuickCommandDefinition): boolean {
   if (!$variantAnchorAllowed(query)) return false;
   $promoteRootParagraphs();
   const block = $nearestMegaBlock(query);
   if (!block) return false;
-  query.remove();
-  const code = $createMegaCodeBlock(generateBlockId());
-  block.insertAfter(code);
-  code.select(0, 0);
+  if (command.inline) {
+    query.selectStart();
+    query.remove();
+    const selection = $getSelection();
+    if ($isRangeSelection(selection) && !selection.hasFormat("code")) selection.toggleFormat("code");
+  } else {
+    $insertCodeAtTrigger(block, query, command.language, command.shortcut?.length);
+  }
   return true;
 }
 
@@ -552,11 +643,25 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
 
   const options = useMemo(() => {
     const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
-    return definitions
-      .filter(({ label, action }) =>
+    const expanded = definitions.flatMap((item): QuickCommandDefinition[] => {
+      if (item.action !== "code" || !labels.codeInline) return [item];
+      const inline = { ...item, label: labels.codeInline, shortcut: "`", inline: true };
+      if (!normalizedQuery) return [item, inline];
+      const markdown = labels.codeMarkdown ?? "Markdown " + item.label;
+      return [
+        inline, item,
+        ...[4, 5].map((length) => ({
+          ...item, label: markdown + " (" + length + ")", language: "markdown", shortcut: "`".repeat(length),
+        })),
+        ...codeLanguages.map(({ name, id }) => ({ ...item, label: name + " " + item.label, language: id })),
+      ];
+    });
+    return expanded
+      .filter(({ label, action, language }) =>
         [
           label,
           action,
+          language ?? "",
           {
             date: "today 日期 今天",
             tomorrow: "明天",
@@ -591,7 +696,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
         ].some((value) => value.toLowerCase().includes(normalizedQuery)),
       )
       .map((definition) => new QuickCommandOption(definition));
-  }, [definitions, query]);
+  }, [definitions, query, labels.codeInline, labels.codeMarkdown]);
 
   const setKeyboardHighlight = useCallback(
     (index: number) => {
@@ -600,8 +705,15 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
       keyboardSelectedIndexRef.current = normalizedIndex;
       setKeyboardSelectedIndex(normalizedIndex);
       editor.getRootElement()?.setAttribute("aria-activedescendant", `typeahead-item-${normalizedIndex}`);
+      const item = options[normalizedIndex]?.ref?.current;
+      const list = item?.parentElement;
+      if (item && list) {
+        const bottom = item.offsetTop + item.offsetHeight;
+        if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+      }
     },
-    [editor, options.length],
+    [editor, options],
   );
 
   useEffect(() => {
@@ -609,9 +721,10 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     setKeyboardHighlight(0);
   }, [query, setKeyboardHighlight]);
 
-  const applyCommandToTextNode = useCallback((node: TextNode, action: QuickCommandAction): boolean => {
+  const applyCommandToTextNode = useCallback((node: TextNode, command: QuickCommandDefinition): boolean => {
+    const { action } = command;
     if (action === "divider") return applyDivider(node);
-    if (action === "code") return applyCodeBlock(node);
+    if (action === "code") return applyCodeBlock(node, command);
     const variant = variantForAction(action);
     if (variant) return applyBlockVariant(node, variant);
     if (action === "image") {
@@ -660,7 +773,7 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
     (option: QuickCommandOption, nodeToRemove: TextNode | null, closeMenu: () => void) => {
       closeMenu();
       if (!nodeToRemove) return;
-      const applied = applyCommandToTextNode(nodeToRemove, option.definition.action);
+      const applied = applyCommandToTextNode(nodeToRemove, option.definition);
       if (applied && (option.definition.action === "divider" || option.definition.action === "code")) queueMicrotask(() => editor.focus());
     },
     [applyCommandToTextNode, editor],
@@ -748,11 +861,13 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
 
   return (
     <LexicalTypeaheadMenuPlugin<QuickCommandOption>
+      anchorClassName="mega-quick-command-anchor"
       commandPriority={COMMAND_PRIORITY_HIGH}
       menuRenderFn={(anchorRef, { selectOptionAndCleanUp, setHighlightedIndex }) =>
-        anchorRef.current && query !== null
+        anchorRef.current && query !== null && options.length > 0
           ? createPortal(
               <QuickCommandMenu
+                query={query}
                 labels={labels}
                 options={options}
                 selectedIndex={keyboardSelectedIndex}

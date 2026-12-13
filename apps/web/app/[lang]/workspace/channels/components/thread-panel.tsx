@@ -5,16 +5,9 @@ import { ChatMessage } from "@megaui/ui/composites";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { ChatComposer } from "./chat-composer";
-import { messagePlainText } from "./message-body";
+import { useTranslation } from "@/hooks/use-translation";
+import { messagePlainText, messageTime } from "./message-body";
 import { RoamContentView } from "@/components/roam-content-view";
-
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return iso;
-  }
-}
 
 export function ThreadPanel({
   closeLabel,
@@ -43,6 +36,7 @@ export function ThreadPanel({
   threadMessages: readonly ChatMessageModel[];
   title: string;
 }) {
+  const { locale } = useTranslation();
   return (
     <aside
       data-mega-chat="thread-panel"
@@ -82,7 +76,7 @@ export function ThreadPanel({
             body={<RoamContentView bodyJson={message.bodyJson} text={messagePlainText(message)} />}
             id={message.id}
             key={message.id}
-            timestampLabel={formatTime(message.createdAt)}
+            timestampLabel={messageTime(message.createdAt, locale)}
           />
         ))}
       </div>

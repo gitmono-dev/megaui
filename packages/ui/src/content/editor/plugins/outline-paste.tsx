@@ -132,8 +132,8 @@ const STRUCTURAL_CONTAINER_TAGS = new Set([
 
 const BULLET_LINE = /^([ \t]*)(?:[-*•])(?:\s+(.*)|)$/;
 const ORDERED_LINE = /^([ \t]*)\d+\.\s+(.*)$/;
-const FENCE_OPEN = /^```([A-Za-z0-9_+.#-]*)\s*$/;
-const FENCE_CLOSE = /^```\s*$/;
+const FENCE_OPEN = /^(`{3,})([A-Za-z0-9_+.#-]*)\s*$/;
+const FENCE_CLOSE = /^`+$/;
 
 export type PasteInline =
   | { kind: "text"; text: string; format: number }
@@ -150,7 +150,7 @@ export type PasteBlockNode = {
 
 export type PasteBlock =
   | PasteBlockNode
-  | { kind: "code"; language: string; code: string }
+  | { kind: "code"; language: string; code: string; fenceLength?: number }
   | { kind: "hr" };
 
 function normalizeSafeExternalUrl(raw: string | null | undefined): string | null {
@@ -610,7 +610,7 @@ export function parsePlainTextOutline(plain: string): {
       const codeLines: string[] = [];
       let closed = false;
       for (let j = i + 1; j < lines.length; j += 1) {
-        if (FENCE_CLOSE.test(lines[j]!.trim())) {
+        if (lines[j]!.trim().startsWith(fenceOpen[1]!) && FENCE_CLOSE.test(lines[j]!.trim())) {
           i = j;
           closed = true;
           break;
@@ -618,7 +618,7 @@ export function parsePlainTextOutline(plain: string): {
         codeLines.push(stripLeadingIndent(lines[j]!, fenceIndent));
       }
       if (closed) {
-        attachBlock(indent, { kind: "code", language: fenceOpen[1] ?? "", code: codeLines.join("\n") });
+        attachBlock(indent, { kind: "code", language: fenceOpen[2] ?? "", fenceLength: fenceOpen[1]!.length, code: codeLines.join("\n") });
         continue;
       }
     }
@@ -796,8 +796,11 @@ function $materializeInlines(inlines: readonly PasteInline[]): LexicalNode[] {
 
 function $materializeBlock(item: PasteBlock): LexicalNode {
   if (item.kind === "code") {
-    const code = $createMegaCodeBlock(generateBlockId(), item.language);
-    code.append($createTextNode(item.code));
+    const code = $createMegaCodeBlock(generateBlockId(), item.language).setFenceLength(item.fenceLength ?? 3);
+    item.code.split("\n").forEach((line, index) => {
+      if (index) code.append($createLineBreakNode());
+      if (line) code.append($createTextNode(line));
+    });
     return code;
   }
   if (item.kind === "hr") {

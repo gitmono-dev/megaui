@@ -16,6 +16,7 @@ import {
   bootstrapMega2CedarRootAdmin,
   type Mega2CedarBootstrapOutcome,
 } from "../adapter/mega2/cedar-bootstrap";
+import { readMailOverride } from "../mail-settings";
 import { resolveAuthMailRuntime } from "../email-runtime";
 import { getRuntimeSecrets } from "../env";
 import { feishuMega2Principal } from "../mega2-principal";
@@ -424,7 +425,7 @@ export async function inviteSystemAdminByEmail(input: {
   );
 
   const secrets = getRuntimeSecrets();
-  const { defaultFrom, provider } = resolveAuthMailRuntime();
+  const { defaultFrom, provider } = (await readMailOverride()) ?? resolveAuthMailRuntime();
   const sender = createEmailSender({ defaultFrom, provider });
   const sent = await sender.sendVerificationEmail(email, {
     name: email,
@@ -472,7 +473,7 @@ export async function requestLegacyEmailVerification(input: {
     [sha256(token), input.userId, email],
   );
   const secrets = getRuntimeSecrets();
-  const { defaultFrom, provider } = resolveAuthMailRuntime();
+  const { defaultFrom, provider } = (await readMailOverride()) ?? resolveAuthMailRuntime();
   const sender = createEmailSender({ defaultFrom, provider });
   const sent = await sender.sendVerificationEmail(email, {
     name: email,

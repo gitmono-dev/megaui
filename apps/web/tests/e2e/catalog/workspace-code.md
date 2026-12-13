@@ -11,7 +11,9 @@ End-to-end coverage of `/[lang]/workspace/code` root listing and `/[lang]/worksp
 
 | ID | Name | AC |
 |----|------|----|
-| S-01 | Stub: code root header + root table rows | AC-1 |
+| S-01 | Stub: latest commit, history, rows, contributors, tags and repository README | AC-1 |
+| S-01b | Mobile directory guide, recent artifacts, configured README precedence | AC-1, AC-4 |
+| S-01c | History navigation, SHA detail, merged author, parent link, diff style and pagination | AC-1 |
 | S-02 | Stub: root-entries failure → alert + retry (fail-closed) | AC-2 |
 | S-03 | Stub: file path shows tree + blob/readme | AC-1, AC-3 |
 | S-03b | Stub: binary blob → binary-fallback | AC-3 |

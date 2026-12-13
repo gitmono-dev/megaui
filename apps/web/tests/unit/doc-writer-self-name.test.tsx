@@ -57,7 +57,7 @@ const author = { id: "synthetic-author", username: "synthetic", displayName: "Sy
 const body = JSON.stringify({ root: { type: "root", version: 1, children: [], direction: null, format: "", indent: 0 } });
 const doc: Doc = {
   id: "doc_synthetic", title: "Synthetic doc", body, excerpt: "", author, collaborators: [], tags: [],
-  linkedCLs: [], linkedIssues: [], versions: [], starred: false, preview: [], status: "draft", canEdit: true,
+  linkedCLs: [], linkedIssues: [], versions: [], starred: false, preview: [], canEdit: true,
   viewCount: 0, commentCount: 0, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
 };
 const labels = {
@@ -130,11 +130,11 @@ async function renderWriter(onChromeChange?: (chrome: import("@/app/[lang]/works
 it("reports live collaboration only after document synchronization", async () => {
   const onChromeChange = vi.fn();
   await renderWriter(onChromeChange);
-  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabMode: "collab", collabLabel: "connecting", saveLabel: "connecting", canPublish: false });
+  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabMode: "collab", collabLabel: "connecting", saveLabel: "connecting", canSaveVersion: false });
   await act(async () => lastCollab().onConnectionStatus?.("connected"));
-  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabLabel: "live", saveLabel: "live", canPublish: true });
+  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabLabel: "live", saveLabel: "live", canSaveVersion: true });
   await act(async () => lastCollab().onConnectionStatus?.("offline"));
-  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabLabel: "connecting", saveLabel: "connecting", canPublish: false });
+  expect(onChromeChange.mock.lastCall?.[0]).toMatchObject({ collabLabel: "connecting", saveLabel: "connecting", canSaveVersion: false });
 });
 
 async function setSession(user: Record<string, unknown> | null): Promise<void> {

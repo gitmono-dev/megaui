@@ -9,19 +9,18 @@ import {
 } from "@megaui/core";
 import {
   megaClStates,
-  megaDocStatus,
   megaIssuePriorities,
   megaIssueStates,
   megaNotificationKinds,
   megaReleaseStatuses,
 } from "./constants";
-import type { MegaCl, MegaDoc, MegaIssue } from "./index";
+import { megaDocs, type MegaCl, type MegaDoc, type MegaIssue } from "./index";
 
 describe("mega schema ↔ @megaui/core vocabulary parity (PK-05 AC3)", () => {
   it("shares primitive identity/title fields with Doc/Issue/CL domain shapes", () => {
     // Compile-time structural presence: these keys must exist on schema rows
     // so EG-* mappers can project onto @megaui/core domain types.
-    const docKeys: Array<keyof MegaDoc> = ["id", "title", "viewCount", "status"];
+    const docKeys: Array<keyof MegaDoc> = ["id", "title", "viewCount", "bodyRevision"];
     const issueKeys: Array<keyof MegaIssue> = [
       "id",
       "number",
@@ -65,8 +64,8 @@ describe("mega schema ↔ @megaui/core vocabulary parity (PK-05 AC3)", () => {
     }
   });
 
-  it("exposes doc/release status defaults used by schema columns", () => {
-    expect(megaDocStatus.DRAFT).toBe("draft");
+  it("keeps document versions independent of release status", () => {
+    expect(megaDocs).not.toHaveProperty("status");
     expect(megaReleaseStatuses.PUBLISHED).toBe("published");
   });
 

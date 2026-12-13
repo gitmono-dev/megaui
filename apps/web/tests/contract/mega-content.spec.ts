@@ -57,34 +57,38 @@ describe(
     }, 180_000);
 
     describe("docs domain", () => {
-      it("publishes and retracts a document through authenticated BFF routes", async () => {
+      it("saves document versions and rejects obsolete publication routes", async () => {
         const post = (segments: string[], input: unknown = {}) => POST(
           authedRequest(`/${segments.join("/")}`, sessionCookieHeader, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
           }), { params: Promise.resolve({ segments }) },
         );
-        const created = await post(["docs"], { title: `Publication contract ${Date.now()}` });
+        const created = await post(["docs"], { title: `Version contract ${Date.now()}` });
         expect(created.status).toBe(200);
         const initial = await created.json();
         assertMegaSuccessEnvelope(initial);
         const id = (initial.data as { id: string }).id;
-        for (const [action, status] of [["publish", "published"], ["publish", "published"], ["unpublish", "draft"]]) {
-          const response = await post(["docs", id, action!]);
-          expect(response.status).toBe(200);
-          const result = await response.json();
-          assertMegaSuccessEnvelope(result);
-          expect(result.data).toMatchObject({ status, canEdit: true });
-          expect((result.data as { versions: unknown[] }).versions).toHaveLength(2);
+        expect(initial.data).not.toHaveProperty("status");
+        for (const action of ["publish", "unpublish", "meta"]) {
+          const response = await post(["docs", id, action], { status: "published" });
+          expect(response.status).toBe(404);
+          assertMegaFailureEnvelope(await response.json());
         }
-        expect((await post(["docs", id, "meta"], { status: "invalid" })).status).toBe(400);
+        const response = await post(["docs", id, "save"], { summary: "Saved version" });
+        expect(response.status).toBe(200);
+        const result = await response.json();
+        assertMegaSuccessEnvelope(result);
+        expect(result.data).toMatchObject({ canEdit: true });
+        expect(result.data).not.toHaveProperty("status");
+        expect((result.data as { versions: unknown[] }).versions).toHaveLength(2);
         const anonymous = await POST(
-          new Request(megaUrl(`/docs/${id}/publish`), {
+          new Request(megaUrl(`/docs/${id}/save`), {
             method: "POST",
             headers: { Origin: canonicalOrigin() },
           }),
-          { params: Promise.resolve({ segments: ["docs", id, "publish"] }) });
+          { params: Promise.resolve({ segments: ["docs", id, "save"] }) });
         expect(anonymous.status).toBe(401);
-        expect((await post(["docs", "missing", "publish"])).status).toBe(404);
+        expect((await post(["docs", "missing", "save"], { summary: "Saved version" })).status).toBe(404);
       });
 
       it.each(["blocks", "embed"])("rejects old UUID block targets at the %s resolution boundary", async (kind) => {

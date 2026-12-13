@@ -27,6 +27,8 @@ export const megaReleases = pgTable(
     tag: text("tag").notNull(),
     title: text("title").notNull(),
     sha: text("sha").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    publisherId: text("publisher_id").references(() => user.id, { onDelete: "set null" }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     prerelease: boolean("prerelease").notNull().default(false),
     major: boolean("major").notNull().default(false),

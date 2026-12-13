@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chatImagePreview } from "@megaui/core";
 import { createDatabaseClient } from "@megaui/database";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,6 +36,21 @@ function oneShotDatabaseUrl(baseUrl: string, dbName: string): string {
 }
 
 describe("resolveChatMessageSegments & summarizeMentionSnippet", () => {
+  it("replaces chat images before the length limit and preserves captions", () => {
+    const source = "![plot.png](https://assets.example/dir(1)/" + "a".repeat(120) + "?token=private)";
+    const json = JSON.stringify({ root: { type: "root", version: 1, children: [{
+      type: "mega-block", version: 1, blockId: "preview00001", variant: "text", children: [
+        { type: "mega-image", version: 1, text: source },
+        { type: "text", version: 1, text: " status" },
+      ],
+    }] } });
+    expect(summarizeMentionSnippet(json, 80, chatImagePreview)).toBe("[Image] status");
+    expect(summarizeMentionSnippet("before " + source + " after " + source, 80, chatImagePreview))
+      .toBe("before [Image] after [Image]");
+    expect(summarizeMentionSnippet("see [docs](https://example.org)", 80, chatImagePreview))
+      .toBe("see [docs](https://example.org)");
+  });
+
   it("extracts user-ref segments from Lexical JSON and plain text without dropping mentions", () => {
     const lexicalJson = JSON.stringify({
       root: {

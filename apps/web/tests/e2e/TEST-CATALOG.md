@@ -37,11 +37,11 @@
 | `smoke.spec.ts` | — | SC-01 scaffold | stub | N/A |
 | `upload.spec.ts` | [upload.md](./catalog/upload.md) | WA-19 | stub | ran (rustfs `:19000`) |
 | `workspace-agent.spec.ts` | [workspace-agent.md](./catalog/workspace-agent.md) | WA-15 | stub | gated DEP-03 (LLM) |
-| `workspace-chat.spec.ts` | [workspace-chat.md](./catalog/workspace-chat.md) | WA-14 chat and Markdown rendering | stub | ran |
+| `workspace-chat.spec.ts` | [workspace-chat.md](./catalog/workspace-chat.md) | WA-14 Doc discussion typography, left-aligned chat actions, reaction icons and Markdown rendering, compact slash menu | stub | ran |
 | `workspace-chat-live.spec.ts` | [workspace-chat-live.md](./catalog/workspace-chat-live.md) | RT-09 | local collab + real BFF | ran (local `:3000` + spawned/killed collab; compose `:17001/:17002` preferred) |
-| `workspace-cl-detail.spec.ts` | [workspace-cl-detail.md](./catalog/workspace-cl-detail.md) | WA-09 public CL links, responsive loading, overview and discussion filters | stub | ran |
+| `workspace-cl-detail.spec.ts` | [workspace-cl-detail.md](./catalog/workspace-cl-detail.md) | WA-09 public CL links, responsive loading, overview and discussion filters, compact slash menu | stub | ran |
 | `workspace-cl-files.spec.ts` | [workspace-cl-files.md](./catalog/workspace-cl-files.md) | WA-10 paged review cards, path filtering, Viewed progress, unified/split diffs, tree navigation, syntax colors, themes and revisions | stub | catalog-ready |
-| `workspace-code.spec.ts` | [workspace-code.md](./catalog/workspace-code.md) | WA-08 | stub | ran (incl. S-05 live) |
+| `workspace-code.spec.ts` | [workspace-code.md](./catalog/workspace-code.md) | WA-08 | stub + mobile overview + commit diff | ran (incl. S-05 live) |
 | `workspace-collab.spec.ts` | [workspace-collab.md](./catalog/workspace-collab.md) | CS-01 | local collab process | ran (`megaui-collab` `:17002`) |
 | `workspace-docs-edit.spec.ts` | [workspace-docs-edit.md](./catalog/workspace-docs-edit.md) | WA-13 | stub / local | ran (2 local-autosave skipped when collab URL baked) |
 | `workspace-docs-delete-block-ref.spec.ts` | [workspace-docs-delete-block-ref.md](./catalog/workspace-docs-delete-block-ref.md) | Roam editor visual repair | stub | ran (compose `:17001`) |
@@ -50,12 +50,12 @@
 | `workspace-docs-block-focus.spec.ts` | [workspace-docs-block-focus.md](./catalog/workspace-docs-block-focus.md) | Focused outline Enter regression | stub | compose `:17001` |
 | `workspace-docs-short-id.spec.ts` | [workspace-docs-short-id.md](./catalog/workspace-docs-short-id.md) | 12-character block identity | real BFF + collaboration | compose `:17001/:17002` |
 | `workspace-docs-inline-format.spec.ts` | [workspace-docs-inline-format.md](./catalog/workspace-docs-inline-format.md) | RN-02 document inline marks + BOT-44 `expectedBotWriteEpoch` | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
-| `workspace-docs-publish.spec.ts` | [workspace-docs-publish.md](./catalog/workspace-docs-publish.md) | Document publication lifecycle | real BFF + collaboration | compose `:17001/:17002` |
-| `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 / RN-06 / RN-37 | stub | ran |
+| `workspace-docs-versions.spec.ts` | [workspace-docs-versions.md](./catalog/workspace-docs-versions.md) | Document version snapshots and autosave | real BFF + collaboration | compose `:17001/:17002` |
+| `workspace-docs.spec.ts` | [workspace-docs.md](./catalog/workspace-docs.md) | WA-12 / RN-06 / RN-37, compact slash menu | stub | ran |
 | `workspace-docs-backlinks.spec.ts` | [workspace-docs-backlinks.md](./catalog/workspace-docs-backlinks.md) | RN-37 backlinks source path & deep-link navigation | real BFF + collaboration | `bash scripts/e2e-live-stack.sh` |
 | `workspace-home.spec.ts` | [workspace-home.md](./catalog/workspace-home.md) | Recent CL links and dashboard typography, WA-07 | stub | catalog-ready |
-| `workspace-inbox.spec.ts` | [workspace-inbox.md](./catalog/workspace-inbox.md) | WA-16 inbox and release publish conflict | stub | ran |
-| `workspace-issues.spec.ts` | [workspace-issues.md](./catalog/workspace-issues.md) | WA-11 list loading, Lexical Markdown editing and preview, issue properties, persistence and detail | stub + isolated PostgreSQL | ran |
+| `workspace-inbox.spec.ts` | [workspace-inbox.md](./catalog/workspace-inbox.md) | WA-16 inbox, bilingual image previews, release cards, commit binding and publish conflict | stub | ran |
+| `workspace-issues.spec.ts` | [workspace-issues.md](./catalog/workspace-issues.md) | WA-11 list loading, Lexical Markdown editing and preview, issue properties, persistence and detail, compact slash menu | stub + isolated PostgreSQL | ran |
 | `workspace-surface-style.spec.ts` | [workspace-surface-style.md](./catalog/workspace-surface-style.md) | UI-01 | stub | ran (compose `:17001`) |
 | `workspace-settings-credentials.spec.ts` | [workspace-settings-credentials.md](./catalog/workspace-settings-credentials.md) | WA-18 | stub | ran (isolated Web/Postgres) |
 | `workspace-images.spec.ts` | [workspace-images.md](./catalog/workspace-images.md) | Images | stub | catalog-ready |
@@ -106,7 +106,7 @@ That command starts a private Compose stack for this invocation, checks that the
 
 - FS-92既有Roam回归：[workspace-docs-roam.spec.ts](workspace-docs-roam.spec.ts)；[catalog](catalog/workspace-docs-roam.md)登记实际剪贴板origin、块引用编辑/阅读态转换、平台行首键与行尾键及owned对象存储。`RN-03-08` 在 en 与 zh-CN 用精确可访问名称选择标题和引用，`RN-03-09` 只比对前六项快捷提示。`RN-34-13` 至 `RN-34-16` 覆盖聚焦行隐藏分割线、后代行插入可见分割线，以及 en / zh-CN 的可访问名称。`RN-04-07`、`RN-04-08` 与 `RN-04-11` 覆盖 `/` 插入代码块在主视图与侧栏的按视图聚焦显隐、中英文可访问名称及失配聚焦 ID 回退。S-20 覆盖改名后引用标题、只读快照及改名和删除入口，另核对单次引用的英文单数，现为 31 例。
 
-- 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为、代码块保存字面量保留与代码上下文空格免前缀转换，以及代码块内候选菜单与搜索请求抑制。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10`、`RN-26-03`、`RN-26-13` 与 `RN-36-05` 均在该文件，现为 16 例。
+- 代码块与分割线折叠：[workspace-docs-code-block.spec.ts](workspace-docs-code-block.spec.ts)；[catalog](catalog/workspace-docs-code-block.md)登记父块折叠、聚焦子树与阅读视图、代码块内的按键行为、代码块保存字面量保留与代码上下文空格免前缀转换，以及代码块内候选菜单与搜索请求抑制。代码块使用 `data-mega-leaf-block="code"`，不带 `data-block-id`。`RN-40-01` 至 `RN-40-11`、`RN-35-08` 至 `RN-35-10`、`RN-26-03`、`RN-26-13`、`RN-36-05`、`RN-04-12` 与 `RN-04-13` 均在该文件，含代码语言、行号、高亮和折叠，现为 18 例。
 
 - 编号列表显示与键盘编辑：[workspace-docs-ordered-list.spec.ts](workspace-docs-ordered-list.spec.ts)；[catalog](catalog/workspace-docs-ordered-list.md)登记 `listKind="ordered"` 编号项在编辑视图、阅读视图、版本快照、聚焦视图与可写侧栏中的序号计算与可见展示、六类块容器中断与行内内容不中断、DONE/TODO 复选框并存、动态重排/插删表重算、旧版 `$insertNestedMegaListItem("ordered")` 兼容正文与不落库序号，以及块首 `1.` 加空格转换、七类免触发守卫、非行首/行首退格与光标落位（`BOT-44` S-04 `/save` 携带 `expectedBotWriteEpoch`）。`RN-05-01` 至 `RN-05-06`、`RN-05-09` 与 `RN-41-01`、`RN-41-02`、`RN-41-07` 至 `RN-41-09` 均在该文件，现为 12 例。
 

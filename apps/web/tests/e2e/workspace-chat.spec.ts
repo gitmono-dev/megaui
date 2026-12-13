@@ -1,7 +1,9 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
+import { checkComposerCommands } from "./helpers/quick-command-menu";
 import { mintSessionCookies } from "./helpers/session";
 import { e2eBaseURL } from "./helpers/base-url";
+import { lexicalDocumentWithText, stubWorkspace } from "./helpers/workspace-docs-roam-fixture";
 
 const AUTHOR = {
   id: "user_author",
@@ -319,7 +321,16 @@ async function stubChatApis(
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ data: [makeMessage("dm_msg_1", "DM hello")] }),
+        body: JSON.stringify({
+          data: [
+            makeMessage("dm_msg_1", "DM hello"),
+            {
+              ...makeMessage("dm_msg_2", "自己的消息"),
+              author: { ...AUTHOR, id: selfUserId, displayName: "Self" },
+              bodyJson: lexicalDocumentWithText("自己的消息"),
+            },
+          ],
+        }),
       });
       return;
     }
@@ -335,6 +346,30 @@ async function stubChatApis(
     getMessages: () => messages,
     getMembers: () => members,
   };
+}
+
+async function typography(locator: Locator) {
+  return locator.evaluate((element) => {
+    const { fontFamily, fontSize, fontWeight, lineHeight, color } = getComputedStyle(element);
+    return { fontFamily, fontSize, fontWeight, lineHeight, color };
+  });
+}
+
+async function expectActionsBelow(row: Locator, canEdit: boolean) {
+  const body = row.locator('[data-slot="chat-message-body"]');
+  const add = row.locator('[data-mega-control="chat-reaction"]');
+  const edit = row.locator('[data-mega-chat="message-edit"]');
+  await expect(add).toHaveCSS("opacity", "1");
+  await expect(edit).toHaveCount(canEdit ? 1 : 0);
+  const textBox = (await body.boundingBox())!;
+  const addBox = (await add.boundingBox())!;
+  expect(addBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height);
+  expect(Math.abs(addBox.x - textBox.x)).toBeLessThan(1);
+  if (canEdit) {
+    const editBox = (await edit.boundingBox())!;
+    expect(editBox.y).toBe(addBox.y);
+    expect(editBox.x - addBox.x - addBox.width).toBeCloseTo(4);
+  }
 }
 
 test.describe("workspace chat (WA-14)", () => {
@@ -357,6 +392,7 @@ test.describe("workspace chat (WA-14)", () => {
     await expect(page.locator('[data-mega-chat="message-row"]').filter({ hasText: "Root for thread" })).toBeVisible();
 
     const rootRow = page.locator('[data-mega-chat="message-row"]').filter({ hasText: "Root for thread" });
+    await expectActionsBelow(rootRow, false);
     await rootRow.locator('[data-mega-chat="thread-open"]').click();
     await expect(page.locator('[data-mega-chat="thread-panel"]')).toBeVisible();
     await page.locator('[data-mega-chat="thread-composer-input"]').fill("Thread reply body");
@@ -373,7 +409,12 @@ test.describe("workspace chat (WA-14)", () => {
 
     await page.locator('[data-slot="reactions-bar-add"] button').first().click();
     await page.locator('[data-slot="reactions-bar-add"]').getByRole("button", { name: "👍" }).click();
-    await expect(page.locator('[data-slot="reactions-bar"]').first()).toContainText("👍");
+    const bar = page.locator('[data-slot="reactions-bar"]').first();
+    await expect(bar).toContainText("👍");
+    const pill = bar.locator('button[aria-pressed="true"]');
+    await expect(pill.locator("use")).toHaveAttribute("href", "/twemoji/reactions.svg#e-1f44d");
+    await pill.click();
+    await expect(bar.locator("button[aria-pressed]")).toHaveCount(0);
 
     await context.close();
   });
@@ -423,16 +464,54 @@ test.describe("workspace chat (WA-14)", () => {
     await context.close();
   });
 
+  test("compact slash menu in channel and DM", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.context().addCookies(mintSessionCookies().cookies);
+    await stubChatApis(page);
+    for (const path of ["/en/workspace/channels/ch_main", "/zh-CN/workspace/dm/bob"]) {
+      await page.goto(path);
+      await checkComposerCommands(page.locator('[data-mega-chat="composer-input"]'));
+    }
+  });
+
   test("dm page resolves by username", async ({ browser }) => {
     const { cookies } = mintSessionCookies();
     const context = await browser.newContext({ baseURL: e2eBaseURL() });
     await context.addCookies(cookies);
     const page = await context.newPage();
-    await stubChatApis(page);
+    await stubChatApis(page, { selfUserId: await resolveSessionUserId(context) });
+    const doc = await context.newPage();
+    await stubWorkspace(doc, "doc_chat_styles");
+    await doc.goto("/en/workspace/docs/doc_chat_styles");
+    const copy = await typography(doc.locator('[data-mega-docs="comments-empty"]'));
+    const heading = await typography(doc.locator('[data-mega-docs="comments"] h2'));
+    const author = await typography(doc.locator('[data-mega-docs="byline"]').getByText("Roam Tester", { exact: true }));
+    await doc.close();
 
     await page.goto("/en/workspace/dm/bob");
     await expect(page.locator('[data-mega-chat="dm-title"]')).toContainText("Bob");
-    await expect(page.locator('[data-mega-chat="message-row"]')).toContainText("DM hello");
+    const row = page.locator('[data-mega-chat="message-row"][data-message-id="dm_msg_1"]');
+    await expect(row).toContainText("DM hello");
+    expect(await typography(page.locator('[data-mega-chat="dm-title"]'))).toEqual(heading);
+    expect(await typography(row.locator('[data-slot="chat-message-body"] p'))).toEqual(copy);
+    expect(await typography(row.locator("header strong"))).toEqual(author);
+    await expect(row.locator("header strong")).toHaveCSS("font-weight", "600");
+    await expectActionsBelow(row, false);
+    const own = page.locator('[data-mega-chat="message-row"][data-message-id="dm_msg_2"]');
+    expect(await typography(own.getByText("自己的消息", { exact: true }))).toEqual(copy);
+    await expectActionsBelow(own, true);
+    await own.locator('[data-mega-chat="message-edit"]').click();
+    await expect(own.locator('[data-mega-chat="message-edit-input"]')).toBeVisible();
+    await own.locator('[data-mega-chat="message-edit-cancel"]').click();
+    await row.hover();
+    const add = row.getByRole("button", { name: "Add reaction" });
+    await add.click();
+    const picker = page.locator('[data-mega-chat="reaction-picker"]');
+    await expect(picker.getByRole("button")).toHaveCount(40);
+    await expect.poll(() => picker.locator("use").first().evaluate((el) => (el as SVGUseElement).getBBox().width)).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(add).toBeFocused();
 
     await context.close();
   });

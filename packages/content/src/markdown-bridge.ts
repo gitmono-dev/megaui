@@ -20,6 +20,7 @@ interface SerializedNodeLike {
   blockId?: unknown
   listKind?: unknown
   language?: unknown
+  fenceLength?: unknown
   url?: unknown
   ref?: unknown
   blockRef?: unknown
@@ -166,7 +167,11 @@ function collectBlockMarkdownLines(node: SerializedNodeLike, depth: number, line
       if (child.type === 'linebreak') return '\n'
       return typeof child.text === 'string' ? child.text : ''
     }).join('')
-    lines.push(`${indent}\`\`\`${lang}\n${code}\n${indent}\`\`\``)
+    const width = node.fenceLength
+    let length = typeof width === 'number' && Number.isSafeInteger(width) && width >= 3 && width <= 128 ? width : 3
+    for (const match of code.matchAll(/^\s*(`{3,})\s*$/gm)) length = Math.max(length, match[1]!.length + 1)
+    const fence = '`'.repeat(length)
+    lines.push(`${indent}${fence}${lang}\n${code}\n${indent}${fence}`)
     return
   }
 
@@ -295,11 +300,14 @@ export function markdownToLexicalJson(markdown: string): string {
     const line = rawLines[index] ?? ''
     const trimmed = line.trim()
 
-    if (trimmed.startsWith('```')) {
-      const lang = trimmed.slice(3).trim()
+    const fence = /^`{3,}/.exec(trimmed)?.[0]
+    if (fence) {
+      const lang = trimmed.slice(fence.length).trim()
       const codeLines: string[] = []
       index += 1
-      while (index < rawLines.length && !(rawLines[index] ?? '').trim().startsWith('```')) {
+      while (index < rawLines.length) {
+        const candidate = (rawLines[index] ?? '').trim()
+        if (candidate.startsWith(fence) && /^`+$/.test(candidate)) break
         codeLines.push(rawLines[index] ?? '')
         index += 1
       }
@@ -314,6 +322,7 @@ export function markdownToLexicalJson(markdown: string): string {
         format: '',
         indent: 0,
         type: 'mega-code-block',
+        ...(fence.length > 3 ? { fenceLength: fence.length } : {}),
         version: 1,
         blockId: generateBlockId(),
         language: lang,

@@ -21,7 +21,6 @@ export type {
   SaveDocInput,
   UnlinkedItem,
   UnlinkedTargetKind,
-  UpdateDocMetaInput,
 } from "./types";
 export {
   MAX_DOC_BODY_BYTES,

@@ -323,7 +323,7 @@ export default function ChannelPage() {
             onEdit={(messageId, body, bodyJson) => editMutation.mutateAsync({ messageId, body, bodyJson })}
             onOpenThread={openThread}
             onReaction={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })}
-            reactionAddLabel="+"
+            reactionAddLabel={chat.list.addReaction}
             saveEditLabel={chat.list.saveEdit}
             selfUserId={selfUserId}
             threadRepliesLabel={(count) => chat.list.threadReplies.replace("{count}", String(count))}

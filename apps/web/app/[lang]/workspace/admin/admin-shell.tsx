@@ -9,11 +9,7 @@ import type { SupportedLocale } from "@megaui/i18n";
 import { useTranslation } from "@/hooks/use-translation";
 import styles from "./admin.module.css";
 
-interface NavItem {
-  key: keyof ReturnType<typeof useTranslation>["t"]["workspace"]["admin"]["nav"];
-  href: string;
-  exact?: boolean;
-}
+import { adminSections } from "./sections";
 
 export function AdminShell({
   locale,
@@ -27,18 +23,9 @@ export function AdminShell({
   const base = `/${locale}/workspace/admin`;
   const navLabels = t.workspace.admin.nav;
 
-  const items: readonly NavItem[] = [
-    { key: "overview", href: base, exact: true },
-    { key: "users", href: `${base}/users` },
-    { key: "issues", href: `${base}/issues` },
-    { key: "bots", href: `${base}/bots` },
-    { key: "codeAdmins", href: `${base}/code-admins` },
-    { key: "groups", href: `${base}/groups` },
-    { key: "notifications", href: `${base}/notifications` },
-    { key: "orion", href: `${base}/orion` },
-    { key: "pushQueue", href: `${base}/push-queue` },
-    { key: "codeReadme", href: `${base}/code-readme` },
-    { key: "audit", href: `${base}/audit` },
+  const items = [
+    { key: "overview" as const, href: base, exact: true },
+    ...adminSections.map(([key, path]) => ({ key, href: base + "/" + path, exact: false })),
   ];
 
   return (
@@ -57,6 +44,7 @@ export function AdminShell({
                 : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
+                  aria-current={active ? "page" : undefined}
                   className={styles.navTab}
                   data-active={active ? "true" : undefined}
                   href={item.href}

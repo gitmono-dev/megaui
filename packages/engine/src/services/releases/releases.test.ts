@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDatabaseClient } from "@megaui/database";
+import { createDatabaseClient, megaReleases } from "@megaui/database";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -101,6 +101,29 @@ describe.skipIf(!adminDatabaseUrl)("createReleasesService list/publish/assets (E
     }
   });
 
+  it("requires explicit binding for legacy drafts and preserves Markdown line breaks", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const releases = createReleasesService(client.db);
+      const actor = USERS.tianjing.id;
+      const input = { tag: "legacy", title: "Legacy", targetSha: "0000000" };
+      await expect(releases.createDraftRelease(input, actor)).rejects.toBeInstanceOf(MegaBadRequestError);
+      await client.db.insert(megaReleases).values({ id: "legacy", tag: input.tag, title: input.title, sha: input.targetSha, authorId: actor });
+      await expect(releases.publishRelease("legacy", actor)).rejects.toBeInstanceOf(MegaBadRequestError);
+      const sha = "f".repeat(40);
+      await expect(releases.bindDraftTarget("legacy", sha, null)).rejects.toBeInstanceOf(MegaUnauthorizedError);
+      const bound = await releases.bindDraftTarget("legacy", sha, actor);
+      expect(bound.targetSha).toBe(sha);
+      expect(bound.state).toBe("draft");
+      await expect(releases.bindDraftTarget("legacy", "e".repeat(40), actor)).rejects.toBeInstanceOf(MegaConflictError);
+      const markdown = "## Changes\n\n- Fix #22\n- Merge !123";
+      const draft = await releases.createDraftRelease({ tag: "md", title: "Markdown", targetSha: sha, notes: [markdown] }, actor);
+      expect(draft.notes[0]?.text).toBe(markdown);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("rejects duplicate tags with MegaConflictError, and rejects blank/missing required fields", async () => {
     const client = createDatabaseClient({ connectionString });
     try {
@@ -153,7 +176,10 @@ describe.skipIf(!adminDatabaseUrl)("createReleasesService list/publish/assets (E
         );
         expect(draft.state).toBe("draft");
 
-        const published = await releases.publishRelease(draft.id, USERS.tianjing.id);
+        const published = await releases.publishRelease(draft.id, USERS.eleanor.id);
+        expect(published.author.id).toBe(USERS.tianjing.id);
+        expect(published.publisher?.id).toBe(USERS.eleanor.id);
+        expect(published.createdAt).toBeDefined();
         expect(published.state).toBe("published");
         expect(published.publishedAt).toBeDefined();
 
@@ -401,6 +427,9 @@ describe.skipIf(!adminDatabaseUrl)("createReleasesService list/publish/assets (E
         const total = all.total;
         expect(total).toBeGreaterThanOrEqual(5);
 
+        const match = await releases.listReleases({ query: "PAGE 3", pagination: { limit: 1 } });
+        expect(match.items.map(release => release.title)).toEqual(["page 3"]);
+        expect(match.latestId).toBe(all.latestId);
         const page1 = await releases.listReleases({ pagination: { offset: 0, limit: 2 } });
         expect(page1.items).toHaveLength(2);
         expect(page1.offset).toBe(0);

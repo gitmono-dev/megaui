@@ -34,6 +34,7 @@ describe("nav-config (UI-05 AC1: rail nav items / active state / path-collapse p
     expect(activeNavId("/en/workspace", "/en/workspace")).toBe("home")
     expect(activeNavId("/en/workspace/code/project/mega", "/en/workspace")).toBe("code")
     // "codebook" is not a segment-boundary match for "code".
+    expect(activeNavId("/en/workspace/commits/abc", "/en/workspace")).toBe("code")
     expect(activeNavId("/en/workspace/codebook", "/en/workspace")).toBeUndefined()
     expect(activeNavId("/en/workspace/sessions/thread-1", "/en/workspace")).toBeUndefined()
   })

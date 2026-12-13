@@ -12,6 +12,8 @@ import "./settings";
 import "./credentials";
 import "./collab-token";
 import "./sessions";
+import "./account-security";
+import "./mail-settings";
 import "./home";
 import "./code";
 import "./site-settings";

@@ -309,7 +309,7 @@ test("template copies a nested subtree with fresh ids and the original stays unc
   expect(await read(page, original.id)).toBe(original.body);
 });
 
-test("JSON import previews a selection, remaps references and exports only the chosen draft", async ({
+test("JSON import previews a selection, remaps references and exports only the chosen document", async ({
   page,
 }) => {
   const name = unique(),
@@ -333,7 +333,7 @@ test("JSON import previews a selection, remaps references and exports only the c
     ),
   });
   await expect(transfer).toContainText(other);
-  await transfer.getByRole("button", { name: "Import as new drafts" }).click();
+  await transfer.getByRole("button", { name: "Import as new documents" }).click();
   await expect(transfer).toContainText("Pages imported · 2");
   const row = page.getByRole("row").filter({ hasText: name });
   await row.getByRole("checkbox").check();

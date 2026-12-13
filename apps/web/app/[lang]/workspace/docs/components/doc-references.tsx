@@ -126,18 +126,6 @@ function unlinkedTypeLabel(kind: DocUnlinkedRefItem["kind"], labels: DocReferenc
   }
 }
 
-const sectionStyle = {
-  marginBottom: MEGA_SPACING_TOKENS[8],
-  padding: `0 calc(${MEGA_SPACING_TOKENS[8]} * 4)`,
-} as const;
-
-const headingStyle = {
-  color: MEGA_TOKENS.text,
-  fontSize: "calc(var(--mega-density-font-size) + 1px)",
-  fontWeight: 700,
-  margin: `0 0 ${MEGA_SPACING_TOKENS[8]}`,
-} as const;
-
 const listStyle = {
   display: "grid",
   gap: MEGA_SPACING_TOKENS[5],
@@ -212,16 +200,16 @@ export function DocReferences({
 
   return (
     <>
-      <section data-mega-docs="linked-refs" style={sectionStyle}>
-        <h2 style={headingStyle}>{labels.title}</h2>
+      <section data-mega-docs="linked-refs" className={styles.references}>
+        <h2>{labels.title}</h2>
         {!!linked?.length && labels.filter && <div className={styles.bar}>
           <input type="search" aria-label={labels.filter} placeholder={labels.filter} value={filter} onChange={event=>setFilter(event.target.value)}/>
           <output>{matches.length} / {linked.length}</output>
           {filter && <button type="button" onClick={()=>setFilter("")}>{labels.clear}</button>}
         </div>}
-        {linkedPending ? <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{loadingLabel}</p> : null}
+        {linkedPending ? <p>{loadingLabel}</p> : null}
         {!linkedPending && linkedItems.length === 0 ? (
-          <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{labels.empty}</p>
+          <p>{labels.empty}</p>
         ) : null}
         {linkedItems.length > 0 ? (
           <ul style={listStyle}>
@@ -298,11 +286,11 @@ export function DocReferences({
         ) : null}
       </section>
 
-      <section data-mega-docs="unlinked-refs" style={sectionStyle}>
-        <h2 style={headingStyle}>{labels.unlinkedTitle}</h2>
-        {unlinkedPending ? <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{loadingLabel}</p> : null}
+      <section data-mega-docs="unlinked-refs" className={styles.references}>
+        <h2>{labels.unlinkedTitle}</h2>
+        {unlinkedPending ? <p>{loadingLabel}</p> : null}
         {!unlinkedPending && unlinkedItems.length === 0 ? (
-          <p style={{ color: MEGA_TOKENS.muted, margin: 0 }}>{labels.unlinkedEmpty}</p>
+          <p>{labels.unlinkedEmpty}</p>
         ) : null}
         {unlinkedItems.length > 0 ? (
           <ul style={listStyle}>

@@ -129,7 +129,7 @@ const body = JSON.stringify({ root: { type: "root", version: 1, children: [{ typ
 const doc: Doc = {
   id: "doc_test", title: "Synthetic doc", body, excerpt: "", author, collaborators: [], tags: [],
   linkedCLs: [], linkedIssues: [], versions: [{ id: "v1", version: 1, author, body, createdAt: "2026-01-01T00:00:00Z" }],
-  starred: false, preview: [], status: "draft", canEdit: true, viewCount: 0, commentCount: 0,
+  starred: false, preview: [], canEdit: true, viewCount: 0, commentCount: 0,
   createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
 };
 function docResponse(url: string) {

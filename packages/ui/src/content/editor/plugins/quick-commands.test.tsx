@@ -1052,7 +1052,7 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
     expect(dividerIndex >= 0 && labels[dividerIndex + 1] === "Code block").toBe(true);
   });
 
-  it("RN-04-02 inserts an empty language-less code block after the trigger and keeps the trigger block intact", async () => {
+  it("RN-04-02 reuses an empty trigger ID and keeps populated triggers intact", async () => {
     const rootJSON = (children: readonly object[]) => ({
       root: { children, direction: null, format: "", indent: 0, type: "root", version: 1 },
     });
@@ -1107,7 +1107,6 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
           }, { discrete: true }));
         },
         expected: (codeId: string) => rootJSON([
-          blockJSON("trigger00001", "text", []),
           codeBlockJSON(codeId),
           blockJSON("siblingB0001", "text", [textJSON("同级")]),
         ]),
@@ -1124,7 +1123,6 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
           }, { discrete: true }));
         },
         expected: (codeId: string) => rootJSON([
-          blockJSON("trigger00001", "text", []),
           codeBlockJSON(codeId),
         ]),
       },
@@ -1135,10 +1133,11 @@ describe("QuickCommandsPlugin (/ typeahead)", () => {
       item.seed(editor);
       await choose("Code block");
       const exported = editor.getEditorState().toJSON() as { root: { children: Array<{ blockId?: string; type?: string }> } };
-      const inserted = exported.root.children[1];
+      const inserted = exported.root.children.find((node) => node.type === "mega-code-block");
       const codeId = inserted?.blockId ?? "";
       expect(isBlockId(codeId)).toBe(true);
-      expect(item.existingIds.has(codeId)).toBe(false);
+      if (item.existingIds.has("child0000001")) expect(item.existingIds.has(codeId)).toBe(false);
+      else expect(codeId).toBe("trigger00001");
       expect(exported).toEqual(item.expected(codeId));
       let caretInNewCode = false;
       editor.getEditorState().read(() => {

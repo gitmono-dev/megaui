@@ -1,0 +1,82 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 22%, 320px);
+  gap: var(--mega-page-gutter);
+  padding: var(--mega-page-gutter);
+  color: var(--mega-text);
+  font-size: var(--mega-density-font-size);
+  line-height: 1.5;
+  align-items: start;
+}
+.primary, .aside, .aside section, .commit > *, .row > *, .author { min-width: 0; }
+.table, .intro {
+  border: 1px solid var(--mega-border);
+  border-radius: var(--mega-panel-radius);
+  overflow: hidden;
+}
+.primary, .entries, .page { container-type: inline-size; }
+.entries { list-style: none; margin: 0; padding: 0; }
+.row, .commit {
+  padding: 9px 14px;
+  align-items: center;
+  gap: 14px;
+  color: var(--mega-muted);
+  font-size: var(--mega-density-font-size);
+}
+.row { display: grid; grid-template-columns: minmax(0, 36%) minmax(0, 1fr) 8em; }
+.row + .row, .commit + .commit { border-top: 1px solid var(--mega-border); }
+.row a, .author, .commit, .commit code, .commit .historyLink, .layout h2, .aside h2 a, .links a, .directories a {
+  display: flex;
+  align-items: center;
+}
+.row a, .author, .commit .historyLink, .layout h2, .aside h2 a, .links a, .directories a { gap: 8px; }
+.row a, .aside h2 a, .directories a { color: var(--mega-text); text-decoration: none; }
+.row a:hover, .layout a:hover, .layout button:hover { color: var(--mega-accent); text-decoration: underline; }
+.row svg, .layout svg { flex: none; color: var(--mega-muted); }
+.row[data-kind="directory"] svg, .directories svg, .links svg { color: var(--mega-accent); }
+.row[data-kind="directory"] svg { fill: var(--mega-accent); stroke-width: 1.25; }
+.row a span, .message, .author strong { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.date { text-align: right; white-space: nowrap; color: var(--mega-muted); font-size: .94em; }
+.history { background: var(--mega-subtle); border-bottom: 1px solid var(--mega-border); max-height: 24rem; overflow-y: auto; }
+.history p, .table > p { margin: 10px 14px; }
+.commit { min-height: 46px; flex-wrap: wrap; gap: 8px 14px; }
+.commit .author { max-width: 32%; }
+.commit .message { flex: 1 1 8em; }
+.author strong, .commit > strong, .commit .historyLink { font-weight: 600; color: var(--mega-text); }
+.commit code { gap: 5px; font-family: var(--mega-font-mono); font-size: .93em; }
+.layout button { border: 0; background: none; padding: 0; cursor: pointer; font-size: inherit; }
+.commit a { color: inherit; text-decoration: none; }
+.commit .sha { color: var(--mega-accent); }
+.commit .historyLink { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.layout h2 { margin: 0; font-size: 1.08em; font-weight: 600; }
+.aside section { padding-block: 16px; }
+.aside section:first-child { padding-top: 8px; }
+.aside section + section { border-top: 1px solid var(--mega-border); }
+.aside section > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; }
+.aside section > div, .aside p, .intro p, .directories span { color: var(--mega-muted); }
+.aside section > div > span:last-child { flex: none; font-size: .93em; }
+.aside h2 span { border-radius: 1em; padding: 1px 7px; font-size: .82em; background: var(--mega-active-bg); }
+.aside p, .aside button { margin: 10px 0 0; }
+.aside section > div > a, .aside button, .links a, .intro p a { color: var(--mega-accent); text-decoration: none; overflow-wrap: anywhere; }
+.intro { margin-top: 18px; }
+.intro > h2 { padding: 12px 16px; border-bottom: 1px solid var(--mega-border); }
+.intro > p { margin: 16px; }
+.markdown { padding: 16px; overflow: auto; overflow-wrap: anywhere; }
+.directories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px 20px; margin: 16px; }
+.directories strong { font-weight: 600; }
+.links { border-top: 1px solid var(--mega-border); padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px 24px; }
+@container (max-width: 620px) {
+  .row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+  .row .date { grid-area: 1 / 2; }
+  .row .message:not(:empty) { grid-column: 1 / -1; padding-left: 24px; font-size: .93em; }
+  .commit .message { order: 1; flex: 1 1 58%; }
+  .commit .author { max-width: 52%; }
+  .commit .historyLink { margin-left: auto; }
+  .commit { gap: 6px 10px; }
+  .commit .date { order: 2; }
+}
+@container (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 18px; }
+  .aside section, .aside section:first-child { border-top: 1px solid var(--mega-border); padding: 12px 0; }
+}

@@ -53,6 +53,7 @@ export type SerializedMegaCodeBlockNode = Spread<
   {
     blockId: string
     language: string
+    fenceLength?: number
   },
   SerializedCodeNode
 >
@@ -366,6 +367,7 @@ export class MegaBlockNode extends ElementNode {
 export class MegaCodeBlockNode extends CodeNode {
   declare ['constructor']: KlassConstructor<typeof MegaCodeBlockNode>
   __blockId: string
+  __fenceLength = 3
 
   static getType(): string {
     return 'mega-code-block'
@@ -383,10 +385,16 @@ export class MegaCodeBlockNode extends CodeNode {
   afterCloneFrom(prevNode: this): void {
     super.afterCloneFrom(prevNode)
     this.__blockId = prevNode.__blockId
+    this.__fenceLength = prevNode.__fenceLength
+  }
+
+  setFenceLength(length: number): this {
+    this.getWritable().__fenceLength = Number.isSafeInteger(length) && length >= 3 && length <= 128 ? length : 3
+    return this
   }
 
   static importJSON(serialized: SerializedMegaCodeBlockNode): MegaCodeBlockNode {
-    const node = $createMegaCodeBlock(serialized.blockId, serialized.language)
+    const node = $createMegaCodeBlock(serialized.blockId, serialized.language).setFenceLength(serialized.fenceLength ?? 3)
     node.updateFromJSON(serialized)
     return node
   }
@@ -396,6 +404,7 @@ export class MegaCodeBlockNode extends CodeNode {
       ...super.exportJSON(),
       blockId: this.__blockId,
       language: this.getLanguage() ?? '',
+      ...(this.getLatest().__fenceLength > 3 ? { fenceLength: this.getLatest().__fenceLength } : {}),
       type: 'mega-code-block',
       version: 1,
     }

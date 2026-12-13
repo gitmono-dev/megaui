@@ -6,7 +6,7 @@ const e2eOrigin = new URL(process.env.E2E_BASE_URL?.trim() || "http://127.0.0.1:
 const csrfHeaders = { Origin: e2eOrigin };
 
 for (const locale of ["en", "zh-CN"] as const) {
-  test(`${locale}: sidebar edits share live collaboration, autosave and publication`, async ({ page, context }) => {
+  test(`${locale}: sidebar edits share live collaboration, autosave and version history`, async ({ page, context }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await context.addCookies(mintSessionCookies().cookies);
@@ -49,9 +49,8 @@ for (const locale of ["en", "zh-CN"] as const) {
       await expect(side.getByText('Visible child', { exact: true })).toBeVisible();
       await expect(main).toContainText('Visible child');
       await expect(observer).toContainText('Visible child');
-      // Publish immediately: the owner must flush the sidebar's latest edit.
-      await page.getByRole('button', { name: locale === 'en' ? 'Publish' : '发布', exact: true }).click();
-      await expect(page.getByRole('button', { name: locale === 'en' ? 'Return to draft' : '撤回为草稿', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: locale === 'en' ? 'Save version' : '保存版本', exact: true }).click();
+      await expect.poll(async () => (await (await page.request.get(`/api/mega/docs/${doc.id}`)).json()).data.versions.length).toBe(2);
       const { data: saved } = await (await page.request.get(`/api/mega/docs/${doc.id}`)).json();
       expect(saved.body).toContain('Keep this sibling');
       expect(saved.versions[0].body).toContain('Visible child');

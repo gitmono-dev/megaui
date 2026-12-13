@@ -16,10 +16,7 @@ export interface RoamContentViewProps {
   readonly workspaceBase?: string;
 }
 
-/**
- * Renders rich Roam Lexical JSON with identical Doc typography (`14px / 22px`) when present,
- * falling back cleanly to MarkdownContent (also styled identically to Doc).
- */
+/** Both rich text and Markdown use Doc typography by default and inherit the discussion scale in chat. */
 export function RoamContentView({ text, bodyJson, workspaceBase }: RoamContentViewProps) {
   const { locale } = useTranslation();
   const base = workspaceBase ?? `/${locale}/workspace`;

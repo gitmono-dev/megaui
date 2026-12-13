@@ -119,7 +119,6 @@ export async function stubWorkspace(
     ],
     starred: false,
     preview: [],
-    status: "draft",
     viewCount: 0,
     commentCount: 0,
     createdAt: "2026-09-19T00:00:00.000Z",

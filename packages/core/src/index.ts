@@ -1,4 +1,5 @@
 export * from './types'
+export * from './chat-preview'
 export * from './block-id'
 export * from './cl-reference'
 export * from './refs'

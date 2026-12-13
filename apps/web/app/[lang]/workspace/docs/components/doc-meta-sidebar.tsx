@@ -24,6 +24,7 @@ export interface DocMetaSidebarLabels {
   tags: string;
   versionAriaLabel: string;
   versionLine: string;
+  savedVersion: string;
   versionsTitle: string;
 }
 
@@ -59,18 +60,20 @@ function Divider() {
 }
 
 function interpolateVersionLine(
-  template: string,
+  labels: DocMetaSidebarLabels,
   version: { createdAt: string; summary?: string; version: number },
   locale: string,
   now: string,
 ) {
-  return template.split(/(\{version\}|\{time\}|\{summary\})/u).map((token, index) => {
+  return labels.versionLine.split(/(\{version\}|\{time\}|\{summary\})/u).map((token, index) => {
     if (token === "{version}") return <span key={index}>v{version.version}</span>;
     if (token === "{time}") return <RelativeTime key={index} locale={locale} now={now} value={version.createdAt} />;
     if (token === "{summary}") {
       return (
         <span key={index} style={{ color: MEGA_TOKENS.text }}>
-          {version.summary ?? "—"}
+          {version.summary === "Published document" || version.summary === "Saved version"
+            ? labels.savedVersion
+            : version.summary ?? "—"}
         </span>
       );
     }
@@ -268,7 +271,7 @@ export function DocMetaSidebar({
                       textDecoration: "none",
                     }}
                   >
-                    <div>{interpolateVersionLine(labels.versionLine, version, locale, now)}</div>
+                    <div>{interpolateVersionLine(labels, version, locale, now)}</div>
                     {version.botAttribution ? (
                       <div
                         data-mega-docs="version-bot-attribution"

@@ -73,14 +73,15 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     await page.goto(`/en/workspace/docs/${docId}`);
     const editable = page.locator('[data-mega-docs="editor"] [contenteditable="true"]').first();
     const menuStyle = (menu: ReturnType<typeof page.locator>) => menu.evaluate((element) => {
-      const style = getComputedStyle(element);
-      const action = element.querySelector('[data-mega-content="block-context-action"], [data-mega-content="quick-command-option"]');
+      const surface = element.closest('[data-mega-content="quick-command-panel"]') ?? element;
+      const style = getComputedStyle(surface);
+      const action = element.querySelector('[data-mega-content="block-context-action"], :scope > li');
       if (!action) throw new Error("Missing menu action");
       const row = getComputedStyle(action);
       return {
         background: style.backgroundColor, border: style.border, radius: style.borderRadius,
         shadow: style.boxShadow, font: style.font, padding: style.padding,
-        width: element.getBoundingClientRect().width,
+        width: surface.getBoundingClientRect().width,
         rowFont: row.font, rowHeight: row.minHeight, rowPadding: row.padding,
       };
     });
@@ -110,7 +111,28 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     expect(shortcuts.slice(0, 6)).toEqual(["⌘↵", "2 × 2", "↥", "[[", "((", "#"]);
 
     await quickCommands.getByRole("option", { name: "Page reference" }).click();
-    await expect(page.locator('[data-mega-content="wikilink-menu"]')).toBeVisible();
+    const pages = page.locator('[data-mega-content="wikilink-menu"]');
+    await expect(pages.getByRole("option").first()).toBeVisible();
+    expect(await menuStyle(pages)).toEqual(contextStyle);
+    await expect(pages.locator('[aria-selected="true"]')).toHaveCSS("background-color", highlight);
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("((");
+    const blocks = page.locator('[data-mega-content="block-ref-menu"]');
+    await expect(blocks.getByText("No matching blocks")).toBeVisible();
+    expect(await menuStyle(blocks)).toEqual(contextStyle);
+    await page.keyboard.type("reference");
+    await expect(blocks.getByText("Referenced block")).toBeVisible();
+    expect(await menuStyle(blocks)).toEqual(contextStyle);
+    await expect(blocks.locator('[aria-selected="true"]')).toHaveCSS("background-color", highlight);
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("{{");
+    const embeds = page.locator('[data-mega-content="embed-menu"]');
+    await expect(embeds.locator('[data-mega-content="embed-empty"]')).toBeVisible();
+    expect(await menuStyle(embeds)).toEqual(contextStyle);
   });
 
   test("RN-03-08 slash headings and quote keep the block id in en and zh-CN", async ({ page }) => {
@@ -910,7 +932,7 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
     }, { timeout: 15_000 }).toBe(true);
   });
 
-  test("RN-04-08 code block follows the trigger block and receives the caret in en and zh-CN", async ({ page }) => {
+  test("RN-04-08 code block replaces an empty trigger and receives the caret in en and zh-CN", async ({ page }) => {
     for (const [lang, name] of [["en", "Code block"], ["zh-CN", "代码块"]] as const) {
       const docId = `doc_rn04_label_${lang}`;
       await stubWorkspace(page, docId);
@@ -924,8 +946,8 @@ test.describe("workspace docs writable outliner (FIX-RO-02 through FIX-RO-07)", 
       const order = await editor.locator('[data-mega-block][data-block-id], [data-mega-leaf-block="code"]').evaluateAll((elements) =>
         elements.map((element) => (element.getAttribute("data-mega-leaf-block") === "code" ? "code" : element.getAttribute("data-block-id"))),
       );
-      expect(order[0]).toBe(blockId);
-      expect(order[1]).toBe("code");
+      expect(order).toEqual(["code"]);
+      expect(order).not.toContain(blockId);
       const code = editor.locator('[data-mega-leaf-block="code"]').first();
       await expect.poll(() => code.evaluate((element) => {
         const selection = document.getSelection();

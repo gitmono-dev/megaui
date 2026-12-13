@@ -37,6 +37,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { getContentPresetConfig, type ContentPreset } from "./preset";
 import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-structure";
+import { CodeSurfacePlugin } from "./plugins/code-surface";
 import { $megaCodeBlockFromNode, CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
 import { OutlinePastePlugin } from "./plugins/outline-paste";
@@ -473,6 +474,7 @@ export function MegaContentEditor({
         {config.features.tableBlocks ? <TablePlugin hasCellMerge={false} /> : null}
         <MegaBlockSplitMode legacy={preset === "comment" || preset === "chat"} orderedListInput={preset === "document"} protectCodeSpace={preset === "document"}>
         {config.features.blockStructure && !readOnly ? <BlockStructurePlugin allowNesting={config.features.nestedBlocks} registerInvariants={preset === "document"} /> : null}
+        <CodeSurfacePlugin />
         {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
         {preset === "document" && !readOnly ? <OutlinePastePlugin /> : null}
         {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}

@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MegaBadRequestError, MegaForbiddenError, MegaNotFoundError, MegaUpstreamUnknownError } from "@megaui/engine";
 
 const gate = vi.hoisted(() => ({ refuse: null as Error | null }));
+vi.mock("@/lib/system-admin/gate", () => ({
+  requireSystemAdmin: async () => ({ kind: "feishu", userId: "admin-1", sessionId: "s-1" }),
+}));
 vi.mock("@/lib/adapter/mega2/code-gate", () => ({
-  requireSystemCodeAdmin: async () => {
+  requireCodeAdminAccess: async () => {
     if (gate.refuse) throw gate.refuse;
-    return { systemActor: { kind: "feishu", userId: "admin-1", sessionId: "s-1" }, subject: "fs_admin-1" };
   },
 }));
 vi.mock("@/lib/auth", () => ({ getAuth: () => { throw new Error("not used"); } }));

@@ -1,26 +1,44 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ChatMessage as ChatMessageModel, Reaction } from "@megaui/core";
-import { BotAttributionBadge, ChatMessage } from "@megaui/ui/composites";
+import { BotAttributionBadge, ChatMessage, ReactionsBar } from "@megaui/ui/composites";
 import { useFixedRowVirtualizer } from "@megaui/ui/file-tree";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
-import { messagePlainText } from "./message-body";
+import { useTranslation } from "@/hooks/use-translation";
+import { messagePlainText, messageTime } from "./message-body";
 import { RoamComposer, type RoamComposerPayload } from "@/components/roam-composer";
 import { RoamContentView } from "@/components/roam-content-view";
 
 const ROW_HEIGHT = 96;
 const VIRTUALIZE_THRESHOLD = 60;
-const REACTION_EMOJIS = ["👍", "🎉", "🚀", "❤️"] as const;
+const REACTION_EMOJIS = [
+  "👍", "🎉", "🚀", "❤️", "😂", "🔥", "👀", "✅",
+  "👏", "🙌", "🙏", "💯", "💪", "🤝", "👌", "👎",
+  "😀", "🥰", "😎", "🤔", "😮", "😅", "😭", "😢",
+  "🤣", "🥳", "🤩", "😆", "😬", "😡", "🫡", "👋",
+  "💡", "✨", "⭐", "💜", "💙", "☕", "🍻", "🎯",
+];
 
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return iso;
-  }
+const REACTION_ICONS = new Map(REACTION_EMOJIS.map((emoji) => {
+  const glyph = emoji.replace(/\uFE0F/g, "");
+  return [glyph, Array.from(glyph, (char) => char.codePointAt(0)!.toString(16)).join("-")];
+}));
+
+function renderReaction(emoji: string) {
+  const id = REACTION_ICONS.get(emoji.replace(/\uFE0F/g, ""));
+  if (!id) return emoji;
+  return (
+    <>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 36 36">
+        <use href={`/twemoji/reactions.svg#e-${id}`} />
+      </svg>
+      <span className="sr-only">{emoji}</span>
+    </>
+  );
 }
 
 export function MessageList({
@@ -58,12 +76,15 @@ export function MessageList({
   threadRepliesLabel: (count: number) => string;
   threadRoots?: ReadonlyMap<string, number>;
 }) {
+  const { locale } = useTranslation();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [draftJson, setDraftJson] = useState<string | undefined>(undefined);
-  const virtualize = messages.length >= VIRTUALIZE_THRESHOLD && !messages.some(message => messagePlainText(message).includes("\n"));
+  const virtualize = messages.length >= VIRTUALIZE_THRESHOLD && !messages.some((message) =>
+    /\n|!\[/.test(messagePlainText(message)) || message.bodyJson?.includes('"mega-image"'),
+  );
 
   const virtualizer = useFixedRowVirtualizer({
     count: virtualize ? messages.length : 0,
@@ -107,6 +128,7 @@ export function MessageList({
     );
     const replyCount = threadRoots?.get(message.id) ?? 0;
     const reactions = {
+      renderEmoji: renderReaction,
       reactions: message.reactions as Reaction[],
       onReactionToggle: (reaction: Reaction) => onReaction(message.id, reaction.emoji),
       addAction: {
@@ -172,42 +194,39 @@ export function MessageList({
     }
 
     return (
-      <div data-mega-chat="message-row" data-message-id={message.id} style={{ minHeight: ROW_HEIGHT }}>
-        {canEdit ? (
-          <button
-            data-mega-chat="message-edit"
-            onClick={() => {
-              setEditingId(message.id);
-              setDraft(messagePlainText(message));
-              setDraftJson(message.bodyJson);
-            }}
-            style={{ background: "none", border: "none", color: MEGA_TOKENS.muted, cursor: "pointer", padding: 0 }}
-            type="button"
-          >
-            {editLabel}
-          </button>
-        ) : null}
+      <div data-mega-chat="message-row" data-message-id={message.id}>
         <ChatMessage
           after={
-            replyCount > 0 && onOpenThread ? (
-              <button
-                data-mega-chat="thread-open"
-                onClick={() => onOpenThread(message.id)}
-                style={{ background: "none", border: "none", color: MEGA_TOKENS.accent, cursor: "pointer", padding: 0 }}
-                type="button"
-              >
-                {threadRepliesLabel(replyCount)}
-              </button>
-            ) : onOpenThread ? (
-              <button
-                data-mega-chat="thread-open"
-                onClick={() => onOpenThread(message.id)}
-                style={{ background: "none", border: "none", color: MEGA_TOKENS.muted, cursor: "pointer", padding: 0 }}
-                type="button"
-              >
-                {threadRepliesLabel(0)}
-              </button>
-            ) : undefined
+            <div data-mega-chat="message-actions">
+              <ReactionsBar {...reactions} />
+              {canEdit ? (
+                <button
+                  aria-label={editLabel}
+                  title={editLabel}
+                  data-mega-control="chat-edit"
+                  data-mega-chat="message-edit"
+                  onClick={() => {
+                    setEditingId(message.id);
+                    setDraft(messagePlainText(message));
+                    setDraftJson(message.bodyJson);
+                  }}
+                  type="button"
+                >
+                  <Pencil aria-hidden="true" size={15} />
+                </button>
+              ) : null}
+              {onOpenThread ? (
+                <button
+                  data-mega-control="chat-thread"
+                  data-mega-chat="thread-open"
+                  onClick={() => onOpenThread(message.id)}
+                  style={{ color: replyCount > 0 ? MEGA_TOKENS.accent : MEGA_TOKENS.muted }}
+                  type="button"
+                >
+                  {threadRepliesLabel(replyCount)}
+                </button>
+              ) : null}
+            </div>
           }
           attribution={
             message.botAttribution ? (
@@ -231,8 +250,7 @@ export function MessageList({
           editedLabel={message.editedAt ? editedLabel : undefined}
           grouped={grouped}
           id={message.id}
-          reactions={reactions}
-          timestampLabel={formatTime(message.createdAt)}
+          timestampLabel={messageTime(message.createdAt, locale)}
         />
       </div>
     );

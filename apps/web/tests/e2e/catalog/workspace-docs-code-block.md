@@ -17,8 +17,11 @@ Code blocks and dividers follow their parent block when it is folded, in both th
 | S-07 | Code-block literal preservation on save | RN-26-03 |
 | S-08 | Space in or across code contexts stays literal | RN-26-13 |
 | S-09 | Typeahead menus and search requests suppressed inside code blocks | RN-36-05 |
+| S-10 | Code menu, fenced input, highlighting, folding and source persistence | RN-04-12, RN-04-13 |
 
 ## Assertions
+
+- An empty trigger becomes a single numbered code leaf. Pasting Go, folding it and selecting a language preserves the source, including a trailing blank line. Inline code stays in its own text block. A typed Rust fence and a Go command create separate language-specific leaves.
 
 - Hovering the parent bullet shows the fold button when the only child block is a code block or a divider. A parent whose own text contains inline code and has no child block does not get a button. The code block element has no `data-block-id`.
 - Folding hides the code block or divider and leaves the parent's inline code visible. Expanding restores the leaf, and the code text is unchanged.

@@ -403,18 +403,6 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
   if (segments[0] === "docs" && segments[2] === "view" && segments.length === 3) {
     return domain.docs.registerDocView(segmentText(segments[1]), actorUserId);
   }
-  if (segments[0] === "docs" && segments.length === 3 && (segments[2] === "publish" || segments[2] === "unpublish")) {
-    return domain.docs.updateDocMeta(segmentText(segments[1]), {
-      status: segments[2] === "publish" ? "published" : "draft",
-    }, actorUserId);
-  }
-  if (segments[0] === "docs" && segments[2] === "meta" && segments.length === 3) {
-    const input = z.object({
-      tagIds: z.array(z.string().trim().min(1)).optional(),
-      status: z.enum(["draft", "published"]).optional(),
-    }).parse(body);
-    return domain.docs.updateDocMeta(segmentText(segments[1]), input, actorUserId);
-  }
   if (segments[0] === "docs" && segments[2] === "delete" && segments.length === 3) {
     const docId = segmentText(segments[1]);
     const result = await domain.docs.deleteDoc(docId, actorUserId);

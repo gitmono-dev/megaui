@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { megaGet, megaQueryKeys } from "@megaui/ui/query";
 import { useBrowserNotificationState } from "@/hooks/use-browser-notification-state";
 import { claimNotifiedIds, getBrowserNotificationState, showBrowserNotification } from "@/lib/inbox-browser-notifications";
-import { hrefFor, type NotificationPage } from "@/lib/inbox-notifications";
+import { hrefFor, inboxSummary, type NotificationPage } from "@/lib/inbox-notifications";
 
 type Options = {
   enabled: boolean;
@@ -12,7 +12,7 @@ type Options = {
   siteName: string;
   workspaceBase: string;
   kindTitles: Record<string, string>;
-  labels: { inboxTitle: string; fallbackKind: string; batchBody: string };
+  labels: { inboxTitle: string; fallbackKind: string; batchBody: string; image?: string };
   onNavigate: (href: string) => void;
 };
 
@@ -98,12 +98,12 @@ export function useInboxBrowserNotifications(options: Options) {
       const { siteName, workspaceBase, kindTitles, labels, onNavigate } = current.current;
       if (items.length > 3) {
         showBrowserNotification(`${siteName} · ${labels.inboxTitle}`, {
-          body: labels.batchBody.replace("{count}", () => String(items.length)).replace("{summary}", () => items[0]!.summary),
+          body: labels.batchBody.replace("{count}", () => String(items.length)).replace("{summary}", () => inboxSummary(items[0]!, labels.image)),
           tag: "megaui-inbox-batch",
         }, () => onNavigate(`${workspaceBase}/inbox`));
       } else {
         for (const item of items) showBrowserNotification(`${siteName} · ${kindTitles[item.kind] ?? labels.fallbackKind}`, {
-          body: item.summary, tag: `megaui-inbox-${item.id}`,
+          body: inboxSummary(item, labels.image), tag: `megaui-inbox-${item.id}`,
         }, () => onNavigate(hrefFor(item, workspaceBase)));
       }
     })();

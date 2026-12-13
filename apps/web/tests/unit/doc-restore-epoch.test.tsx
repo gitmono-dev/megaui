@@ -127,7 +127,6 @@ function makeDoc(botWriteEpoch: number): Doc {
     ],
     starred: false,
     preview: [],
-    status: "draft",
     canEdit: true,
     viewCount: 0,
     commentCount: 0,
@@ -205,7 +204,7 @@ describe("BOT-44 DocDetailPage version restore expectedBotWriteEpoch & 409 refre
 
     const restoreBtn = container!.querySelector<HTMLButtonElement>('[data-mega-docs="restore"]');
     expect(restoreBtn).not.toBeNull();
-    for (const action of ["rename-entry", "rename-form", "delete-entry", "publication"]) {
+    for (const action of ["rename-entry", "rename-form", "delete-entry", "publication", "save-version"]) {
       expect(container!.querySelector(`[data-mega-docs="${action}"]`)).toBeNull();
     }
     expect(docGetCalls).toBe(1);

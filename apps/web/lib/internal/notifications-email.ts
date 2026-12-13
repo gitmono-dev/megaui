@@ -6,6 +6,8 @@
 
 import { randomUUID } from "node:crypto";
 
+import { readMailOverride } from "../mail-settings";
+import { resolveAuthMailRuntime } from "../email-runtime";
 import { resolveAuthMode } from "@megaui/core";
 import {
   createEmailSender,
@@ -53,11 +55,8 @@ export type ProductEmailSender = (
 ) => Promise<{ ok: true } | { ok: false; message?: string }>;
 
 function createProductionSender(): ProductEmailSender {
-  const sender = createEmailSender({
-    defaultFrom: process.env.EMAIL_DEFAULT_FROM?.trim() || "noreply@example.com",
-    provider: { kind: (process.env.EMAIL_PROVIDER?.trim() || "test") as "test" },
-  });
   return async (args) => {
+    const sender = createEmailSender((await readMailOverride()) ?? resolveAuthMailRuntime());
     const result = await sender.sendEmail({
       to: args.to,
       subject: args.template.subject,

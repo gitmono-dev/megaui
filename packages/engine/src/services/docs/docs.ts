@@ -2,8 +2,6 @@
 // megaui:libs/mega/services/repos/docs-repo.ts@0ff3a9d
 //
 // Diff vs upstream (GC-03, registered on the EG-03 task card):
-// - Publication is an atomic status transition plus a version snapshot;
-//   legacy adopted records read as published. Permissions remain unchanged.
 // - No `MEGA_DOCS_DATA_BACKEND` mock/database switch or `store.ts` fixture
 //   backend (DEBT-04) — this is the only (drizzle PG) implementation.
 // - Repo layer is drizzle Postgres, not sqlite/d1 — single dialect
@@ -36,7 +34,6 @@ import {
   megaDocCollaborators,
   megaDocs,
   megaDocStars,
-  megaDocStatus,
   megaDocVersions,
   type Database,
 } from "@megaui/database";
@@ -62,7 +59,7 @@ import { addDocComment, countDocComments, listDocComments } from "./comments";
 import { copyIds, copyOutline, type ArchivePage, type CopyMap } from "@megaui/core";
 import { documentMentions } from "./mentions";
 import { replaceLinksForSourceOnTx, type LinksRepo } from "./links";
-import type { CreateDocInput, SaveDocInput, UpdateDocMetaInput } from "./types";
+import type { CreateDocInput, SaveDocInput } from "./types";
 import { extractBlockInlineTexts, unlinkDeletedDocReferences } from "./unlink-references";
 import { validateDocBodyJson, validateDocSummary, validateDocTitle } from "./validation";
 
@@ -103,12 +100,6 @@ function isPgUniqueViolation(error: unknown): boolean {
         : undefined;
   }
   return false;
-}
-
-function statusFromRow(status: string): Doc["status"] {
-  if (status === megaDocStatus.PUBLISHED || status === "adopted") return "published";
-  if (status === megaDocStatus.DRAFT) return "draft";
-  return undefined;
 }
 
 export function createDocsService(
@@ -314,7 +305,6 @@ export function createDocsService(
       versions,
       starred,
       preview: [],
-      status: statusFromRow(row.status),
       canEdit: dbOrTx === database ? (await acl.canWrite(id, actorUserId)).allow : true,
       canDelete: dbOrTx === database ? (await acl.canManage(id, actorUserId)).allow : true,
       viewCount: row.viewCount,
@@ -387,7 +377,6 @@ export function createDocsService(
         excerpt,
         authorId: author,
         actorBotId: resolvedActorBotId,
-        status: megaDocStatus.DRAFT,
         viewCount: 0,
         createdAt: now,
         updatedAt: now,
@@ -460,7 +449,6 @@ export function createDocsService(
     id: string,
     input: SaveDocInput,
     actorUserId: string | null | undefined,
-    publicationStatus?: NonNullable<Doc["status"]>,
   ): Promise<Doc> {
     await acl.assert(id, actorUserId, "write");
     if (input.title !== undefined) validateDocTitle(input.title);
@@ -506,7 +494,6 @@ export function createDocsService(
         const [lockedDoc] = await tx
           .select({
             id: megaDocs.id,
-            status: megaDocs.status,
             botWriteEpoch: megaDocs.botWriteEpoch,
             bodyRevision: megaDocs.bodyRevision,
           })
@@ -521,7 +508,6 @@ export function createDocsService(
           updatedAt: Date;
           title?: string;
           excerpt?: string;
-          status?: string;
           botWriteEpoch?: number;
           bodyRevision?: number;
           actorBotId?: string | null;
@@ -563,14 +549,11 @@ export function createDocsService(
           }
         }
 
-        // Duplicate publication requests are idempotent under the same row lock.
-        let summary = publicationStatus === "published" && statusFromRow(lockedDoc.status) !== "published"
-          ? "Published document" : input.summary;
+        let summary = input.summary;
         if (bodyChanged && isBotWrite) {
           // Bot body edits ALWAYS record a version snapshot with actorBotId.
           summary = summary !== undefined && summary.trim().length > 0 ? summary : "Updated by bot";
         }
-        if (publicationStatus !== undefined) docUpdateSet.status = publicationStatus;
         if (nextTitle !== undefined) docUpdateSet.title = nextTitle;
         if (nextExcerpt !== undefined) docUpdateSet.excerpt = nextExcerpt;
         await tx
@@ -681,16 +664,6 @@ export function createDocsService(
   /** Rename is a title-only save; the `(doc_id)` title-unique index enforces conflicts. */
   async function renameDoc(id: string, title: string, actorUserId: string | null | undefined): Promise<Doc> {
     return saveDoc(id, { title }, actorUserId);
-  }
-
-  async function updateDocMeta(
-    id: string,
-    input: UpdateDocMetaInput,
-    actorUserId: string | null | undefined,
-  ): Promise<Doc> {
-    await acl.assert(id, actorUserId, "write");
-    if (input.status === undefined) return loadDoc(id, actorUserId);
-    return saveDoc(id, {}, actorUserId, input.status);
   }
 
   /**
@@ -1145,7 +1118,6 @@ export function createDocsService(
     createEmptyDoc,
     saveDoc,
     renameDoc,
-    updateDocMeta,
     toggleDocStar,
     deleteDoc,
     registerDocView,

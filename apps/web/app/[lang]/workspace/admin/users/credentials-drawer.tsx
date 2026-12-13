@@ -25,6 +25,7 @@ interface AdminSshKey {
 }
 
 interface Credentials {
+  readonly personal?: boolean;
   readonly principal: string;
   readonly tokens: readonly AdminToken[];
   readonly sshKeys: readonly AdminSshKey[];
@@ -144,7 +145,7 @@ export function CredentialsDrawer({
               ))}
             </ul>
           )}
-          <div className={styles.rowActions}>
+          {!credentials.personal && <div className={styles.rowActions}>
             {confirmAll ? (
               <>
                 <span>{labels.credentialsRevokeAllConfirm.replace("{name}", user.name)}</span>
@@ -164,7 +165,7 @@ export function CredentialsDrawer({
                 {labels.credentialsRevokeAll}
               </button>
             )}
-          </div>
+          </div>}
         </>
       ) : null}
     </section>

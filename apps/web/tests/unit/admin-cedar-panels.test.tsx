@@ -227,7 +227,7 @@ describe("UsersPanel", () => {
       }
       throw new Error(`unexpected ${method} ${path}`);
     };
-    await render(createElement(UsersPanel, { locale: "en" }));
+    await render(createElement(UsersPanel, { locale: "en", viewerId: "admin", canAdmin: true }));
     expect(requests[0]!.query).toBe("?limit=50");
     expect(el('tr[data-user-id="u-1"] [data-mega-admin="principal"]').textContent).toBe("fs_u-1");
     expect(el('tr[data-user-id="u-1"]').textContent).toContain("Feishu");

@@ -31,7 +31,7 @@ export interface DocToolbarProps {
   editHref: string;
   isStarred: boolean;
   labels: DocToolbarLabels;
-  publication?: { label: string; busy: boolean; disabled: boolean; onClick(): void };
+  saveVersion?: { label: string; busy: boolean; disabled: boolean; onClick(): void };
   onDelete?(): void;
   onRename?(title: string): Promise<void>;
   onShare(): void;
@@ -75,7 +75,7 @@ export function DocToolbar({
   labels,
   onDelete,
   onRename,
-  publication,
+  saveVersion,
   onShare,
   onStar,
   onExport,
@@ -214,17 +214,16 @@ export function DocToolbar({
         <DocsIcon color={isStarred ? MEGA_TOKENS.warning : MEGA_TOKENS.muted} name="star" size={13} />
       </button>
 
-      {publication ? (
+      {saveVersion ? (
         <button
-          data-mega-docs="publication"
-          aria-busy={publication.busy}
-          disabled={publication.disabled}
-          onClick={publication.onClick}
-          style={{ ...chipStyle, background: MEGA_TOKENS.accent, color: "white", opacity: publication.disabled ? 0.6 : 1,
-            cursor: publication.disabled ? "not-allowed" : "pointer" }}
+          data-mega-docs="save-version"
+          aria-busy={saveVersion.busy}
+          disabled={saveVersion.disabled}
+          onClick={saveVersion.onClick}
+          style={chipStyle}
           type="button"
         >
-          {publication.label}
+          {saveVersion.label}
         </button>
       ) : null}
       <button data-mega-docs="share" onClick={onShare} style={chipStyle} type="button">

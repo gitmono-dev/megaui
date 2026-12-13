@@ -36,6 +36,11 @@ export interface SystemCodeActor {
 export async function requireSystemCodeAdmin(headers: Headers): Promise<SystemCodeActor> {
   const systemActor = await requireSystemAdmin(headers);
   if (systemActor.kind !== "feishu") throw new Mega2CodeAdminUnavailableError();
+  await requireCodeAdminAccess(headers);
+  return { systemActor, subject: `fs_${systemActor.userId}` };
+}
+
+export async function requireCodeAdminAccess(headers: Headers): Promise<void> {
   let probe;
   try {
     probe = await getMega2AdminStatus(headers);
@@ -43,7 +48,6 @@ export async function requireSystemCodeAdmin(headers: Headers): Promise<SystemCo
     throw new CodeAdminApiUnavailableError();
   }
   if (!probe.isAdmin) throw new Mega2CodeAdminRequiredError();
-  return { systemActor, subject: `fs_${systemActor.userId}` };
 }
 
 export async function readCodeAdmins(headers: Headers): Promise<{ readonly admins: readonly string[] }> {

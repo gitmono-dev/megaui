@@ -10,6 +10,14 @@ import {
 } from './markdown-bridge'
 
 describe('markdown-bridge', () => {
+  it.each([4, 5])('preserves %i-backtick Markdown fences around nested code', (length) => {
+    const fence = '`'.repeat(length)
+    const source = [fence + 'markdown', '```rust', 'fn main() {}', '```', '', fence].join('\n')
+    const json = markdownToLexicalJson(source)
+    expect(JSON.parse(json).root.children).toMatchObject([{ language: 'markdown', fenceLength: length }])
+    expect(lexicalJsonToMarkdown(json)).toBe(source)
+  })
+
   it('round-trips headings, todos, lists, and code blocks into MegaBlockNode JSON', () => {
     const md = '# Heading\n- [ ] Open item\n- [x] Done item\n1. First step\n- Bullet\n> Quote'
     const json = markdownToLexicalJson(md)

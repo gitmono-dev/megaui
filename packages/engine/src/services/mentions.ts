@@ -70,11 +70,11 @@ export function resolveChatMessageSegments(input: {
 }
 
 /** Builds a clean single-line plain-text snippet for notification summaries. */
-export function summarizeMentionSnippet(raw: string | null | undefined, maxLength = 80): string {
+export function summarizeMentionSnippet(raw: string | null | undefined, maxLength = 80, format: (text: string) => string = (text) => text): string {
   const value = raw?.trim() ?? "";
   if (!value) return "";
   const plain = isValidMegaLexicalJson(value) ? lexicalJsonToMarkdown(value) : value;
-  const normalized = plain.replace(/\s+/g, " ").trim();
+  const normalized = format(plain).replace(/\s+/g, " ").trim();
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }

@@ -1,6 +1,6 @@
 // megaui:apps/next-app/lib/mega-api.ts@0ff3a9d (chat segments)
 
-import { isBlockId, type ChatMessage } from "@megaui/core";
+import { chatImagePreview, isBlockId, type ChatMessage } from "@megaui/core";
 import { getDb } from "@megaui/database";
 import {
   MegaForbiddenError,
@@ -72,7 +72,7 @@ async function notifyChatWriteSideEffects(params: {
       params.message.segments
         .map((segment) => (segment.type === "text" || segment.type === "code" ? segment.text : ""))
         .join("");
-    const snippet = summarizeMentionSnippet(rawPreview);
+    const snippet = summarizeMentionSnippet(rawPreview, 80, chatImagePreview);
 
     if (channel.kind === "channel") {
       const mentioned = await resolveMentionedUsers(database, {

@@ -291,6 +291,31 @@ test.describe("workspace inbox + tags (WA-16)", () => {
     await context.close();
   });
 
+  test("image DM summaries hide old truncated URLs and localize current previews", async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: e2eBaseURL() });
+    await context.addCookies(mintSessionCookies().cookies);
+    const page = await context.newPage();
+    const url = "/workspace/dm/dm_1?message=message_1";
+    await stubInbox(page, [
+      { id: "old_picture", kind: "dm", entityType: "chat_message", entityId: "message_1",
+        url, summary: "Ada: ![image.png](http://127.0.0.1:19000/attachments/old…", createdAt: "2026-01-02T00:00:00.000Z" },
+      { id: "new_picture", kind: "dm", entityType: "chat_message", entityId: "message_2",
+        url: "/workspace/dm/dm_1?message=message_2", summary: "Bob: review [Image] please", createdAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+    for (const [lang, label] of [["zh-CN", "[图片]"], ["en", "[Image]"]] as const) {
+      await page.goto(`/${lang}/workspace/inbox`);
+      const rows = page.locator('[data-mega-inbox="row"]');
+      const old = rows.filter({ hasText: "Ada" });
+      await expect(old).toContainText("Ada: " + label);
+      await expect(old).not.toContainText("attachments");
+      await expect(rows.filter({ hasText: "Bob" })).toContainText("review " + label + " please");
+      await old.getByRole("button").click();
+      await expect(page.locator('[data-mega-inbox="pane-title"]')).toHaveText("Ada: " + label);
+      await expect(page.locator('[data-mega-inbox="pane-open"]')).toHaveAttribute("href", "/" + lang + url);
+    }
+    await context.close();
+  });
+
   test("selecting a direct message shows details without navigating", async ({ browser }) => {
     const { cookies } = mintSessionCookies();
     const context = await browser.newContext({ baseURL: e2eBaseURL() });
@@ -386,6 +411,57 @@ test.describe("workspace inbox + tags (WA-16)", () => {
     expect(posted.body).toBe("LGTM after CI.");
 
     await context.close();
+  });
+
+  test("release cards link legacy drafts to a chosen commit and render published metadata", async ({ page }) => {
+    await page.context().addCookies(mintSessionCookies().cookies);
+    await stubRailExtras(page);
+    const sha = "a1234567".repeat(5);
+    const author = { id: "a", displayName: "Avery", avatarInitials: "A" };
+    const draft = {
+      id: "legacy", title: "First release", tag: "0.1.0", author, state: "draft",
+      createdAt: "2026-11-01T10:00:00Z", targetSha: "0000000", commitsSince: 0,
+      notes: [{ id: "changes", text: "## Changes\n\n- Fix #22\n- Update `build`" }], assets: [],
+    };
+    const published = {
+      ...draft, id: "second", tag: "0.0.2", title: "Second", state: "published",
+      publishedAt: "2026-11-02T10:00:00Z", publisher: { id: "b", displayName: "Kai", avatarInitials: "K" },
+      targetSha: sha, notes: [], assets: [{ id: "zip", name: "Source.zip", downloadUrl: "/source.zip", sizeBytes: 2048 }],
+    };
+    await page.route("**/api/mega/releases**", async route => {
+      const url = new URL(route.request().url());
+      const commit = { sha, message: "Build release", author: "Avery" };
+      if (url.pathname.endsWith("/targets")) {
+        await route.fulfill({ json: { data: url.searchParams.has("sha") ? commit : [commit] } });
+      } else if (url.pathname.endsWith("/legacy/target")) {
+        expect(route.request().postDataJSON()).toEqual({ targetSha: sha });
+        draft.targetSha = sha;
+        await route.fulfill({ json: { data: draft } });
+      } else {
+        await route.fulfill({ json: { data: { items: [draft, published, { ...published, tag: "0.0.1", id: "old" }], total: 3, limit: 20, offset: 0, latestId: published.id } } });
+      }
+    });
+    await page.goto("/zh-CN/workspace/tags");
+    const card = page.locator('[data-mega-tags="card"]').first();
+    await expect(card).not.toContainText("0000000");
+    await expect(card.locator('[data-mega-tags="draft-badge"]')).toHaveText("草稿");
+    await expect(card).toContainText("未绑定提交");
+    await expect(card.getByRole("heading", { name: "Changes" })).toBeVisible();
+    await expect(card.getByText("#22")).toHaveAttribute("href", "/zh-CN/workspace/issues/22");
+    await expect(card.locator('[data-mega-tags="publish"]')).toHaveCount(0);
+    await expect(page.locator('[data-mega-tags="published-badge"]')).toHaveText(["最新", "已发布"]);
+    const release = page.locator('[data-mega-tags="card"]').nth(1);
+    await expect(release).toContainText("Kai");
+    await release.locator("details").last().locator("summary").click();
+    await expect(release.getByText("Source.zip")).toBeVisible();
+    await card.locator("select").selectOption(sha);
+    await card.getByRole("button", { name: "绑定提交" }).click();
+    await expect(card.locator('[data-mega-tags="publish"]')).toBeVisible();
+    await card.locator("summary").click();
+    await expect(card).toContainText(sha);
+    await expect(card).toContainText("Build release");
+    await page.setViewportSize({ width: 390, height: 700 });
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
   test("publishing a draft updates the card and a stale tab receives a conflict", async ({ browser }) => {

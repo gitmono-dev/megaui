@@ -46,7 +46,7 @@ function PrincipalCell({ locale, user }: { readonly locale: SupportedLocale; rea
   );
 }
 
-export function UsersPanel({ locale }: { readonly locale: SupportedLocale }) {
+export function UsersPanel({ locale, viewerId, canAdmin }: { readonly locale: SupportedLocale; viewerId: string; canAdmin: boolean }) {
   const t = getTranslation(locale);
   const labels = t.workspace.admin.users;
   const [users, setUsers] = useState<readonly UserRow[]>([]);
@@ -197,6 +197,7 @@ export function UsersPanel({ locale }: { readonly locale: SupportedLocale }) {
 
       {error ? <p className={styles.alertError} role="alert">{labels.errorPrefix}: {error}</p> : null}
 
+      {!canAdmin ? <p className={styles.muted}>{labels.credentialsPermission}</p> : null}
       {credentialsUser ? (
         <CredentialsDrawer key={credentialsUser.id} locale={locale} onClose={() => setCredentialsUser(null)} user={credentialsUser} />
       ) : null}
@@ -250,7 +251,8 @@ export function UsersPanel({ locale }: { readonly locale: SupportedLocale }) {
                     <button
                       className={styles.btnGhost}
                       data-mega-admin="credentials-open"
-                      disabled={!user.mega2Principal}
+                      disabled={!user.mega2Principal || (!canAdmin && user.id !== viewerId)}
+                      title={!canAdmin && user.id !== viewerId ? labels.credentialsPermission : undefined}
                       onClick={() => setCredentialsUser({ id: user.id, name: user.name })}
                       type="button"
                     >

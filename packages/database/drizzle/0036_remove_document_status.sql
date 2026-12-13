@@ -1,0 +1,1 @@
+ALTER TABLE "mega_docs" DROP COLUMN "status";

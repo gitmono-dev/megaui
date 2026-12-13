@@ -211,12 +211,11 @@ describe.skipIf(!adminDatabaseUrl)("getContentLinkGraph (EG-03, throwaway PG)", 
 
       const privateDocId = "doc_private_graph";
       const now = new Date();
-      const { megaDocs, megaDocStatus } = await import("@megaui/database");
+      const { megaDocs } = await import("@megaui/database");
       await client.db.insert(megaDocs).values({
         id: privateDocId,
         title: "Private graph doc",
         authorId: USERS.eleanor.id,
-        status: megaDocStatus.DRAFT,
         viewCount: 0,
         createdAt: now,
         updatedAt: now,

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { checkComposerCommands } from "./helpers/quick-command-menu";
 import { mintSessionCookies } from "./helpers/session";
 import { e2eBaseURL } from "./helpers/base-url";
 
@@ -550,6 +551,16 @@ test.describe("WA-09 workspace CL list/detail", () => {
     // SAMPLE_CL.author.id is user_author; minted session is a different user → actions hidden.
     await expect(page.locator('[data-mega-cls="merge-action"]')).toHaveCount(0);
     await context.close();
+  });
+
+  test("compact slash menu in CL comments", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.context().addCookies(mintSessionCookies().cookies);
+    await stubClsApis(page);
+    await page.goto("/en/workspace/cls/" + SAMPLE_CL.publicId);
+    await checkComposerCommands(page.locator('[data-mega-cls="comment-input"]'));
+    await page.locator('[data-mega-cls="inline-composer"] > summary').press("Enter");
+    await checkComposerCommands(page.locator('[data-mega-cls="inline-body"]'));
   });
 
   test("inline comment form posts via BFF stub", async ({ browser }) => {

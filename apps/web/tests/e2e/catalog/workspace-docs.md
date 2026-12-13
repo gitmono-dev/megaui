@@ -41,3 +41,5 @@ End-to-end coverage of `/[lang]/workspace/docs` library (grid/search/new/empty/e
 - Comments BFF list+create is in scope (ADR-DC-01); e2e stubs GET/POST payloads. Composer shows for signed-in readers without `?v=`.
 - Signed-in workspace users can read and edit docs by default; anonymous requests remain denied and only owners can manage/delete.
 - Graph / editor deferred to WA-13.
+
+- Compact slash menu in document comments: verify placement above the bottom input, six visible rows, arrow controls, focus, keyboard scrolling and Enter selection.

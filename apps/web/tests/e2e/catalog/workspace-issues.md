@@ -39,3 +39,5 @@ End-to-end coverage of `/[lang]/workspace/issues` list (filter/tabs/empty/error)
 - Signed-in members can add or toggle issue and comment reactions (`POST /issues/[n]/reactions` and `POST /issue-comments/:id/reactions`). The interactive predicate is session (`canReact`), not author-or-assignee (`canEdit`). The list page does not render reaction pills.
 - Body editor is available to the issue author or an assignee (`POST /issues/[n]/body`); other signed-in members stay read-only. Default stub author id stays distinct from the minted session so existing detail scenarios assert no Edit.
 - ACL: session-gated action chrome; fail-closed 403 → `errors.mega.forbidden` toast. Body save failures use the same mapping or `detail.body.saveFailed`.
+
+- Compact slash menu in issue comments: verify placement above the bottom input, six visible rows, arrow controls, focus, keyboard scrolling and Enter selection.

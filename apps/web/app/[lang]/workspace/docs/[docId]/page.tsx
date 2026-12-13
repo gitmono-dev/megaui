@@ -181,7 +181,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     });
   }, []);
   const [liveBody, setLiveBody] = useState<string | null>(null);
-  const publicationFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const saveVersionRef = useRef<(() => Promise<void>) | null>(null);
   const articleRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -341,22 +341,15 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     },
   });
 
-  const publicationMutation = useMutation({
-    mutationFn: async (publish: boolean) => {
+  const saveVersionMutation = useMutation({
+    mutationFn: async () => {
       assertCurrentContext();
-      if (publish) {
-        if (!publicationFlushRef.current) throw new Error("Editor is not ready for publication");
-        await publicationFlushRef.current();
-      }
-      return megaPost<Doc>(["docs", docId, publish ? "publish" : "unpublish"]);
+      if (!saveVersionRef.current) throw new Error("Editor is not ready");
+      await saveVersionRef.current();
     },
-    onSuccess: (next, publish) => {
-      queryClient.setQueryData(megaQueryKeys.doc(docId), next);
-      void queryClient.invalidateQueries({ queryKey: megaQueryKeys.docs() });
-      setToast({ tone: "success", message: publish ? detail.publication.published : detail.publication.unpublished });
-    },
-    onError: (error, publish) => {
-      const failure = publish ? detail.publication.publishFailed : detail.publication.unpublishFailed;
+    onSuccess: () => setToast({ tone: "success", message: detail.versionSaved }),
+    onError: (error) => {
+      const failure = detail.versionSaveFailed;
       setToast({ tone: "error", message: megaErrorMessage(error, failure, { ...t.errors.mega, internal: failure }) });
     },
   });
@@ -764,13 +757,11 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                 }
               : undefined
           }
-          publication={canWritePage && doc.canEdit === true ? {
-            label: doc.status === "published"
-              ? publicationMutation.isPending ? detail.publication.unpublishing : detail.publication.unpublish
-              : publicationMutation.isPending ? detail.publication.publishing : detail.publication.publish,
-            busy: publicationMutation.isPending,
-            disabled: publicationMutation.isPending || (doc.status !== "published" && !writerChrome?.canPublish),
-            onClick: () => publicationMutation.mutate(doc.status !== "published"),
+          saveVersion={canWritePage && doc.canEdit === true ? {
+            label: saveVersionMutation.isPending ? detail.savingVersion : t.workspace.docEdit.saveVersion,
+            busy: saveVersionMutation.isPending,
+            disabled: saveVersionMutation.isPending || !writerChrome?.canSaveVersion,
+            onClick: () => saveVersionMutation.mutate(),
           } : undefined}
           onShare={() => setShareOpen(true)}
           onExport={()=>downloadPages([{id:doc.id,title:doc.title,body:panelBody}])}
@@ -911,7 +902,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                 })}
                 inline={inline?.id===doc.id?inline:null}
                 onInlineClose={()=>setInline(null)}
-                publicationFlushRef={publicationFlushRef}
+                saveVersionRef={saveVersionRef}
                 onChromeChange={setWriterChrome}
                 onBodyChange={setLiveBody}
                 onOpenBlock={(blockId) => desk.open(docId,blockId)}
@@ -1000,6 +991,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
           tags: detail.meta.tags,
           versionAriaLabel: detail.versions.versionAriaLabel,
           versionLine: detail.versions.versionLine,
+          savedVersion: detail.savedVersion,
           versionsTitle: detail.versions.title,
         }}
         locale={locale}

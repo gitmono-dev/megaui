@@ -1,5 +1,10 @@
 import type { ChatMessage, ChatSegment } from "@megaui/core";
 
+export function messageTime(iso: string, locale: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+
 function segmentText(segment: ChatSegment): string {
   switch (segment.type) {
     case "text":

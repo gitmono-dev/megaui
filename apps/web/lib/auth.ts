@@ -15,6 +15,7 @@ import {
   type StopFeishuLoginCleanup,
 } from "@megaui/engine";
 
+import { readMailOverride } from "./mail-settings";
 import { resolveAuthMailRuntime } from "./email-runtime";
 import { getRuntimeSecrets } from "./env";
 import { readFeishuLoginConfig } from "./feishu-login-config";
@@ -83,7 +84,7 @@ export function createFeishuWebAuth(options: FeishuWebAuthOptions = {}): Auth {
     secret: secrets.betterAuthSecret,
     baseURL: secrets.betterAuthUrl,
     db: getDb(),
-    email: createEmailSender({ defaultFrom, provider }),
+    email: createEmailSender({ defaultFrom, provider }).withOverride(readMailOverride),
     trustedOrigins: {
       appBaseUrl: secrets.appBaseUrl,
       betterAuthUrl: secrets.betterAuthUrl,
@@ -181,7 +182,7 @@ export function prepareWebAuth() {
       secret: secrets.betterAuthSecret,
       baseURL: secrets.betterAuthUrl,
       db,
-      email: createEmailSender({ defaultFrom, provider }),
+      email: createEmailSender({ defaultFrom, provider }).withOverride(readMailOverride),
       socialProviders,
       // ADM-36 / Req #8: auto-grants unconsumed deploy bootstrap admin emails and binds session credentials.
       onSessionCreated: session => handleSessionCreatedSystemAdmin(session),

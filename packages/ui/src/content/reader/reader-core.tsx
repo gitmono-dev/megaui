@@ -43,6 +43,8 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Klass, LexicalEditor, LexicalNode } from 'lexical'
+import { CodeSurfacePlugin } from '../editor/plugins/code-surface'
+import { detectCodeLanguage } from '../editor/code-languages'
 import { isCodeLanguageLoaded, loadCodeLanguage, loadCodeTheme, ShikiTokenizer } from '@lexical/code-shiki'
 import { LexicalComposer, type InitialConfigType } from '@lexical/react/LexicalComposer'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
@@ -155,7 +157,7 @@ function registerMegaCodeHighlighting(editor: LexicalEditor, defaultTheme: strin
   const lastSignature = new Map<string, string>()
   return editor.registerNodeTransform(MegaCodeBlockNode, (node) => {
     const key = node.getKey()
-    const language = node.getLanguage() || undefined
+    const language = node.getLanguage()?.toLowerCase() || detectCodeLanguage(node.getTextContent())
     let theme = node.getTheme()
     if (!theme) {
       theme = tokenizer.defaultTheme
@@ -455,6 +457,7 @@ export function MegaContentReaderCore({
                   style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
                 />
                 <CodeShikiPlugin />
+                <CodeSurfacePlugin reader />
                 <RoamTableRenderer />
                 <OrderedListIndexPlugin />
                 <TagReferencesPlugin nodeClass={ReaderRefNode} />

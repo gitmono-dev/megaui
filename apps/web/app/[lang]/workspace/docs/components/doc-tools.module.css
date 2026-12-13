@@ -100,6 +100,46 @@
   text-decoration: underline;
 }
 
+.references {
+  color: var(--mega-text);
+  font-size: var(--mega-density-font-size);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding-inline: var(--mega-page-gutter);
+  margin-bottom: calc(2 * var(--mega-space-8));
+}
+.references > :is(h2, summary) {
+  font-size: var(--mega-section-title-size);
+  font-weight: 700;
+  margin: 0 0 var(--mega-space-4);
+}
+.references > p {
+  margin: 0;
+}
+.references > summary {
+  cursor: pointer;
+}
+.references > summary::marker {
+  color: var(--mega-muted);
+  font-size: 0.8em;
+}
+.mentionCount {
+  color: var(--mega-muted);
+  font-size: var(--mega-density-font-size);
+  font-weight: 400;
+}
+.references .bar {
+  padding-inline: 0;
+}
+.references button {
+  font: inherit;
+  font-size: var(--mega-control-font-size);
+  font-weight: 600;
+}
+.references .bar input:not([type="checkbox"]) {
+  font-size: var(--mega-field-font-size);
+}
+
 .drawerBar {
   display: none;
 }
@@ -145,6 +185,9 @@
   }
   .document > [data-mega-docs="sidebar"] {
     right: 0;
+  }
+  .references {
+    padding-inline: 12px;
   }
   .document [data-mega-docs="article"] {
     padding-inline: 12px !important;

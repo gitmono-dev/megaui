@@ -113,6 +113,95 @@ describe("WA-08 mega code BFF", () => {
     expect(names).toEqual(["packages", "readme.md"]);
   });
 
+  it("loads commit history, dated directory entries and recent tags", async () => {
+    const date = "2025-01-01T00:00:00.000Z";
+    const sha = "a".repeat(40);
+    stub = await startStubServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (url.pathname === "/api/v1/commits/history" && req.method === "POST") {
+        return sendJson(res, 200, commonResultOk({ total: 2, items: [
+          { sha, short_message: "Latest", author: "Ada", date: "1735689600" },
+          { sha: "b".repeat(40), short_message: "Initial", author: "Ada", date: "0" },
+        ] }));
+      }
+      if (url.pathname === "/api/v1/tags/list") {
+        const older = { name: "old", created_at: "2024-01-01T00:00:00Z" };
+        if (url.searchParams.get("per_page") === "100") {
+          return sendJson(res, 200, commonResultOk({ total: 101, items: Array(100).fill(older) }));
+        }
+        return sendJson(res, 200, commonResultOk({ total: 101, items: [
+          { name: "old", created_at: "2024-01-01T00:00:00Z" },
+          { name: "recent", created_at: date },
+          { name: "recent", created_at: date },
+        ] }));
+      }
+      if (url.pathname === "/api/v1/tree/commit-info" && url.searchParams.get("path") === "/project") {
+        return sendJson(res, 200, commonResultOk([
+          { name: "src", content_type: "directory", commit_id: sha, date: "1735689600", commit_message: "Latest" },
+        ]));
+      }
+      sendJson(res, 404, {});
+    });
+    pinMega2(stub.baseUrl);
+    async function read(segment: string, query = "") {
+      const response = await GET(authedRequest("/" + segment + query, cookie), {
+        params: Promise.resolve({ segments: [segment] }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    }
+    expect(await read("code-history")).toEqual({ total: 2, items: [
+      { sha, message: "Latest", author: "Ada", date },
+      { sha: "b".repeat(40), message: "Initial", author: "Ada", date: null },
+    ] });
+    expect(await read("code-changes", "?path=project")).toEqual([{ name: "src", lastCommitMessage: "Latest", updatedAt: date }]);
+    expect(await read("code-tags")).toEqual([{ name: "recent", date }, { name: "old", date: "2024-01-01T00:00:00.000Z" }]);
+  });
+
+  it("attributes landed commits to the CL submitter and keeps the Git identity on paged diffs", async () => {
+    const sha = "d".repeat(40);
+    const parent = "c".repeat(40);
+    const commit = {
+      sha, short_message: "cl merge generated commit", author: "mega", committer: "mega", parents: [parent],
+      change_list: { link: "CODEPR01", title: "Add sources", author: "Submitter" },
+    };
+    stub = await startStubServer((req, res) => {
+      if (req.url === "/api/v1/commits/history") {
+        return sendJson(res, 200, commonResultOk({ total: 2, items: [commit,
+          { sha: parent, author: "mega", short_message: "Init Mega Directory", parents: [] },
+        ] }));
+      }
+      if (req.url === "/api/v1/commits/" + sha + "/files-changed?path=%2F") {
+        let body = "";
+        req.on("data", chunk => { body += chunk; });
+        req.on("end", () => {
+          const pagination = JSON.parse(body);
+          if (pagination.page !== 2 || pagination.per_page !== 5) return sendJson(res, 400, {});
+          sendJson(res, 200, commonResultOk({ commit, page: { total: 6, items: [{ path: "src/lib.rs", data: "+body" }] } }));
+        });
+        return;
+      }
+      sendJson(res, 404, {});
+    });
+    pinMega2(stub.baseUrl);
+    const history = await GET(authedRequest("/code-history?page=1", cookie), { params: Promise.resolve({ segments: ["code-history"] }) });
+    expect((await history.json()).data.items).toMatchObject([
+      { sha, author: "Submitter", message: "Add sources" },
+      { sha: parent, author: "" },
+    ]);
+    const detail = await GET(authedRequest("/code-history/" + sha + "?page=2", cookie), {
+      params: Promise.resolve({ segments: ["code-history", sha] }),
+    });
+    expect((await detail.json()).data).toMatchObject({
+      sha, gitAuthor: "mega", author: "Submitter", parents: [parent], total: 6,
+      changeList: { publicId: expect.any(String) }, files: [{ path: "src/lib.rs", data: "+body" }],
+    });
+    const invalid = await GET(authedRequest("/code-history/invalid", cookie), {
+      params: Promise.resolve({ segments: ["code-history", "invalid"] }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
   it("GET /api/mega/code-tree returns tree nodes", async () => {
     stub = await startStubServer((_req, res) =>
       sendJson(

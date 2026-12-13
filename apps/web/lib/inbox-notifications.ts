@@ -1,3 +1,5 @@
+import { CHAT_IMAGE_MARKER, chatImagePreview } from "@megaui/core";
+
 /** The flat notification envelope returned by the Inbox API. */
 export type EngineNotification = {
   id: string;
@@ -16,6 +18,11 @@ export type NotificationPage = {
   offset: number;
   limit: number;
 };
+
+export function inboxSummary(item: EngineNotification, imageLabel: string = CHAT_IMAGE_MARKER): string {
+  if (item.entityType !== "chat_message" && item.kind !== "dm") return item.summary;
+  return chatImagePreview(item.summary).replaceAll(CHAT_IMAGE_MARKER, () => imageLabel);
+}
 
 /** Resolve only paths within this locale's workspace; reject ambiguous URL syntax. */
 export function hrefFor(notification: EngineNotification, workspaceBase: string): string {

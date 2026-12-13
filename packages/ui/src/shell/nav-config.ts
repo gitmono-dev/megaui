@@ -67,6 +67,7 @@ export function activeNavId(pathname: string, workspaceBase: string): MegaNavId 
   const base = workspaceHref(workspaceBase)
 
   if (current === base) return "home"
+  if (isPathWithin(current, workspaceHref(base, "commits"))) return "code"
 
   return MEGA_NAV_ITEMS
     .filter((item) => item.id !== "home")

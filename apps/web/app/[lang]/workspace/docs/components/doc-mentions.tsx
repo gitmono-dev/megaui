@@ -125,12 +125,14 @@ export function DocMentions({
   return (
     <details
       data-mega-docs="incoming"
-      style={{ padding: "8px 32px" }}
+      className={styles.references}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>
         {labels.incoming}
-        {query.isSuccess ? " · " + sources.reduce((n, s) => n + s.items.length, 0) : ""}
+        {query.isSuccess && (
+          <span className={styles.mentionCount}> · {sources.reduce((n, s) => n + s.items.length, 0)}</span>
+        )}
       </summary>
       {query.isPending && labels.loading}
       {(query.isError || rebuild.isError) && <p role="alert">{labels.error}</p>}

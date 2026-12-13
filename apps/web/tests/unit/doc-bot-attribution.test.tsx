@@ -63,7 +63,6 @@ function makeDoc(overrides: Partial<Doc> = {}): Doc {
     ],
     starred: false,
     preview: [],
-    status: "draft",
     canEdit: true,
     viewCount: 1,
     commentCount: 0,
@@ -95,6 +94,7 @@ function makeLabels() {
     tags: detail.meta.tags,
     versionAriaLabel: detail.versions.versionAriaLabel,
     versionLine: detail.versions.versionLine,
+    savedVersion: detail.savedVersion,
     versionsTitle: detail.versions.title,
   };
 }

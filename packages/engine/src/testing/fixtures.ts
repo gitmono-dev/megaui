@@ -77,7 +77,6 @@ export const SAMPLE_DOC: Doc = {
   ],
   starred: true,
   preview: ["Workspace domain outline for local seed and tests."],
-  status: "published",
   viewCount: 12,
   commentCount: 0,
   createdAt: minutesAgo(240),

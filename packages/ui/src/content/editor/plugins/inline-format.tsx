@@ -80,7 +80,7 @@ export function registerInlineFormats(editor: LexicalEditor): () => void {
     if (!described.text || described.code) return;
     const previousWasCode = prevEditorState.read(() => {
       const node = previous.anchor.getNode();
-      return $isTextNode(node) && node.hasFormat("code");
+      return $isTextNode(node) && node.hasFormat("code") && previous.anchor.offset < node.getTextContentSize();
     });
     if (previousWasCode) {
       editor.update(() => {

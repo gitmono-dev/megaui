@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 const sentVerificationUrls: string[] = [];
 vi.mock("@megaui/email", () => ({
   createEmailSender: () => ({
+    withOverride() { return this; },
     sendVerificationEmail: async (_to: string, params: { verificationUrl: string }) => {
       sentVerificationUrls.push(params.verificationUrl);
       return { success: true };

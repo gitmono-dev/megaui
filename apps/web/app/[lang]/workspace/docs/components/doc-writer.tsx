@@ -39,7 +39,7 @@ export interface DocWriterChrome {
   collabMode: CollabMode;
   saveLabel: string;
   saveState: DocWriterSaveState;
-  canPublish: boolean;
+  canSaveVersion: boolean;
 }
 
 type CollabTokenPayload = {
@@ -68,7 +68,7 @@ export interface DocWriterProps {
   forbiddenError: string;
   genericError: string;
   labels: DocWriterLabels;
-  publicationFlushRef?: RefObject<(() => Promise<void>) | null>;
+  saveVersionRef?: RefObject<(() => Promise<void>) | null>;
   sidebars?: NonNullable<DocWriterProps["sidebar"]>[];
   sidebar?: {
     target: HTMLElement;
@@ -153,7 +153,7 @@ export function DocWriter({
   genericError,
   labels,
   onChromeChange,
-  publicationFlushRef,
+  saveVersionRef,
   sidebar,
   sidebars,
   panelFocus,
@@ -294,9 +294,8 @@ export function DocWriter({
 
   const collabMode = resolveCollabMode(collabConfig);
 
-  // Publication awaits the same queue as autosave, including edits queued while
-  // an earlier request is in flight. Failed content stays available for retry.
-  const flushSave = useCallback((): Promise<void> => {
+  // Only the explicit save gets a version. Later autosaves in the same queue update the live body.
+  const flushSave = useCallback((summary?: string): Promise<void> => {
     if (inFlightRef.current) return inFlightRef.current;
     const drain = async () => {
       while (pendingBodyRef.current !== null) {
@@ -305,7 +304,8 @@ export function DocWriter({
         setSaveState("saving");
         try {
           const expectedBotWriteEpoch = sessionBotWriteEpochRef.current;
-          const payload = { body, expectedBotWriteEpoch };
+          const payload = { body, expectedBotWriteEpoch, summary };
+          summary = undefined;
           const saved = await megaPost<Doc>(["docs", docId, "save"], payload);
           void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
           void queryClient.invalidateQueries({ queryKey: ["mega", "links", "backlinks"] });
@@ -339,16 +339,17 @@ export function DocWriter({
     return inFlightRef.current;
   }, [conflictMessage, docId, forbiddenError, genericError, onToast, queryClient]);
 
-  const canPublish = collabMode !== "readonly" && (collabMode !== "collab" || collabSynced);
+  const canSaveVersion = collabMode !== "readonly" && (collabMode !== "collab" || collabSynced);
   useEffect(() => {
-    if (!publicationFlushRef) return;
-    publicationFlushRef.current = async () => {
-      if (!canPublish || !readStateRef.current) throw new Error("Editor is not ready for publication");
+    if (!saveVersionRef) return;
+    saveVersionRef.current = async () => {
+      if (inFlightRef.current) await inFlightRef.current;
+      if (!canSaveVersion || !readStateRef.current) throw new Error("Editor is not ready");
       pendingBodyRef.current = readStateRef.current();
-      await flushSave();
+      await flushSave("Saved version");
     };
-    return () => { publicationFlushRef.current = null; };
-  }, [canPublish, flushSave, publicationFlushRef]);
+    return () => { saveVersionRef.current = null; };
+  }, [canSaveVersion, flushSave, saveVersionRef]);
 
   const onAutoSave = useCallback(
     (bodyJSON: string) => {
@@ -366,13 +367,13 @@ export function DocWriter({
 
   useEffect(() => {
     onChromeChange?.({
-      canPublish,
+      canSaveVersion,
       collabLabel,
       collabMode,
       saveLabel,
       saveState,
     });
-  }, [canPublish, collabLabel, collabMode, onChromeChange, saveLabel, saveState]);
+  }, [canSaveVersion, collabLabel, collabMode, onChromeChange, saveLabel, saveState]);
 
   return (
     <div

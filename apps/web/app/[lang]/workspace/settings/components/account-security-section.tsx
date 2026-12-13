@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { megaGet } from "@megaui/ui/query";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
@@ -10,9 +11,6 @@ import { fieldStyle, SettingsCard, SettingsToast } from "./settings-primitives";
 
 type AuthSession = {
   id: string;
-  token?: string;
-  createdAt?: string;
-  expiresAt?: string;
   userAgent?: string;
   ipAddress?: string;
 };
@@ -35,11 +33,8 @@ export function AccountSecuritySection() {
 
   const sessions = useQuery({
     queryKey: ["auth", "sessions"],
-    queryFn: async () => {
-      const result = await authClient.listSessions();
-      ensureAuthSuccess(result, text.loadError);
-      return (result.data ?? []) as unknown as AuthSession[];
-    },
+    queryFn: () => megaGet<{ sessions: AuthSession[]; managed: boolean }>("account-security"),
+    retry: false,
   });
 
   const password = useMutation({
@@ -84,27 +79,13 @@ export function AccountSecuritySection() {
       }),
   });
 
-  if (sessions.isPending) {
-    return <p aria-busy="true">{text.pageTitle}…</p>;
-  }
-
-  if (sessions.isError) {
-    return (
-      <div role="alert" style={{ display: "grid", gap: MEGA_SPACING_TOKENS[8] }}>
-        <p>{text.loadError}</p>
-        <button data-mega-settings="sessions-retry" onClick={() => void sessions.refetch()} type="button">
-          {text.retry}
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div style={{ display: "grid", gap: `calc(${MEGA_SPACING_TOKENS[8]} * 2)` }}>
       {toast ? <SettingsToast tone={toast.tone}>{toast.message}</SettingsToast> : null}
       <SettingsCard>
         <h1 style={{ marginTop: 0 }}>{text.pageTitle}</h1>
         <p style={{ color: MEGA_TOKENS.muted }}>{text.pageDesc}</p>
+        {sessions.data?.managed ? <p>{text.managed}</p> : <>
         <h2>{text.changePasswordTitle}</h2>
         <p style={{ color: MEGA_TOKENS.muted }}>{text.changePasswordDesc}</p>
         <form
@@ -152,13 +133,22 @@ export function AccountSecuritySection() {
             {text.changePasswordSubmit}
           </button>
         </form>
+        </>}
       </SettingsCard>
       <SettingsCard>
         <h2 style={{ marginTop: 0 }}>{text.sessionSection}</h2>
+        {sessions.isPending ? <p aria-busy="true">{t.common.loading}</p> : sessions.isError ? (
+          <div role="alert">
+            <p>{text.loadError}</p>
+            <button data-mega-settings="sessions-retry" onClick={() => void sessions.refetch()} type="button">
+              {text.retry}
+            </button>
+          </div>
+        ) : <>
         <p style={{ color: MEGA_TOKENS.muted }}>
-          {text.sessionSummary.replace("{count}", String(sessions.data?.length ?? 0))}
+          {text.sessionSummary.replace("{count}", String(sessions.data.sessions.length ?? 0))}
         </p>
-        {sessions.data?.map((session) => (
+        {sessions.data.sessions.map((session) => (
           <div
             data-mega-settings="session-row"
             key={session.id}
@@ -167,14 +157,15 @@ export function AccountSecuritySection() {
             {session.userAgent ?? session.ipAddress ?? session.id}
           </div>
         ))}
-        <button
+        {!sessions.data.managed && <button
           data-mega-settings="revoke-other-sessions"
           disabled={revoke.isPending}
           onClick={() => revoke.mutate()}
           type="button"
         >
           {text.sessionAction}
-        </button>
+        </button>}
+        </>}
       </SettingsCard>
     </div>
   );

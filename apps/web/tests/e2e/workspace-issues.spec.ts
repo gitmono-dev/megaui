@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+import { checkComposerCommands } from "./helpers/quick-command-menu";
 import { mintSessionCookies } from "./helpers/session";
 
 const AUTHOR = {
@@ -329,7 +330,7 @@ test.describe("workspace issues (WA-11)", () => {
     const submit = form.locator('[data-mega-issues="new-submit"]');
     await expect(submit).toBeDisabled();
     await form.locator('[data-mega-issues="new-title"]').fill("Review new issue");
-    const bodyEditor = form.locator('[data-mega-issues="new-body"] [contenteditable="true"]').first();
+    const bodyEditor = form.locator('[data-mega-issues="new-body"][contenteditable="true"]');
     await bodyEditor.click();
     await page.keyboard.type("First line");
     const sent = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/mega/issues");
@@ -562,6 +563,13 @@ test.describe("workspace issues (WA-11)", () => {
     await expect(page.locator('[data-mega-issues="toast"][data-mega-toast="error"]')).toContainText(
       "You do not have permission",
     );
+  });
+
+  test("compact slash menu in issue comments", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await stubIssuesApis(page);
+    await page.goto("/zh-CN/workspace/issues/7");
+    await checkComposerCommands(page.locator('[data-mega-issues="comment-draft"]'));
   });
 
   test("detail timeline comments reactions body", async ({ page }) => {

@@ -329,7 +329,8 @@ export function $splitMegaBlockAtSelection(placement: "sibling" | "child" = "sib
 
   for (const node of fragment) newBlock.append(node);
   $placeSplitBlock(block, newBlock, placement);
-  newBlock.selectStart();
+  const next = newBlock.selectStart();
+  if (!fragment.length && next.hasFormat("code")) next.toggleFormat("code");
   return true;
 }
 

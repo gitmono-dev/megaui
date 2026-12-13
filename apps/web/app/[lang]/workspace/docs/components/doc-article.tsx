@@ -31,8 +31,6 @@ export interface DocArticleLabels {
   };
   emptyBody: string;
   openEditor: string;
-  statusPublished: string;
-  statusDraft: string;
   updatedAt: string;
   viewsAriaLabel: DocCountLabel;
 }
@@ -72,17 +70,7 @@ export function DocArticle({
   variant,
   workspaceBase,
 }: DocArticleProps) {
-  const chips: { color: string; label: string }[] = [
-    ...doc.tags.map((tag) => ({ color: tag.color ?? MEGA_TOKENS.accent, label: tag.name })),
-    ...(doc.status
-      ? [
-          {
-            color: doc.status === "published" ? MEGA_TOKENS.success : MEGA_TOKENS.warning,
-            label: doc.status === "published" ? labels.statusPublished : labels.statusDraft,
-          },
-        ]
-      : []),
-  ];
+  const chips = doc.tags.map((tag) => ({ color: tag.color ?? MEGA_TOKENS.accent, label: tag.name }));
   const empty = !bodyHasVisibleContent(doc.body);
 
   return (

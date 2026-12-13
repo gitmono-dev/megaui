@@ -116,7 +116,6 @@ export {
   type UnlinkedItem,
   type UnlinkedReferringDoc,
   type UnlinkReferencesResult,
-  type UpdateDocMetaInput,
 } from "./services/docs";
 export {
   createIssueMetadataService,

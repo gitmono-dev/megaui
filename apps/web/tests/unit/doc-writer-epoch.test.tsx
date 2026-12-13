@@ -94,7 +94,6 @@ function makeDoc(overrides: Partial<Doc> = {}): Doc {
     versions: [],
     starred: false,
     preview: [],
-    status: "draft",
     canEdit: true,
     viewCount: 0,
     commentCount: 0,

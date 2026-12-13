@@ -243,6 +243,8 @@ function ReadyDocRoamShortcuts({ sourceId, onReferenceCreateError, onOpenBlock, 
           quote: t.workspace.docEdit.slashMenu.quote,
           divider: t.workspace.docEdit.slashMenu.divider,
           code: t.workspace.docEdit.slashMenu.code,
+          codeInline: t.workspace.docEdit.slashMenu.codeInline,
+          codeMarkdown: t.workspace.docEdit.slashMenu.codeMarkdown,
         }}
       />
       <ImagePlugin

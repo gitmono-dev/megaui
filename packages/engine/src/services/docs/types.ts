@@ -5,7 +5,7 @@
 //   (CRUD/rename/versions/stars/backlinks/embeds/blocks). The home/search/
 //   agent/chat shapes from the upstream `types.ts` barrel belong to later
 //   EG-* cards.
-// - `CreateDocInput` / `UpdateDocMetaInput` drop `tagIds`: megaui has not
+// - `CreateDocInput` drops `tagIds`: megaui has not
 //   ported a doc-tag catalog (upstream `DOC_TAGS` fixture) yet, so tags
 //   stay unmodeled until that lands (registered omission on this card).
 export interface CreateDocInput {
@@ -36,10 +36,6 @@ export interface SaveDocInput {
   beforeCommit?: (tx?: unknown) => Promise<boolean> | boolean;
   /** BOT-45: Optional application-level commit deadline (epoch ms). Exceeding deadlineAt rolls back with MegaConflictError. */
   deadlineAt?: number;
-}
-
-export interface UpdateDocMetaInput {
-  status?: "draft" | "published";
 }
 
 export type BacklinkTargetKind = "doc" | "issue" | "cl";

@@ -163,6 +163,15 @@ async function stubCodeApis(
       }),
     });
   });
+  const date = "2026-01-01T00:00:00.000Z";
+  await page.route(/\/api\/mega\/code-history(?:\?page=1)?$/, route => route.fulfill({ json: { data: {
+    total: 2, items: [
+      { sha: "a".repeat(40), message: "Add project", author: "Ada", date },
+      { sha: "b".repeat(40), message: "Initial commit", author: "", date },
+    ],
+  } } }));
+  await page.route("**/api/mega/code-tags", route => route.fulfill({ json: { data: [{ name: "v1.1", date }] } }));
+  await page.route("**/api/mega/code-readme", route => route.fulfill({ json: { data: { markdown: "" } } }));
   // Rail noise
   await page.route("**/api/mega/channels**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [] }) });
@@ -188,8 +197,92 @@ test.describe("WA-08 workspace code", () => {
     await expect(page.locator('[data-mega-code="page"]')).toBeVisible();
     await expect(page.locator('[data-mega-code="workspace-name"]')).toHaveText("Mega");
     await expect(page.locator('[data-mega-code="root-table"]')).toBeVisible();
-    await expect(page.locator('[data-mega-code="root-row"]').first()).toBeVisible();
+    const row = page.locator('[data-mega-code="root-row"]').first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("init");
+    await expect(row.locator("time")).toHaveAttribute("datetime", SAMPLE_ROOT_ENTRIES[0]!.updatedAt);
+    const history = page.locator('[data-mega-code="history"]');
+    await expect(history).toContainText("Add project");
+    await expect(history).toContainText("aaaaaaa");
+    await expect(history.getByRole("link", { name: "aaaaaaa" })).toHaveAttribute("href", "/en/workspace/commits/" + "a".repeat(40));
+    await expect(page.locator('[data-mega-code="tags"]')).toContainText("v1.1");
+    await expect(page.locator('[data-mega-code="contributors"]')).toContainText("Ada");
+    await expect(page.locator('[data-mega-code="root-readme"]')).toContainText("Hello");
+    await expect(page.locator('[data-mega-code="guide"]')).toHaveCount(0);
+    await expect(page.locator('[data-mega-code="contributors"]')).toContainText("1 commit");
+    await history.getByRole("link", { name: "2 commits" }).click();
+    await expect(page).toHaveURL(/\/workspace\/commits$/);
+    await expect(page.locator('[data-mega-code="commits"]')).toContainText("Initial commit");
+    await expect(page.locator('[data-mega-code="commits"]')).toContainText("System commit");
 
+    await context.close();
+  });
+
+  test("stub: commit SHA opens a paged diff with PR attribution and parent links", async ({ browser }) => {
+    const { cookies } = await mintSessionCookies();
+    const context = await browser.newContext({ baseURL: e2eBaseURL() });
+    await context.addCookies(cookies);
+    const page = await context.newPage();
+    await stubCodeApis(page);
+    const sha = "a".repeat(40);
+    const parent = "b".repeat(40);
+    await page.route("**/api/mega/code-history/" + sha + "**", route => {
+      const second = new URL(route.request().url()).searchParams.get("page") === "2";
+      const path = second ? "other.ts" : "src.ts";
+      return route.fulfill({ json: { data: {
+        sha, parents: [parent], author: "Ada", message: "Add project", gitAuthor: "mega",
+        gitMessage: "cl merge generated commit", committer: "mega", date: "2026-01-01T00:00:00.000Z",
+        changeList: { number: 7, publicId: "abcdefgh1234" }, total: 6, limit: 5,
+        files: [{ path, data: "--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n" }],
+      } } });
+    });
+    await page.goto("/en/workspace/code");
+    await page.locator('[data-mega-code="history"]').getByRole("link", { name: "aaaaaaa" }).click();
+    await expect(page).toHaveURL(new RegExp("/commits/" + sha + "$"));
+    const detail = page.locator('[data-mega-code="commit-detail"]');
+    await expect(detail).toContainText("Ada");
+    await expect(detail).toContainText("Git author · mega");
+    await expect(detail.getByRole("link", { name: "!7" })).toHaveAttribute("href", "/en/workspace/cls/abcdefgh1234");
+    await expect(detail.getByRole("link", { name: "bbbbbbb" })).toHaveAttribute("href", "/en/workspace/commits/" + parent);
+    const summary = detail.locator("summary");
+    await expect(summary).toContainText("src.ts");
+    await summary.click();
+    await expect(detail.locator("details")).not.toHaveAttribute("open", "");
+    await summary.click();
+    await expect(detail.locator("details")).toHaveAttribute("open", "");
+    await detail.getByRole("button", { name: "Split" }).click();
+    await expect(detail.getByRole("button", { name: "Split" })).toHaveAttribute("aria-pressed", "true");
+    await detail.getByRole("link", { name: "Next" }).first().click();
+    await expect(detail.locator("summary")).toContainText("other.ts");
+    await context.close();
+  });
+
+  test("stub: directory guide and recent artifacts yield to a configured README", async ({ browser }) => {
+    const { cookies } = await mintSessionCookies();
+    const context = await browser.newContext({ baseURL: e2eBaseURL(), viewport: { width: 390, height: 860 } });
+    await context.addCookies(cookies);
+    const page = await context.newPage();
+    await stubCodeApis(page);
+    await page.route("**/api/mega/root-entries", route => route.fulfill({ json: { data:
+      ["artifact", "project"].map(name => ({ ...SAMPLE_ROOT_ENTRIES[0], name, path: name })),
+    } }));
+    await page.route("**/api/mega/code-changes?path=artifact", route => route.fulfill({ json: { data: [
+      { name: ".gitkeep", updatedAt: "2026-01-03T00:00:00Z" },
+      { name: "build 1", updatedAt: "2026-01-01T00:00:00Z" },
+      { name: "build 2", updatedAt: "2026-01-02T00:00:00Z" },
+    ] } }));
+    await page.goto("/zh-CN/workspace/code");
+    const guide = page.locator('[data-mega-code="guide"]');
+    await expect(guide).toContainText("project/");
+    await expect(guide).not.toContainText("model/");
+    const artifacts = page.locator('[data-mega-code="artifacts"]');
+    await expect(artifacts.locator("div > a")).toHaveText(["build 2", "build 1"]);
+    await expect(artifacts.getByText("build 2")).toHaveAttribute("href", "/zh-CN/workspace/code/artifact/build%202");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.route("**/api/mega/code-readme", route => route.fulfill({ json: { data: { markdown: "# Team guide" } } }));
+    await page.reload();
+    await expect(page.locator('[data-mega-code="root-readme"]')).toContainText("Team guide");
+    await expect(guide).toHaveCount(0);
     await context.close();
   });
 

@@ -29,3 +29,5 @@ End-to-end coverage of `/[lang]/workspace/cls` list and `/[lang]/workspace/cls/[
 
 - Merge actions are author-gated in UI; engine transition remains fail-closed.
 - Commits BFF: `GET /api/mega/cls/[n]/commits` (WA-09) maps `mega_cls.link` → EG-11.
+
+- Compact slash menu in CL comments: verify placement above the bottom input, six visible rows, arrow controls, focus, keyboard scrolling and Enter selection.

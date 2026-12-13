@@ -14,7 +14,7 @@ import { MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query
 import { MEGA_SPACING_TOKENS } from "@megaui/ui/tokens";
 
 import { useTranslation } from "@/hooks/use-translation";
-import { hrefFor, type EngineNotification, type NotificationPage } from "@/lib/inbox-notifications";
+import { hrefFor, inboxSummary, type EngineNotification, type NotificationPage } from "@/lib/inbox-notifications";
 import { BrowserNotificationControl } from "../components/browser-notification-control";
 
 type UnreadCount = { count: number };
@@ -184,7 +184,7 @@ export default function InboxPage() {
                     }}
                     read={Boolean(item.readAt)}
                     timestampLabel={`${kind} · ${item.readAt ? inbox.list.read : inbox.list.unread} · ${new Date(item.createdAt).toLocaleString(locale)}`}
-                    title={item.summary}
+                    title={inboxSummary(item, inbox.browserNotify.image)}
                   />
                 </li>
               );
@@ -221,7 +221,7 @@ export default function InboxPage() {
                   }}
                   title={openLabelFor(selected, inbox.pane.open as Record<string, string>)}
                 >
-                  {selected.summary}
+                  {inboxSummary(selected, inbox.browserNotify.image)}
                 </Link>
               </h2>
             </header>

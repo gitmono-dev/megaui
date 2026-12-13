@@ -96,7 +96,7 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       expect(created.versions).toHaveLength(1);
       expect(created.versions[0]).toMatchObject({ version: 1, summary: "Created document" });
       expect(created.starred).toBe(false);
-      expect(created.status).toBe("draft");
+      expect(created).not.toHaveProperty("status");
 
       const fetched = await docs.getDoc(created.id, USERS.tianjing.id);
       expect(fetched).toEqual(created);
@@ -121,7 +121,7 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     }finally{await client.close();}
   });
 
-  it("remaps page and block references during a draft import and rolls back a title conflict",async()=>{
+  it("remaps page and block references during a document import and rolls back a title conflict",async()=>{
     const client=createDatabaseClient({connectionString});
     try{
       const actor=USERS.tianjing.id;
@@ -133,7 +133,7 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
       await expect(docs.importDrafts(pages,null)).rejects.toBeInstanceOf(MegaUnauthorizedError);
       const {ids}=await docs.importDrafts(pages,actor);
       const [first,second]=await Promise.all(ids.map(id=>docs.getDoc(id,actor)));
-      expect(first!.status).toBe("draft");
+      expect(first).not.toHaveProperty("status");
       const row=JSON.parse(second!.body).root.children[0];
       expect(row.collapsed).toBe(true);
       expect(row.blockId).toMatch(/^[A-Za-z0-9_-]{12}$/);
@@ -428,47 +428,46 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     }
   });
 
-  it("updateDocMeta updates the lifecycle status", async () => {
+  it("keeps autosaves live and creates independent snapshots only on explicit saves", async () => {
     const client = createDatabaseClient({ connectionString });
     try {
       const acl = createAclService(client.db);
       const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
-      const created = await docs.createDoc({ title: "Status doc", body: EMPTY_BODY }, USERS.tianjing.id);
-      expect(created.status).toBe("draft");
-
-      const published = await docs.updateDocMeta(created.id, { status: "published" }, USERS.tianjing.id);
-      expect(published.status).toBe("published");
-      expect(published.versions).toHaveLength(2);
-      expect(published.versions[0]).toMatchObject({ summary: "Published document", body: created.body });
-      const repeated = await Promise.all([1, 2].map(() => docs.updateDocMeta(created.id, { status: "published" }, USERS.tianjing.id)));
-      expect(repeated.every(doc => doc.versions.length === 2)).toBe(true);
-      const saved = await docs.saveDoc(created.id, { title: "Published title edited" }, USERS.tianjing.id);
-      expect(saved.status).toBe("published");
-      const draft = await docs.updateDocMeta(created.id, { status: "draft" }, USERS.tianjing.id);
-      expect(draft.status).toBe("draft");
-      expect(draft.versions).toHaveLength(2);
-      expect((await docs.getDoc(created.id, USERS.tianjing.id)).status).toBe("draft");
-      expect((await docs.updateDocMeta(created.id, { status: "published" }, USERS.tianjing.id)).versions).toHaveLength(3);
+      const actor = USERS.tianjing.id;
+      const created = await docs.createDoc({ title: "Version history", body: EMPTY_BODY }, actor);
+      expect(created).not.toHaveProperty("status");
+      expect(created.versions).toHaveLength(1);
+      const saved = await docs.saveDoc(created.id, { body: created.body, summary: "Saved version" }, actor);
+      expect(saved).not.toHaveProperty("status");
+      expect(saved.versions).toHaveLength(2);
+      expect(saved.versions[0]).toMatchObject({ version: 2, summary: "Saved version", body: created.body });
+      const edited = await docs.saveDoc(created.id, { title: "Version history edited", body: created.body }, actor);
+      expect(edited.versions).toEqual(saved.versions);
+      await Promise.all([1, 2].map(i => docs.saveDoc(created.id, { summary: "Snapshot " + i }, actor)));
+      const latest = await docs.getDoc(created.id, actor);
+      expect(latest).not.toHaveProperty("status");
+      expect(latest.versions.map(v => v.version)).toEqual([4, 3, 2, 1]);
+      expect(latest.versions.slice(2)).toEqual(saved.versions);
     } finally {
       await client.close();
     }
   });
 
-  it("denies publication to anonymous and viewer actors without changing status or versions", async () => {
+  it("denies version writes to anonymous and viewer actors without changing versions", async () => {
     const client = createDatabaseClient({ connectionString });
     try {
       const docs = createDocsService(client.db, createAclService(client.db), createBlocksRepo(client.db), createLinksRepo(client.db));
-      const created = await docs.createDoc({ title: "Publication permissions", body: EMPTY_BODY }, USERS.tianjing.id);
+      const created = await docs.createDoc({ title: "Version permissions", body: EMPTY_BODY }, USERS.tianjing.id);
       await client.db.insert(megaDocCollaborators).values({ id: randomUUID(), docId: created.id, userId: USERS.rafael.id, role: megaDocCollaboratorRoles.VIEWER });
-      for (const status of ["published", "draft"] as const) {
-        await expect(docs.updateDocMeta(created.id, { status }, null)).rejects.toBeInstanceOf(MegaUnauthorizedError);
-        await expect(docs.updateDocMeta(created.id, { status }, USERS.rafael.id)).rejects.toBeInstanceOf(MegaForbiddenError);
+      for (const input of [{ summary: "Saved version" }, { body: created.body, summary: "Saved version" }]) {
+        await expect(docs.saveDoc(created.id, input, null)).rejects.toBeInstanceOf(MegaUnauthorizedError);
+        await expect(docs.saveDoc(created.id, input, USERS.rafael.id)).rejects.toBeInstanceOf(MegaForbiddenError);
       }
       const unchanged = await docs.getDoc(created.id, USERS.tianjing.id);
-      expect(unchanged).toMatchObject({ status: "draft", canEdit: true });
-      expect(unchanged.versions).toHaveLength(1);
+      expect(unchanged.canEdit).toBe(true);
+      expect(unchanged.versions).toEqual(created.versions);
       expect(await docs.getDoc(created.id, USERS.rafael.id)).toMatchObject({ canEdit: false });
-      await expect(docs.updateDocMeta("missing-publication-doc", { status: "published" }, USERS.tianjing.id)).rejects.toBeInstanceOf(MegaNotFoundError);
+      await expect(docs.saveDoc("missing-version-doc", { summary: "Saved version" }, USERS.tianjing.id)).rejects.toBeInstanceOf(MegaNotFoundError);
     } finally {
       await client.close();
     }
@@ -847,7 +846,7 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     }
   });
 
-  async function publishedFormats(title: string) {
+  async function versionedFormats(title: string) {
     const client = createDatabaseClient({ connectionString });
     const docs = service(client);
     const bodyB = JSON.parse(fixture("inline-format-doc.json")) as { root: { children: Array<{ children: Array<{ text: string; format: number }> }> } };
@@ -864,18 +863,18 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     const serializedC = JSON.stringify(bodyC);
     const created = await docs.createDoc({ title, body: serializedB }, USERS.tianjing.id);
     await docs.saveDoc(created.id, { body: serializedB }, USERS.tianjing.id);
-    const published = await docs.updateDocMeta(created.id, { status: "published" }, USERS.tianjing.id);
-    const publishedVersion = published.versions.find((version) => version.summary === "Published document")?.version;
+    const versioned = await docs.saveDoc(created.id, { summary: "Saved version" }, USERS.tianjing.id);
+    const savedVersion = versioned.versions.find((version) => version.summary === "Saved version")?.version;
     await docs.saveDoc(created.id, { body: serializedC }, USERS.tianjing.id);
     const loaded = await docs.getDoc(created.id, USERS.tianjing.id);
-    return { client, serializedB, serializedC, loaded, publishedVersion };
+    return { client, serializedB, serializedC, loaded, savedVersion };
   }
 
-  it("RN-33-04 keeps the published snapshot equal to the autosaved formatted body", async () => {
-    const saved = await publishedFormats(`Inline publish ${randomUUID()}`);
+  it("RN-33-04 keeps the version snapshot equal to the autosaved formatted body", async () => {
+    const saved = await versionedFormats(`Inline snapshot ${randomUUID()}`);
     try {
-      const snapshot = saved.loaded.versions.find((version) => version.version === saved.publishedVersion);
-      expect(snapshot?.summary).toBe("Published document");
+      const snapshot = saved.loaded.versions.find((version) => version.version === saved.savedVersion);
+      expect(snapshot?.summary).toBe("Saved version");
       expect(JSON.parse(snapshot?.body ?? "")).toEqual(JSON.parse(saved.serializedB));
     } finally {
       await saved.client.close();
@@ -883,7 +882,7 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
   });
 
   it("RN-33-05 keeps a later autosave as the current body", async () => {
-    const saved = await publishedFormats(`Inline current ${randomUUID()}`);
+    const saved = await versionedFormats(`Inline current ${randomUUID()}`);
     try {
       expect(JSON.parse(saved.loaded.body)).toEqual(JSON.parse(saved.serializedC));
     } finally {

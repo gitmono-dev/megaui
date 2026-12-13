@@ -87,6 +87,64 @@ test.describe("workspace docs code and divider leaves", () => {
     await context.addCookies(mintSessionCookies().cookies);
   });
 
+  test("RN-04-12 /code keeps one bullet, highlights pasted Go, and saves only the source and language", async ({ page }) => {
+    const docId = "doc_code_language";
+    await openEditor(page, docId, documentBody([block("trigger00001", [])]));
+    await outlineBlock(page, "trigger00001").click();
+    await page.keyboard.type("/code");
+    const menu = page.locator('[data-mega-content="quick-command-menu"]');
+    await expect(menu.getByRole("option").first()).toHaveAccessibleName("Code inline");
+    await expect(menu.getByRole("option", { name: "Rust Code block", exact: true })).toHaveCount(1);
+    await menu.getByRole("option", { name: "Code block", exact: true }).click();
+    const leaf = page.locator('code[data-mega-leaf-block="code"]');
+    await expect(outlineBlock(page, "trigger00001")).toHaveCount(0);
+    const source = "func main() {\n    // [[literal]]\n    println(\"hello\")\n}\n";
+    await leaf.evaluate((element, value) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", value);
+      element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    }, source);
+    await expect(leaf).toHaveAttribute("data-code-lines", "1\n2\n3\n4\n5");
+    await expect(leaf).toHaveCSS("display", "block");
+    expect(await leaf.evaluate((element) => getComputedStyle(element, "::before").width)).toBe("5px");
+    await expect.poll(() => page.evaluate(() => CSS.highlights.get("mega-code-keyword")?.size ?? 0)).toBeGreaterThan(0);
+    expect(await leaf.evaluate((element) => {
+      const span = element.querySelector("span")!;
+      return getComputedStyle(span, "::highlight(mega-code-keyword)").color !== getComputedStyle(span).color;
+    })).toBe(true);
+    await page.getByRole("button", { name: "Fold code", exact: true }).click();
+    await expect(leaf).toHaveAttribute("data-code-lines", "1\n5");
+    await page.getByRole("button", { name: "Expand code", exact: true }).click();
+    const saved = page.waitForRequest((request) => request.url().includes("/" + docId + "/save") &&
+      request.method() === "POST" && request.postDataJSON().body.includes('"language":"go"'));
+    await page.getByRole("combobox", { name: "Code language" }).selectOption("go");
+    await expect(leaf).toHaveAttribute("data-language", "go");
+    const nodes = JSON.parse((await saved).postDataJSON().body).root.children;
+    expect(nodes).toMatchObject([{ type: "mega-code-block", blockId: "trigger00001", language: "go" }]);
+    expect(nodes[0].children.map((item: { type: string; text?: string }) =>
+      item.type === "linebreak" ? "\n" : item.text).join("")).toBe(source);
+  });
+
+  test("RN-04-13 inline code, typed Rust fences and language commands are separate", async ({ page }) => {
+    await openEditor(page, "doc_code_fences", documentBody([block("trigger00001", [])]));
+    await outlineBlock(page, "trigger00001").click();
+    await page.keyboard.type("/code");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("inline");
+    await expect(outlineBlock(page, "trigger00001").locator("code")).toHaveText("inline");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("```rust");
+    await page.keyboard.press("Enter");
+    const leaf = page.locator('code[data-mega-leaf-block="code"]');
+    await expect(leaf).toHaveAttribute("data-language", "rust");
+    await page.keyboard.type("fn main() {}");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.type("/go");
+    await page.getByRole("option", { name: "Go Code block", exact: true }).click();
+    await expect(leaf).toHaveCount(2);
+    await expect(leaf.last()).toHaveAttribute("data-language", "go");
+  });
+
   test("RN-40-01 a parent of only a code block or divider shows a fold button", async ({ page }) => {
     await openEditor(page, "doc_rn40_fold_button", leafParentBody());
     const codeParent = outlineBlock(page, "parentcode01");

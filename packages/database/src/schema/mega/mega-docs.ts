@@ -10,19 +10,13 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import {
-  megaDocCollaboratorRoles,
-  megaDocStatus,
-} from "./constants";
+import { megaDocCollaboratorRoles } from "./constants";
 import { user } from "../auth/user";
 import { createdAtColumn, updatedAtColumn } from "../timestamps";
 import { megaBots } from "./mega-bots";
 
-export { megaDocCollaboratorRoles, megaDocStatus };
-export type {
-  MegaDocCollaboratorRole,
-  MegaDocStatus,
-} from "./constants";
+export { megaDocCollaboratorRoles };
+export type { MegaDocCollaboratorRole } from "./constants";
 
 /**
  * Docs domain metadata (CE-11). Body lives in mega_content (container_type=doc).
@@ -38,7 +32,6 @@ export const megaDocs = pgTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    status: text("status").notNull().default(megaDocStatus.DRAFT),
     viewCount: integer("view_count").notNull().default(0),
     actorBotId: text("actor_bot_id").references(() => megaBots.id, {
       onDelete: "set null",
