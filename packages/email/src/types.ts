@@ -25,6 +25,9 @@ export interface EmailResponse {
     message: string;
     name: string;
     provider?: EmailProvider;
+    code?: string;
+    responseCode?: number;
+    command?: string;
   };
 }
 

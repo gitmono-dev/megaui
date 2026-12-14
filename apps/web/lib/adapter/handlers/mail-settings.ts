@@ -1,4 +1,5 @@
 import { getPool } from "@megaui/database";
+import { sendTestMail } from "@/lib/mail-test";
 import { mailSettingsView, saveMailSettings } from "@/lib/mail-settings";
 import { writeSystemAdminAudit } from "@/lib/system-admin/audit-write";
 import { requireSystemAdmin } from "@/lib/system-admin/gate";
@@ -17,5 +18,19 @@ registerMegaRoute({
       reasonCode: method === "PUT" ? "UPDATED" : "RESET",
     });
     return mailSettingsView();
+  },
+});
+
+registerMegaRoute({
+  match: (method, segments) => method === "POST" && only(segments, ["system-admin", "mail", "test"]),
+  handle: async ({ headers, body }) => {
+    const actor = await requireSystemAdmin(headers);
+    const result = await sendTestMail(body);
+    await writeSystemAdminAudit({
+      actorUserId: actor.userId, action: "mail.test",
+      result: result.success ? "success" : "rejected",
+      reasonCode: result.success ? "ACCEPTED" : result.reason.toUpperCase(),
+    });
+    return result;
   },
 });

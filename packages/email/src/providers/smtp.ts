@@ -34,6 +34,7 @@ export interface SmtpProviderConfig {
   port: number;
   secure?: boolean;
   requireTLS?: boolean;
+  timeoutMs?: number;
   auth?: { user: string; pass: string };
 }
 
@@ -48,6 +49,15 @@ function requireNonEmpty(value: string | undefined, name: string): string {
     throw new Error(`[@megaui/email] smtp ${name} is required (GC-07 fail-closed)`);
   }
   return value;
+}
+
+function smtpErrorDetails(error: unknown) {
+  if (!error || typeof error !== "object") return {};
+  return {
+    code: "code" in error && typeof error.code === "string" ? error.code : undefined,
+    responseCode: "responseCode" in error && typeof error.responseCode === "number" ? error.responseCode : undefined,
+    command: "command" in error && typeof error.command === "string" ? error.command : undefined,
+  };
 }
 
 export function createSmtpEmailProvider(options: CreateSmtpEmailProviderOptions): EmailProviderClient {
@@ -65,6 +75,11 @@ export function createSmtpEmailProvider(options: CreateSmtpEmailProviderOptions)
       secure: cfg.secure ?? false,
       requireTLS: cfg.requireTLS ?? false,
       auth: cfg.auth,
+      ...(cfg.timeoutMs ? {
+        connectionTimeout: cfg.timeoutMs,
+        greetingTimeout: cfg.timeoutMs,
+        socketTimeout: cfg.timeoutMs,
+      } : {}),
     });
 
   return {
@@ -88,6 +103,7 @@ export function createSmtpEmailProvider(options: CreateSmtpEmailProviderOptions)
             message: error instanceof Error ? error.message : "Unknown SMTP error",
             name: "SmtpError",
             provider: "smtp",
+            ...smtpErrorDetails(error),
           },
         };
       }

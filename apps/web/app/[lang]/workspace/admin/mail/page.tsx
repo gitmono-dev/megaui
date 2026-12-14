@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "@/hooks/use-translation";
-import { adminRequest } from "../components/admin-fetch";
+import type { MailTestResult } from "@/lib/mail-test";
+import { AdminRequestError, adminRequest } from "../components/admin-fetch";
 import styles from "../admin.module.css";
 
 type MailSettings = {
@@ -17,19 +18,33 @@ type MailSettings = {
   user: string;
 };
 
+function smtpFields(form: HTMLFormElement) {
+  const data = new FormData(form);
+  return {
+    host: data.get("host"), port: Number(data.get("port")), secure: data.get("security") === "tls",
+    from: data.get("from"), user: data.get("user"), password: data.get("password"),
+  };
+}
+
 export default function MailServerPage() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const labels = t.workspace.admin.mail;
   const [settings, setSettings] = useState<MailSettings | null>(null);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState<"load" | "failed" | "saved" | null>(null);
+  const configForm = useRef<HTMLFormElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [test, setTest] = useState<{ success: boolean; text: string; detail?: string } | null>(null);
   const [revision, setRevision] = useState(0);
   const request = useCallback(async (method: "GET" | "PUT" | "DELETE", body?: unknown) => {
     setBusy(true);
+    setTest(null);
     setMessage(null);
     try {
       const result = await adminRequest<MailSettings>(method, "system-admin/mail", body);
       setSettings(result);
+      setDirty(false);
       setRevision(value => value + 1);
       if (method !== "GET") setMessage("saved");
     } catch {
@@ -38,6 +53,36 @@ export default function MailServerPage() {
       setBusy(false);
     }
   }, []);
+
+  async function sendTest(to: string) {
+    const form = configForm.current;
+    if (busy || sending || !form || (dirty && !form.reportValidity())) return;
+    setSending(true);
+    setMessage(null);
+    setTest(null);
+    try {
+      const result = await adminRequest<MailTestResult>("POST", "system-admin/mail/test", {
+        to, locale, settings: dirty ? smtpFields(form) : undefined,
+      });
+      if (result.success) {
+        const provider = result.provider === "smtp" ? "SMTP" : "Resend";
+        setTest({ success: true, text: labels.testAccepted.replace("{provider}", provider).replace("{to}", () => to) });
+      } else {
+        setTest({
+          success: false,
+          text: labels.testReasons[result.reason],
+          detail: "detail" in result ? result.detail : undefined,
+        });
+      }
+    } catch (error) {
+      const text = error instanceof AdminRequestError
+        ? error.status === 400 ? labels.testInvalid : error.message
+        : labels.testNetwork;
+      setTest({ success: false, text });
+    } finally {
+      setSending(false);
+    }
+  }
 
   useEffect(() => { void request("GET"); }, [request]);
 
@@ -56,14 +101,18 @@ export default function MailServerPage() {
         </div>
       )}
       {settings && (
-        <form className={styles.card} key={revision} onSubmit={event => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          void request("PUT", {
-            host: data.get("host"), port: Number(data.get("port")), secure: data.get("security") === "tls",
-            from: data.get("from"), user: data.get("user"), password: data.get("password"),
-          });
-        }}>
+        <form className={styles.card} key={revision} ref={configForm} inert={sending || busy}
+          onChange={event => {
+            const fields = smtpFields(event.currentTarget);
+            setDirty(Boolean(fields.password) || fields.host !== settings.host || fields.port !== settings.port
+              || fields.secure !== settings.secure || fields.from !== settings.from || fields.user !== settings.user);
+            setTest(null);
+            setMessage(null);
+          }}
+          onSubmit={event => {
+            event.preventDefault();
+            void request("PUT", smtpFields(event.currentTarget));
+          }}>
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>{labels.mode}</h2>
             <span className={styles.badge}>{settings.configured ? labels.override : labels.environment + " · " + settings.provider.toUpperCase()}</span>
@@ -99,6 +148,34 @@ export default function MailServerPage() {
               if (window.confirm(labels.confirm)) void request("DELETE");
             }}>{labels.reset}</button>}
           </div>
+        </form>
+      )}
+      {settings && (
+        <form className={styles.card} aria-busy={sending} onSubmit={event => {
+          event.preventDefault();
+          const to = String(new FormData(event.currentTarget).get("to") ?? "").trim();
+          void sendTest(to);
+        }}>
+          <h2 className={styles.cardTitle}>{labels.testTitle}</h2>
+          <p className={styles.cardDesc}>{dirty ? labels.testDraft : labels.testCurrent}</p>
+          <div className={styles.mailTestRow}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>{labels.testTo}</span>
+              <input className={styles.input} type="email" name="to" autoComplete="email" required maxLength={254}
+                placeholder="name@example.com" disabled={busy || sending} onChange={() => setTest(null)} />
+            </label>
+            <button type="submit" className={styles.btnPrimary} disabled={busy || sending}>
+              {sending ? labels.testSending : labels.testSend}
+            </button>
+          </div>
+          {test && (
+            <div className={test.success ? styles.alertSuccess : styles.alertError}
+              role={test.success ? "status" : "alert"} style={{ overflowWrap: "anywhere" }}>
+              {!test.success && <strong>{labels.testFailed} · </strong>}
+              {test.text}
+              {test.detail && <div className={styles.mono}>{test.detail}</div>}
+            </div>
+          )}
         </form>
       )}
     </main>

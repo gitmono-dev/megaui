@@ -48,8 +48,12 @@ async function stored() {
 export async function readMailOverride(): Promise<AuthMailRuntime | null> {
   const settings = await stored();
   if (!settings) return null;
-  const { host, port, secure, user, from, secret } = settings;
-  const auth = user ? { user, pass: decrypt(settings, secret) } : undefined;
+  return smtpRuntime(settings, settings.user ? decrypt(settings, settings.secret) : "");
+}
+
+function smtpRuntime(settings: Settings, pass: string): AuthMailRuntime {
+  const { host, port, secure, user, from } = settings;
+  const auth = user ? { user, pass } : undefined;
   return { defaultFrom: from, provider: { kind: "smtp", config: { host, port, secure, requireTLS: !secure, auth } } };
 }
 
@@ -67,23 +71,32 @@ export async function mailSettingsView() {
   };
 }
 
-export async function saveMailSettings(body: unknown, actorId: string) {
+async function prepareSettings(body: unknown) {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) throw new MegaBadRequestError("Invalid SMTP settings");
   const { password, ...settings } = parsed.data;
-  let secret = "";
+  let pass = password;
   if (password) {
     if (!settings.user) throw new MegaBadRequestError("Missing SMTP username");
-    secret = encrypt(settings, password);
   } else if (settings.user) {
     // Never forward a retained credential to a different server or account.
     const previous = await stored();
     if (!previous?.secret || endpoint(settings) !== endpoint(previous)) {
       throw new MegaBadRequestError("Re-enter the SMTP password");
     }
-    decrypt(previous, previous.secret);
-    secret = previous.secret;
+    pass = decrypt(previous, previous.secret);
   }
+  return { settings, pass };
+}
+
+export async function previewSmtpSettings(body: unknown) {
+  const { settings, pass } = await prepareSettings(body);
+  return smtpRuntime(settings, pass);
+}
+
+export async function saveMailSettings(body: unknown, actorId: string) {
+  const { settings, pass } = await prepareSettings(body);
+  const secret = pass ? encrypt(settings, pass) : "";
   await getPool().query(
     `insert into mega_site_settings (key, value, updated_by) values ('smtp', $1, $2)
      on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
