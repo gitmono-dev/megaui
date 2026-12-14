@@ -59,6 +59,7 @@ vi.mock("@/app/[lang]/workspace/docs/components/doc-writer", async (importOrigin
 }));
 vi.mock("@megaui/ui/content/editor", async (importOriginal) => ({
   ...await importOriginal<object>(),
+  useBlockTools: () => ({ fingerprint: vi.fn(), restore: vi.fn(), move: vi.fn() }),
   BlockCollapsePlugin: () => null, BlockEmbedPastePlugin: () => null,
   BlockRefsPlugin: () => null, BlockReferenceSyntaxPlugin: () => null,
   EmbedsPlugin: () => null, QuickCommandsPlugin: () => null,

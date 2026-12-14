@@ -19,6 +19,7 @@ export interface CreateDocInput {
 }
 
 export interface SaveDocInput {
+  editedBlocks?: string[];
   title?: string;
   body?: string;
   excerpt?: string;

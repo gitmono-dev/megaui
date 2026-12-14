@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { extractBlockSubtreeJSON, type Doc } from "@megaui/core";
 import { MegaApiError, megaGet, megaQueryKeys } from "@megaui/ui/query";
 import { MegaContentReader } from "@megaui/ui/content/reader";
@@ -13,6 +13,7 @@ import { useTranslation } from "@/hooks/use-translation";
 import { docTitleIndex, pageTitles } from "./doc-title-index";
 import { DocWriter, type DocWriterChrome } from "./doc-writer";
 import { docHref } from "./doc-discovery";
+import { useDesk } from "./doc-desk";
 import styles from "./doc-tools.module.css";
 
 export type Panel = {
@@ -150,7 +151,8 @@ export function useDocUpdates() {
 export function useDocPanels(current: string, user?: string) {
   const params = useSearchParams();
   const pathname = usePathname();
-  const router = useRouter();
+  const cloud = useDesk();
+  const remote = cloud.entries.find((entry) => entry.key === "set:" + current)?.value;
   const key = "megaui.workspace:" + user + ":" + current;
   const panels = params?.has("v") ? [] : parsePanels(params?.getAll("panel") ?? [], current);
   const [saved, setSaved] = useState(false);
@@ -171,14 +173,16 @@ export function useDocPanels(current: string, user?: string) {
       query.append("panel", JSON.stringify([panel.id, panel.block, !!panel.collapsed, panel.kind]));
     setSaved(false);
     const url = pathname + (query.size ? "?" + query : "");
-    if (push) router.push(url, { scroll: false });
-    else router.replace(url, { scroll: false });
+    // Keep successive panel actions in sync while React is still rendering the last URL.
+    if (push) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
   }
   return {
     panels,
     replace,
     saved,
-    available,
+    available: available || remote?.kind === "set",
+    syncFailed: cloud.mutation.isError,
     destination(href: string, id: string) {
       if (!panels.length) return href;
       const url = new URL(href, location.origin);
@@ -197,12 +201,18 @@ export function useDocPanels(current: string, user?: string) {
     open(id: string, block?: string, kind: Panel["kind"] = "block") {
       if (id === current && !block) return;
       const panel: Panel = { id, block, kind: id === current ? kind : undefined };
-      replace([panel, ...panels.filter((p) => panelKey(p) !== panelKey(panel))], true);
+      const stack = parsePanels(new URLSearchParams(location.search).getAll("panel"), current);
+      replace([panel, ...stack.filter((p) => panelKey(p) !== panelKey(panel))], true);
     },
     save() {
       if (!user) return;
+      const stack = new URLSearchParams(location.search).getAll("panel");
+      cloud.mutation.mutate({
+        key: "set:" + current,
+        value: { kind: "set", doc: current, panels: stack },
+      });
       try {
-        localStorage.setItem(key, JSON.stringify(params?.getAll("panel")));
+        localStorage.setItem(key, JSON.stringify(stack));
         setSaved(true);
         setAvailable(true);
       } catch {
@@ -210,6 +220,10 @@ export function useDocPanels(current: string, user?: string) {
       }
     },
     restore() {
+      if (!saved && remote?.kind === "set") {
+        replace(parsePanels(remote.panels, current));
+        return;
+      }
       try {
         const data = JSON.parse(localStorage.getItem(key) ?? "null");
         if (Array.isArray(data)) replace(parsePanels(data, current));

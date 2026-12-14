@@ -9,11 +9,27 @@ import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_TOKENS } from "@megaui/ui/tokens";
 import { useTranslation } from "@/hooks/use-translation";
 import { docHref, localDateKey, matchBlocks, readOutline } from "./doc-discovery";
+import { docWorkspaceLabels } from "@megaui/i18n";
+import { useDesk, commands, type Action } from "./doc-desk";
 import { QueryResults } from "./doc-views";
 import styles from "./doc-tools.module.css";
 
 type Choice = { title: string; id?: string; block?: string; path?: string };
+function shortcut(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "code">) {
+  if (!(e.metaKey || e.ctrlKey || e.altKey) || !/^(Key[A-Z]|Digit\d|F\d{1,2})$/.test(e.code))
+    return "";
+  return [
+    e.metaKey && "⌘",
+    e.ctrlKey && "Ctrl",
+    e.altKey && "Alt",
+    e.shiftKey && "Shift",
+    e.code.replace(/^(Key|Digit)/, ""),
+  ]
+    .filter(Boolean)
+    .join("+");
+}
 export function DocFinder({
+  onSave,
   destination,
   currentTitle,
   currentId,
@@ -25,6 +41,7 @@ export function DocFinder({
   short = false,
   setShort,
 }: {
+  onSave?: () => void;
   roam?: boolean;
   setRoam?: (value: boolean) => void;
   short?: boolean;
@@ -40,6 +57,29 @@ export function DocFinder({
   const labels = t.workspace.docs;
   const base = "/" + locale + "/workspace";
   const router = useRouter();
+  const l = docWorkspaceLabels[locale];
+  const desk = useDesk();
+  const palette = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState<Action>();
+  const [invalid, setInvalid] = useState(false);
+  const graph = base + "/docs/graph" + (currentId ? "?doc=" + encodeURIComponent(currentId) : "");
+  const run: Record<Action, (() => void) | undefined> = {
+    find: () => show(search),
+    today: () => choose({ title: localDateKey(new Date()) }),
+    graph: () => router.push(graph),
+    desk: () => router.push(base + "/docs/desk"),
+    commands: () => palette.current?.showModal(),
+    pin: currentId ? () => desk.pin(currentId) : undefined,
+    save: onSave,
+  };
+  function bind(action: Action, combo?: string) {
+    const bindings = { ...desk.bindings };
+    if (combo) bindings[action] = combo;
+    else delete bindings[action];
+    setEditing(undefined);
+    setInvalid(false);
+    desk.mutation.mutate({ key: "keys", value: { kind: "keys", bindings } });
+  }
   const client = useQueryClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -138,6 +178,13 @@ export function DocFinder({
         event.target.closest('input,textarea,select,[data-mega-docs="comments"]')
       )
         return;
+      const bound = commands.find((name) => desk.bindings[name] === shortcut(event));
+      if (bound && run[bound]) {
+        event.preventDefault();
+        event.stopPropagation();
+        run[bound]();
+        return;
+      }
       if (roam && event.ctrlKey && !event.metaKey) {
         const key = event.key.toLowerCase();
         if (event.shiftKey && !event.altKey && key === "d") {
@@ -215,6 +262,90 @@ export function DocFinder({
       >
         {currentId ? labels.nearby : labels.sidebar.graph}
       </Link>
+      {desk.user && (
+        <>
+          <Link href={base + "/docs/desk"}>{l.desk}</Link>
+          {currentId && (
+            <button type="button" disabled={desk.mutation.isPending} onClick={run.pin}>
+              {desk.entries.some(
+                ({ value }) => value.kind === "pin" && value.doc === currentId && !value.block,
+              )
+                ? l.pinned
+                : l.pin}
+            </button>
+          )}
+          <button type="button" onClick={run.commands}>
+            {l.commands}
+          </button>
+          {desk.mutation.isError && <span role="alert">{l.failed}</span>}
+          <dialog
+            className={styles.popup}
+            aria-label={l.commands}
+            ref={palette}
+            onClose={() => {
+              setEditing(undefined);
+              setInvalid(false);
+            }}
+            onKeyDown={(e) => {
+              if (!editing || e.key === "Escape" || e.nativeEvent.isComposing) return;
+              if (["Meta", "Alt", "Control", "Shift"].includes(e.key)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const combo = shortcut(e);
+              if (
+                !combo ||
+                commands.some((k) => k !== editing && desk.bindings[k] === combo) ||
+                /^(Ctrl|⌘)\+(C|V|A|X|Z|S|R|T|N|W|L|P|U)$/.test(combo)
+              ) {
+                setInvalid(true);
+                return;
+              }
+              bind(editing, combo);
+            }}
+          >
+            <strong>{l.commands}</strong>
+            <p>{l.shortcutHint}</p>
+            {commands.map((name) => (
+              <div key={name} className={styles.bar}>
+                <button
+                  type="button"
+                  style={{ flex: 1, textAlign: "left" }}
+                  disabled={!run[name] || name === "commands"}
+                  onClick={() => {
+                    palette.current?.close();
+                    run[name]?.();
+                  }}
+                >
+                  {l[name]}
+                </button>
+                <button
+                  type="button"
+                  disabled={desk.mutation.isPending}
+                  aria-label={l.keys + " · " + l[name]}
+                  onClick={() => {
+                    setEditing(name);
+                    setInvalid(false);
+                  }}
+                >
+                  <kbd>{editing === name ? l.press : desk.bindings[name] || l.keys}</kbd>
+                </button>
+                <button
+                  type="button"
+                  disabled={!desk.bindings[name] || desk.mutation.isPending}
+                  onClick={() => bind(name)}
+                >
+                  {l.reset}
+                </button>
+              </div>
+            ))}
+            {invalid && <p role="alert">{l.duplicate}</p>}
+            {desk.mutation.isError && <p role="alert">{l.failed}</p>}
+            <button type="button" onClick={() => palette.current?.close()}>
+              {l.close}
+            </button>
+          </dialog>
+        </>
+      )}
       {!open && action.isError && <span role="alert">{labels.error}</span>}
       <dialog
         className={styles.popup}

@@ -29,11 +29,12 @@ export interface BlockContextMenuLabels {
 
 export interface BlockContextMenuPluginProps {
   readonly labels: BlockContextMenuLabels;
+  readonly extraActions?: readonly { label: string; run: (block: string) => void }[];
   readonly onFocusBlock?: (blockId: string) => void;
   readonly onOpenInSidebar?: (blockId: string) => void;
   readonly sourceDocId?: string;
-  readonly onExitFocus?:()=>void;
-  readonly focusedBlock?:string|null;
+  readonly onExitFocus?: () => void;
+  readonly focusedBlock?: string | null;
 }
 
 type BlockContextMenuState = Readonly<{
@@ -79,7 +80,7 @@ function blockLink(blockId: string): string {
 }
 
 /** Provides real block actions without exposing transient IDs in the authoring surface. */
-export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, sourceDocId,onExitFocus,focusedBlock }: BlockContextMenuPluginProps): React.ReactNode {
+export function BlockContextMenuPlugin({ extraActions, labels, onFocusBlock, onOpenInSidebar, sourceDocId,onExitFocus,focusedBlock }: BlockContextMenuPluginProps): React.ReactNode {
   const [editor] = useLexicalComposerContext();
   const [menu, setMenu] = useState<BlockContextMenuState | null>(null);
   const [refSubmenuOpen, setRefSubmenuOpen] = useState(false);
@@ -370,6 +371,7 @@ export function BlockContextMenuPlugin({ labels, onFocusBlock, onOpenInSidebar, 
         <button data-mega-content="block-context-action" onClick={() => runAction("copyBlockLink")} role="menuitem" type="button">
           {labels.copyBlockLink}
         </button>
+        {extraActions?.map(action=><button key={action.label} data-mega-content="block-context-action" role="menuitem" type="button" onClick={()=>{setMenu(null);action.run(menu.blockId)}}>{action.label}</button>)}
         <button data-mega-content="block-context-action" onClick={() => runAction("focusBlock")} role="menuitem" type="button">
           {labels.focusBlock}
         </button>

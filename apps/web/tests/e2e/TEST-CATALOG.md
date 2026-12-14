@@ -1,6 +1,6 @@
 # E2E TEST-CATALOG
 
-- [文档查找、链接、组件与工作集](catalog/workspace-docs-discovery.md)
+- [文档查找、链接、组件、块历史与跨设备工作集](catalog/workspace-docs-discovery.md)
 - [文档双客户端与撤权](catalog/workspace-docs-sessions.md)
 - 评论中文输入焦点：[workspace-docs-comment-ime](catalog/workspace-docs-comment-ime.md)（组合输入、滚动位置、块聚焦、侧栏；`BOT-44` `/save` 携带 `expectedBotWriteEpoch`）
 

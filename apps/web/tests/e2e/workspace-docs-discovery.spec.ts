@@ -899,3 +899,182 @@ test("create a linked page in the editor and resolve it from the live title inde
   await expect(page.locator('[data-mega-docs="page-panel"]')).toContainText(title);
   await expect(page.locator('[data-mega-docs="detail-title"]')).toHaveText(doc.title);
 });
+
+test("block history preserves descendants and records reactions and local edits only", async ({
+  page,
+  context,
+}) => {
+  const doc = await create(page, unique(), outline());
+  const history = async (id: string) =>
+    (await (await page.request.get("/api/mega/docs/" + doc.id + "/activity/" + id)).json()).data;
+  await page.goto(library + "/" + doc.id);
+  const parent = page.locator(editor + ' [data-block-id="Discovery001"] > span').first();
+  const open = async () => {
+    await parent.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Block history & reactions" }).click();
+  };
+  await parent.click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+  await page.keyboard.type(" draft");
+  await expect.poll(() => read(page, doc.id)).toContain("Focused block draft");
+  expect((await history("Discovery003")).versions).toHaveLength(1);
+  expect((await history("Discovery002")).versions).toHaveLength(1);
+  await open();
+  const dialog = page.getByRole("dialog", { name: "Block history & reactions" });
+  await expect(dialog).toContainText("Last edited by");
+  await expect(dialog).not.toContainText("Unknown");
+  const vote = dialog.getByRole("button", { name: /👍/ });
+  await vote.click();
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  const peer = await context.newPage();
+  await peer.goto(library + "/" + doc.id);
+  const mirror = peer.locator(editor + ' [data-block-id="Discovery001"] > span').first();
+  await expect(mirror).toHaveText("Focused block draft");
+  await mirror.click();
+  await peer.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+  await peer.keyboard.type(" peer");
+  await expect(parent).toHaveText("Focused block draft peer");
+  await dialog.getByRole("button", { name: "Restore this block" }).last().click();
+  await expect(dialog.getByRole("alert")).toContainText("has changed");
+  await expect.poll(() => read(page, doc.id)).toContain("Focused block draft peer");
+  await peer.close();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await open();
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  await vote.click();
+  await expect(vote).toHaveAttribute("aria-pressed", "false");
+  await dialog.getByRole("button", { name: "Restore this block" }).last().click();
+  await expect(parent).toHaveText("Focused block");
+  await expect(page.locator(editor)).toContainText("Focused child");
+  await expect.poll(() => read(page, doc.id)).not.toContain("draft");
+  expect((await history("Discovery001")).versions.length).toBeGreaterThanOrEqual(4);
+});
+
+test("Desk pins, a workset and one custom hotkey survive a clean device", async ({
+  page,
+  context,
+  browser,
+}) => {
+  const a = await create(page, unique(), outline());
+  const b = await create(page, unique(), body("Second page"));
+  await page.goto(library + "/" + a.id + "?panel=" + encodeURIComponent(JSON.stringify([b.id])));
+  await expect(page.locator('[data-mega-docs="page-panel"]')).toContainText("Second page");
+  await page.getByRole("button", { name: "Save workspace" }).click();
+  await page.getByRole("button", { name: "Add to Desk", exact: true }).click();
+  await expect(page.getByRole("button", { name: "On Desk" })).toBeVisible();
+  await page
+    .locator(editor + ' [data-block-id="Discovery001"] > span')
+    .first()
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to Desk" }).click();
+  await page.getByRole("button", { name: "Commands", exact: true }).click();
+  const hotkey = page.getByRole("button", { name: "Edit hotkey · Desk" });
+  await hotkey.click();
+  await page.keyboard.press("Control+Shift+J");
+  await expect(hotkey).toContainText("Ctrl+Shift+J");
+  const other = await browser.newContext({
+    storageState: { cookies: await context.cookies(), origins: [] },
+    viewport: { width: 1600, height: 960 },
+  });
+  try {
+    const device = await other.newPage();
+    await device.goto(library + "/" + a.id);
+    await expect(device.getByRole("button", { name: "On Desk" })).toBeVisible();
+    await device.keyboard.press("Control+Shift+J");
+    await expect(device).toHaveURL(/\/docs\/desk$/);
+    await expect(device.getByRole("link", { name: /Focused block/ })).toBeVisible();
+    await device.getByRole("link", { name: /Saved workspaces/ }).click();
+    await expect(device.locator('[data-mega-docs="page-panel"]')).toContainText("Second page");
+  } finally {
+    await other.close();
+  }
+});
+
+test("Kanban drag, Mermaid, KaTeX and structured document components", async ({ page }) => {
+  const block = (value: string, id: number) =>
+    JSON.parse(body(value, "Component" + id)).root.children[0];
+  const data = JSON.parse(body("{{kanban}}"));
+  const todo = block("Todo", 101),
+    done = block("Done", 102),
+    card = block("Ship docs", 103);
+  card.children.push(block("Run checks", 104));
+  todo.children.push(card);
+  data.root.children[0].children.push(todo, done);
+  const diagram = block("{{mermaid: sequenceDiagram}}", 105);
+  diagram.children.push(block("A->>B: Hello", 106));
+  const steps = block("{{steps: 2}}", 107);
+  steps.children.push(block("First", 108), block("Second", 109));
+  const timeline = block("{{timeline}}", 110);
+  timeline.children.push(block("Dec 14: Review", 111));
+  data.root.children.push(
+    steps,
+    timeline,
+    diagram,
+    block("$$\\int_0^1 x^2 dx$$", 112),
+    block("{{callout: warning: Slow down}}", 113),
+  );
+  const doc = await create(page, unique(), JSON.stringify(data));
+  await page.goto(library + "/" + doc.id);
+  await expect(page.locator('[data-doc-widget="steps"] [aria-current=step]')).toContainText(
+    "Second",
+  );
+  await expect(page.locator('[data-doc-widget="timeline"] time')).toHaveText("Dec 14");
+  await expect(page.locator("[data-tone=warning] summary")).toContainText("Slow down");
+  await expect(page.locator(".katex math")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page
+        .getByRole("img", { name: "Diagram" })
+        .evaluate((el: HTMLImageElement) => el.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const destination = page.locator('[data-column="Component102"]');
+  await page.locator('[data-card="Component103"]').dragTo(destination);
+  await expect(destination).toContainText("Ship docs");
+  await expect
+    .poll(
+      async () =>
+        JSON.parse(await read(page, doc.id)).root.children[0].children[2].children[1]?.blockId,
+    )
+    .toBe("Component103");
+  await page.reload();
+  await expect(destination).toContainText("Ship docs");
+  await expect(page.locator(editor)).toContainText("Run checks");
+  await page.getByRole("combobox", { name: /Move card/ }).selectOption("Component101");
+  await expect(page.locator('[data-column="Component101"]')).toContainText("Ship docs");
+});
+
+test("Excalidraw persists shapes and rejects a stale board save", async ({ page }) => {
+  const doc = await create(page, unique(), body("{{whiteboard}}"));
+  const api = "/api/mega/docs/" + doc.id + "/board/Discovery001";
+  await page.goto(library + "/" + doc.id);
+  await page.getByRole("button", { name: "Open board" }).click();
+  const dialog = page.getByRole("dialog", { name: "Whiteboard" });
+  const save = dialog.getByRole("button", { name: "Save drawing" });
+  await expect(save).toBeEnabled();
+  const canvas = dialog.locator("canvas.excalidraw__canvas.interactive");
+  await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 400, box.y + 250);
+  await dialog.getByTitle(/Rectangle —/).click();
+  await expect(dialog.getByRole("radio", { name: "Rectangle" })).toBeChecked();
+  await page.mouse.move(box.x + 400, box.y + 250);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 590, box.y + 385, { steps: 8 });
+  await page.mouse.up();
+  await save.click();
+  await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  const state = async () => (await (await page.request.get(api)).json()).data;
+  const drawing = await state();
+  expect(drawing.scene[0].type).toBe("rectangle");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Open board" }).click();
+  await expect(save).toBeEnabled();
+  await expect(canvas).toBeVisible();
+  await save.click();
+  await expect.poll(async () => (await state()).revision).toBe(2);
+  expect((await state()).scene[0].id).toBe(drawing.scene[0].id);
+  expect(
+    (await page.request.post(api, { headers, data: { revision: 1, scene: [] } })).status(),
+  ).toBe(409);
+});

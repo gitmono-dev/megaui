@@ -80,3 +80,4 @@ export {
   type UseCollectionRoomOptions,
 } from "./collab/use-collection-room";
 export { TemplatesPlugin } from "./plugins/templates";
+export { TrackBlockEdits, useBlockTools, type BlockTools } from "./plugins/block-tools";

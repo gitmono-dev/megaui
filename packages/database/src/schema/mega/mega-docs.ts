@@ -139,3 +139,60 @@ export type MegaDocCollaborator = InferSelectModel<typeof megaDocCollaborators>;
 export type NewMegaDocCollaborator = InferInsertModel<typeof megaDocCollaborators>;
 export type MegaDocComment = InferSelectModel<typeof megaDocComments>;
 export type NewMegaDocComment = InferInsertModel<typeof megaDocComments>;
+
+export const megaBlockHistory = pgTable(
+  "mega_block_history",
+  {
+    id: text("id").primaryKey(),
+    docId: text("doc_id")
+      .notNull()
+      .references(() => megaDocs.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    revision: integer("revision").notNull(),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    snapshot: jsonb("snapshot").notNull(),
+    createdAt: createdAtColumn(),
+  },
+  (t) => [uniqueIndex("block_history_revision").on(t.docId, t.blockId, t.revision)],
+);
+
+export const megaBlockReactions = pgTable(
+  "mega_block_reactions",
+  {
+    docId: text("doc_id")
+      .notNull()
+      .references(() => megaDocs.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+  },
+  (t) => [uniqueIndex("block_reaction_key").on(t.docId, t.blockId, t.userId, t.emoji)],
+);
+
+export const megaDocDesk = pgTable(
+  "mega_doc_desk",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: updatedAtColumn(),
+  },
+  (t) => [uniqueIndex("doc_desk_key").on(t.userId, t.key)],
+);
+
+export const megaBlockBoards = pgTable(
+  "mega_block_boards",
+  {
+    docId: text("doc_id")
+      .notNull()
+      .references(() => megaDocs.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    revision: integer("revision").notNull(),
+    scene: jsonb("scene").notNull(),
+  },
+  (t) => [uniqueIndex("block_board_key").on(t.docId, t.blockId)],
+);

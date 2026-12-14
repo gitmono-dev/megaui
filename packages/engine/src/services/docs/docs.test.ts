@@ -105,6 +105,46 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     }
   });
 
+  it("attributes merged edits to their writers and scopes workspace and block actions", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const acl = createAclService(client.db);
+      const docs = createDocsService(client.db, acl, createBlocksRepo(client.db), createLinksRepo(client.db));
+      const owner = USERS.tianjing.id;
+      const peer = USERS.rafael.id;
+      const viewer = USERS.eleanor.id;
+      const pages = importPages(JSON.stringify([{
+        title: "Activity and worksets",
+        children: [{ string: "First" }, { string: "Second" }],
+      }]));
+      const { id, body } = await docs.createDoc(pages[0]!, owner);
+      const [first, second] = JSON.parse(body).root.children.map((block: { blockId: string }) => block.blockId);
+      const merged = body.replace("First", "First edit").replace("Second", "Second edit");
+      await docs.saveDoc(id, { body: merged, editedBlocks: [first] }, owner);
+      await docs.saveDoc(id, { body: merged, editedBlocks: [second] }, peer);
+      await docs.saveDoc(id, { body: merged, editedBlocks: [second] }, peer);
+      expect((await docs.activity(id, first, peer)).versions.map(v => v.authorId)).toEqual([owner, owner]);
+      expect((await docs.activity(id, second, owner)).versions.map(v => v.authorId)).toEqual([peer, owner]);
+      await docs.react(id, first, owner, "👍", true);
+      await docs.react(id, first, owner, "👍", true);
+      expect((await docs.activity(id, first, peer)).reactions).toMatchObject([{ mine: false, emoji: "👍" }]);
+      await docs.setDesk(owner, "keys", { kind: "keys", bindings: { desk: "Ctrl+Shift+J" } });
+      expect(await docs.desk(peer)).toEqual([]);
+      expect(await docs.desk(owner)).toHaveLength(1);
+      await docs.setDesk(owner, "keys", null);
+      expect(await docs.desk(owner)).toEqual([]);
+      await client.db.insert(megaDocCollaborators).values({
+        id: randomUUID(), docId: id, userId: viewer, role: megaDocCollaboratorRoles.VIEWER,
+      });
+      await expect(docs.react(id, first, viewer, "🎉", true)).rejects.toBeInstanceOf(MegaForbiddenError);
+      await expect(docs.board(id, first, viewer, { scene: [], revision: 0 })).rejects.toBeInstanceOf(MegaForbiddenError);
+      await expect(docs.board(id, first, viewer)).resolves.toMatchObject({ revision: 0 });
+      await expect(docs.board(id, "Missing00001", owner)).rejects.toBeInstanceOf(MegaNotFoundError);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("resolves concurrent trimmed names once and preserves distinct case and access", async ()=>{
     const client=createDatabaseClient({connectionString});
     try {

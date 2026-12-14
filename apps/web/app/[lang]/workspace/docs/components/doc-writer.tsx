@@ -15,6 +15,7 @@ import {
   type InlineSource,
   DocumentEmptyStatePlugin,
   EditorMirrorPlugin,
+  TrackBlockEdits,
   resolveCollabMode,
   resolveCollabPublicUrl,
   type CollabMode,
@@ -60,6 +61,7 @@ export interface DocWriterLabels {
 }
 
 export interface DocWriterProps {
+  toolsRef?: RefObject<import("@megaui/ui/content/editor").BlockTools | null>;
   inline?: InlineSource | null;
   onInlineClose?: () => void;
   panelFocus?: { blockId: string | null; onFocus: (id: string) => void; onExit: () => void };
@@ -147,6 +149,7 @@ function collabChipLabel(
 }
 
 export function DocWriter({
+  toolsRef,
   conflictMessage,
   doc,
   forbiddenError,
@@ -172,6 +175,7 @@ export function DocWriter({
   const [draftBody, setDraftBody] = useState<string | null>(null);
   const [displacedDraft, setDisplacedDraft] = useState<string | null>(null);
   const [copiedDisplaced, setCopiedDisplaced] = useState(false);
+  const localBlocks = useRef(new Set<string>());
   const pendingBodyRef = useRef<string | null>(null);
   const inFlightRef = useRef<Promise<void> | null>(null);
   const sessionBotWriteEpochRef = useRef<number>(docEpoch);
@@ -300,11 +304,13 @@ export function DocWriter({
     const drain = async () => {
       while (pendingBodyRef.current !== null) {
         const body = pendingBodyRef.current;
+        const editedBlocks = collabMode === "collab" ? [...localBlocks.current] : undefined;
+        localBlocks.current.clear();
         pendingBodyRef.current = null;
         setSaveState("saving");
         try {
           const expectedBotWriteEpoch = sessionBotWriteEpochRef.current;
-          const payload = { body, expectedBotWriteEpoch, summary };
+          const payload = { body, expectedBotWriteEpoch, summary, editedBlocks };
           summary = undefined;
           const saved = await megaPost<Doc>(["docs", docId, "save"], payload);
           void queryClient.invalidateQueries({ queryKey: megaQueryKeys.embedResolves() });
@@ -321,6 +327,7 @@ export function DocWriter({
             setSaveState("saved");
           }
         } catch (error) {
+          editedBlocks?.forEach((id) => localBlocks.current.add(id));
           if (pendingBodyRef.current === null) pendingBodyRef.current = body;
           const conflict = error instanceof MegaApiError && error.status === 409;
           if (conflict || (error instanceof MegaApiError && error.status === 403))
@@ -337,7 +344,7 @@ export function DocWriter({
     };
     inFlightRef.current = drain().finally(() => { inFlightRef.current = null; });
     return inFlightRef.current;
-  }, [conflictMessage, docId, forbiddenError, genericError, onToast, queryClient]);
+  }, [collabMode, conflictMessage, docId, forbiddenError, genericError, onToast, queryClient]);
 
   const canSaveVersion = collabMode !== "readonly" && (collabMode !== "collab" || collabSynced);
   useEffect(() => {
@@ -450,8 +457,10 @@ export function DocWriter({
           readStateRef.current = readStateJSON;
         }}
       >
+        <TrackBlockEdits ids={localBlocks} />
         <DocumentEmptyStatePlugin onEmptyChange={onEditorEmptyChange} />
         <DocRoamShortcuts
+          toolsRef={toolsRef}
           sourceId={doc.id}
           focusOverride={panelFocus}
           onOpenBlock={onOpenBlock}

@@ -203,6 +203,7 @@ describe("BOT-41 DocWriter epoch-scoped room, save queue baseline, and displaced
     expect(megaPostMock).toHaveBeenNthCalledWith(1, ["docs", "doc-41", "save"], {
       body: '{"v":1}',
       expectedBotWriteEpoch: 1,
+      editedBlocks: [],
     });
 
     await act(async () => {
@@ -214,6 +215,7 @@ describe("BOT-41 DocWriter epoch-scoped room, save queue baseline, and displaced
     expect(megaPostMock).toHaveBeenNthCalledWith(2, ["docs", "doc-41", "save"], {
       body: '{"v":2}',
       expectedBotWriteEpoch: 1,
+      editedBlocks: [],
     });
 
     // 2. REST 409 conflict enters conflict state and preserves unsaved draft

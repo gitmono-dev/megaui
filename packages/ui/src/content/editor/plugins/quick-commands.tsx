@@ -71,6 +71,10 @@ type ExtendedAction =
   | "word-count"
   | "character-count"
   | "callout"
+  | "steps"
+  | "timeline"
+  | "whiteboard"
+  | "mermaid"
   | "kanban"
   | "diagram"
   | "math";
@@ -543,8 +547,12 @@ function triggerForAction(action: QuickCommandAction): string | null {
       return "$$";
     case "word-count":
     case "character-count":
+    case "steps":
+    case "timeline":
+    case "whiteboard":
     case "kanban":
       return "{{" + action + "}}";
+    case "mermaid":
     case "diagram":
     case "callout":
       return "{{" + action + ": ";
@@ -677,6 +685,10 @@ export function QuickCommandsPlugin({ labels }: { labels: QuickCommandsPluginLab
             "word-count": "词数",
             "character-count": "字符数",
             callout: "提示",
+            steps: "步骤",
+            timeline: "时间线",
+            whiteboard: "白板 Excalidraw",
+            mermaid: "图表",
             kanban: "看板",
             diagram: "图表",
             math: "公式 数学 LaTeX",

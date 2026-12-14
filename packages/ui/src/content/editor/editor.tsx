@@ -24,7 +24,16 @@
 import * as React from "react";
 import { useEffect, useMemo, useRef } from "react";
 import { $createLinkNode } from "@lexical/link";
-import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from "lexical";
+import {
+  COLLABORATION_TAG,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_NORMAL,
+  KEY_ENTER_COMMAND,
+} from "lexical";
 import { $createMegaBlock, $isMegaBlockNode, generateBlockId } from "@megaui/content";
 import { LexicalComposer, type InitialConfigType } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -122,7 +131,9 @@ function MegaContentEditable({
       }
     }
     baseline.current = JSON.stringify(initial.toJSON());
-    return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+    return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves, tags }) => {
+      // The originating writer persists remote edits with their own identity.
+      if (tags.has(COLLABORATION_TAG)) return;
       if (dirtyElements.size || dirtyLeaves.size) scheduleSave();
     });
   }, [editor]);

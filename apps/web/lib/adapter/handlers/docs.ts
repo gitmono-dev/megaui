@@ -104,6 +104,15 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   const domain = getDocsDomain();
   const database = getDb();
 
+  if (only(segments, ["docs", "desk"])) return domain.docs.desk(actorUserId);
+  if (
+    segments.length === 4 &&
+    segments[0] === "docs" &&
+    (segments[2] === "activity" || segments[2] === "board")
+  ) {
+    const block = z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
+    return domain.docs[segments[2]](segmentText(segments[1]), block, actorUserId);
+  }
   if (only(segments, ["docs"])) {
     return domain.docs.listDocs(actorUserId);
   }
@@ -229,6 +238,77 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
   const domain = getDocsDomain();
   const database = getDb();
 
+  if (only(segments, ["docs", "desk"])) {
+    const item = z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("pin"),
+        doc: z.string().min(1).max(160),
+        block: z.string().regex(BLOCK_ID_PATTERN).optional(),
+      }),
+      z.object({
+        kind: z.literal("set"),
+        doc: z.string().min(1).max(160),
+        panels: z.array(z.string().max(512)).max(20),
+      }),
+      z.object({
+        kind: z.literal("keys"),
+        bindings: z.partialRecord(
+          z.enum(["find", "today", "graph", "desk", "pin", "save", "commands"]),
+          z.string().max(48),
+        ),
+      }),
+    ]);
+    const { key, value } = z
+      .object({ key: z.string().min(1).max(512), value: item.nullable() })
+      .parse(body);
+    return domain.docs.setDesk(actorUserId, key, value);
+  }
+  if (
+    segments.length === 4 &&
+    segments[0] === "docs" &&
+    (segments[2] === "activity" || segments[2] === "board")
+  ) {
+    const doc = segmentText(segments[1]);
+    const block = z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
+    if (segments[2] === "activity") {
+      const input = z
+        .object({
+          emoji: z.enum(["👍", "❤️", "🎉", "😄", "👀", "🚀", "👎", "😕"]),
+          active: z.boolean(),
+        })
+        .parse(body);
+      return domain.docs.react(doc, block, actorUserId, input.emoji, input.active);
+    }
+    const input = z
+      .object({
+        revision: z.number().int().nonnegative(),
+        scene: z
+          .array(
+            z.looseObject({
+              id: z.string().min(1),
+              type: z.enum([
+                "rectangle",
+                "ellipse",
+                "diamond",
+                "line",
+                "arrow",
+                "text",
+                "freedraw",
+                "frame",
+              ]),
+              x: z.number(),
+              y: z.number(),
+              width: z.number(),
+              height: z.number(),
+              link: z.null().optional(),
+            }),
+          )
+          .max(3000),
+      })
+      .refine((v) => JSON.stringify(v).length <= 1500000)
+      .parse(body);
+    return domain.docs.board(doc, block, actorUserId, input);
+  }
   if (segments[0] === "docs" && segments.length === 3 && segments[2] === "mentions") {
     const input = z
       .object({

@@ -81,6 +81,7 @@ export const createDocSchema = z.object({
 });
 
 export const saveDocSchema = z.object({
+  editedBlocks: z.array(z.string().max(160)).max(15000).optional(),
   title: z.string().trim().min(1).optional(),
   body: z.string().trim().min(1).optional(),
   excerpt: z.string().optional(),

@@ -7,6 +7,9 @@ import type { Doc } from "@megaui/core";
 import { megaGet, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_TOKENS } from "@megaui/ui/tokens";
 import { useTranslation } from "@/hooks/use-translation";
+import { Figure, Kanban, Whiteboard } from "./doc-figures";
+import { Mermaid } from "./doc-diagram";
+import type { BlockTools } from "@megaui/ui/content/editor";
 import { formula } from "./doc-math";
 import { countWords, docHref, readOutline, type OutlineHit } from "./doc-discovery";
 import { calculate, localMedia, queryHits } from "./doc-query";
@@ -158,7 +161,7 @@ export function QueryResults({ input, current }: { input: string; current?: Doc 
 }
 
 const macro =
-  /^\{\{\s*(calc|query|timer|pomo|word-count|character-count|callout|kanban|diagram|mermaid|pdf|video)\s*(?::\s*([\s\S]*?))?\}\}$/i;
+  /^\{\{\s*(calc|query|timer|pomo|word-count|character-count|callout|steps|timeline|whiteboard|excalidraw|kanban|diagram|mermaid|pdf|video)\s*(?::\s*([\s\S]*?))?\}\}$/i;
 function component(hit: OutlineHit) {
   const math = /\$\$([^$]+)\$\$/.exec(hit.text);
   if (math) return { kind: "formula", value: math[1]! };
@@ -200,11 +203,13 @@ function Diagram({ source }: { source: string }) {
 }
 
 export function DocViews({
+  toolsRef,
   doc,
   article,
   titles,
 }: {
   doc: Doc;
+  toolsRef?: RefObject<BlockTools | null>;
   titles?: ReadonlyMap<string, string>;
   article: RefObject<HTMLDivElement | null>;
 }) {
@@ -315,26 +320,22 @@ export function DocViews({
               </output>
             )}
             {kind === "query" && <QueryResults current={doc} input={value} />}
-            {kind === "callout" && (
-              <details open>
-                <summary>{value}</summary>
-                <HitLinks hits={children} />
-              </details>
+            {["steps", "timeline", "callout"].includes(kind) && (
+              <Figure hit={hit} kind={kind} value={value} rows={children} hits={hits} />
             )}
-            {(kind === "diagram" || kind === "mermaid") && (
+            {kind === "mermaid" && (
+              <Mermaid
+                source={[value, ...children.map((c) => c.text)].filter(Boolean).join("\n")}
+              />
+            )}
+            {kind === "diagram" && (
               <Diagram source={value || children.map((c) => c.text).join("\n")} />
             )}
-            {(kind === "video" || kind === "pdf") && <Media key={value} url={value} kind={kind} />}
-            {kind === "kanban" && (
-              <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-                {children.map((column) => (
-                  <div key={column.id} style={{ minWidth: 180, flex: 1 }}>
-                    <h4>{column.text}</h4>
-                    <HitLinks hits={hits.filter((row) => row.parents.at(-1) === column.id)} />
-                  </div>
-                ))}
-              </div>
+            {(kind === "whiteboard" || kind === "excalidraw") && (
+              <Whiteboard hit={hit} editable={!!toolsRef} />
             )}
+            {(kind === "video" || kind === "pdf") && <Media key={value} url={value} kind={kind} />}
+            {kind === "kanban" && <Kanban tools={toolsRef} hit={hit} rows={children} hits={hits} />}
           </div>
         );
       })}

@@ -2,7 +2,18 @@
 // contracts here; the reusable Lexical plugins remain transport-agnostic.
 "use client";
 
-import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
+import { docWorkspaceLabels } from "@megaui/i18n";
+import { useBlockTools, type BlockTools } from "@megaui/ui/content/editor";
+import { BlockActivity } from "./doc-activity";
+import { useDesk } from "./doc-desk";
+import {
+  type ReactNode,
+  useState,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { rankTitleIndexCandidates, type Doc } from "@megaui/core";
@@ -57,6 +68,7 @@ interface WorkspaceSearchResult {
 }
 
 export interface DocRoamShortcutsProps {
+  toolsRef?: RefObject<BlockTools | null>;
   readonly sourceId?: string;
   readonly onReferenceCreateError: (error: unknown) => void;
   readonly onOpenBlock?: (blockId: string) => void;
@@ -93,11 +105,30 @@ export function DocRoamShortcuts(props: DocRoamShortcutsProps): ReactNode {
   return <ReadyDocRoamShortcuts {...props} pathname={pathname} searchParams={searchParams} />;
 }
 
-function ReadyDocRoamShortcuts({ sourceId, onReferenceCreateError, onOpenBlock, focusOverride, pathname, searchParams }: DocRoamShortcutsProps & {
+function ReadyDocRoamShortcuts({
+  toolsRef,
+  sourceId,
+  onReferenceCreateError,
+  onOpenBlock,
+  focusOverride,
+  pathname,
+  searchParams,
+}: DocRoamShortcutsProps & {
   pathname: string;
   searchParams: NonNullable<ReturnType<typeof useSearchParams>>;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const tools = useBlockTools();
+  const [activity, setActivity] = useState("");
+  const desk = useDesk();
+  const l = docWorkspaceLabels[locale];
+  useLayoutEffect(() => {
+    if (!toolsRef) return;
+    toolsRef.current = tools;
+    return () => {
+      toolsRef.current = null;
+    };
+  }, [tools, toolsRef]);
   const router = useRouter();
   const library=t.workspace.docs;
   const contextKey = `${pathname}?${searchParams.toString()}`;
@@ -205,7 +236,22 @@ function ReadyDocRoamShortcuts({ sourceId, onReferenceCreateError, onOpenBlock, 
       <TemplatesPlugin docId={currentDocId} label={library.insertTemplate} load={loadTemplates} />
       <BlockCollapsePlugin labels={t.workspace.docEdit.blockCollapse} />
       <TodoCheckboxPlugin labels={t.workspace.docEdit.todoCheckbox} />
+      {activity && (
+        <BlockActivity
+          key={currentDocId + activity}
+          tools={tools}
+          doc={currentDocId}
+          block={activity}
+          close={() => setActivity("")}
+        />
+      )}
+      {desk.mutation.isError && <span role="alert">{l.failed}</span>}
+      {desk.mutation.isSuccess && <small role="status">{l.pinned}</small>}
       <BlockContextMenuPlugin
+        extraActions={[
+          { label: l.activity, run: setActivity },
+          { label: l.pin, run: (block) => desk.pin(currentDocId, block) },
+        ]}
         onExitFocus={exitBlockFocus}
         focusedBlock={focusOverride ? focusOverride.blockId : blockFocusId}
         labels={t.workspace.docEdit.blockContextMenu}
@@ -224,6 +270,10 @@ function ReadyDocRoamShortcuts({ sourceId, onReferenceCreateError, onOpenBlock, 
             "word-count": library.wordCount,
             "character-count": library.characterCount,
             callout: library.callout,
+            steps: l.steps,
+            timeline: l.timeline,
+            whiteboard: l.board,
+            mermaid: "Mermaid",
             kanban: library.columns,
             diagram: library.diagram,
             tomorrow: library.insertTomorrow,

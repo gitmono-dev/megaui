@@ -21,6 +21,7 @@
 //   rebuilds remain omitted (no Lexical import pipeline).
 // - `linkedCLs` / `linkedIssues` stay `[]` on the `Doc` shape, matching the
 //   upstream `docs-repo.ts` behavior exactly (never derived from links).
+import { docWorkspace, recordBlocks } from "./workspace";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
@@ -407,6 +408,7 @@ export function createDocsService(
         createdAt: now,
         updatedAt: now,
       });
+      await recordBlocks(tx, id, bodyEnvelope, 1, author);
       await rebuildDerivedIndexesOnTx(tx, id, normalizedBody);
     };
 
@@ -563,6 +565,14 @@ export function createDocsService(
 
         if (bodyChanged) {
           const bodyEnvelope = JSON.parse(normalizedBody as string) as Record<string, unknown>;
+          await recordBlocks(
+            tx,
+            id,
+            bodyEnvelope,
+            lockedDoc.bodyRevision + 1,
+            actorUserId,
+            input.replaceExternalBody ? undefined : input.editedBlocks,
+          );
           await tx
             .insert(megaContent)
             .values({
@@ -848,6 +858,13 @@ export function createDocsService(
         if (!unlinked.changed) continue;
 
         validateDocBodyJson(unlinked.bodyJson);
+        await recordBlocks(
+          tx,
+          refDocId,
+          JSON.parse(unlinked.bodyJson),
+          lockedRef.bodyRevision + 1,
+          actorUserId,
+        );
         const nextEpoch = lockedRef.botWriteEpoch + 1;
         await tx
           .update(megaContent)
@@ -1106,6 +1123,7 @@ export function createDocsService(
   }
 
   return {
+    ...docWorkspace(database, acl),
     importDrafts,
     listIncomingMentions,
     sessionState,

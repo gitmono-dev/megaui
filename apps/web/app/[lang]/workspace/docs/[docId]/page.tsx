@@ -30,6 +30,7 @@ import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui
 import { useTranslation } from "@/hooks/use-translation";
 import { authClient } from "@/lib/auth-client";
 
+import { docWorkspaceLabels } from "@megaui/i18n";
 import { DocFinder } from "../components/doc-finder";
 import {
   announceDocChange,
@@ -181,6 +182,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     });
   }, []);
   const [liveBody, setLiveBody] = useState<string | null>(null);
+  const toolsRef = useRef<import("@megaui/ui/content/editor").BlockTools | null>(null);
   const saveVersionRef = useRef<(() => Promise<void>) | null>(null);
   const articleRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -774,7 +776,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
         {!hasVersionQuery && (
           <div className={tools.bar} style={{ padding: 0 }}>
-            <DocFinder
+            <DocFinder onSave={canWritePage&&writerChrome?.canSaveVersion&&!saveVersionMutation.isPending?()=>saveVersionMutation.mutate():undefined}
               destination={desk.destination}
               currentTitle={doc.title}
               currentId={doc.id}
@@ -803,6 +805,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                 {desk.saved ? t.workspace.docs.savedSet : t.workspace.docs.saveSet}
               </button>
             )}
+            {desk.syncFailed&&<span role="alert">{docWorkspaceLabels[locale].syncFailed}</span>}
             {desk.available && (
               <button type="button" onClick={desk.restore}>
                 {t.workspace.docs.restorePanels}
@@ -902,6 +905,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
                 })}
                 inline={inline?.id===doc.id?inline:null}
                 onInlineClose={()=>setInline(null)}
+                toolsRef={toolsRef}
                 saveVersionRef={saveVersionRef}
                 onChromeChange={setWriterChrome}
                 onBodyChange={setLiveBody}
@@ -922,7 +926,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
             />
           )}
           {!hasVersionQuery && (
-            <DocViews
+            <DocViews toolsRef={canWritePage?toolsRef:undefined}
               article={articleRef}
               titles={titles.isSuccess ? titles.data : undefined}
               doc={canWritePage && liveBody ? { ...doc, body: liveBody } : doc}
