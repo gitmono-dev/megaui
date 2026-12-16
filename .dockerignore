@@ -14,16 +14,6 @@ out
 **/out
 **/*.tsbuildinfo
 
-# Environment variables (secrets must never enter the build context).
-# Keep explicit AC entries plus a wildcard so .env.production / .env.*.local
-# cannot slip into COPY layers; only tracked samples are un-ignored.
-.env
-.env.local
-.env.test
-.env.*
-!env.example
-!.env.test.example
-
 # VCS
 .git
 .gitignore
@@ -56,3 +46,8 @@ logs
 /playwright-report/
 /test-results/
 /blob-report/
+
+# Exclude local env files at any depth. Keep only the root samples.
+**/.env*
+!env.example
+!.env.test.example
