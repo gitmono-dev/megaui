@@ -47,6 +47,7 @@ logs
 /test-results/
 /blob-report/
 
+# Dockerfile.dockerignore replaces these rules and must preserve this policy.
 # Exclude local env files at any depth. Keep only the root samples.
 **/.env*
 !env.example

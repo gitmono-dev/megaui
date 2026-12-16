@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**v0.60 已通过 R60 独立双审，首卡候选已隔离，待完成 M0 签名落地**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-01 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-16 20:06:35 UTC` | KUI-01 本地验收 | 核验两个发布 Dockerfile 的专用忽略规则及实际构建上下文。 | KUI-01 | 实施证据、状态与索引 |
 | `2026-12-16 19:29:22 UTC` | R60 独立双审（`v0.60`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 60 + 36 卡不变 | 双仓 M0 和五份账本 |
 | `2026-12-16 19:19:23 UTC` | R59 双审修订（`v0.60`） | KUI-02 评审发现发布镜像说明还在根目录双语 README 中。补齐写集和三处 ER-06 契约。保留 R59 已签名 KUI-01 的递归排除，新增两个发布 Dockerfile 专用忽略规则的覆盖检查，AC 7 / VER 4。两仓重新冻结并签名落地。 | 60 + 36 卡不变 | KUI-01、02、12、13、14 与五份账本 |
 | `2026-12-16 16:05:44 UTC` | R59 独立双审（`v0.59`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 60 + 36 卡不变 | 双仓 M0 和五份账本 |
@@ -650,7 +651,7 @@ pin_controls() (
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 保留根目录 `.dockerignore` 的递归 `.env*` 排除与两个样本，在规则旁说明 Dockerfile 专用规则的优先级。对 apps/web 与 apps/collab-server 的 Dockerfile.dockerignore 若存在则分别验证等效尾部排除规则，以临时目录模拟不安全的覆盖文件。`tests/guards/dockerignore-env.test.ts` 验证嵌套排除，并在临时 mock checkout 已存在 `.env.local` 与 `apps/web/.env.production` 时，强制 verifier 失败后仍逐字节保留这些本地文件。真实 Docker 探针只复制 `.dockerignore`、两个样本与 synthetic dummy 到 `mktemp -d` 的隔离 context，绝不读取、创建或删除 checkout 内的 env 文件。
 
@@ -664,19 +665,19 @@ pin_controls() (
 
 **Acceptance criteria:**
 
-- [ ] `.dockerignore` 使用 `**/.env`、`**/.env.local`（或等价 `**/.env*` 家族规则）递归排除根及所有子目录下的敏感 `.env*` 文件
-- [ ] `.dockerignore` 显式保留根目录样本 `!env.example` 与 `!.env.test.example`
-- [ ] `apps/web/.env.production` 与 `packages/auth/.env.local` 等嵌套模拟文件在上下文排除校验中被阻断
-- [ ] 根目录 `env.example` 与 `.env.test.example` 在构建上下文中保持可访问
-- [ ] 已有守卫测试落点 `tests/guards/dockerignore-env.test.ts` 已接入全量守护运行集合
-- [ ] 单测证明 mock checkout 既有 env 文件在 verifier 失败后逐字节保持不变
-- [ ] 守卫拒绝覆盖根规则且放行敏感文件的发布 Dockerfile 专属忽略文件
+- [x] `.dockerignore` 使用 `**/.env`、`**/.env.local`（或等价 `**/.env*` 家族规则）递归排除根及所有子目录下的敏感 `.env*` 文件
+- [x] `.dockerignore` 显式保留根目录样本 `!env.example` 与 `!.env.test.example`
+- [x] `apps/web/.env.production` 与 `packages/auth/.env.local` 等嵌套模拟文件在上下文排除校验中被阻断
+- [x] 根目录 `env.example` 与 `.env.test.example` 在构建上下文中保持可访问
+- [x] 已有守卫测试落点 `tests/guards/dockerignore-env.test.ts` 已接入全量守护运行集合
+- [x] 单测证明 mock checkout 既有 env 文件在 verifier 失败后逐字节保持不变
+- [x] 守卫拒绝覆盖根规则且放行敏感文件的发布 Dockerfile 专属忽略文件
 
 **Verification:**
 
-- [ ] `pnpm vitest run tests/guards/dockerignore-env.test.ts --reporter=verbose`（验证 嵌套 `.env*` 排除与样本保留用例）
-- [ ] `pnpm vitest run apps/web/tests/unit/env-sample.test.ts --reporter=verbose`
-- [ ] 执行隔离 Docker 构建上下文探针，断言样本保留、嵌套 dummy 排除且 checkout 文件不被触碰：
+- [x] `pnpm vitest run tests/guards/dockerignore-env.test.ts --reporter=verbose`（验证 嵌套 `.env*` 排除与样本保留用例）
+- [x] `pnpm vitest run apps/web/tests/unit/env-sample.test.ts --reporter=verbose`
+- [x] 执行隔离 Docker 构建上下文探针，断言样本保留、嵌套 dummy 排除且 checkout 文件不被触碰：
 
 ```bash
 set -euo pipefail
@@ -699,7 +700,7 @@ if grep -Eq '^/ctx/(\.env\.local|apps/web/\.env\.production|packages/auth/\.env\
 fi
 ```
 
-- [ ] `pin_controls` 覆盖预占、构建失败、标签漂移与拒清理。 此处第 4 项仅核对夹具准入结果，七条明细单独存放，不计入 KUI-01 的业务编号。V18 至 V24 只在 KUI-16 逐条计数并于该卡重跑。
+- [x] `pin_controls` 覆盖预占、构建失败、标签漂移与拒清理。 此处第 4 项仅核对夹具准入结果，七条明细单独存放，不计入 KUI-01 的业务编号。V18 至 V24 只在 KUI-16 逐条计数并于该卡重跑。
 
 **Dependencies:** `DEP-KUI-01`
 
@@ -12312,6 +12313,18 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+M0（2026-12-16 20:06:35 UTC 核验）。mega2 计划 `6b3311a2d4fa228f77c051e2dcbefe2f788cbb57`，megaui 计划 `be897d9656388f98524548525ec59c4a196365da`、治理 `c554ad5f0580013973133568e9c1f1170f444a34`。三笔本地提交分别核对 3、3、1 个文件、父提交、树、签名头与末尾 DCO。megaui 两棵独立树各通过 247 条链接检查。两份计划冻结版与批注版按 KRD-36、KUI-12 扫描均无裸 HTML 容器标签。落地正文 SHA-256 为 `3a77e460d0ea563d9f3f101e5a806b2bb0af727e3cd76657b04e04f5afa2f854`，仓外审批收据 SHA-256 为 `f11a209a36a7380dd4d86251a9887b26b1f9a945cd64ebf379ae39c186b4a8be`。
+
+KUI-01（2026-12-16 20:06:35 UTC，`CARD_BASE=c554ad5f0580013973133568e9c1f1170f444a34`）。基线 .dockerignore 第 50–53 行已有递归排除和两个根样本，Web 与协作服务均无专用忽略文件。补充专用规则优先级说明和守卫，两套临时目录各测缺省、等效、不安全覆盖，修复前两组不安全覆盖均未被检出（12 通过、2 失败），修复后 VER1 14/14，含模拟 checkout 原有本地文件逐字节保留。VER2 样本 2/2。
+
+VER3 真实隔离构建仅复制忽略规则、两个样本与模拟内容。固定 ID 的镜像保留两个样本，未含根目录及两处嵌套 dummy，负向 grep 只接受退出码 1。另在两个独立目录分别放入 Web、协作服务同路径的模拟 Dockerfile 与等效专用忽略文件重做验证。三次检查均通过，临时标签逐一按固定 ID 校验后释放，复扫无残留。VER4 的 pin_controls 以 FD3 逐行记录 V18 至 V24，覆盖构建前预占、构建失败、记录替换、记录缺失、权限变化、标签漂移和释放前漂移七项负控，均按预期拒绝，无真实镜像副作用。三次镜像 ID 依次为
+sha256:4d4d83ddf6c8e25ce85874035bc309769970b8a786f1ce01ea76f6bb7ddebda5
+sha256:352752d7ada090c4399db14fbb310072695b4822e2ec1036684902aa57dc11d8
+sha256:5a0a7ebb63de617c0af48e4ced161b8e42b5da0761a6b98705ddc3bceaa23a7c
+
+CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。样本占位符、密钥、品牌、公共资源、247 条相对链接、735 个包许可检查通过。
+T-4 全量 CMD-05 在一次性 PostgreSQL、独立临时目录和单工作进程下运行，454 个文件共 3944 项通过，失败 0。手工登录、飞书与引擎实网共 4 文件 6 项按原有条件跳过。必需项零跳过，守卫 14 项全量收集且通过。自有 PG 容器和临时目录已回收。 本卡提交 SHA 在下一张卡核验签名与父链后回填，发布门由 KRD-17 覆盖。
+
 R60 双审（2026-12-16 19:29:22 UTC）。Codex 具名接受 Claude Code 的七项 P2。M60-01、U60-01 恢复 R57 和首次 KRD-01 评审的原始时间。M60-02、U60-02 统一为首卡候选已隔离、待新基线验收。U60-03 将旧忽略规则行号视作历史背景，执行时按当前文件末尾有效规则取证。U60-04 在 KUI-02 原 AC4 内核对双语 README 的实际镜像说明。U60-05 在 KUI-01 同一套件分别覆盖 Web 与协作服务专用忽略文件缺省、等效及不安全三种情形。
 
 Codex 具名接受 Codex 独立报告三项 P2。M60-01 在 KRD-25 V07、V08 执行时先确认双方非空再比对，诊断保持脱敏。U60-01 在 KUI-01 隔离探针明确区分 grep 命中、零命中和工具异常，仅返回 1 为零命中。U60-02 在 KUI-02 VER2 同时检索单文件与全工作流目录的相关参数。以上均在既有验收项内执行，保留全部既定命令与数量。
@@ -12337,7 +12350,7 @@ R57 复核（2026-12-16 15:07:34 UTC）。两仓收口前须核验单一父章�
 R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属说明移出文档栏，KRD-49 见 KRD-14，KRD-46、50、51 见 KRD-52，KRD-48 见 KRD-30，KUI-15 见 KUI-29。KRD-36、16、17 和 KUI-12 随卡逐文件登记。M56-02 明确静态门留证方式，M56-03、U56-04 实测 `timeout` 正常退出 0、超时 124。M56-04 与 Codex M56-01 按原始标题识别，拒绝注释干扰。Claude Code U56-02、03 更正审批和回滚说明。Codex X56-02 归一化后复核终态归属，U56-02 拆分 KUI-14 两项版本验证。
 
 > 全部提交 SHA、`PLAN_BASE`/`CARD_BASE`、预批注 `REVIEWED_PLAN_BLOB_SHA256`、`NORMATIVE_SLICE_SHA256`、仓外独立双审报告与 `approved-review-receipt.json`、`scripts/check-*.sh`、继承门（`CMD-01..03` / `CMD-05` / `ER-06`）、`KUI-12` 7 表面审核、`ci.yml`/`docker.yml` run ID 与 4 镜像双架构 digests 均直接写入本节；严禁在仓内新建外部证据文件或目录（`ER-11`）。
-> - `PLAN_BASE`：双审通过，签名落地并核验后在首卡回填。
+> - `PLAN_BASE`：`c554ad5f0580013973133568e9c1f1170f444a34`。
 > - `REVIEWED_PLAN_BLOB_SHA256` / `MEGA2_REVIEWED_PLAN_BLOB_SHA256`：`33cb22c825acfea74a278ca08c7c943c0f8f4d9c830a1399b4861773e015aa33` / `4e5420a3fa933ce5a575f396e30ee0a1dd9d6faa8e0a4ba7ca091def24275c9a`（双 64-hex，预批注冻结双仓 `v0.60` 字节，由互异的 R60 `CLAUDE_REVIEW_REPORT` 与 `CODEX_REVIEW_REPORT` 在逐行与全文折叠后均精确唯一声明一次并经 `KUI-13` `VER3` 与 `../mega2` `KRD-17` 共同校验）。
 > - `NORMATIVE_SLICE_SHA256`：`ace346bc07d02ea5d5541b2f9760676555165cdb30911a2e4443bc732e22b65e`（64-hex，六段单射标签化保护投影 `canonicalize_protected_plan` 摘要：带 `TEXT:`/`CHECKBOX:`/`LIFECYCLE:` 行标记与字节长度定界，锁定第 0 字节起到 `## 评审结论与修订记录`、`## 已决议设计决策..## 任务卡`、`## 测试矩阵..## 实施证据汇总`［含 `## 兼容与文档收口`］及 `## 非目标与延后项..## 完成判据` 逐字节不变；仅卡片区与 `## 完成判据..EOF` 非代码块内按 CommonMark `0..3` 空格规则放行 `[ ]`/`[x]`/`[X]` 复选框（`-` 后至少一个空白并以 `CHECKBOX:<len>:<prefix>\x00<suffix>` 长度定界），`## 兼容与文档收口` 锁定至 `KUI-13` 后于 `KUI-14` 绑定 `MEGAUI_VERIFIED_SHA` 勾选，卡片区另放行 8 组文档化合法状态对）。
 > - **证据列格式与双向交接约定（`U11-01`..`U17-01`/`U16-P2-1`..`N-7`/`X16-03`..`X18-04`）：** `### 任务卡推进与继承门证据表` 与其余三张子表经反引号隔离/HTML5 `--!?>`/`<!-->` / `<!--->` /表行 `<!--` 禁令 `strip_unfenced_html_comments` 后每行须首尾严格带 `|`；填入本表及七表面审计表时，`卡内 VER` 列（含前序 35 卡与 `KUI-14` 终态行）须采用封闭 `;` 分隔结构化格式 `PASS (exit=0): <结构化项; ...>`，`ER-05 Review` 列须采用 `PASS (P0=0, P1=0[, P2=<n>])[: <结构化项; ...>]`，`ER-06`（仅指定 16 项含 `KUI-27`/`33` 无文档卡放行 `N/A`；`KUI-14` 记 `终态 4 文件` 或 `PASS (exit=0): ...`）与 `C/D` 列须由 `check_er06_cd_cell` 通过（入口先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及先剥 `PASS (exit=0):`；仅 `KUI-14` 终态行第 7 列放行 `` `self`（按终止链例外记 `remote-pending`） ``）；`七表面兼容审计表` 须为精确 `PASS`/`兼容` + `PASS (exit=0): <结构化项; ...>` 且证据尾归一化去重，匹配锚定 `SURFACE_PILLARS["⑥"]` 与在 semver 掩码前先检原始 `.sql`/`migrations=` 赋值的完整 `0039..0044` 检查；`KUI-28 VER4` 提交后校验 33 笔线性有序签名链（含可选 `governance_commit`）并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`，`../mega2` `KRD-36` `VER2..5` 入口先判安全路径与拒符号链接/输入别名并吊销旧封签与历史阶段后再校 `KRD36_RUN_ID`，待全 57 笔（33 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58` + 24 产方 `KRD-19,25,27..30,32..36,43..48,50..54,59..60`）提交并唯一可见 `KRD-36` `locally-accepted` 后由 `VER6`（先核安路径吊销旧封签并校 `KRD36_RUN_ID`、`type+==` 判等）原子产出封签 `DEP_KRD_05_HANDOFF_FILE`，由 `### DEP-KUI-05 候选镜像交接记录` 及 `KUI-12`/`KUI-13`（Compose 后置提交须精确触及 3 份计划文档）共用 `load_and_verify_dep_krd_05_handoff` 与升级 `verify_mega2_producer_history`（禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据）全程验真。
@@ -12346,7 +12359,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 
 | 任务 | Lifecycle / Acceptance | 提交 SHA | 卡内 VER + 继承静态/全量门（`CMD-01..03`/`CMD-05`） | ER-05 Review | ER-06 文档逐文件核对 | C/D 门归属与结果 |
 |---|---|---|---|---|---|---|
-| `KUI-01` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-01` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-02` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-15` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-29` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
