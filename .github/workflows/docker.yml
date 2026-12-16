@@ -238,6 +238,11 @@ jobs:
         run: |
           version="${REF_NAME#v}"
           images=(megaui megaui-db-init megaui-collab)
+          if [[ ! "$REGISTRY_NAMESPACE" =~ ^[^[:space:]@]+$ ]]; then
+            echo "Invalid registry namespace" >&2
+            exit 1
+          fi
+          manifests=()
           shopt -s nullglob
           digest_files=("$RUNNER_TEMP"/digests/*)
           if (( ${#digest_files[@]} != 6 )); then
@@ -273,10 +278,34 @@ jobs:
               tags+=(--tag "${image_ref}:${tag}")
             done
 
-            docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+            metadata="$RUNNER_TEMP/${image}-index.json"
+            docker buildx imagetools create --metadata-file "$metadata" "${tags[@]}" "${refs[@]}"
+            digest=$(jq -er '."containerimage.descriptor".digest' "$metadata")
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Invalid index digest for $image" >&2
+              exit 1
+            fi
             for tag in "${inspect_tags[@]}"; do
               docker buildx imagetools inspect "${image_ref}:${tag}" >/dev/null
             done
-            docker buildx imagetools inspect --raw "${image_ref}:${REF_NAME}" |
-              jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
+            docker buildx imagetools inspect --raw "${image_ref}@${digest}" |
+              jq -e '
+                .schemaVersion == 2 and
+                (.manifests | type == "array") and
+                all(.manifests[];
+                  (.digest | test("^sha256:[0-9a-f]{64}$")) and
+                  (.size | type == "number" and . > 0) and
+                  (.platform.os | type == "string") and
+                  (.platform.architecture | type == "string")) and
+                ([.manifests[] | select(.platform.os == "linux") |
+                  "linux/\(.platform.architecture)"] | sort == ["linux/amd64", "linux/arm64"])
+              '
+            manifests+=("${image_ref}@${digest}")
           done
+
+          test "${#manifests[@]}" -eq 3
+          printf '%s\n' "${manifests[@]}" > megaui-manifest-digests.txt
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg ref "$REF_NAME" --arg head_sha "$GITHUB_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{repo: $repo, workflow: ".github/workflows/docker.yml", ref: $ref,
+              head_sha: $head_sha, run_id: $run_id, run_attempt: $run_attempt}' > megaui-manifest-metadata.json

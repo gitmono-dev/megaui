@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-02 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-15 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-16 21:53:10 UTC` | KUI-15 本地验收 | `docker.yml` 三镜像多架构 Digest 与 Metadata 生成。 | KUI-15 | 实施证据、状态与索引 |
 | `2026-12-16 20:39:21 UTC` | KUI-02 本地验收 | `.github/workflows/docker.yml` 移除环回构建期 WS 地址。 | KUI-02 | 实施证据、状态与索引 |
 | `2026-12-16 20:06:35 UTC` | KUI-01 本地验收 | 核验两个发布 Dockerfile 的专用忽略规则及实际构建上下文。 | KUI-01 | 实施证据、状态与索引 |
 | `2026-12-16 19:29:22 UTC` | R60 独立双审（`v0.60`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 60 + 36 卡不变 | 双仓 M0 和五份账本 |
@@ -803,7 +804,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-02` 拆出（此前已拆出 `KUI-25` 契约守卫，`v0.9` 将 `actions/upload-artifact@v4` 步骤与 `docs/configuration.md` `@sha256:` 同步拆入下一卡 `KUI-29` 以闭合 `U8-02`）。** 在 `.github/workflows/docker.yml` 的 `docker` 任务中，为 `megaui`、`megaui-db-init`、`megaui-collab` 3 个镜像核验双架构（`linux/amd64` + `linux/arm64`）、写出恰好 3 个物理行且无内部空白的 `megaui-manifest-digests.txt`，并生成含 `repo`、`workflow`、`ref`、`head_sha`、`run_id`、`run_attempt` 六字段的 `megaui-manifest-metadata.json`。VER 使用多行 `python3 - <<'PY'`（`U7-01`，零 `assert`）。
 
@@ -817,16 +818,16 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `docker.yml` 的 `docker` 任务针对 `megaui`、`megaui-db-init`、`megaui-collab` 3 个镜像执行 `imagetools inspect` 平台校验
-- [ ] `docker.yml` 强制校验每个发布索引均包含 `linux/amd64` 清单（缺失则失败退出）
-- [ ] `docker.yml` 强制校验每个发布索引均包含 `linux/arm64` 清单（缺失则失败退出）
-- [ ] `docker.yml` 生成的 `megaui-manifest-digests.txt` 恰好包含 3 个物理行
-- [ ] `docker.yml` 生成的 `megaui-manifest-digests.txt` 全部 3 行严格匹配 `<registry>/<image>@sha256:[0-9a-f]{64}` 无内部空白格式
-- [ ] `docker.yml` 生成包含 `repo`、`workflow`、`ref`、`head_sha`、`run_id`、`run_attempt` 六字段的 `megaui-manifest-metadata.json`
+- [x] `docker.yml` 的 `docker` 任务针对 `megaui`、`megaui-db-init`、`megaui-collab` 3 个镜像执行 `imagetools inspect` 平台校验
+- [x] `docker.yml` 强制校验每个发布索引均包含 `linux/amd64` 清单（缺失则失败退出）
+- [x] `docker.yml` 强制校验每个发布索引均包含 `linux/arm64` 清单（缺失则失败退出）
+- [x] `docker.yml` 生成的 `megaui-manifest-digests.txt` 恰好包含 3 个物理行
+- [x] `docker.yml` 生成的 `megaui-manifest-digests.txt` 全部 3 行严格匹配 `<registry>/<image>@sha256:[0-9a-f]{64}` 无内部空白格式
+- [x] `docker.yml` 生成包含 `repo`、`workflow`、`ref`、`head_sha`、`run_id`、`run_attempt` 六字段的 `megaui-manifest-metadata.json`
 
 **Verification:**
 
-- [ ] 验证 `.github/workflows/docker.yml` 的 `docker` 任务包含 `megaui-manifest-metadata.json` 全部 6 字段与三镜像 digest 生成步骤（多行 Python，零 `assert`）：
+- [x] 验证 `.github/workflows/docker.yml` 的 `docker` 任务包含 `megaui-manifest-metadata.json` 全部 6 字段与三镜像 digest 生成步骤（多行 Python，零 `assert`）：
 
 ```bash
 set -euo pipefail
@@ -852,7 +853,7 @@ print("KUI15_METADATA_GENERATION_OK")
 PY
 ```
 
-- [ ] 本地运行多行 Python 检查 `.github/workflows/docker.yml` YAML 合法性及三镜像 `imagetools inspect` 双架构摘要校验（零 `assert`）：
+- [x] 本地运行多行 Python 检查 `.github/workflows/docker.yml` YAML 合法性及三镜像 `imagetools inspect` 双架构摘要校验（零 `assert`）：
 
 ```bash
 set -euo pipefail
@@ -12314,6 +12315,15 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-15（2026-12-16 21:53:10 UTC，`CARD_BASE=de4137e020521493a2606670386130020f921c27`）。已核对 KUI-02 父链、签名头与末尾 DCO，回填其 SHA。复核 0038_doc_workspace 和对端 0.45.12 基线。比较工作流解析结果，仅更改 docker 作业的发布脚本，前置双仓门、六原生构建、标签策略和上传步骤不变。旧脚本两项 VER 均因缺失制品名失败，改后原命令分别输出 KUI15_METADATA_GENERATION_OK 与 KUI15_DIGEST_IMAGETOOLS_OK。使用创建索引时写入的描述符获取不可变摘要，按该摘要检查结构、描述符与排序后的 Linux 架构，保留逐个标签 inspect。三镜像全部验证后再生成三条引用及六字段元数据。元数据的 ref 取标签名，workflow 取文件路径，与终态校验一致。
+
+对真实 YAML 提取的发布脚本做 bash 语法和行为测试，Docker 命令以隔离夹具模拟，实际执行 jq。可选标签开、关两种情况都通过，包含双架构和两份来源证明，逐字节校验三条镜像引用、六字段和调用次数。缺失任一架构、重复架构、缺 platform、缺 size、缺 digest、缺 manifests、错误容器类型、空索引描述符、非法摘要、命名空间空格、额外或缺失输入、创建失败、读取失败 15 项均拒绝且不生成清单。发现旧版 Bash 对独立条件的退出行为有差异后，改为显式拒绝并重新验证。真实 registry、凭据和原生双架构推送由最终 Docker D 验收。
+
+CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。六项 CI 静态检查通过，含 247 条相对链接、735 个包许可检查。T-1 命中 CMD-05。首轮 3949 项通过，运行期间调整了异常处理，不作为最终验收。
+在最终脚本上重跑 VER、行为夹具、静态门与单工作进程、独立 PG 的 CMD-05，前后校验工作流 SHA-256 未变。全量 455 文件 3949 项通过，零失败，四个手工或实网套件的六项依原条件跳过，必需项均执行。测试专用 PG 和临时目录已回收。
+
+Codex 具名接受 Claude Code 提出的一项 P2，并补充本机实测。Buildx v0.37.2 支持 imagetools create --metadata-file。以空 Docker 客户端配置、仅 127.0.0.1 监听的临时内存服务、六个合成 OCI 清单和测试版本 v0.0.0 运行原发布脚本，真实 Buildx 对三种镜像分别创建四个标签并按不可变引用读取索引。三份 containerimage.descriptor 的 digest 与逐字节计算的 SHA-256、三条制品引用和每组四个标签一致，双架构和六字段逐项相符。服务与临时目录已回收，无外部推送。托管环境的 Buildx 由 setup-buildx-action 安装，具体版本仍须在最终发布核验。 本卡 SHA 由后续提交回填。
+
 KUI-02（2026-12-16 20:39:21 UTC，`CARD_BASE=e330e6e64b9d3a085a2af5c83c7ed74c1a793de0`）。已核对 KUI-01 父链、签名头与末尾 DCO，回填其 SHA。前次候选因两份 README 的发布说明仍指向本机而未通过评审，本轮已同步双语 README 和配置指南，保留评估栈本地访问说明。基线 0038_doc_workspace，配对版本 0.45.12。复查构建参数、Web 运行时布局、URL 解析与测试栈。对比工作流 YAML，六个矩阵组合中仅 Web 的 amd64 与 arm64 两项 build_args 置空，发布门、版本、其他目标和推送条件不变。远端镜像行为由最终发布验证。
 
 VER1 在旧矩阵和旧说明下五项均失败，改后五项全通过，覆盖两架构、工作流目录及双语镜像说明。VER2 三分支检索 docker.yml 和整个工作流目录均返回 1，零命中。CMD-01、02 各 12/12，CMD-03 为 13/13，八条既有警告均在未修改文件。六项 CI 静态脚本通过，含 247 条链接与 735 个包许可检查。另核对两份 README 的新增链接、运行时变量与评估栈原地址。ER-06 三个校验器各拒绝七项负控。
@@ -12368,8 +12378,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | 任务 | Lifecycle / Acceptance | 提交 SHA | 卡内 VER + 继承静态/全量门（`CMD-01..03`/`CMD-05`） | ER-05 Review | ER-06 文档逐文件核对 | C/D 门归属与结果 |
 |---|---|---|---|---|---|---|
 | `KUI-01` | `in-progress` / `locally-accepted` | `e330e6e64b9d3a085a2af5c83c7ed74c1a793de0` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-02` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-15` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-02` | `in-progress` / `locally-accepted` | `de4137e020521493a2606670386130020f921c27` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
+| `KUI-15` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-29` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-25` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-03` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
