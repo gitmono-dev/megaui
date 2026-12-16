@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-15 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-29 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-16 22:26:44 UTC` | KUI-29 本地验收 | `docker.yml` attempt 产物上传与 `@sha256` 部署文档同步。 | KUI-29 | 实施证据、状态与索引 |
 | `2026-12-16 21:53:10 UTC` | KUI-15 本地验收 | `docker.yml` 三镜像多架构 Digest 与 Metadata 生成。 | KUI-15 | 实施证据、状态与索引 |
 | `2026-12-16 20:39:21 UTC` | KUI-02 本地验收 | `.github/workflows/docker.yml` 移除环回构建期 WS 地址。 | KUI-02 | 实施证据、状态与索引 |
 | `2026-12-16 20:06:35 UTC` | KUI-01 本地验收 | 核验两个发布 Dockerfile 的专用忽略规则及实际构建上下文。 | KUI-01 | 实施证据、状态与索引 |
@@ -907,7 +908,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-15` 拆出（`v0.9` 闭环 `U8-02`）。** 在 `.github/workflows/docker.yml` 的 `docker` 任务中添加并配置 `actions/upload-artifact@v4` 上传步骤：使用 `name: megaui-manifest-digests-attempt-${{ github.run_attempt }}`、`retention-days: 90`、`if-no-files-found: error`，且 `path` 同时包含 `megaui-manifest-digests.txt` 与 `megaui-manifest-metadata.json`；同步更新 [`docs/configuration.md`](../configuration.md) 说明 K8s 生产部署引用 `megaui-manifest-digests` 中的 `@sha256:` 不可变摘要。
 
@@ -921,15 +922,15 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] `.github/workflows/docker.yml` 的 `docker` 任务使用 `actions/upload-artifact@v4` 上传 `megaui-manifest-digests-attempt-${{ github.run_attempt }}`
-- [ ] 该 `actions/upload-artifact@v4` 步骤配置 `retention-days: 90`
-- [ ] 该 `actions/upload-artifact@v4` 步骤配置 `if-no-files-found: error`
-- [ ] 该 `actions/upload-artifact@v4` 步骤的 `path` 清单包含 `megaui-manifest-digests.txt` 与 `megaui-manifest-metadata.json`
-- [ ] [`docs/configuration.md`](../configuration.md) 同步说明 K8s 生产部署引用 `megaui-manifest-digests` `@sha256:` 摘要
+- [x] `.github/workflows/docker.yml` 的 `docker` 任务使用 `actions/upload-artifact@v4` 上传 `megaui-manifest-digests-attempt-${{ github.run_attempt }}`
+- [x] 该 `actions/upload-artifact@v4` 步骤配置 `retention-days: 90`
+- [x] 该 `actions/upload-artifact@v4` 步骤配置 `if-no-files-found: error`
+- [x] 该 `actions/upload-artifact@v4` 步骤的 `path` 清单包含 `megaui-manifest-digests.txt` 与 `megaui-manifest-metadata.json`
+- [x] [`docs/configuration.md`](../configuration.md) 同步说明 K8s 生产部署引用 `megaui-manifest-digests` `@sha256:` 摘要
 
 **Verification:**
 
-- [ ] 验证 `.github/workflows/docker.yml` 中 `actions/upload-artifact@v4` 上传步骤字段完整性（多行 Python，零 `assert`）：
+- [x] 验证 `.github/workflows/docker.yml` 中 `actions/upload-artifact@v4` 上传步骤字段完整性（多行 Python，零 `assert`）：
 
 ```bash
 set -euo pipefail
@@ -959,7 +960,7 @@ print("KUI29_UPLOAD_ARTIFACT_OK")
 PY
 ```
 
-- [ ] `rg -n 'megaui-manifest-digests|@sha256:' docs/configuration.md`
+- [x] `rg -n 'megaui-manifest-digests|@sha256:' docs/configuration.md`
 
 **Dependencies:** `KUI-15`
 
@@ -12315,6 +12316,11 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-29（2026-12-16 22:26:44 UTC，`CARD_BASE=1c253aa9d68b6ae621f289f4841e8d5c345f022d`）。已核对 KUI-15 父链、签名头与末尾 DCO，回填其 SHA。复核迁移末项 0038_doc_workspace、配对版本 0.45.12 与发布工作流。旧树 VER1 缺少上传步骤、VER2 未命中部署说明。新增步骤后 VER1 输出 KUI29_UPLOAD_ARTIFACT_OK，VER2 同时命中制品名称和不可变引用。解析 YAML 与父提交逐项比较，仅增加末尾上传动作，路径恰好包含两个文件，名称含 run_attempt，保留期 90 天、无文件报错。生成脚本与 KUI-15 本机实测字节一致，真实上传和下载由最终发布验证。配置指南说明按成功尝试配对元数据和三镜像索引。
+
+既有工作流守卫 5/5。CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。六项静态脚本通过，含 247 条链接和 735 个包许可检查。
+T-1 触发 CMD-05。独立 PG、临时目录与单工作进程下全量 455 文件 3949 项通过，零失败，四个手工或实网套件的六项依原条件跳过，必需项均执行。工作流与配置文档哈希未变。测试专用 PG 和临时目录已回收。 本卡 SHA 由后续提交回填。
+
 KUI-15（2026-12-16 21:53:10 UTC，`CARD_BASE=de4137e020521493a2606670386130020f921c27`）。已核对 KUI-02 父链、签名头与末尾 DCO，回填其 SHA。复核 0038_doc_workspace 和对端 0.45.12 基线。比较工作流解析结果，仅更改 docker 作业的发布脚本，前置双仓门、六原生构建、标签策略和上传步骤不变。旧脚本两项 VER 均因缺失制品名失败，改后原命令分别输出 KUI15_METADATA_GENERATION_OK 与 KUI15_DIGEST_IMAGETOOLS_OK。使用创建索引时写入的描述符获取不可变摘要，按该摘要检查结构、描述符与排序后的 Linux 架构，保留逐个标签 inspect。三镜像全部验证后再生成三条引用及六字段元数据。元数据的 ref 取标签名，workflow 取文件路径，与终态校验一致。
 
 对真实 YAML 提取的发布脚本做 bash 语法和行为测试，Docker 命令以隔离夹具模拟，实际执行 jq。可选标签开、关两种情况都通过，包含双架构和两份来源证明，逐字节校验三条镜像引用、六字段和调用次数。缺失任一架构、重复架构、缺 platform、缺 size、缺 digest、缺 manifests、错误容器类型、空索引描述符、非法摘要、命名空间空格、额外或缺失输入、创建失败、读取失败 15 项均拒绝且不生成清单。发现旧版 Bash 对独立条件的退出行为有差异后，改为显式拒绝并重新验证。真实 registry、凭据和原生双架构推送由最终 Docker D 验收。
@@ -12379,8 +12385,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 |---|---|---|---|---|---|---|
 | `KUI-01` | `in-progress` / `locally-accepted` | `e330e6e64b9d3a085a2af5c83c7ed74c1a793de0` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-02` | `in-progress` / `locally-accepted` | `de4137e020521493a2606670386130020f921c27` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-15` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-29` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-15` | `in-progress` / `locally-accepted` | `1c253aa9d68b6ae621f289f4841e8d5c345f022d` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-29` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-25` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-03` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-16` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |

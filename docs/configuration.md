@@ -59,6 +59,15 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
+## Kubernetes 生产镜像
+
+在 GitHub Actions 中找到目标版本标签对应的 `docker-build-push` 成功运行，下载该次尝试的 `megaui-manifest-digests-attempt-<run_attempt>` 制品。工作流设置的保留期为 90 天。重跑后请使用同一次成功尝试的两个文件。
+
+1. 核对 `megaui-manifest-metadata.json` 中的仓库、工作流路径、版本标签、提交 SHA、运行 ID 和尝试序号，确认与目标发布一致。
+2. 从 `megaui-manifest-digests.txt` 中分别复制 `megaui`、`megaui-db-init` 和 `megaui-collab` 的完整镜像引用，填入对应容器的 `image` 字段。保留 `@sha256:` 及其后的 64 位十六进制摘要。
+
+每行指向一个包含 `linux/amd64` 和 `linux/arm64` 的不可变镜像索引。集群会按节点架构选择镜像。回滚时使用上一个已验证版本的整组引用，并先检查数据库迁移的兼容性。
+
 ## CI 守卫工具
 
 quality 在安装项目依赖前，通过 `scripts/install-ci-ripgrep.sh` 准备 `rg` 供后续秘密与品牌守卫使用：在自托管 runner 已预装且通过 `ripgrep 15.*` 版本校验时直接复用系统 `rg`；否则从固定官方源取得 ripgrep 15.1.0 Linux x86_64 归档（`ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz`）并验证固定 SHA-256。安装不依赖 APT、不写系统目录；下载最多45秒，整个步骤最多2分钟，下载、摘要、解压、版本或 PATH 发布任一步失败都会阻止后续步骤。排障应先核对预装 `rg` 版本或到固定官方资产的网络可达性与实际归档摘要，不要改用任意镜像、放宽摘要或关闭检查。测试见 `tests/guards/ci-ripgrep.test.ts`。
