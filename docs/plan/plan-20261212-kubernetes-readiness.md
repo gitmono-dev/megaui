@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-29 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-25 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-16 23:50:41 UTC` | KUI-25 本地验收 | `docker-workflow-contract.test.ts` 三镜像 Digest 与负控制守卫。 | KUI-25 | 实施证据、状态与索引 |
 | `2026-12-16 22:26:44 UTC` | KUI-29 本地验收 | `docker.yml` attempt 产物上传与 `@sha256` 部署文档同步。 | KUI-29 | 实施证据、状态与索引 |
 | `2026-12-16 21:53:10 UTC` | KUI-15 本地验收 | `docker.yml` 三镜像多架构 Digest 与 Metadata 生成。 | KUI-15 | 实施证据、状态与索引 |
 | `2026-12-16 20:39:21 UTC` | KUI-02 本地验收 | `.github/workflows/docker.yml` 移除环回构建期 WS 地址。 | KUI-02 | 实施证据、状态与索引 |
@@ -1000,7 +1001,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-15` 拆出（G-01 / G-03 单谓词拆分）。** 扩展 `tests/guards/docker-workflow-contract.test.ts`（沿用 `KUI-02` 创建的静态契约文件），新增 7 项独立原子守卫用例：三镜像 digest 导出正控、`attempt-scoped` artifact 名称与完整 6 字段 metadata 校验、错误 registry namespace 拒绝、额外意外 digest 行拒绝、`stale-attempt` 元数据拒绝与单行多 digest 引用拒绝，保障多架构摘要契约在后续维护中零退化。
 
@@ -1014,17 +1015,17 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 验证 `megaui-manifest-digests.txt` 三镜像 digest 导出正控逻辑
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 校验 `megaui-manifest-digests-attempt-${{ github.run_attempt }}` 与 metadata 全部六字段
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 拒绝非目标 registry namespace 的 digest 行
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 拒绝包含额外意外行的 digest 输出
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 拒绝 `run_attempt` 不匹配的 `stale-attempt` 元数据
-- [ ] `tests/guards/docker-workflow-contract.test.ts` 拒绝单行出现多个 `@sha256:` 引用的伪造 digest 输入
-- [ ] 现行平台结构化判定对缺失架构、重复架构及残缺索引的变异集全部返回失败。
+- [x] `tests/guards/docker-workflow-contract.test.ts` 验证 `megaui-manifest-digests.txt` 三镜像 digest 导出正控逻辑
+- [x] `tests/guards/docker-workflow-contract.test.ts` 校验 `megaui-manifest-digests-attempt-${{ github.run_attempt }}` 与 metadata 全部六字段
+- [x] `tests/guards/docker-workflow-contract.test.ts` 拒绝非目标 registry namespace 的 digest 行
+- [x] `tests/guards/docker-workflow-contract.test.ts` 拒绝包含额外意外行的 digest 输出
+- [x] `tests/guards/docker-workflow-contract.test.ts` 拒绝 `run_attempt` 不匹配的 `stale-attempt` 元数据
+- [x] `tests/guards/docker-workflow-contract.test.ts` 拒绝单行出现多个 `@sha256:` 引用的伪造 digest 输入
+- [x] 现行平台结构化判定对缺失架构、重复架构及残缺索引的变异集全部返回失败。
 
 **Verification:**
 
-- [ ] `pnpm vitest run tests/guards/docker-workflow-contract.test.ts --reporter=verbose`（验证三镜像 digest/metadata/负控制全部守卫通过） 从真实 workflow 提取 jq 表达式对完整索引正例与三类变异执行，禁止用关键词存在代替行为验证。
+- [x] `pnpm vitest run tests/guards/docker-workflow-contract.test.ts --reporter=verbose`（验证三镜像 digest/metadata/负控制全部守卫通过） 从真实 workflow 提取 jq 表达式对完整索引正例与三类变异执行，禁止用关键词存在代替行为验证。
 
 **Dependencies:** `KUI-29`
 
@@ -12316,6 +12317,15 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-25（2026-12-16 23:50:41 UTC，`CARD_BASE=de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd`）。已核对 KUI-29 父链、签名头与末尾 DCO，回填其 SHA。复核 0038_doc_workspace、配对 0.45.12、真实工作流生成、上传与平台判定。保留原五例，新增七例，VER1 合计 12/12。使用 jq 1.7.1 执行发布脚本与平台判定。在仓外临时目录中限制 PATH 为 jq，使用 Docker 函数替身，不访问守护进程及外部 registry。验证实际生成的三个引用及六字段、当前尝试与过期尝试，基于实际输出注入错误命名空间、额外行与多摘要。完整索引、含两条 unknown/unknown 证明的索引均通过，分别缺少或重复架构、大小为零时返回 1，缺摘要时 jq 对非字符串执行 test 返回 5。初测曾误认为类型错误也返回 1，已单独断言，并保留返回 1 的结构残缺检查。
+
+仓外复制受测文件和说明，原版 12 项通过。移除协作镜像、固定上传尝试编号、错绑尝试号、对重复架构去重、放行零大小、替换命名空间、向数组追加引用、注释掉输出、删除 Linux 过滤、向文件追加额外行，十种工作流变异均触发失败。目录已清理。当前自托管 CI 未显式安装 jq，使用的 runner 是否具备该工具须在提交远端前复核，不允许跳过。CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。六项 CI 静态脚本通过，含 247 条链接和 735 个包许可检查。
+
+最终候选中当前与过期 metadata 共享同一校验函数，执行脚本前的 Docker 替身核对两个输入引用及按摘要读取的对象。除了直接提取 jq 判定器，还用缺架构索引执行完整脚本并断言命令中止。仓外额外变异为吞掉 jq 失败、按 latest 读取索引和省去创建索引的输入引用，均由守卫拒绝。最终原版和十三个变异分别取得预期结果。
+T-4 触发 CMD-05。独立 PG、临时目录与单工作进程下全量 455 文件 3956 项通过，零失败，四个手工或实网套件的六项依原条件跳过，十二项工作流检查均执行。工作流与守卫哈希未变。测试专用 PG 和临时目录已回收。
+
+Codex 具名接受最终复审两项 P2。自托管 runner 的 jq 依赖仍须推送前核对，缺失须处理，不能跳过。元数据守卫从注入的测试标签验证 ref 值，没有固定其上游映射，本次解析实际 YAML 已确认发布步骤 REF_NAME 来自 github.ref_name。KUI-15 的独立本机镜像索引测试已逐一核对四个标签。 本卡 SHA 由后续提交回填。
+
 KUI-29（2026-12-16 22:26:44 UTC，`CARD_BASE=1c253aa9d68b6ae621f289f4841e8d5c345f022d`）。已核对 KUI-15 父链、签名头与末尾 DCO，回填其 SHA。复核迁移末项 0038_doc_workspace、配对版本 0.45.12 与发布工作流。旧树 VER1 缺少上传步骤、VER2 未命中部署说明。新增步骤后 VER1 输出 KUI29_UPLOAD_ARTIFACT_OK，VER2 同时命中制品名称和不可变引用。解析 YAML 与父提交逐项比较，仅增加末尾上传动作，路径恰好包含两个文件，名称含 run_attempt，保留期 90 天、无文件报错。生成脚本与 KUI-15 本机实测字节一致，真实上传和下载由最终发布验证。配置指南说明按成功尝试配对元数据和三镜像索引。
 
 既有工作流守卫 5/5。CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。六项静态脚本通过，含 247 条链接和 735 个包许可检查。
@@ -12386,8 +12396,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-01` | `in-progress` / `locally-accepted` | `e330e6e64b9d3a085a2af5c83c7ed74c1a793de0` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-02` | `in-progress` / `locally-accepted` | `de4137e020521493a2606670386130020f921c27` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-15` | `in-progress` / `locally-accepted` | `1c253aa9d68b6ae621f289f4841e8d5c345f022d` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-29` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-25` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-29` | `in-progress` / `locally-accepted` | `de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-25` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-03` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-16` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-30` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
