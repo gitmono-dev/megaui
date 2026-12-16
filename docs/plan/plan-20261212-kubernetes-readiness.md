@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-01 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-02 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-16 20:39:21 UTC` | KUI-02 本地验收 | `.github/workflows/docker.yml` 移除环回构建期 WS 地址。 | KUI-02 | 实施证据、状态与索引 |
 | `2026-12-16 20:06:35 UTC` | KUI-01 本地验收 | 核验两个发布 Dockerfile 的专用忽略规则及实际构建上下文。 | KUI-01 | 实施证据、状态与索引 |
 | `2026-12-16 19:29:22 UTC` | R60 独立双审（`v0.60`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 60 + 36 卡不变 | 双仓 M0 和五份账本 |
 | `2026-12-16 19:19:23 UTC` | R59 双审修订（`v0.60`） | KUI-02 评审发现发布镜像说明还在根目录双语 README 中。补齐写集和三处 ER-06 契约。保留 R59 已签名 KUI-01 的递归排除，新增两个发布 Dockerfile 专用忽略规则的覆盖检查，AC 7 / VER 4。两仓重新冻结并签名落地。 | 60 + 36 卡不变 | KUI-01、02、12、13、14 与五份账本 |
@@ -740,7 +741,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 移除 [`.github/workflows/docker.yml`](../../.github/workflows/docker.yml#L50) 与 [`#L58`](../../.github/workflows/docker.yml#L58) 中为 `megaui`（`linux/amd64` 与 `linux/arm64`）注入的 `build_args: "NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002"`（设为空串 `""`），避免公网部署在未覆盖时向浏览器暴露失效的环回 `127.0.0.1:7002` 地址；同步更新 `docs/configuration.md` 澄清已发布镜像未配置运行时 `MEGA_COLLAB_BROWSER_URL` 时的默认值及与 `../mega2` Compose 栈的对齐说明（镜像多架构 digest 导出校验已拆入 `KUI-15`）。新建 `tests/guards/docker-workflow-contract.test.ts` `(new)` 断言 `docker.yml` 对 `127.0.0.1:7002` / `localhost:7002` build-args 零命中。
 
@@ -754,15 +755,15 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `.github/workflows/docker.yml` 的 amd64 与 arm64 构建矩阵均已移除 `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002`
-- [ ] `.github/workflows/` 下对 `127\.0\.0\.1:7002|localhost:7002` 环回 collab 构建参数实现零命中
-- [ ] `docs/configuration.md` 同步说明生产镜像须通过运行时 `MEGA_COLLAB_BROWSER_URL`（如 `/collab`）注入协作 WS 地址
-- [ ] `tests/guards/docker-workflow-contract.test.ts` `(new)` 覆盖上述静态契约与零环回回归守卫
+- [x] `.github/workflows/docker.yml` 的 amd64 与 arm64 构建矩阵均已移除 `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002`
+- [x] `.github/workflows/` 下对 `127\.0\.0\.1:7002|localhost:7002` 环回 collab 构建参数实现零命中
+- [x] `docs/configuration.md` 同步说明生产镜像须通过运行时 `MEGA_COLLAB_BROWSER_URL`（如 `/collab`）注入协作 WS 地址
+- [x] `tests/guards/docker-workflow-contract.test.ts` `(new)` 覆盖上述静态契约与零环回回归守卫
 
 **Verification:**
 
-- [ ] `pnpm vitest run tests/guards/docker-workflow-contract.test.ts --reporter=verbose`（验证 `(new)` 无环回 `build_args` 守卫）
-- [ ] 执行三分支 `rg` 守卫验证 `.github/workflows/docker.yml` 中 `127\.0\.0\.1:7002|localhost:7002` 严格返回退出码 `1`
+- [x] `pnpm vitest run tests/guards/docker-workflow-contract.test.ts --reporter=verbose`（验证 `(new)` 无环回 `build_args` 守卫）
+- [x] 执行三分支 `rg` 守卫验证 `.github/workflows/docker.yml` 中 `127\.0\.0\.1:7002|localhost:7002` 严格返回退出码 `1`
 
 **Dependencies:** `KUI-01`
 
@@ -12313,6 +12314,13 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-02（2026-12-16 20:39:21 UTC，`CARD_BASE=e330e6e64b9d3a085a2af5c83c7ed74c1a793de0`）。已核对 KUI-01 父链、签名头与末尾 DCO，回填其 SHA。前次候选因两份 README 的发布说明仍指向本机而未通过评审，本轮已同步双语 README 和配置指南，保留评估栈本地访问说明。基线 0038_doc_workspace，配对版本 0.45.12。复查构建参数、Web 运行时布局、URL 解析与测试栈。对比工作流 YAML，六个矩阵组合中仅 Web 的 amd64 与 arm64 两项 build_args 置空，发布门、版本、其他目标和推送条件不变。远端镜像行为由最终发布验证。
+
+VER1 在旧矩阵和旧说明下五项均失败，改后五项全通过，覆盖两架构、工作流目录及双语镜像说明。VER2 三分支检索 docker.yml 和整个工作流目录均返回 1，零命中。CMD-01、02 各 12/12，CMD-03 为 13/13，八条既有警告均在未修改文件。六项 CI 静态脚本通过，含 247 条链接与 735 个包许可检查。另核对两份 README 的新增链接、运行时变量与评估栈原地址。ER-06 三个校验器各拒绝七项负控。
+T-1、T-4 触发 CMD-05，单工作进程、独立 PG 和临时目录下 455 个文件 3949 项通过，零失败。四个手工或外部联调文件共六项按原有条件跳过，五项新增检查均已全量执行。专用 PG 与临时目录已回收。
+
+Codex 具名接受 Claude Code 本轮一项 P2。既有实现说明 docs/implementation/chat-collab-protocol.md 第 85 行仅提构建期变量，未反映运行时优先级。解析顺序未在本卡改变，公开部署说明已更新，以配置指南为准。该历史说明超出本卡写集，留作后续文档维护。 本卡 SHA 由后续提交回填。
+
 M0（2026-12-16 20:06:35 UTC 核验）。mega2 计划 `6b3311a2d4fa228f77c051e2dcbefe2f788cbb57`，megaui 计划 `be897d9656388f98524548525ec59c4a196365da`、治理 `c554ad5f0580013973133568e9c1f1170f444a34`。三笔本地提交分别核对 3、3、1 个文件、父提交、树、签名头与末尾 DCO。megaui 两棵独立树各通过 247 条链接检查。两份计划冻结版与批注版按 KRD-36、KUI-12 扫描均无裸 HTML 容器标签。落地正文 SHA-256 为 `3a77e460d0ea563d9f3f101e5a806b2bb0af727e3cd76657b04e04f5afa2f854`，仓外审批收据 SHA-256 为 `f11a209a36a7380dd4d86251a9887b26b1f9a945cd64ebf379ae39c186b4a8be`。
 
 KUI-01（2026-12-16 20:06:35 UTC，`CARD_BASE=c554ad5f0580013973133568e9c1f1170f444a34`）。基线 .dockerignore 第 50–53 行已有递归排除和两个根样本，Web 与协作服务均无专用忽略文件。补充专用规则优先级说明和守卫，两套临时目录各测缺省、等效、不安全覆盖，修复前两组不安全覆盖均未被检出（12 通过、2 失败），修复后 VER1 14/14，含模拟 checkout 原有本地文件逐字节保留。VER2 样本 2/2。
@@ -12359,8 +12367,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 
 | 任务 | Lifecycle / Acceptance | 提交 SHA | 卡内 VER + 继承静态/全量门（`CMD-01..03`/`CMD-05`） | ER-05 Review | ER-06 文档逐文件核对 | C/D 门归属与结果 |
 |---|---|---|---|---|---|---|
-| `KUI-01` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-02` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-01` | `in-progress` / `locally-accepted` | `e330e6e64b9d3a085a2af5c83c7ed74c1a793de0` | PASS (exit=0): checks 4/4; vitest 14/14; tests 2/2; CONTEXT_OK; cases 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:3e7528101449fcbec02f2a961bc4f67265de2a0a70c2a975b649eafa76dacb89 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-02` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-15` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-29` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-25` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

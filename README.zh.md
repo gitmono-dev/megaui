@@ -114,7 +114,7 @@ docker build -f apps/collab-server/Dockerfile -t megaui-collab:local .
 
 推送稳定标签 `v<major>.<minor>.<patch>` 会运行 `.github/workflows/docker.yml`。它为 `linux/amd64` 和 `linux/arm64` 发布三个使用同一组版本标签的 Docker Hub 镜像：
 
-- `${DOCKER_USER}/megaui` —— `apps/web/Dockerfile` 的 `runner` 目标，按评估栈的协作地址（`ws://127.0.0.1:7002`）构建。
+- `${DOCKER_USER}/megaui` —— `apps/web/Dockerfile` 的 `runner` 目标，未预设协作地址。要启用实时协作，请在 Web 容器运行时[配置 `MEGA_COLLAB_BROWSER_URL`](docs/configuration.md)。
 - `${DOCKER_USER}/megaui-db-init` —— `apps/web/Dockerfile` 的 `db-init` 目标，用于执行数据库迁移。
 - `${DOCKER_USER}/megaui-collab` —— `apps/collab-server/Dockerfile`，协作服务。
 

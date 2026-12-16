@@ -47,7 +47,7 @@ jobs:
             image: megaui
             dockerfile: apps/web/Dockerfile
             target: runner
-            build_args: "NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002"
+            build_args: ""
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
             arch: ARM64
@@ -55,7 +55,7 @@ jobs:
             image: megaui
             dockerfile: apps/web/Dockerfile
             target: runner
-            build_args: "NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=ws://127.0.0.1:7002"
+            build_args: ""
           - platform: linux/amd64
             runner: ubuntu-24.04
             arch: X64

@@ -20,8 +20,8 @@
 | `MEGA2_INTERNAL_ADMIN_BEARER` | 否 | mega2 内部管理接口的 Bearer 口令，须与 mega2 `MEGA_OAUTH__INTERNAL_ADMIN_TOKEN` 一致。运行期懒读：缺失或空白时不阻塞 `next build`；已设置但短于 32 字符时调用方 fail-closed 报错且不回显原值。系统管理员封禁用户后，Web 以该口令调用 mega2 `POST /api/v1/admin/users/{username}/credentials/revoke-all` 撤销其 mega2 访问令牌与 SSH 公钥；未配置时改为转发操作者 Cookie，两者皆无或未配置 `MEGA2_PUBLIC_BASE_URL` 时跳过并在 `system_admin_audit` 记录结果 |
 | `S3_*` | 上传 | S3 兼容对象存储 |
 | `MEGA_COLLAB_INTERNAL_URL` / `MEGA_COLLAB_INTERNAL_TOKEN` | 协作 | collab 内网 + ticket HMAC |
-| `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 独立部署时浏览器 WS 的构建期默认值 |
-| `MEGA_COLLAB_BROWSER_URL` | 网页运行时 | 经 Nginx 部署填 `/collab`，浏览器沿用网页主机、端口和 TLS。直接访问协作服务时可填完整的 WS URL。 |
+| `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 源码运行和自建镜像的构建期默认值。发布镜像不再预设 `ws://127.0.0.1:7002`。 |
+| `MEGA_COLLAB_BROWSER_URL` | 网页运行时 | 生产环境使用发布镜像时，须在 Web 容器运行时配置此变量才能连接协作服务。未配置时浏览器没有默认协作地址。使用 mega2 的 Compose 栈时也要在 Web 服务中设置此变量。若反向代理已将 `/collab` 转发到协作服务，填 `/collab` 即可沿用网页主机、端口和 TLS。直连时填浏览器可访问的完整 WS 地址，HTTPS 页面使用 `wss://`。 |
 | `MEGA_COLLAB_AUTHZ_URL` | 协作服务运行时 | 内网网页端点 `/api/internal/collab/access`。协作服务用共享的 `MEGA_COLLAB_INTERNAL_TOKEN` 查询文档角色，对只读用户建立只读连接。 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | Agent | OpenAI-compatible |
 | `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` | 否 | `scripts/system-admin-replace-bootstrap.mjs` 的补偿口令。缺失或与输入不一致时不修改任何角色。脚本还要求 JSON 含 `operationId`、`fromUserId`、`toUserId`；同一 `operationId` 重放不第二次改角色 |

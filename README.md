@@ -114,7 +114,7 @@ docker build -f apps/collab-server/Dockerfile -t megaui-collab:local .
 
 Pushing a stable `v<major>.<minor>.<patch>` tag runs `.github/workflows/docker.yml`. For `linux/amd64` and `linux/arm64` it publishes three Docker Hub images with the same version tags:
 
-- `${DOCKER_USER}/megaui` — `apps/web/Dockerfile` target `runner`, built for the evaluation stack's collaboration endpoint (`ws://127.0.0.1:7002`).
+- `${DOCKER_USER}/megaui` — `apps/web/Dockerfile` target `runner`, with no preset collaboration endpoint. To enable real-time collaboration, [set `MEGA_COLLAB_BROWSER_URL`](docs/configuration.md) in the web container at runtime.
 - `${DOCKER_USER}/megaui-db-init` — `apps/web/Dockerfile` target `db-init`, used to run database migrations.
 - `${DOCKER_USER}/megaui-collab` — `apps/collab-server/Dockerfile`, the collaboration server.
 
