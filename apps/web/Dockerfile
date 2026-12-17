@@ -26,7 +26,9 @@
 FROM node:24-alpine AS base
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+ENV COREPACK_HOME=/usr/local/share/corepack
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate \
+  && chmod -R a+rX "$COREPACK_HOME"
 
 # ---- deps ---------------------------------------------------------------
 # Copy manifests first so source edits do not invalidate the install layer.
@@ -57,19 +59,12 @@ ENV NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL=$NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL
 RUN pnpm turbo run build --filter=@megaui/web
 
 # ---- db-init ------------------------------------------------------------
-# Image able to run drizzle-kit migrations against the mega2-provided
-# Postgres instance (compose service: website-db-init). drizzle-kit is
-# installed only inside this image layer — it is intentionally not added
-# to the committed lockfile (Release write set = N/A for SC-03).
+# Use tsx from the workspace root and drizzle-kit from @megaui/database.
 FROM deps AS db-init
 COPY . .
-RUN pnpm add -Dw drizzle-kit@0.31.11
-RUN mkdir -p packages/database/drizzle && touch packages/database/drizzle/.gitkeep
-
-# Default command is a stub until PK-05 lands drizzle.config.ts + real
-# migrations; mega2's website-db-init service overrides the command
-# with the actual `drizzle-kit migrate` invocation once schema exists.
-CMD ["pnpm", "exec", "drizzle-kit", "--version"]
+ENV COREPACK_ENABLE_NETWORK=0
+USER 1001:1001
+CMD ["node", "--import", "tsx", "/app/packages/database/src/migrate-locked.ts"]
 
 # ---- runner ---------------------------------------------------------------
 # Standalone Next.js production server (compose service: megaui-next).

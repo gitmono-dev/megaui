@@ -63,6 +63,10 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 ## 并发迁移
 
+`megaui-db-init` 默认以 UID/GID `1001:1001` 运行 `node --import tsx /app/packages/database/src/migrate-locked.ts`。镜像包含工作区根目录的 tsx、数据库包的 drizzle-kit 和预装的 pnpm，初始化时无需联网安装。请直连 PostgreSQL 或使用会话级连接池，事务级连接池不能保证会话锁和迁移在同一连接上执行。
+
+部署时保留镜像默认命令。旧版 mega2 根目录及测试 Compose 中的 `website-db-init` 命令会覆盖此入口，仍按串行方式运行。配套切换见 mega2 Kubernetes 就绪计划的 KRD-19（Linux）、KRD-44（OrbStack）和 KRD-28（测试）。
+
 多个初始化任务可能同时运行时，向每个任务单独注入迁移角色的 `DATABASE_URL`，执行 `pnpm --filter @megaui/database db:migrate:locked`。原有的 `db:migrate` 仍可用于串行迁移。两种入口不要同时运行。Web 运行角色应保持独立，不能将建库或迁移凭据传给 Web。
 
 目标库不存在时，任务先在 `postgres` 上按目标库名加锁、建库并验证迁移角色可以连接。提供 `DATABASE_ADMIN_URL` 时，即便目标库已存在也会先连接维护库，连接限时 10 秒。省略该变量时，只有目标库不存在才使用迁移凭据尝试建库。自动建库的角色须有 `CREATEDB` 权限。建库角色与迁移角色不同时，请由管理员事先建库并将迁移角色指定为库的所有者。

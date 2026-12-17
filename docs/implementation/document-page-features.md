@@ -140,7 +140,7 @@ TODO 和完成状态分别使用 `{{[[TODO]]}}` 与 `{{[[DONE]]}}`，点击复�
 
 ### 兼容窗口
 
-1. 整批无截止编号迁移与发版清单：数据库初始化镜像（`website-db-init`）执行无截止编号的 `drizzle-kit migrate`（与 `../mega2/docker/docker-compose.test.yml` 及 `../mega2/linux-megaui-compose.yml` 的部署行为一致），会按序应用目标库当前账本之后的全部待办迁移。发版时须在 Release 中逐项列出自上一稳定版 `_journal.json` 末项之后、截至本次发布确切提交 R 的 `packages/database/drizzle/meta/_journal.json` 末项的全部待办迁移，并在该清单中单独标识 RN-07 的实际迁移编号（当前为 `0032_content_link_source_block`，发版时以确切提交 R 的 `_journal.json` 为准）。
+1. 整批无截止编号迁移与发版清单：数据库初始化镜像 `megaui-db-init` 默认通过 `migrate-locked.ts` 加锁执行 Drizzle 迁移（旧版 Compose 的 `website-db-init` 若仍覆盖命令为 `drizzle-kit migrate`，只可串行运行），会按序应用目标库当前账本之后的全部待办迁移。发版时须在 Release 中逐项列出自上一稳定版 `_journal.json` 末项之后、截至本次发布确切提交 R 的 `packages/database/drizzle/meta/_journal.json` 末项的全部待办迁移，并在该清单中单独标识 RN-07 的实际迁移编号（当前为 `0032_content_link_source_block`，发版时以确切提交 R 的 `_journal.json` 为准）。
 2. RN-07 迁移自身向后兼容范围：RN-07 迁移本身仅向 `mega_content_links` 表新增可空列 `source_block_id`，不改写既有行或既有列值；不提供 `source_block_id` 列的旧链接写入方式仍可成功（`RN-07-10`）。
 3. 整批其余迁移不承诺旧版 Web 兼容：本计划未对上一稳定版 Web 在整批其余迁移（无论位于 RN-07 之前还是之后）应用后的整站兼容性做跨版本验证，不承诺旧版 Web 在整批迁移后持续对外服务。
 

@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-03 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-16 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 01:42:38 UTC` | KUI-16 本地验收 | `apps/web/Dockerfile` `db-init` 阶段非 Root UID `1001`、离线 Corepack 与 admin DSN 负控。 | KUI-16 | 实施证据、状态与索引 |
 | `2026-12-17 01:23:47 UTC` | KUI-03 本地验收 | `packages/database/src/migrate-locked.ts` 冷库建库串行化与目标库加锁迁移入口。 | KUI-03 | 实施证据、状态与索引 |
 | `2026-12-16 23:50:41 UTC` | KUI-25 本地验收 | `docker-workflow-contract.test.ts` 三镜像 Digest 与负控制守卫。 | KUI-25 | 实施证据、状态与索引 |
 | `2026-12-16 22:26:44 UTC` | KUI-29 本地验收 | `docker.yml` attempt 产物上传与 `@sha256` 部署文档同步。 | KUI-29 | 实施证据、状态与索引 |
@@ -1149,7 +1150,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-03` 拆出（`v0.9` 将双并发冷库 `megaui-db-init` 容器实测拆入下一卡 `KUI-30` 以闭合 `U8-02`，并按 `U8-03` 加固显式 `docker inspect` 失败即停）。** 改造 `apps/web/Dockerfile` 的 `db-init` 阶段：设置全局可读 `COREPACK_HOME=/usr/local/share/corepack`，删除动态 `pnpm add`，切换 `USER 1001:1001`，默认执行 `node --import tsx /app/packages/database/src/migrate-locked.ts`；本地验证镜像 UID `1001`、离线 `drizzle-kit --version` 与不可达 maintenance DB 负控制（含 `U8-03` `docker network inspect` 显式错误码与 `No such|not found` 校验）。
 
@@ -1163,29 +1164,29 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] A01 `apps/web/Dockerfile` 删除 `pnpm add -Dw drizzle-kit@0.31.11` 动态装包步骤
-- [ ] A02 `apps/web/Dockerfile` 设置全局可读 `ENV COREPACK_HOME=/usr/local/share/corepack`
-- [ ] A03 `apps/web/Dockerfile` `db-init` 阶段配置 `USER 1001:1001`
-- [ ] A04 构建产物 `KUI16_IMAGE_ID` 执行 `id -u` 输出为 `1001`
-- [ ] A05 `apps/web/Dockerfile` `db-init` 默认 `CMD` 为 `["node", "--import", "tsx", "/app/packages/database/src/migrate-locked.ts"]`
-- [ ] A06 目标库已经初始化且可达时，同一候选仅将显式管理 DSN 改为不可达必须产生指定的管理阶段失败。
-- [ ] A07 失败尝试没有目标库迁移副作用。
-- [ ] A08 输出不含 DSN 或凭据。
+- [x] A01 `apps/web/Dockerfile` 删除 `pnpm add -Dw drizzle-kit@0.31.11` 动态装包步骤
+- [x] A02 `apps/web/Dockerfile` 设置全局可读 `ENV COREPACK_HOME=/usr/local/share/corepack`
+- [x] A03 `apps/web/Dockerfile` `db-init` 阶段配置 `USER 1001:1001`
+- [x] A04 构建产物 `KUI16_IMAGE_ID` 执行 `id -u` 输出为 `1001`
+- [x] A05 `apps/web/Dockerfile` `db-init` 默认 `CMD` 为 `["node", "--import", "tsx", "/app/packages/database/src/migrate-locked.ts"]`
+- [x] A06 目标库已经初始化且可达时，同一候选仅将显式管理 DSN 改为不可达必须产生指定的管理阶段失败。
+- [x] A07 失败尝试没有目标库迁移副作用。
+- [x] A08 输出不含 DSN 或凭据。
 
 **Verification:**
 
-- [ ] V01 `build_pin megaui-db-init KUI16 -f apps/web/Dockerfile --target db-init .`
-- [ ] V02 `test "$(docker run --rm --entrypoint id "$KUI16_IMAGE_ID" -u)" = "1001"`
-- [ ] V03 `docker image inspect --format '{{.Config.User}}' "$KUI16_IMAGE_ID" | grep -Fxq '1001:1001'`
-- [ ] V04 `docker image inspect --format '{{json .Config.Cmd}}' "$KUI16_IMAGE_ID" | jq -e '. == ["node","--import","tsx","/app/packages/database/src/migrate-locked.ts"]'`
-- [ ] V05 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -ec 'test "$COREPACK_HOME" = /usr/local/share/corepack'`
-- [ ] V06 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -ec 'test -r "$COREPACK_HOME"'`
-- [ ] V07 `python3 -c 'import re,sys,pathlib;sys.exit(bool(re.search(r"pnpm\s+add\s+-Dw\s+drizzle-kit@",pathlib.Path("apps/web/Dockerfile").read_text())))'`
-- [ ] V08 DB16 第一次 `invoke "$admin" 180` 退出 0。
-- [ ] V09 DB16 第二次 `invoke "$admin" 180` 退出 0。
-- [ ] V10 DB16 正常重跑不能命中 `require_failure`。
-- [ ] V11 DB16 负控前目标库 `SELECT 1` 返回 1。
-- [ ] V12 DB16 显式不可达管理地址时 `test "$rc" = 1`。
+- [x] V01 `build_pin megaui-db-init KUI16 -f apps/web/Dockerfile --target db-init .`
+- [x] V02 `test "$(docker run --rm --entrypoint id "$KUI16_IMAGE_ID" -u)" = "1001"`
+- [x] V03 `docker image inspect --format '{{.Config.User}}' "$KUI16_IMAGE_ID" | grep -Fxq '1001:1001'`
+- [x] V04 `docker image inspect --format '{{json .Config.Cmd}}' "$KUI16_IMAGE_ID" | jq -e '. == ["node","--import","tsx","/app/packages/database/src/migrate-locked.ts"]'`
+- [x] V05 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -ec 'test "$COREPACK_HOME" = /usr/local/share/corepack'`
+- [x] V06 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -ec 'test -r "$COREPACK_HOME"'`
+- [x] V07 `python3 -c 'import re,sys,pathlib;sys.exit(bool(re.search(r"pnpm\s+add\s+-Dw\s+drizzle-kit@",pathlib.Path("apps/web/Dockerfile").read_text())))'`
+- [x] V08 DB16 第一次 `invoke "$admin" 180` 退出 0。
+- [x] V09 DB16 第二次 `invoke "$admin" 180` 退出 0。
+- [x] V10 DB16 正常重跑不能命中 `require_failure`。
+- [x] V11 DB16 负控前目标库 `SELECT 1` 返回 1。
+- [x] V12 DB16 显式不可达管理地址时 `test "$rc" = 1`。
 
 `DB16` 共用入口
 
@@ -1311,19 +1312,19 @@ echo KUI16_NEGATIVE_ADMIN_DSN_OK
 
 ```
 
-- [ ] V13 上述同轮 `prior` 与后置逻辑备份摘要相同。
-- [ ] V14 DB16 `test ! -s "$out/stdout"` 确认标准输出为空。
-- [ ] V15 DB16 `cmp -s "$out/expected" "$out/stderr"` 确认标准错误逐字节仅含固定阶段诊断。
-- [ ] V16 DB16 两次正控的 PG17 同名授权连接日志计数至少为 2。
-- [ ] V17 DB16 负控后 PG17 同名授权连接日志计数不增加。
-- [ ] V18 `pin_controls`：预占标签阻断构建。
-- [ ] V19 `pin_controls`：构建失败不签发 tag 文件。
-- [ ] V20 `pin_controls`：替换 tag/ID 被拒绝。
-- [ ] V21 `pin_controls`：缺失记录被拒绝。
-- [ ] V22 `pin_controls`：记录权限漂移被拒绝。
-- [ ] V23 `pin_controls`：实际镜像漂移被拒绝。
-- [ ] V24 `pin_controls`：拒绝删除已漂移的镜像。
-- [ ] V25 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -c 'pnpm --filter @megaui/database exec drizzle-kit --version'`
+- [x] V13 上述同轮 `prior` 与后置逻辑备份摘要相同。
+- [x] V14 DB16 `test ! -s "$out/stdout"` 确认标准输出为空。
+- [x] V15 DB16 `cmp -s "$out/expected" "$out/stderr"` 确认标准错误逐字节仅含固定阶段诊断。
+- [x] V16 DB16 两次正控的 PG17 同名授权连接日志计数至少为 2。
+- [x] V17 DB16 负控后 PG17 同名授权连接日志计数不增加。
+- [x] V18 `pin_controls`：预占标签阻断构建。
+- [x] V19 `pin_controls`：构建失败不签发 tag 文件。
+- [x] V20 `pin_controls`：替换 tag/ID 被拒绝。
+- [x] V21 `pin_controls`：缺失记录被拒绝。
+- [x] V22 `pin_controls`：记录权限漂移被拒绝。
+- [x] V23 `pin_controls`：实际镜像漂移被拒绝。
+- [x] V24 `pin_controls`：拒绝删除已漂移的镜像。
+- [x] V25 `docker run --rm --network none --entrypoint sh "$KUI16_IMAGE_ID" -c 'pnpm --filter @megaui/database exec drizzle-kit --version'`
 
 **判据规范（非计数正文）:**
 
@@ -12318,6 +12319,18 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-16（2026-12-17 01:42:38 UTC，`CARD_BASE=a870900a88b241ec27ec4396f47d8fae4c743a13`）。已核对 KUI-03 父链、签名头与末尾 DCO，回填其 SHA。基线 0038_doc_workspace、配对 0.45.12。base 阶段将 Corepack 缓存改为全局可读，db-init 使用冻结安装的工作区 tsx 与数据库包 drizzle-kit，关闭 Corepack 联网，取消动态加包和占位命令。更新两份产品文档，说明旧命令覆盖、会话连接约束和配套 KRD-19、28。未改 Compose 和运行角色。
+
+EX-01 共用入口按原断言逐项输出至描述符 3，排序后与 25 个固定编号逐行 cmp 相同，均通过且各一次。V01 构建并核验镜像 `sha256:9798f9fa883bf222037d0f2bb5d1dd0f9e63394869cf57f19b1c11dad3d0d783`，登记 KUI-30 与末位 KUI-34 为消费者。V02 实际 UID 1001，V03 镜像用户 1001:1001，V04 默认命令四项逐字匹配，V05 缓存路径正确，V06 断网非 root 可读，V07 未匹配动态装包。V08 同一镜像首次初始化 PG17 成功，V09 重跑退出 0，V10 正常重跑未命中失败断言，V11 目标库查询返回 1。V12 仅改为不可达管理地址后退出 1，V13 前后逻辑备份摘要相等，V14 标准输出为空，V15 标准错误逐字节只有 migration_admin_connect_failed 加 LF，V16 正控同名目标连接至少两次，V17 负控未新增。V18 预占标签拒建，V19 失败不签发，V20 拒绝替换标签与 ID，V21 拒绝缺失记录，V22 拒绝权限变化，V23 拒绝镜像漂移，V24 拒删漂移镜像。V25 禁网运行 drizzle-kit 0.31.11 与 drizzle-orm 0.45.4。一次性容器、网络和临时文件均已清理。
+
+三组容器工作流、联调栈与构建上下文守卫 34 项均通过。CMD-01、02 各 12/12，CMD-03 为 13/13，仅八条未改文件既有警告。六项静态脚本通过，含 247 条链接和 735 个包的许可检查。本卡不触发全量。
+已在独立项目按要求执行 reload-megaui-next.sh，旧版 Compose 覆盖入口的 website-db-init 退出 0，megaui-next 与 megaui-collab 均 healthy。
+
+初审发现缺少数据库夹具故障注入实证，已补跑。用独立 Bash 的 docker 包装器对原 DB16 注入，先建立异标签的容器与网络哨兵，预查每轮随机标签为空。第一版包装器的变量与目标地址同名，job 故障未注入，验收器拒绝记分。修正后七次均验证实际完整资源 ID 和命中记录。内部网络创建、PG 容器启动、初始化器 create 成功但客户端不返回 ID 并报告失败，三个退出码分别为 47、47、1。相同三处创建后立即向受测 shell 发送 TERM，分别退出 130、130、130。另在目标初始化器已创建时注入 start 返回非零，脚本退出 1。七轮单独复扫均为本轮容器 0、网络 0，全局容器及网络完整 ID 与卷名清单前后逐字节一致，异标签哨兵 ID、状态和标签均不变。最后释放哨兵并复扫，清单与建立哨兵前完全一致。沿用 V01 实际构建记录，对 V02 至 V25 再做一次逐入口固定键、标签和 ID 核验后实测，独立 FD3 结果与 V01 合并复核 25/25。
+
+联调栈另行从同一 Dockerfile 以 Compose 构建 website-db-init，已核对退出容器 Image 与该项目构建结果均为 `sha256:f64d58cb78fcc10d1ba441b3426a20d11ab6f8e196ba74504d03f9b85ffff9d2`，用户 1001:1001，镜像默认命令指向加锁入口。该 Compose 构建与固定候选独立。已补充 OrbStack 模板由 KRD-44 切换，并重跑静态门和链接检查。
+复审通过。Codex 接受一项 P2，本地从仅属主可读的源码构建可能导致 UID 1001 无法读取，须保证构建输入可读。已测工作区可正常启动，KUI-28 按计划用 umask 022 解包再构建。 本卡 SHA 由后续提交回填。
+
 KUI-03（2026-12-17 01:23:47 UTC，`CARD_BASE=d585735f7ae1af4d54335f74c9fd96d9c70e763d`）。已核对 KUI-25 父链、签名头与末尾 DCO，回填其 SHA。以 0038_doc_workspace、配对 0.45.12 为基线，原 db:migrate 保留，新 db:migrate:locked 使用既有 tsx 运行，迁移代码只依赖 Node 内置模块、pg 和 drizzle-orm。未改历史 SQL、导出面或 Web 运行入口。维护库和目标库分别在专用连接上按目标库名加锁，成功立即重置 lock_timeout。显式管理连接失败只输出固定诊断，目标库不存在时的建库竞争需在解锁前重新验证连接。已在包说明、环境样本及配置指南说明迁移凭据隔离、超时默认值及失败处理。
 
 VER1 在一次性 PostgreSQL 运行十一项集成用例。通过 pg_locks 和 pg_stat_activity 观察两个完整进程以不同身份同时等待同一把维护锁，释放后分别以 0 退出，带双引号的库名正确转义，迁移记录数与 journal 一致。已有库加不可达显式管理 DSN 得到退出 1、空标准输出、标准错误仅 migration_admin_connect_failed 加 LF，跳过管理路径的临时变异则退出 0。合成 42P04、23505 和权限错误验证分类及连接核验。另测锁后重置、持锁者被 SIGKILL 后存活进程接手、等锁期间 SIGTERM 返回 143、真实等锁至少 30 秒后超时、非法输入拒绝与脱敏。临时变异及隔离容器均按夹具清理。VER2 既有迁移 32/32，VER3 导出 13/13，VER4 基线缺脚本，改后 KUI03_SCRIPTS_OK。附加环境样本检查 2/2。
@@ -12410,8 +12423,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-15` | `in-progress` / `locally-accepted` | `1c253aa9d68b6ae621f289f4841e8d5c345f022d` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-29` | `in-progress` / `locally-accepted` | `de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-25` | `in-progress` / `locally-accepted` | `d585735f7ae1af4d54335f74c9fd96d9c70e763d` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-03` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 4/4; vitest 11/11; cases 32/32; tests 13/13; KUI03_SCRIPTS_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:b3ca3738ed6e6726afad5080b2d3ae9f367cccafa58596c47971abc387e5d76d | PASS (exit=0): packages/database/README.md; env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-16` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-03` | `in-progress` / `locally-accepted` | `a870900a88b241ec27ec4396f47d8fae4c743a13` | PASS (exit=0): checks 4/4; vitest 11/11; cases 32/32; tests 13/13; KUI03_SCRIPTS_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:b3ca3738ed6e6726afad5080b2d3ae9f367cccafa58596c47971abc387e5d76d | PASS (exit=0): packages/database/README.md; env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-16` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 25/25; tests 34/34; KUI16_NEGATIVE_ADMIN_DSN_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:996c641cc76572eb4ac0ffd1c84cfbc95b3308d142dcf2e2427237bd7d14047a | PASS (exit=0): docs/configuration.md; docs/implementation/document-page-features.md | 继承 `../mega2` `KRD-17` |
 | `KUI-30` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-34` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-04` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
