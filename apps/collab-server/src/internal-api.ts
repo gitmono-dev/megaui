@@ -14,6 +14,7 @@ import { DocRoomLockManager } from "./room-lock.js";
 export interface InternalApiOptions {
   getToken: () => string | undefined;
   getHocuspocus: () => Hocuspocus;
+  isReady?: () => boolean;
   getStats?: () => { documents: number; connections: number };
   roomLocks?: DocRoomLockManager;
 }
@@ -88,7 +89,7 @@ function requireInternalAuth(
 }
 
 /**
- * Handle /internal/* and /health on the Hocuspocus HTTP port.
+ * Handle /internal/*, /health and /readyz on the Hocuspocus HTTP port.
  * Returns true when the request was handled (caller should stop the chain).
  */
 export async function handleInternalRequest(
@@ -98,6 +99,13 @@ export async function handleInternalRequest(
 ): Promise<boolean> {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   const path = url.pathname;
+
+  if ((request.method === "GET" || request.method === "HEAD") && path === "/readyz") {
+    const ready = options.isReady?.() ?? false;
+    response.setHeader("Cache-Control", "no-store");
+    sendJson(response, ready ? 200 : 503, { status: ready ? "ready" : "draining" });
+    return true;
+  }
 
   if (request.method === "GET" && (path === "/health" || path === "/internal/health")) {
     const stats = options.getStats?.() ?? { documents: 0, connections: 0 };

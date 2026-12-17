@@ -1,6 +1,6 @@
 # 配置参考
 
-本文列出 megaui 使用的环境变量。完整的带注释样例见仓库根目录的 [`env.example`](../env.example) 与 [`.env.test.example`](../.env.test.example)；复制 `env.example` 到 `apps/web/.env`（或仓库根 `.env`）后按需修改。飞书邮箱验证码登录相关变量的详细合同见 [飞书邮箱验证码登录 · 配置](./implementation/feishu-login.md#配置)。
+本文列出 megaui 使用的环境变量。常用配置的带注释样例见仓库根目录的 [`env.example`](../env.example) 与 [`.env.test.example`](../.env.test.example)；复制 `env.example` 到 `apps/web/.env`（或仓库根 `.env`）后按需修改。飞书邮箱验证码登录相关变量的详细合同见 [飞书邮箱验证码登录 · 配置](./implementation/feishu-login.md#配置)。
 
 ## 环境变量表
 
@@ -24,6 +24,7 @@
 | `MEGA_COLLAB_INTERNAL_URL` / `MEGA_COLLAB_INTERNAL_TOKEN` | 协作 | collab 内网 + ticket HMAC |
 | `NEXT_PUBLIC_MEGA_COLLAB_PUBLIC_URL` | 协作 | 源码运行和自建镜像的构建期默认值。发布镜像不再预设 `ws://127.0.0.1:7002`。 |
 | `MEGA_COLLAB_BROWSER_URL` | 网页运行时 | 生产环境使用发布镜像时，须在 Web 容器运行时配置此变量才能连接协作服务。未配置时浏览器没有默认协作地址。使用 mega2 的 Compose 栈时也要在 Web 服务中设置此变量。若反向代理已将 `/collab` 转发到协作服务，填 `/collab` 即可沿用网页主机、端口和 TLS。直连时填浏览器可访问的完整 WS 地址，HTTPS 页面使用 `wss://`。 |
+| `MEGA_COLLAB_SHUTDOWN_TIMEOUT_MS` | 否 | 协作服务停机总时限，默认 `10000` 毫秒，详见下文。 |
 | `MEGA_COLLAB_AUTHZ_URL` | 协作服务运行时 | 内网网页端点 `/api/internal/collab/access`。协作服务用共享的 `MEGA_COLLAB_INTERNAL_TOKEN` 查询文档角色，对只读用户建立只读连接。 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | Agent | OpenAI-compatible |
 | `MEGAUI_BOOTSTRAP_REPLACE_TOKEN` | 否 | `scripts/system-admin-replace-bootstrap.mjs` 的补偿口令。缺失或与输入不一致时不修改任何角色。脚本还要求 JSON 含 `operationId`、`fromUserId`、`toUserId`；同一 `operationId` 重放不第二次改角色 |
@@ -53,13 +54,21 @@ FS-58 的 mega2 通知偏好 adapter 只消费当前 `enabled` 与事件偏好�
 
 provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packages/core/src/feishu/provider-admission.ts`）拥有，飞书登录经它选出 provider：结果是冻结的单目标，没有备用 provider，也没有失败后切源的能力，请求参数不能覆盖 provider 或源。
 
-完整注释清单见 [`env.example`](../env.example)。
+常用变量的注释样例见 [`env.example`](../env.example)。
 
 旧内部通知邮件路由（`/api/internal/notifications/email`）只在 `AUTH_MODE=legacy` 保留，继续要求
 `MEGA2_INTERNAL_MAIL_BEARER`，并拒绝 `identity.invalid` 兼容地址和未知认证事件。飞书模式（以及
 `resolveAuthMode` 拒绝的组合）对该退场路由固定返回 HTTP 410；不会重启 mega2 邮件或从兼容邮箱推导通知地址。
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
+
+## 协作服务启动与停机
+
+`NODE_ENV=production` 与 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1` 同时设置时，协作服务以 `COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION` 拒绝启动。生产环境请移除开发开关，使用 `MEGA_COLLAB_AUTHZ_URL` 和配对的内部令牌接入 Web 文档授权。旧版 Compose 须先完成 mega2 的 KRD-19、KRD-30 调整和 KRD-36 联调，再执行 KUI-13。
+
+使用公开的 `GET /readyz` 判断是否接流量。`HEAD /readyz` 返回相同的状态码和空响应体。监听完成时返回 200 和 `{"status":"ready"}`，尚未就绪或开始排空时返回 503 和 `{"status":"draining"}`。`GET /health` 在监听期间继续报告存活。收到首次 SIGTERM 或 SIGINT 后关闭新的 WebSocket 升级请求，客户端可以重连。已开始的认证继续按原规则处理。服务保留 250 毫秒供最后一次探测，然后关闭监听并清理连接。重复信号不会重复清理。
+
+`MEGA_COLLAB_SHUTDOWN_TIMEOUT_MS` 是含探测窗口的停机总时限，范围为 500 至 60000 的整数，未设置或非法时使用 10000 毫秒。请留足探测和清理时间，并将 Pod 的终止宽限期设得更长。正常结束退出 0，超时或清理失败退出 1。
 
 ## 并发迁移
 

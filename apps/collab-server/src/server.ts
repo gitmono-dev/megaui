@@ -3,6 +3,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { Server, type Hocuspocus } from "@hocuspocus/server";
 
 import {
@@ -86,6 +87,13 @@ function resolveDefaultAuthz(explicit?: ResolveDocAccess): ResolveDocAccess {
 }
 
 export function createCollabServer(options: CollabServerOptions = {}): CollabServerHandle {
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED === "1"
+  ) {
+    throw new Error("COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION");
+  }
+
   const port = resolvePort(options.port);
   const debounce = resolveDebounce(options.debounce);
   const maxDebounce = options.maxDebounce ?? Math.max(debounce * 5, 10_000);
@@ -108,6 +116,8 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
   });
 
   let hocuspocusRef: Hocuspocus | null = null;
+  let listening = false;
+  let shutdown: Promise<void> | undefined;
   let connectionTotal = 0;
   const roomLocks = new DocRoomLockManager();
 
@@ -124,6 +134,14 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
     maxDebounce,
     unloadImmediately: true,
     timeout: 60_000,
+    async onUpgrade({ socket }) {
+      if (shutdown) {
+        // A transport disconnect is retryable. Rejecting authentication
+        // would send a permanent permission denial to the editor.
+        socket.destroy();
+        return Promise.reject();
+      }
+    },
     async onAuthenticate(data) {
       const parsedRoom = parseRoomName(data.documentName);
       let admissionId: string | null = null;
@@ -226,6 +244,7 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
     },
     async onRequest({ request, response }) {
       const handled = await handleInternalRequest(request, response, {
+        isReady: () => listening && !shutdown,
         getToken: () => ticketSecret ?? process.env.MEGA_COLLAB_INTERNAL_TOKEN,
         getHocuspocus: () => {
           if (!hocuspocusRef) throw new Error("Hocuspocus not ready");
@@ -245,16 +264,21 @@ export function createCollabServer(options: CollabServerOptions = {}): CollabSer
 
   hocuspocusRef = server.hocuspocus;
 
-  let shuttingDown = false;
-
-  const destroy = async (): Promise<void> => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    await server.destroy();
+  const destroy = (): Promise<void> => {
+    // Hocuspocus closes the HTTP listener as soon as destroy starts.
+    // Leave a short window for a final readiness probe before closing it.
+    shutdown ??= (async () => {
+      if (listening) await delay(250);
+      await server.destroy();
+    })();
+    return shutdown;
   };
 
   const listen = async (): Promise<void> => {
+    if (shutdown) throw new Error("COLLAB_DRAINING");
     await server.listen();
+    if (shutdown) return;
+    listening = true;
     console.log(
       `[collab-server] listening on ${port} (mode=${feishuMode ? "feishu" : "legacy"} debounce=${debounce}ms maxDocs=${maxDocuments} maxConn=${maxConnections})`,
     );
