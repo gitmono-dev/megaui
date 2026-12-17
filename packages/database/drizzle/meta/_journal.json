@@ -274,6 +274,13 @@
       "when": 1797262528107,
       "tag": "0038_doc_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797488426364,
+      "tag": "0039_rate_limit",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,9 @@ export {
 } from "./user";
 export {
   account,
+  rateLimit,
+  type RateLimit,
+  type NewRateLimit,
   session,
   verification,
   type Account,

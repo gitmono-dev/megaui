@@ -16,8 +16,9 @@
 // - Kept `session.impersonatedBy`: better-auth `admin` plugin session
 //   field (upstream keeps that plugin; PK-06 does not remove it).
 // - `session.token` UNIQUE is unchanged vs upstream (already present).
+// - Adds Better Auth database rate limits with a millisecond expiry scan index.
 import { type InferInsertModel, type InferSelectModel } from "drizzle-orm";
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./user";
 
 export const account = pgTable("account", {
@@ -81,6 +82,15 @@ export const verification = pgTable("verification", {
     .notNull(),
 });
 
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+}, (table) => [index("rate_limit_last_request_idx").on(table.lastRequest)]);
+
+export type RateLimit = InferSelectModel<typeof rateLimit>;
+export type NewRateLimit = InferInsertModel<typeof rateLimit>;
 export type Account = InferSelectModel<typeof account>;
 export type NewAccount = InferInsertModel<typeof account>;
 export type Session = InferSelectModel<typeof session>;

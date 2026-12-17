@@ -3,7 +3,9 @@
 // enterprise table definitions stay exported through `./schema` until FSL-168 drops them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { rateLimit, type NewRateLimit, type RateLimit } from "@megaui/database";
+import { getTableColumns } from "drizzle-orm";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import * as entry from "./index";
 import * as schema from "./schema";
@@ -57,4 +59,15 @@ describe("FSL-139: @megaui/database exports no enterprise database code", () => 
     }
     expect(Object.keys(exported).some(name => /feishu/i.test(name))).toBe(true);
   });
+});
+
+it("KUI-07: exports the Better Auth database rateLimit model from the package root", () => {
+  type Row = { id: string; key: string; count: number; lastRequest: number };
+  expectTypeOf<RateLimit>().toEqualTypeOf<Row>();
+  expectTypeOf<NewRateLimit>().toEqualTypeOf<Row>();
+  expect(rateLimit).toBe(schema.rateLimit);
+  expect(Object.keys(getTableColumns(rateLimit)).sort()).toEqual(["count", "id", "key", "lastRequest"]);
+  expect(rateLimit.lastRequest.name).toBe("last_request");
+  expect(rateLimit.lastRequest.getSQLType()).toBe("bigint");
+  expect(rateLimit.lastRequest.dataType).toBe("number");
 });

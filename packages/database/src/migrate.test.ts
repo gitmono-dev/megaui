@@ -20,6 +20,7 @@ import { migrate as drizzleMigrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { rateLimit } from "./schema/auth";
 import {
   megaContentLinks,
   type MegaContentLink,
@@ -82,6 +83,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "mega_notifications",
   "mega_releases",
   "mega_site_settings",
+  "rate_limit",
   "session",
   "system_admin_audit",
   "system_admin_bootstrap",
@@ -139,6 +141,49 @@ describe.skipIf(!dockerAvailable)(
       try { await pool?.end(); } catch (error) { errors.push(error); }
       try { await isolated?.destroy(); } catch (error) { errors.push(error); }
       if (errors.length) throw new AggregateError(errors, "migration fixture cleanup failed");
+    }, 120_000);
+
+    it("KUI-07: recovers the 0038 to 0039 upgrade, enforces unique keys and indexes expiry scans", async () => {
+      await withPriorDatabase("0039_rate_limit", "0038_doc_workspace", async (ctx) => {
+        const { pool, dir } = ctx;
+        await migrateAfterInterruption(ctx, async () => {
+          expect((await pool.query("select to_regclass('public.rate_limit') as name")).rows).toEqual([{ name: null }]);
+        });
+
+        const before = JSON.parse(readFileSync(join(dir, "meta/0038_snapshot.json"), "utf8"));
+        const after = JSON.parse(readFileSync(join(dir, "meta/0039_snapshot.json"), "utf8"));
+        expect(after.prevId).toBe(before.id);
+        const { "public.rate_limit": table, ...unchanged } = after.tables;
+        expect(unchanged).toEqual(before.tables);
+        const name = "rate_limit_last_request_idx";
+        expect(table.indexes[name]).toMatchObject({
+          name, method: "btree", isUnique: false, columns: [{ expression: "last_request", asc: true }],
+        });
+        const index = await pool.query(
+          "select indexdef from pg_indexes where schemaname='public' and tablename='rate_limit' and indexname=$1",
+          [name],
+        );
+        expect(index.rows).toEqual([{ indexdef: `CREATE INDEX ${name} ON public.rate_limit USING btree (last_request)` }]);
+
+        const now = 1_800_000_000_000;
+        const db = drizzle(pool);
+        const sample = { id: "expired", key: "shared", count: 1, lastRequest: now - 120_000 };
+        expect(await db.insert(rateLimit).values(sample).returning()).toEqual([sample]);
+        await expect(pool.query(
+          "insert into rate_limit (id, key, count, last_request) values ('another', 'shared', 1, $1)", [now],
+        )).rejects.toMatchObject({ code: "23505", constraint: "rate_limit_key_unique" });
+        await pool.query(
+          `insert into rate_limit (id, key, count, last_request)
+           select n::text, n::text, 1, $1::bigint + n from generate_series(1, 30000) n`,
+          [now],
+        );
+        await pool.query("analyze rate_limit");
+        const page = "select id from rate_limit where last_request < $1 order by last_request limit 100";
+        const cutoff = [now - 60_000];
+        expect((await pool.query(page, cutoff)).rows).toEqual([{ id: sample.id }]);
+        const plan = await pool.query("explain (format json) " + page, cutoff);
+        expect(JSON.stringify(plan.rows)).toContain(`"Index Name":"${name}"`);
+      });
     }, 120_000);
 
     it("creates every table of the explicit manifest", async () => {
@@ -664,7 +709,7 @@ describe.skipIf(!dockerAvailable)(
   },
 );
 
-type Rn07Journal = {
+type MigrationJournal = {
   entries: { idx: number; version: string; when: number; tag: string; breakpoints: boolean }[];
 };
 
@@ -683,34 +728,64 @@ function collectErrorCodes(error: unknown): unknown[] {
   return codes;
 }
 
-async function withPriorRn07Database<T>(
-  run: (ctx: {
-    pool: Pool;
-    dir: string;
-    journal: Rn07Journal;
-    position: number;
-    migrationTag: string;
-    originalSql: string;
-    migrationHash: string;
-    migrationWhen: number;
-  }) => Promise<T>,
+type MigrationFixture = {
+  pool: Pool;
+  dir: string;
+  journal: MigrationJournal;
+  position: number;
+  migrationTag: string;
+  originalSql: string;
+  migrationHash: string;
+  migrationWhen: number;
+};
+
+function withPriorRn07Database<T>(run: (ctx: MigrationFixture) => Promise<T>) {
+  return withPriorDatabase(RN07_MIGRATION_TAG, RN07_PRIOR_TAG, run);
+}
+
+async function migrateAfterInterruption(ctx: MigrationFixture, verifyPrior: () => Promise<void>) {
+  const { pool, dir, journal, position, migrationTag, originalSql, migrationHash, migrationWhen } = ctx;
+  const migration = join(dir, migrationTag + ".sql");
+  const migrate = () => drizzleMigrate(drizzle(pool), { migrationsFolder: dir });
+  const ledger = async () => (await pool.query(
+    "select hash, created_at from drizzle.__drizzle_migrations order by id",
+  )).rows;
+  const before = await ledger();
+  expect(before).toHaveLength(position);
+  await verifyPrior();
+  expect(originalSql).not.toMatch(/\b(?:create\s+extension|grant)\b/i);
+  writeFileSync(join(dir, "meta/_journal.json"), JSON.stringify({
+    ...journal, entries: journal.entries.slice(0, position + 1),
+  }));
+  writeFileSync(migration, originalSql + "\n--> statement-breakpoint\nSELECT 1 / 0;");
+  const failure = await migrate().then(() => [], collectErrorCodes);
+  expect(failure).toContain("22012");
+  expect(await ledger()).toEqual(before);
+  await verifyPrior();
+
+  writeFileSync(migration, originalSql);
+  await migrate();
+  const expected = [...before, { hash: migrationHash, created_at: String(migrationWhen) }];
+  expect(await ledger()).toEqual(expected);
+  await migrate();
+  expect(await ledger()).toEqual(expected);
+}
+
+async function withPriorDatabase<T>(
+  migrationTag: string,
+  previousTag: string,
+  run: (ctx: MigrationFixture) => Promise<T>,
 ): Promise<T> {
   const source = resolveMigrationsFolder();
-  const journal = JSON.parse(readFileSync(join(source, "meta/_journal.json"), "utf8")) as Rn07Journal;
-  const position = journal.entries.findIndex((entry) => entry.tag === RN07_MIGRATION_TAG);
+  const journal = JSON.parse(readFileSync(join(source, "meta/_journal.json"), "utf8")) as MigrationJournal;
+  const position = journal.entries.findIndex((entry) => entry.tag === migrationTag);
   expect(position).toBeGreaterThan(0);
   const entry = journal.entries[position]!;
-  expect(journal.entries[position - 1]!.tag).toBe(RN07_PRIOR_TAG);
+  expect(journal.entries[position - 1]!.tag).toBe(previousTag);
   const originalSql = readFileSync(join(source, `${entry.tag}.sql`), "utf8");
   const migrationHash = createHash("sha256").update(originalSql).digest("hex");
 
-  const dir = mkdtempSync(join(tmpdir(), "megaui-rn07-migrations-"));
-  cpSync(source, dir, { recursive: true });
-  writeFileSync(
-    join(dir, "meta/_journal.json"),
-    JSON.stringify({ ...journal, entries: journal.entries.slice(0, position) }),
-  );
-
+  const dir = mkdtempSync(join(tmpdir(), "megaui-migrations-"));
   let isolated: IsolatedPostgres | undefined;
   let priorPool: Pool | undefined;
   let result!: T;
@@ -719,6 +794,11 @@ async function withPriorRn07Database<T>(
   const cleanupErrors: unknown[] = [];
 
   try {
+    cpSync(source, dir, { recursive: true });
+    writeFileSync(
+      join(dir, "meta/_journal.json"),
+      JSON.stringify({ ...journal, entries: journal.entries.slice(0, position) }),
+    );
     isolated = await createIsolatedPostgres();
     priorPool = new Pool({ connectionString: isolated.databaseUrl });
     priorPool.on("error", () => {});
@@ -746,13 +826,13 @@ async function withPriorRn07Database<T>(
     if (cleanupErrors.length > 0) {
       throw new AggregateError(
         [runError, ...cleanupErrors],
-        "RN-07 test failed and isolated migration fixture cleanup also failed",
+        "Migration test failed and isolated fixture cleanup also failed",
       );
     }
     throw runError;
   }
   if (cleanupErrors.length > 0) {
-    throw new AggregateError(cleanupErrors, "RN-07 isolated migration fixture cleanup failed");
+    throw new AggregateError(cleanupErrors, "Isolated migration fixture cleanup failed");
   }
   return result;
 }

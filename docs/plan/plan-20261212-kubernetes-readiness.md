@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-32 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-07 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 06:56:31 UTC` | KUI-07 本地验收 | `rateLimit` Schema 与前滚迁移 `0039`。 | KUI-07 | 实施证据、状态与索引 |
 | `2026-12-17 06:18:40 UTC` | KUI-32 本地验收 | Web standalone 断库与停机契约。 | KUI-32 | 实施证据、状态与索引 |
 | `2026-12-17 05:42:53 UTC` | KUI-37 本地验收 | Web 就绪路由的数据库查询与响应契约。 | KUI-37 | 实施证据、状态与索引 |
 | `2026-12-17 03:59:34 UTC` | KUI-06 本地验收 | Web `/api/livez`（保持 `instrumentation.ts` 零变动）与无库响应契约。 | KUI-06 | 实施证据、状态与索引 |
@@ -3320,7 +3321,7 @@ fi
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 仅负责 `packages/database/src/schema/auth/auth.ts` 的 `rateLimit` 及其经 `auth/index.ts` 的包根公开导出、前滚 `0039_*.sql`、snapshot、journal 与 `packages/database/src/migrate.test.ts` 中的 `"rate_limit"` 清单项。迁移分别验证 `0038 -> 0039` 升级、幂等重跑和中断前滚恢复。`userPresence` 与 `internalEmailIdempotency` 分别拆入 `KUI-21`、`KUI-22`、`KUI-24`，角色授权归 `KUI-19`。 本表在 0039 一次定义 `last_request` 的独立 B-tree 索引，同步 schema 与 snapshot。
 
@@ -3336,21 +3337,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `rateLimit` 匹配 `better-auth@1.7.30` 的 `{ id, key, count, lastRequest }`（`lastRequest` 对应 `bigint` 的 number 模式）
-- [ ] `rate_limit.last_request` 有按过期时间取页的 B-tree 索引
-- [ ] `0039_*.sql` 不含 `CREATE EXTENSION`
-- [ ] `0039_*.sql` 不含硬编码角色 `GRANT`
-- [ ] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"rate_limit"`
-- [ ] 隔离 PG 从 `0038` 升级到 `0039` 后真实插入重复的 `rate_limit.key` 得到唯一约束错误 `23505`
-- [ ] `0039` 幂等重跑通过
-- [ ] `0039` 中断前滚恢复通过
+- [x] `rateLimit` 匹配 `better-auth@1.7.30` 的 `{ id, key, count, lastRequest }`（`lastRequest` 对应 `bigint` 的 number 模式）
+- [x] `rate_limit.last_request` 有按过期时间取页的 B-tree 索引
+- [x] `0039_*.sql` 不含 `CREATE EXTENSION`
+- [x] `0039_*.sql` 不含硬编码角色 `GRANT`
+- [x] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"rate_limit"`
+- [x] 隔离 PG 从 `0038` 升级到 `0039` 后真实插入重复的 `rate_limit.key` 得到唯一约束错误 `23505`
+- [x] `0039` 幂等重跑通过
+- [x] `0039` 中断前滚恢复通过
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0038->0039` 升级、幂等重跑与中断恢复） 验证 snapshot 和 pg_indexes 一致，在大量有效记录及少量过期记录下通过 EXPLAIN 检查选择性清理使用 `last_request` 索引。
-- [ ] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/schema/auth/schema.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`（验证包根公开导入）
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0038->0039` 升级、幂等重跑与中断恢复） 验证 snapshot 和 pg_indexes 一致，在大量有效记录及少量过期记录下通过 EXPLAIN 检查选择性清理使用 `last_request` 索引。
+- [x] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/schema/auth/schema.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`（验证包根公开导入）
 
 **Dependencies:** `KUI-32`
 
@@ -12480,6 +12481,14 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-07（2026-12-17 06:56:31 UTC，`CARD_BASE=d862767f34e7d471ef4652c18dbb51518efdb542`）。已核对 KUI-32 父链、签名头与末尾 DCO，回填其 SHA。按开工次序复核 0038_doc_workspace、前驱 snapshot 与对端版本 0.45.12。pnpm install --frozen-lockfile 成功后按指定 Node 命令核对 Better Auth 版本严格等于 1.7.30，参考本地依赖的 get-tables 字段定义。GC-03 同步移植文件差异。经 db:generate --name=rate_limit 生成唯一 0039_rate_limit.sql、0039_snapshot.json 与 journal，不含扩展或角色授权。链式快照仅多出 rate_limit，独立 B-tree 与 pg_indexes 一致，主键和唯一键由数据库约束。包根导入的 rateLimit 同时核对 JS 四字段、必填类型、last_request 的 bigint 与毫秒数值读回。
+
+四组指定门按序通过 33、8、4、14 项。首轮 client 组因 CI 未配置 DATABASE_URL 在收集前停止，改用独立临时 PostgreSQL 16 后重跑全部四组，复核容器已回收。迁移测试另外使用测试自有的独立 PG。在临时副本将 journal 截至 0038，追加 0039 并在索引语句后注入除零，核对 SQLSTATE 22012、表未创建且历史不变。恢复原字节后以真实 migrator 前滚，核对 hash、时间和重跑后记录不变，重复键得到 23505 及预期约束名。三万条未过期记录和一条过期记录经 ANALYZE 后，限量有序查询只命中过期行，EXPLAIN 选中 rate_limit_last_request_idx。迁移仅向前，无线上写入，非 owner 授权和生产接线交 KUI-19、KUI-08。
+
+CMD-01 类型检查 12/12、CMD-03 lint 13/13、CMD-02 构建 12/12。lint 保留其他文件既有告警。六项脚本通过，含 247 条链接及 735 个包、14 项具名例外。重建隔离的 megaui-next 后进程健康，匿名存活 GET、HEAD 和就绪 GET 均 200，受保护路径 401。
+T-1、T-3 全量 CMD-05 的 460 文件与 3983 项通过，4 文件及 6 项依现有条件跳过，不计入通过数。两套专属 PG 容器均已清理复查。本卡产品文档 N/A，授权由 KUI-19 交付。
+终审一项 P2 由 Codex 复核。在另一临时 PostgreSQL 16 事务内应用本卡 0039 文件，装载相同三万条有效记录与一条过期记录并 ANALYZE。对不含 ORDER BY 和 LIMIT 的 DELETE FROM rate_limit WHERE last_request < $1 取 JSON EXPLAIN，实际为 Index Scan，命中 rate_limit_last_request_idx，Index Cond 约束 last_request。执行 DELETE RETURNING 后仅过期键被删除，精确保留 30000 行，回滚并复查专属实例已清理。定向测试保留分页选择场景。 本卡 SHA 由后续提交回填。
+
 KUI-32（2026-12-17 06:18:40 UTC，`CARD_BASE=10a309b230abab5a006ce0858d78b42c264cce33`）。已核对 KUI-37 父链、签名头与末尾 DCO，回填其 SHA。KUI-37 已落地。按 R63 U63-01、U63-03 隔离独占目录的既有 .next 输出，TURBO_FORCE=true 执行 V01，构建 10/10，缓存命中 0，入口文件经 SHA-256 固定。V02 真实 standalone 一项通过。以测试专用的临时 PG 和随机运行标识确认进程归属，仅向直接启动的子进程传递所需配置。在线 GET 和 HEAD 就绪均 200，销毁专用 PG 并确认 ECONNREFUSED 后同进程三轮 GET 和 HEAD 就绪均 503、存活均 200。V03 检查直接启动的 node apps/web/.next/standalone/apps/web/server.js，最终指定命令 PID 93984。V04 发送 SIGTERM 后 6 毫秒 exit 事件精确为 code=143、signal=null，兜底清理前负 PGID 探测返回 ESRCH。V05 飞书停机两项通过。首次演练为 PID 92589、7 毫秒。随后的测试清理改为确认组已退出后不重复发信号，全部指定门从干净构建重新执行。未覆盖网络黑洞，未修改 instrumentation 或产品路径。配置指南同步具体命令、断库对照和 Next 16.5.1 主动退出判据。
 
 T-5 全量 CMD-05 的 460 文件、3981 项通过，4 文件及其中 6 项按已有条件跳过，未计为通过。全量中 PID 8448 同样正常退出 143、13 毫秒，兜底前进程组不存在。独占构建入口摘要在定向验证前后和全量后均一致，专属临时 PG 及本轮隔离的旧构建目录已回收。类型检查 12/12、lint 13/13、构建 12/12，lint 仍有未改文件的预存告警。环境占位符、密钥、品牌、公共资源、247 条链接、735 包许可证与 14 项具名例外检查通过。按脚本重建隔离的 megaui-next 后健康，存活 GET、HEAD 与就绪 GET 均 200，受保护路径 401。
@@ -12667,8 +12676,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-20` | `in-progress` / `locally-accepted` | `8176add6aa821e77a186ce9f814a010a49712d92` | PASS (exit=0): checks 12/12; cases 3/3; TERM20_OK; KILL20_OK; PID1_OK; UID_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5be56df8a91cd2f4138e874c03f5d217e4a9a106c02308d1ae06548450b31265 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-06` | `in-progress` / `locally-accepted` | `50044fe90b17638a758e099af3c691e5c3a85657` | PASS (exit=0): tests 3/3; tests 18/18; checks 4/4; HTTP_OK; RELOAD_OK; SAME_BYTES_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:8283bc11476e3be3a83db46081a3b0069076fda888110707692fd5c182242fec | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-37` | `in-progress` / `locally-accepted` | `10a309b230abab5a006ce0858d78b42c264cce33` | PASS (exit=0): tests 2/2; checks 5/5; HTTP_OK; RELOAD_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cc14f4e7e34a205d5e4d1caab45828af6717d05679d86ef6c792cbdc740fb122 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-32` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 1/1; tests 2/2; checks 8/8; checks 5/5; RELOAD_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:c43f67441d64168886349ff36f8c836801eccef0bf57e49786f2d9d95d33b78c | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-07` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-32` | `in-progress` / `locally-accepted` | `d862767f34e7d471ef4652c18dbb51518efdb542` | PASS (exit=0): tests 1/1; tests 2/2; checks 8/8; checks 5/5; RELOAD_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:c43f67441d64168886349ff36f8c836801eccef0bf57e49786f2d9d95d33b78c | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-07` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 33/33; tests 8/8; tests 4/4; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:ee0f133c5c24498e3a379ca2cd3b4fd5485afb99086899ebacd6f39244de4872 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-21` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-22` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-31` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
