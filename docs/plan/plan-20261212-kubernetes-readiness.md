@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-30 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-34 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 01:51:48 UTC` | KUI-34 本地验收 | `megaui-db-init` 维护锁双初始化器精确归属、PG17 tmpfs 零匿名卷与清理后原子发布。 | KUI-34 | 实施证据、状态与索引 |
 | `2026-12-17 01:47:01 UTC` | KUI-30 本地验收 | `megaui-db-init` 双并发冷库初始化退出码、无 OOM、迁移计数与运行重叠。 | KUI-30 | 实施证据、状态与索引 |
 | `2026-12-17 01:42:38 UTC` | KUI-16 本地验收 | `apps/web/Dockerfile` `db-init` 阶段非 Root UID `1001`、离线 Corepack 与 admin DSN 负控。 | KUI-16 | 实施证据、状态与索引 |
 | `2026-12-17 01:23:47 UTC` | KUI-03 本地验收 | `packages/database/src/migrate-locked.ts` 冷库建库串行化与目标库加锁迁移入口。 | KUI-03 | 实施证据、状态与索引 |
@@ -1956,7 +1957,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-30` 拆出（`v0.12` 闭环 `U11-02` 与 `U11-05`）。** 对 `megaui-db-init` 冷库并发栅栏的锁身份归属、存储与发布卫生进行逐项独立实证（`7 AC / 8 VER`，彻底满足 `G-03 <= 8 AC` 单谓词铁律）：① `VER1` 以 `${KUI34_OBS:?}` 与 `${KUI34_RUN_ID:?}` 启动独立的冷库会合夹具（先 `rm -f -- "$KUI34_OBS"`），PG17 使用 `--mount type=tmpfs,destination=/var/lib/postgresql/data`（零卷），由 `APP_BARRIER="kui34-barrier-${RUN_ID}"` 的 `psql` 会话在 `postgres` maintenance DB 持有 `pg_advisory_lock(730194, hashtext('megaui_kui34') & 2147483647)` 并打印 `BARRIER_LOCKED:<pid>`，拉起 `INIT_A`（`application_name=kui34-init-a-${RUN_ID}`）与 `INIT_B`（`application_name=kui34-init-b-${RUN_ID}`）后，在**单条 `WITH ... AS MATERIALIZED` 事务快照查询**中同时基于 `pg_locks JOIN pg_stat_activity`（`l.objsubid = 2 AND l.database = postgres.oid AND l.classid = 730194 AND l.objid = masked_hash AND (${BARRIER_PG_PID})::integer = ANY(pg_blocking_pids(l.pid))`）确证同一时刻 **`APP_A`** 与 **`APP_B`** 各自被 `BARRIER_PG_PID` 阻塞、`DISTINCT_WAIT_PIDS >= 2` 且冷库尚未创建（`db_absent_at_barrier == true`，彻底拒绝先停 A 后起 B 假同时，`U12-03`），并在容器/网络/卷三路盘点均归零后原子发布含 `distinct_wait_pids` 与 `single_snapshot_observation: true` 的观测文件；② `VER2..VER7` 逐一验证 6 项独立观测字段（`VER4` 同时要求 `distinct_wait_pids >= 2` 与 `single_snapshot_observation == true`）；③ `VER8` 直接提取并执行本计划内真实 `KUI-34 VER1` 入口（以 `PATH` docker shim 在**首次** `docker network inspect` 现场校验 `${KUI34_OBS:?}` 已被预删且退出非零后不残留，`U12-04`）。
 
@@ -1970,17 +1971,17 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] FIFO `psql` 维护锁持有期间目标冷库尚不存在（`db_absent_at_barrier == true`）
-- [ ] 初始化容器 `INIT_A`（`application_name=kui34-init-a-${RUN_ID}`）在 `postgres` maintenance DB 被 `BARRIER_PG_PID` 阻塞于 `pg_advisory_lock(730194, hashtext('megaui_kui34') & 2147483647)`
-- [ ] 初始化容器 `INIT_B`（`application_name=kui34-init-b-${RUN_ID}`）在 `postgres` maintenance DB 被 `BARRIER_PG_PID` 阻塞于 `pg_advisory_lock(730194, hashtext('megaui_kui34') & 2147483647)`
-- [ ] 临时 PostgreSQL 17 容器在 `/var/lib/postgresql/data` 使用 `tmpfs` 挂载运行（`pg_tmpfs_ok == true`）
-- [ ] 临时 PostgreSQL 17 容器运行期间 `.Mounts` 零 `volume` 类型匿名卷挂出（`pg_has_anon_volume == false`）
-- [ ] 夹具在任意 Docker precheck 执行之前即删除预设路径 `${KUI34_OBS:?}`（precheck 失败后不残留旧观测）
-- [ ] 夹具仅在主路径退出 `0`、`docker rm -f -v`/网络移除及三路盘点全部归零后方才原子发布绑定 `${KUI34_RUN_ID:?}` 与 `cleanup_ok == true` 的观测文件
+- [x] FIFO `psql` 维护锁持有期间目标冷库尚不存在（`db_absent_at_barrier == true`）
+- [x] 初始化容器 `INIT_A`（`application_name=kui34-init-a-${RUN_ID}`）在 `postgres` maintenance DB 被 `BARRIER_PG_PID` 阻塞于 `pg_advisory_lock(730194, hashtext('megaui_kui34') & 2147483647)`
+- [x] 初始化容器 `INIT_B`（`application_name=kui34-init-b-${RUN_ID}`）在 `postgres` maintenance DB 被 `BARRIER_PG_PID` 阻塞于 `pg_advisory_lock(730194, hashtext('megaui_kui34') & 2147483647)`
+- [x] 临时 PostgreSQL 17 容器在 `/var/lib/postgresql/data` 使用 `tmpfs` 挂载运行（`pg_tmpfs_ok == true`）
+- [x] 临时 PostgreSQL 17 容器运行期间 `.Mounts` 零 `volume` 类型匿名卷挂出（`pg_has_anon_volume == false`）
+- [x] 夹具在任意 Docker precheck 执行之前即删除预设路径 `${KUI34_OBS:?}`（precheck 失败后不残留旧观测）
+- [x] 夹具仅在主路径退出 `0`、`docker rm -f -v`/网络移除及三路盘点全部归零后方才原子发布绑定 `${KUI34_RUN_ID:?}` 与 `cleanup_ok == true` 的观测文件
 
 **Verification:**
 
-- [ ] 运行独立冷库锁归属与卫生夹具，核对 `APP_A`、`APP_B` 分别被 `BARRIER_PG_PID` 阻塞于 `objsubid = 2`、tmpfs 零卷、入口前删与清理后原子发布 `${KUI34_OBS:?}`：
+- [x] 运行独立冷库锁归属与卫生夹具，核对 `APP_A`、`APP_B` 分别被 `BARRIER_PG_PID` 阻塞于 `objsubid = 2`、tmpfs 零卷、入口前删与清理后原子发布 `${KUI34_OBS:?}`：
 
 ```bash
 set -euo pipefail
@@ -2322,7 +2323,7 @@ print("KUI34_SHARED_RUN_STAGED")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 中 `run_id`、`cleanup_ok` 与持锁期间冷库未创建（`db_absent_at_barrier == true`）：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 中 `run_id`、`cleanup_ok` 与持锁期间冷库未创建（`db_absent_at_barrier == true`）：
 
 ```bash
 set -euo pipefail
@@ -2335,7 +2336,7 @@ print("KUI34_DB_ABSENT_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 中 `INIT_A` 精确归属等待（`app_a == "kui34-init-a-${KUI34_RUN_ID}"`, `blocked_a == true`, `holder_lock_count == 1`, `waiting_a_count >= 1`, 正 `barrier_pg_pid`）：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 中 `INIT_A` 精确归属等待（`app_a == "kui34-init-a-${KUI34_RUN_ID}"`, `blocked_a == true`, `holder_lock_count == 1`, `waiting_a_count >= 1`, 正 `barrier_pg_pid`）：
 
 ```bash
 set -euo pipefail
@@ -2355,7 +2356,7 @@ print("KUI34_WAIT_A_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 中 `INIT_B` 互异精确归属与同快照双并发等待（`app_b == "kui34-init-b-${KUI34_RUN_ID}"`, `app_a != app_b`, `distinct_wait_pids >= 2`, `single_snapshot_observation == true`）：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 中 `INIT_B` 互异精确归属与同快照双并发等待（`app_b == "kui34-init-b-${KUI34_RUN_ID}"`, `app_a != app_b`, `distinct_wait_pids >= 2`, `single_snapshot_observation == true`）：
 
 ```bash
 set -euo pipefail
@@ -2377,7 +2378,7 @@ print("KUI34_WAIT_B_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 中 PG17 `/var/lib/postgresql/data` 使用 `tmpfs` 挂载（`pg_tmpfs_ok == true`）：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 中 PG17 `/var/lib/postgresql/data` 使用 `tmpfs` 挂载（`pg_tmpfs_ok == true`）：
 
 ```bash
 set -euo pipefail
@@ -2390,7 +2391,7 @@ print("KUI34_PG_TMPFS_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 中 PG17 运行期无匿名卷挂出（`pg_has_anon_volume == false`）：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 中 PG17 运行期无匿名卷挂出（`pg_has_anon_volume == false`）：
 
 ```bash
 set -euo pipefail
@@ -2403,7 +2404,7 @@ print("KUI34_NO_ANON_VOLUME_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI34_OBS:?}` 已绑定当前 `${KUI34_RUN_ID:?}` 且于三路资源盘点清零后原子写入 `cleanup_ok == true`：
+- [x] 核验共享观测 `${KUI34_OBS:?}` 已绑定当前 `${KUI34_RUN_ID:?}` 且于三路资源盘点清零后原子写入 `cleanup_ok == true`：
 
 ```bash
 set -euo pipefail
@@ -2417,7 +2418,7 @@ print("KUI34_POST_CLEANUP_PUBLISH_OK")
 PY
 ```
 
-- [ ] 负控（直驱 `VER1` 预删先于 precheck，`U12-04`）：预设旧 `STALE_OBS` 并提取执行本计划真实 `KUI-34 VER1` 入口，通过 `PATH` docker shim 在**首次** `docker network inspect` 即现场记录 `STALE_OBS` 已被删除后返回传输错误，确认 `VER1` 退出非零且前后均不残留旧文件：
+- [x] 负控（直驱 `VER1` 预删先于 precheck，`U12-04`）：预设旧 `STALE_OBS` 并提取执行本计划真实 `KUI-34 VER1` 入口，通过 `PATH` docker shim 在**首次** `docker network inspect` 即现场记录 `STALE_OBS` 已被删除后返回传输错误，确认 `VER1` 退出非零且前后均不残留旧文件：
 
 ```bash
 set -euo pipefail
@@ -12320,6 +12321,11 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-34（2026-12-17 01:51:48 UTC，`CARD_BASE=877405c76370797825e50ee0addfc965398abca2`）。已核对 KUI-30 父链、签名头与末尾 DCO，回填其 SHA。本卡只做验证和计划同步。配对 0.45.12，账本末项 0038_doc_workspace。独立轮次 313958e2ae0a306c5cb76f9ed9bf1592 从 01:47:28 到 01:47:46 UTC 完成 VER1 至 VER7。VER1 按固定键 KUI16、只读记录与守护进程核验镜像 `sha256:9798f9fa883bf222037d0f2bb5d1dd0f9e63394869cf57f19b1c11dad3d0d783`。沿用数据库夹具七项已通过的故障注入，两个实例均退出 0、无 OOM，迁移 39/39。VER2 持锁快照确认冷库不存在。VER3、4 在同一快照确认维护库中 PID 76 持有目标双键锁一把，kui34-init-a 与 kui34-init-b 各带本轮后缀，分别有一个会话被它阻塞，共两个互异等待 PID。VER5、6 确认 PG17 数据目录为 tmpfs、零匿名卷。VER7 核对预删和清理后发布观测，按本轮标签盘点，容器、网络和卷清单均归零。上述耗时含栅栏与退出，低于两项预算。
+
+VER8 单独执行原负控入口，注入首次网络检查传输错误，受测 VER1 非零退出，首次检查前旧观测已删除，失败后未再生成。八项均通过后按固定键再次核对并释放最后一次消费的 KUI16 标签，按标签复扫为空。CMD-01、02 各 12/12，CMD-03 为 13/13，静态脚本六项通过，含 247 条链接及 735 个包许可。未触发全量。
+复审 P2 由 Codex 补核，筛选本轮标签无法独立排除匿名卷。以运行中 PG 容器 Mounts 直接断言和删除容器时同时删除匿名卷为依据，最终再与 KUI-16 七轮注入前的全局容器、网络及卷名清单比对，逐字节一致。 本卡 SHA 由后续提交回填。
+
 KUI-30（2026-12-17 01:47:01 UTC，`CARD_BASE=2827d55d03831589711e6187e11e68d88ba392b6`）。已核对 KUI-16 父链、签名头与末尾 DCO，回填其 SHA。本卡为验证卡，只写三份计划文档。配对 0.45.12，账本末项 0038_doc_workspace。VER1 从只读记录按固定 KUI16 键核对标签、镜像 ID、守护进程，沿用已通过七项异常注入的数据库夹具。在同一轮 bbcd2812cc44f2b8d7c4797dcad72510 中使用全新 PG17 tmpfs 和 FIFO 维护会话，目标库尚不存在时一次数据库快照显示 PID 76 持有一把目标维护锁，两个 application_name 各对应一个被它阻断的等待会话，互异等待 PID 数为 2，两个容器当时均在运行。栅栏释放后两容器均完成，VER1 全程 22 秒，低于 30 秒栅栏及 120 秒退出上限。清理后容器、网络、卷盘点均空，原子写入单份观测。VER2、3 各自核对退出码均为 0，VER4、5 各自核对无 OOM，VER6 实际迁移 39 条与账本 39 条一致，VER7 重新核对两个完整容器 ID 互异，VER8 复核 VER1 根据容器起止时间计算的重叠结果为真。全部复用同一轮观测，未改产品代码。KUI-34 仍需此镜像。
 
 CMD-01、02 各 12/12，CMD-03 为 13/13，六项静态脚本通过，含 247 条相对链接和 735 个包的许可检查。未触发全量。
@@ -12431,8 +12437,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-25` | `in-progress` / `locally-accepted` | `d585735f7ae1af4d54335f74c9fd96d9c70e763d` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-03` | `in-progress` / `locally-accepted` | `a870900a88b241ec27ec4396f47d8fae4c743a13` | PASS (exit=0): checks 4/4; vitest 11/11; cases 32/32; tests 13/13; KUI03_SCRIPTS_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:b3ca3738ed6e6726afad5080b2d3ae9f367cccafa58596c47971abc387e5d76d | PASS (exit=0): packages/database/README.md; env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-16` | `in-progress` / `locally-accepted` | `2827d55d03831589711e6187e11e68d88ba392b6` | PASS (exit=0): checks 25/25; tests 34/34; KUI16_NEGATIVE_ADMIN_DSN_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:996c641cc76572eb4ac0ffd1c84cfbc95b3308d142dcf2e2427237bd7d14047a | PASS (exit=0): docs/configuration.md; docs/implementation/document-page-features.md | 继承 `../mega2` `KRD-17` |
-| `KUI-30` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 8/8; KUI30_EXIT_A_OK; KUI30_EXIT_B_OK; KUI30_OOM_A_OK; KUI30_OOM_B_OK; KUI30_MIG_COUNT_OK; KUI30_DISTINCT_CONTAINERS_OK; KUI30_INTERVAL_OVERLAP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:a621b826dd47fa81992e11bb628b0caca1a62a642481f2aeb617884c7ba2099d | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-34` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-30` | `in-progress` / `locally-accepted` | `877405c76370797825e50ee0addfc965398abca2` | PASS (exit=0): checks 8/8; KUI30_EXIT_A_OK; KUI30_EXIT_B_OK; KUI30_OOM_A_OK; KUI30_OOM_B_OK; KUI30_MIG_COUNT_OK; KUI30_DISTINCT_CONTAINERS_OK; KUI30_INTERVAL_OVERLAP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:a621b826dd47fa81992e11bb628b0caca1a62a642481f2aeb617884c7ba2099d | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-34` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 8/8; KUI34_WAIT_A_OK; KUI34_WAIT_B_OK; KUI34_PG_TMPFS_OK; KUI34_POST_CLEANUP_PUBLISH_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cee4aa1966a84afce001f50c77568f1b5dc193756dd1342c700fedcfebc9d0dc | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-04` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-05` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-18` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
