@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-27 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-33 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 12:50:51 UTC` | KUI-33 本地验收 | `handlePresencePost` 异步 `await` DB 写入与双路由延迟/拒绝单测。 | KUI-33 | 实施证据、状态与索引 |
 | `2026-12-17 12:44:21 UTC` | KUI-27 本地验收 | `handleUsersGet` 批量 `SELECT` 接入与 UI 在线状态单测同步。 | KUI-27 | 实施证据、状态与索引 |
 | `2026-12-17 12:28:40 UTC` | KUI-09 本地验收 | `apps/web/lib/presence/store.ts` 迁至 PG `user_presence` 与多账号隔离验证。 | KUI-09 | 实施证据、状态与索引 |
 | `2026-12-17 12:19:29 UTC` | KUI-08 本地验收 | Better Auth `1.7.30` PostgreSQL 共享限流与跨实例 `429` 验证。 | KUI-08 | 实施证据、状态与索引 |
@@ -4022,7 +4023,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-27` 拆出（`v0.10` 闭环 `U8-01` + `U9-P1-1`）。** 更新 [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L41-L55) 中 `handlePresencePost`：对 `POST /api/mega/presence/heartbeat` 切换为 `await upsertUserPresence(actorUserId, getDb())` 后再返回 `{ ok: true, userId: actorUserId, online: true }`，对 `POST /api/mega/presence/offline` 切换为 `await deleteUserPresence(actorUserId, getDb())` 后再返回 `{ ok: true, userId: actorUserId, online: false }`；同步从 [`apps/web/lib/presence/store.ts`](../../apps/web/lib/presence/store.ts#L1-L56) 删除全部不再被消费的旧同步内存 `Map` 状态与导出（`STORE_KEY`、`presenceMap`、`pruneExpired`、`markUserOnline`、`markUserOffline`、`isUserOnline`、`getOnlineUserIds`、`resetPresenceStoreForTest`），并新增 `apps/web/tests/unit/users-presence-post.test.ts` `(new)` 以可控 deferred DB Promise 与 rejected DB Promise 分别验证两条路由。
 
@@ -4036,19 +4037,19 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L41-L55) 在 `POST /api/mega/presence/heartbeat` 路径 `await upsertUserPresence(actorUserId, getDb())` 后返回 `{ ok: true, userId: actorUserId, online: true }`
-- [ ] [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L41-L55) 在 `POST /api/mega/presence/offline` 路径 `await deleteUserPresence(actorUserId, getDb())` 后返回 `{ ok: true, userId: actorUserId, online: false }`
-- [ ] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/heartbeat` 在 deferred DB Promise 兑现前响应 Promise 保持挂起
-- [ ] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/offline` 在 deferred DB Promise 兑现前响应 Promise 保持挂起
-- [ ] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/heartbeat` 在 DB Promise 拒绝时拒绝错误而非返回 `{ ok: true }`
-- [ ] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/offline` 在 DB Promise 拒绝时拒绝错误而非返回 `{ ok: true }`
-- [ ] [`apps/web/lib/presence/store.ts`](../../apps/web/lib/presence/store.ts) 移除全部旧同步内存 `Map` 导出与 `globalThis` 存储（无残留同步导出）
+- [x] [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L41-L55) 在 `POST /api/mega/presence/heartbeat` 路径 `await upsertUserPresence(actorUserId, getDb())` 后返回 `{ ok: true, userId: actorUserId, online: true }`
+- [x] [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L41-L55) 在 `POST /api/mega/presence/offline` 路径 `await deleteUserPresence(actorUserId, getDb())` 后返回 `{ ok: true, userId: actorUserId, online: false }`
+- [x] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/heartbeat` 在 deferred DB Promise 兑现前响应 Promise 保持挂起
+- [x] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/offline` 在 deferred DB Promise 兑现前响应 Promise 保持挂起
+- [x] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/heartbeat` 在 DB Promise 拒绝时拒绝错误而非返回 `{ ok: true }`
+- [x] `apps/web/tests/unit/users-presence-post.test.ts` 验证 `/api/mega/presence/offline` 在 DB Promise 拒绝时拒绝错误而非返回 `{ ok: true }`
+- [x] [`apps/web/lib/presence/store.ts`](../../apps/web/lib/presence/store.ts) 移除全部旧同步内存 `Map` 导出与 `globalThis` 存储（无残留同步导出）
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/users-presence-post.test.ts --reporter=verbose`（验证 `(new)` 双路由 await、deferred DB 挂起与 DB rejection 拒绝全过）
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/presence-pg.spec.ts --reporter=verbose`
-- [ ] 执行三分支 `rg` 守卫确认 `store.ts` 已清除旧同步内存 `Map` 与导出（`GC-KUI-01`）：
+- [x] `pnpm vitest run apps/web/tests/unit/users-presence-post.test.ts --reporter=verbose`（验证 `(new)` 双路由 await、deferred DB 挂起与 DB rejection 拒绝全过）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/presence-pg.spec.ts --reporter=verbose`
+- [x] 执行三分支 `rg` 守卫确认 `store.ts` 已清除旧同步内存 `Map` 与导出（`GC-KUI-01`）：
 
 ```bash
 set -euo pipefail
@@ -12551,6 +12552,11 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-33（2026-12-17 12:50:51 UTC，`CARD_BASE=75a13e699d50473dd563dc8768568dc197ddb4e6`）。已核对 KUI-27 父链、签名头与末尾 DCO，回填其 SHA。卡前复核仅 users.ts 的写路径尚在消费旧同步接口，现两条路由均在数据库承诺完成后才返回，删除了旧全局存储和同步接口。三分支守卫确认旧符号清空。用真实路由与实际异步存储，在执行和删除边界分别挂起及拒绝数据库 Promise，均核对无提前成功、拒绝原样传播、匿名请求不开库。另用一次性 PG 和两个独立客户端验证写入后立即对端可见，伪造请求体 userId 不改变会话主体。30 轮路由心跳和离线耗时 p95 分别 0.636、0.528 ms，测试不含真实会话解析及网络往返到 Web。写侧 7 项、既有 PG 存储 5 项、额外列表与面板 5 项均通过。KUI-09 的删除竞态和万行用例复测通过。
+
+ER-13 的 T-1 至 T-6 均未触发。移除项仅限应用内部过渡函数，包公共导出及路由未改变。类型、lint、构建和六项静态检查通过，保留 UI 1 项与 Web 7 项既有 lint 告警。重建 megaui-next 成功，GET 及 HEAD /api/livez、GET /api/health 返回 200，匿名子路径返回 401。
+ER-05 通过，无 P0、P1 或 P2。基线锚点行号随 KUI-27 移动，复核当前 handlePresencePost 在 users.ts 第 43 至 57 行，保留双审冻结的原始锚点。 本卡 SHA 由后续提交回填。
+
 KUI-27（2026-12-17 12:44:21 UTC，`CARD_BASE=8d703eb71369a2d70e24aefb0d7b880a08ac821e`）。已核对 KUI-09 父链、签名头与末尾 DCO，回填其 SHA。复核 users.ts 原来逐行调用同步内存接口。现以同一数据库客户端获取公开资料与一次批量在线映射，保持原响应、本人优先、在线优先与姓名排序。KUI-33 前写侧仍使用原内存接口，只保留在本地不推送窗口。
 
 聚焦验证 3、18、13、2 项均通过。通过真实路由分发、真实公开资料查询与 PG 存储，在独立迁移数据库的 SQL 客户端边界计数。单人和 100 人均只查询 user_presence 一次且参数覆盖全部返回用户，校验本人优先与在线优先、自身标记、在线状态及响应不带邮箱或 last_seen_at 字段。用数据库语句时间构造 44999、45000、45001 ms 三种年龄执行同一条捕获的批量 SQL，前两者命中、后一种过期。再实际离线并重读。面板改用异步在线映射，只验证批量行到布尔映射的变化，过期和离线由上述真实 SQL 与 KUI-09 覆盖。工作区与文档协作显示名额外核对不受缓存列表中不同名称影响。无共享测试基建、公开面和迁移变更，ER-13 的 T-1 至 T-6 均未触发。
@@ -12825,8 +12831,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-19` | `in-progress` / `locally-accepted` | `19c317eb9774114fda9281011f3479b6acd0622e` | PASS (exit=0): tests 39/39; tests 77/77; checks 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:c8b27f39a03bc36d5c0bbd1e8437145a296c292d7e71625c7f807b128cad0c8a | PASS (exit=0): docs/configuration.md; docs/implementation/feishu-login.md | 继承 `../mega2` `KRD-17` |
 | `KUI-08` | `in-progress` / `locally-accepted` | `d52f77ecd787a620e4047578a13b2491697a4eb6` | PASS (exit=0): tests 9/9; tests 7/7; tests 17/17; tests 45/45; tests 15/15; tests 5/5; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5f8507c9b6dbbe9a39d3722b8215df2d1a9995ff10aff5c0d5ac5774f25d7383 | PASS (exit=0): packages/auth/README.md; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-09` | `in-progress` / `locally-accepted` | `8d703eb71369a2d70e24aefb0d7b880a08ac821e` | PASS (exit=0): tests 5/5; tests 3/3; checks 2/2; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:29437d8ac59cd1196102ba265b2319cd2fc4559c0095732044f7a281b03367a2 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-27` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-33` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-27` | `in-progress` / `locally-accepted` | `75a13e699d50473dd563dc8768568dc197ddb4e6` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-33` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-10` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-11` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-23` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |

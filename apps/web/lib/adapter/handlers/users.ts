@@ -2,7 +2,7 @@ import type { WorkspaceUserPresence } from "@megaui/core";
 import { getDb } from "@megaui/database";
 import { listAllPublicProfiles, MegaUnauthorizedError } from "@megaui/engine";
 
-import { isUsersOnlineMap, markUserOffline, markUserOnline } from "@/lib/presence/store";
+import { deleteUserPresence, isUsersOnlineMap, upsertUserPresence } from "@/lib/presence/store";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
 import { resolveActorUserId } from "../session";
 import { invalidRoute, only } from "./shared";
@@ -46,11 +46,11 @@ async function handlePresencePost(context: MegaDispatchContext): Promise<unknown
   if (!actorUserId) throw new MegaUnauthorizedError("Authentication required");
 
   if (only(segments, ["presence", "heartbeat"])) {
-    markUserOnline(actorUserId);
+    await upsertUserPresence(actorUserId, getDb());
     return { ok: true, userId: actorUserId, online: true };
   }
   if (only(segments, ["presence", "offline"])) {
-    markUserOffline(actorUserId);
+    await deleteUserPresence(actorUserId, getDb());
     return { ok: true, userId: actorUserId, online: false };
   }
   return invalidRoute(segments);
