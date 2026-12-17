@@ -391,6 +391,59 @@ describe.skipIf(!dockerAvailable)(
       });
     }, 120_000);
 
+    it("KUI-24: adds 0044 expiry only for terminal rows and recovers an interrupted upgrade", async () => {
+      await withPriorDatabase("0044_email_expiry", "0043_email_lease", async (ctx) => {
+        const { pool, dir } = ctx;
+        const name = "internal_email_idempotency_sweep_idx";
+        await pool.query(`insert into internal_email_idempotency
+          (idempotency_key, state, request_fingerprint, provider, attempt_count)
+          values ('old', 'succeeded', $1, 'smtp', 1)`, ["a".repeat(64)]);
+        const read = async () => (await pool.query("select * from internal_email_idempotency")).rows;
+        const [old] = await read();
+        await migrateAfterInterruption(ctx, async () => {
+          expect(await read()).toEqual([old]);
+          expect((await pool.query("select to_regclass($1) as idx", [name])).rows).toEqual([{ idx: null }]);
+        });
+        expect(await read()).toEqual([{ ...old, first_submitted_at: null, expires_at: null }]);
+
+        const prior = JSON.parse(readFileSync(join(dir, "meta/0043_snapshot.json"), "utf8"));
+        const next = JSON.parse(readFileSync(join(dir, "meta/0044_snapshot.json"), "utf8"));
+        expect(next.prevId).toBe(prior.id);
+        const table = next.tables["public.internal_email_idempotency"];
+        const timestamp = { type: "timestamp with time zone", primaryKey: false, notNull: false };
+        expect(table.columns).toEqual({
+          ...prior.tables["public.internal_email_idempotency"].columns,
+          first_submitted_at: { ...timestamp, name: "first_submitted_at" },
+          expires_at: { ...timestamp, name: "expires_at" },
+        });
+        expect(table.indexes[name]).toMatchObject({
+          method: "btree", columns: [{ expression: "expires_at" }],
+          where: `"internal_email_idempotency"."state" IN ('succeeded', 'failed') AND "internal_email_idempotency"."expires_at" IS NOT NULL`,
+        });
+        const columns = await pool.query(`select column_name, data_type, is_nullable, column_default
+          from information_schema.columns where table_schema = 'public' and table_name = 'internal_email_idempotency'
+          and ordinal_position > 8 order by ordinal_position`);
+        expect(columns.rows).toEqual(["first_submitted_at", "expires_at"].map(column_name => ({
+          column_name, data_type: "timestamp with time zone", is_nullable: "YES", column_default: null,
+        })));
+        const index = await pool.query(`select pg_get_indexdef(indexrelid, 1, true) as column_name,
+          pg_get_expr(indpred, indrelid) as predicate from pg_index
+          where indrelid = 'public.internal_email_idempotency'::regclass and indexrelid = $1::regclass and indisvalid`, [name]);
+        expect(index.rows).toEqual([{
+          column_name: "expires_at",
+          predicate: "((state = ANY (ARRAY['succeeded'::text, 'failed'::text])) AND (expires_at IS NOT NULL))",
+        }]);
+        await pool.query(`insert into internal_email_idempotency
+          (idempotency_key, state, request_fingerprint, provider, attempt_count, first_submitted_at, expires_at)
+          select s, s, $1, 'smtp', 1, now() - interval '2 days', now() - interval '1 day'
+          from unnest(array['failed','succeeded','in_progress','blocked_reconciliation']) as s`, ["b".repeat(64)]);
+        const expired = await pool.query(`select idempotency_key from internal_email_idempotency
+          where state in ('succeeded','failed') and expires_at is not null and expires_at < now()
+          order by idempotency_key`);
+        expect(expired.rows).toEqual([{ idempotency_key: "failed" }, { idempotency_key: "succeeded" }]);
+      });
+    }, 120_000);
+
     it("creates every table of the explicit manifest", async () => {
       const tables = await readPublicTables(pool);
       expect(missingTables(EXPECTED_PUBLIC_TABLES, tables)).toEqual([]);

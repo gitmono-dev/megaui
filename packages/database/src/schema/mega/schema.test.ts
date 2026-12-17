@@ -270,3 +270,16 @@ it("KUI-26: exports a nullable email lease and a required database timestamp", (
     ["created_at", "timestamp with time zone", true, true],
   ]);
 });
+
+it("KUI-24: exports optional submission and expiry times with a partial sweep index", () => {
+  const { firstSubmittedAt, expiresAt } = getTableColumns(internalEmailIdempotency);
+  expect([firstSubmittedAt, expiresAt].map(column =>
+    [column.name, column.getSQLType(), column.notNull, column.hasDefault],
+  )).toEqual([
+    ["first_submitted_at", "timestamp with time zone", false, false],
+    ["expires_at", "timestamp with time zone", false, false],
+  ]);
+  expect(getTableConfig(internalEmailIdempotency).indexes.map(index => index.config)).toMatchObject([{
+    name: "internal_email_idempotency_sweep_idx", method: "btree", columns: [{ name: "expires_at" }], where: expect.anything(),
+  }]);
+});

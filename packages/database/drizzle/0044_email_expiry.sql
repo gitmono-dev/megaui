@@ -1,0 +1,3 @@
+ALTER TABLE "internal_email_idempotency" ADD COLUMN "first_submitted_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "internal_email_idempotency" ADD COLUMN "expires_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "internal_email_idempotency_sweep_idx" ON "internal_email_idempotency" USING btree ("expires_at") WHERE "internal_email_idempotency"."state" IN ('succeeded', 'failed') AND "internal_email_idempotency"."expires_at" IS NOT NULL;

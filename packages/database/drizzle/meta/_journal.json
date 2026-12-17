@@ -309,6 +309,13 @@
       "when": 1797496756201,
       "tag": "0043_email_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797498783767,
+      "tag": "0044_email_expiry",
+      "breakpoints": true
     }
   ]
 }
