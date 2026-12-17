@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-21 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-22 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 08:02:42 UTC` | KUI-22 本地验收 | `internalEmailIdempotency` 主键状态列、表清单与前滚迁移 `0041`。 | KUI-22 | 实施证据、状态与索引 |
 | `2026-12-17 07:28:52 UTC` | KUI-21 本地验收 | `userPresence` Schema 与前滚迁移 `0040`。 | KUI-21 | 实施证据、状态与索引 |
 | `2026-12-17 06:56:31 UTC` | KUI-07 本地验收 | `rateLimit` Schema 与前滚迁移 `0039`。 | KUI-07 | 实施证据、状态与索引 |
 | `2026-12-17 06:18:40 UTC` | KUI-32 本地验收 | Web standalone 断库与停机契约。 | KUI-32 | 实施证据、状态与索引 |
@@ -3460,7 +3461,7 @@ fi
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-07` 拆出（`v0.9` 按 `U8-02` 将原 7 列均匀分布于 `0041..0044`：`KUI-22` 负责 `idempotency_key` PK、`state`、`0041` 与 `EXPECTED_PUBLIC_TABLES` `"internal_email_idempotency"`；`KUI-31` 负责 `request_fingerprint`/`provider`/`attempt_count` 与 `0042`；`KUI-26` 负责 `owner_id`/`lease_expires_at`/`created_at` 与 `0043`；`KUI-24` 负责 `first_submitted_at`/`expires_at`/partial sweep index 与 `0044`）。** 本卡仅负责建立 `internalEmailIdempotency` 表与 `idempotency_key`、`state` 两列、生成前滚 `0041_*.sql`、snapshot、journal 及更新 `packages/database/src/migrate.test.ts` 中的 `"internal_email_idempotency"` 表清单，并验证 `0040 -> 0041` 升级、幂等重跑与中断前滚恢复。
 
@@ -3474,21 +3475,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `internalEmailIdempotency` 定义主键列 `idempotency_key`（PK）
-- [ ] `internalEmailIdempotency` 定义非空状态列 `state`
-- [ ] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"internal_email_idempotency"`
-- [ ] `0041_*.sql` 不含 `CREATE EXTENSION`
-- [ ] `0041_*.sql` 不含硬编码角色 `GRANT`
-- [ ] 隔离 PG 的 `0040 -> 0041` 升级通过
-- [ ] `0041` 幂等重跑通过
-- [ ] `0041` 中断前滚恢复通过
+- [x] `internalEmailIdempotency` 定义主键列 `idempotency_key`（PK）
+- [x] `internalEmailIdempotency` 定义非空状态列 `state`
+- [x] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"internal_email_idempotency"`
+- [x] `0041_*.sql` 不含 `CREATE EXTENSION`
+- [x] `0041_*.sql` 不含硬编码角色 `GRANT`
+- [x] 隔离 PG 的 `0040 -> 0041` 升级通过
+- [x] `0041` 幂等重跑通过
+- [x] `0041` 中断前滚恢复通过
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0040 -> 0041` 升级、幂等重跑、中断恢复与精确表清单）
-- [ ] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0040 -> 0041` 升级、幂等重跑、中断恢复与精确表清单）
+- [x] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
 
 **Dependencies:** `KUI-21`
 
@@ -12482,6 +12483,11 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-22（2026-12-17 08:02:42 UTC，`CARD_BASE=ee888b30a0dc125f01b9510785faea94da1780c8`）。已核对 KUI-21 父链、签名头与末尾 DCO，回填其 SHA。核验 KUI-21 的 0040_user_presence、snapshot 链和双仓版本。db:generate --name=internal_email_idempotency 仅创建目标表，两个 text 列分别为 idempotency_key 非空主键和 state 非空。SQL 内无扩展和授权。journal 原项与 HEAD 完全相同，仅在末尾追加 idx 41，时间递增，snapshot 的 prevId 等于 0040 的 id，除标识和新增表外整体相同。生产文件含包根导出共五个，仍在已审写集与 M 范围内。暂不切换投递逻辑，后续列由 KUI-31、KUI-26、KUI-24 接续，授权和角色实测由 KUI-19 交付。文档 N/A。
+V01 在独占 PG 升级，应用 0040 后保留 user_presence，临时迁移末尾注入 SELECT 1 / 0 触发 22012，核验无新表且账本不变。恢复原 SQL 重跑两次，以摘要、时间和行数核对账本，核对 snapshot、PG 真实主键、两列类型与非空性和最终表清单。两不同键可有相同状态，同键另一状态返回 23505，空键和空状态分别报 23502 并核对具体列。用原始 SQL 固定 0041 形状，后继迁移扩列后仍可独立重放。V03 以包根导出核对 Drizzle 元数据。V01 至 V04 分别 35、8、8、14 项通过。CMD-01 12/12、CMD-03 13/13、CMD-02 12/12，保留未改文件原有 lint 告警。六项脚本通过，含 247 条链接及 735 包与 14 项具名许可证例外。隔离 megaui-next 已重建并健康，存活 GET/HEAD 与就绪 GET 均 200，私有路径 401。
+全量 CMD-05 通过 3987 项，保留既有条件跳过 6 项，未改跳过条件。两次专用数据库容器均清理。
+评审 P2 为估计生产文件数少计一项导出，由 Codex 接受，以上按实际五个登记。 本卡 SHA 由后续提交回填。
+
 KUI-21（2026-12-17 07:28:52 UTC，`CARD_BASE=acf9020b3c1d693a88133ade51f4e4be1bdce4c8`）。已核对 KUI-07 父链、签名头与末尾 DCO，回填其 SHA。开工核对 0039_rate_limit、snapshot 与对端版本 0.45.12。使用 db:generate --name=user_presence 生成 0040_user_presence.sql、单表增量快照及 journal。新表在包根导出，以非空单列主键 user_id 引用 user.id，按用户删除级联，last_seen_at 为非空带时区时间戳并有 B-tree。V01 临时 PG 先应用至 0039、插入一用户两种提供方的账号，再追加 0040，在临时 SQL 末注入除零，核对 22012、无残表及迁移记录不变。恢复原 SQL 前滚后重复执行，核对原字节摘要、时间和 journal。SQL 无扩展和授权，真实 PG 列、主外键、索引及 snapshot 均已核对。以两个账号的同一个 user_id 顺次 UPSERT，各次均一行且时间跟随更新。误用账号主键触发 23503，解除单个账号后保留记录，删除用户后清零。V03 从包根读取 userPresence 并核对 Drizzle 元数据，V04 回归既有包导出。业务接线由 KUI-09、KUI-27、KUI-33 承接，角色授权由 KUI-19 交付，本卡文档 N/A。
 
 指定门按序通过 34、8、7、14 项。CMD-01 12/12、CMD-03 13/13、CMD-02 12/12，未改文件保留既有 lint 告警。六项脚本均通过，含 247 条链接、735 包与 14 项许可证具名例外。脚本重建隔离的 megaui-next 后健康，匿名存活 GET 和 HEAD、就绪 GET 均 200，受保护路径 401。
@@ -12685,8 +12691,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-37` | `in-progress` / `locally-accepted` | `10a309b230abab5a006ce0858d78b42c264cce33` | PASS (exit=0): tests 2/2; checks 5/5; HTTP_OK; RELOAD_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cc14f4e7e34a205d5e4d1caab45828af6717d05679d86ef6c792cbdc740fb122 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `in-progress` / `locally-accepted` | `d862767f34e7d471ef4652c18dbb51518efdb542` | PASS (exit=0): tests 1/1; tests 2/2; checks 8/8; checks 5/5; RELOAD_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:c43f67441d64168886349ff36f8c836801eccef0bf57e49786f2d9d95d33b78c | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-07` | `in-progress` / `locally-accepted` | `acf9020b3c1d693a88133ade51f4e4be1bdce4c8` | PASS (exit=0): tests 33/33; tests 8/8; tests 4/4; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:ee0f133c5c24498e3a379ca2cd3b4fd5485afb99086899ebacd6f39244de4872 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-21` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 34/34; tests 8/8; tests 7/7; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:6ada267493ad53dead0537e3ce841d444ee4fdef3ede6d6d9b6301c2c1ffdee2 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-22` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-21` | `in-progress` / `locally-accepted` | `ee888b30a0dc125f01b9510785faea94da1780c8` | PASS (exit=0): tests 34/34; tests 8/8; tests 7/7; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:6ada267493ad53dead0537e3ce841d444ee4fdef3ede6d6d9b6301c2c1ffdee2 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-22` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 35/35; tests 8/8; tests 8/8; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1e1a7db6217a971e6fff506e86c369476d0dd173435858f9149637b408fb586a | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-31` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-26` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-24` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

@@ -49,6 +49,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "feishu_login_codes",
   "feishu_login_key_check",
   "feishu_login_sessions",
+  "internal_email_idempotency",
   "mega_agent_threads",
   "mega_block_boards",
   "mega_block_history",
@@ -249,6 +250,44 @@ describe.skipIf(!dockerAvailable)(
         expect(await presence()).toHaveLength(1);
         expect((await pool.query('delete from "user" where id=$1', ["person"])).rowCount).toBe(1);
         expect(await presence()).toEqual([]);
+      });
+    }, 120_000);
+
+    it("KUI-22: upgrades 0040 to 0041 with one required state per email idempotency key", async () => {
+      await withPriorDatabase("0041_internal_email_idempotency", "0040_user_presence", async (ctx) => {
+        const { pool, dir } = ctx;
+        await migrateAfterInterruption(ctx, async () => {
+          const tables = await readPublicTables(pool);
+          expect(tables).toContain("user_presence");
+          expect(tables).not.toContain("internal_email_idempotency");
+        });
+
+        const prior = JSON.parse(readFileSync(join(dir, "meta/0040_snapshot.json"), "utf8"));
+        const next = JSON.parse(readFileSync(join(dir, "meta/0041_snapshot.json"), "utf8"));
+        expect(next.prevId).toBe(prior.id);
+        const { "public.internal_email_idempotency": table, ...unchanged } = next.tables;
+        expect(unchanged).toEqual(prior.tables);
+        expect(Object.keys(table.columns)).toEqual(["idempotency_key", "state"]);
+        expect(table.columns.idempotency_key).toMatchObject({ type: "text", primaryKey: true, notNull: true });
+        expect(table.columns.state).toMatchObject({ type: "text", primaryKey: false, notNull: true });
+
+        const columns = await pool.query(`select column_name, data_type, is_nullable from information_schema.columns
+          where table_schema = 'public' and table_name = 'internal_email_idempotency' order by ordinal_position`);
+        expect(columns.rows).toEqual([
+          { column_name: "idempotency_key", data_type: "text", is_nullable: "NO" },
+          { column_name: "state", data_type: "text", is_nullable: "NO" },
+        ]);
+        const pk = await pool.query(`select pg_get_constraintdef(oid) as definition from pg_constraint
+          where conrelid = 'public.internal_email_idempotency'::regclass and contype = 'p'`);
+        expect(pk.rows).toEqual([{ definition: "PRIMARY KEY (idempotency_key)" }]);
+        const insert = (key: string | null, state: string | null) => pool.query(
+          "insert into internal_email_idempotency (idempotency_key, state) values ($1, $2)", [key, state],
+        );
+        await insert("first", "in_progress");
+        await insert("second", "in_progress");
+        await expect(insert("first", "succeeded")).rejects.toMatchObject({ code: "23505" });
+        await expect(insert("third", null)).rejects.toMatchObject({ code: "23502", column: "state" });
+        await expect(insert(null, "failed")).rejects.toMatchObject({ code: "23502", column: "idempotency_key" });
       });
     }, 120_000);
 

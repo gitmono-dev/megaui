@@ -1,4 +1,4 @@
-import { userPresence } from "@megaui/database";
+import { internalEmailIdempotency, userPresence } from "@megaui/database";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
@@ -238,4 +238,13 @@ it("KUI-21: exposes presence per user with a timestamp index and a cascading use
   expect(config.indexes.map(index => index.config)).toMatchObject([{
     name: "user_presence_last_seen_at_idx", method: "btree", columns: [{ name: "last_seen_at" }],
   }]);
+});
+
+it("KUI-22: exports the email idempotency key and required state", () => {
+  expect(getTableName(internalEmailIdempotency)).toBe("internal_email_idempotency");
+  const { idempotencyKey, state } = getTableColumns(internalEmailIdempotency);
+  expect(idempotencyKey).toMatchObject({ name: "idempotency_key", primary: true, notNull: true });
+  expect(state).toMatchObject({ name: "state", primary: false, notNull: true });
+  expect(idempotencyKey.getSQLType()).toBe("text");
+  expect(state.getSQLType()).toBe("text");
 });
