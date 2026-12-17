@@ -66,6 +66,8 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 `NODE_ENV=production` 与 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1` 同时设置时，协作服务以 `COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION` 拒绝启动。生产环境请移除开发开关，使用 `MEGA_COLLAB_AUTHZ_URL` 和配对的内部令牌接入 Web 文档授权。旧版 Compose 须先完成 mega2 的 KRD-19、KRD-30 调整和 KRD-36 联调，再执行 KUI-13。
 
+协作服务镜像以 UID/GID `1001:1001` 在 `/app/apps/collab-server` 运行。默认命令 `node --import tsx src/index.ts` 让 Node 作为 PID 1 直接接收终止信号。保留镜像的工作目录与 `TSX_TSCONFIG_PATH`。存活探针请求 `/health`，就绪探针请求 `/readyz`，两者都应设置请求超时并检查 HTTP 200。停止容器时先发送 SIGTERM，等待清理完成。SIGKILL 会中断清理，非零退出应按异常处理。
+
 使用公开的 `GET /readyz` 判断是否接流量。`HEAD /readyz` 返回相同的状态码和空响应体。监听完成时返回 200 和 `{"status":"ready"}`，尚未就绪或开始排空时返回 503 和 `{"status":"draining"}`。`GET /health` 在监听期间继续报告存活。收到首次 SIGTERM 或 SIGINT 后关闭新的 WebSocket 升级请求，客户端可以重连。已开始的认证继续按原规则处理。服务保留 250 毫秒供最后一次探测，然后关闭监听并清理连接。重复信号不会重复清理。
 
 `MEGA_COLLAB_SHUTDOWN_TIMEOUT_MS` 是含探测窗口的停机总时限，范围为 500 至 60000 的整数，未设置或非法时使用 10000 毫秒。请留足探测和清理时间，并将 Pod 的终止宽限期设得更长。正常结束退出 0，超时或清理失败退出 1。

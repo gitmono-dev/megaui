@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-18 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-20 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 03:46:19 UTC` | KUI-20 本地验收 | `apps/collab-server` Direct Node PID 1 与信号生命周期。 | KUI-20 | 实施证据、状态与索引 |
 | `2026-12-17 03:41:17 UTC` | KUI-18 本地验收 | `apps/collab-server` Dockerfile 非 Root 配置与严格 HTTP 探针。 | KUI-18 | 实施证据、状态与索引 |
 | `2026-12-17 03:27:49 UTC` | KUI-05 本地验收 | `apps/collab-server` `tsx` 运行时依赖与根 lockfile 同步。 | KUI-05 | 实施证据、状态与索引 |
 | `2026-12-17 02:10:05 UTC` | KUI-04 本地验收 | `apps/collab-server` 生产禁用 dev 开关、`/readyz` 与平滑停机。 | KUI-04 | 实施证据、状态与索引 |
@@ -2911,7 +2912,7 @@ test -f "$SERVED"
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-18` 拆出（G-09）**。负责 Dockerfile 的 direct Node PID 1 `CMD`、独立 `SIGTERM` 状态谓词与 `SIGKILL` 负控制。`docs/configuration.md` 同步非 root/direct Node 启动和停止语义。探针沿用 `KUI-18` 的严格 curl 超时，所有退出检查均在清理前完成。以本次新建 KUI20 候选重测上次入口变更前的 UID、TSX 与就绪探针基线。
 
@@ -2925,22 +2926,22 @@ test -f "$SERVED"
 
 **Acceptance criteria:**
 
-- [ ] A01 默认 `CMD` 为 `["node", "--import", "tsx", "src/index.ts"]`
-- [ ] A02 `SIGTERM` 驱动 `State.Status = "exited"`
-- [ ] A03 `SIGTERM` `ExitCode = 0`
-- [ ] A04 `SIGTERM` `OOMKilled = false`
-- [ ] A05 `SIGTERM` 退出在 `elapsed < 10s` 内完成
-- [ ] A06 `SIGKILL` 返回非零退出码
+- [x] A01 默认 `CMD` 为 `["node", "--import", "tsx", "src/index.ts"]`
+- [x] A02 `SIGTERM` 驱动 `State.Status = "exited"`
+- [x] A03 `SIGTERM` `ExitCode = 0`
+- [x] A04 `SIGTERM` `OOMKilled = false`
+- [x] A05 `SIGTERM` 退出在 `elapsed < 10s` 内完成
+- [x] A06 `SIGKILL` 返回非零退出码
 
 **Verification:**
 
-- [ ] V01 `build_pin megaui-collab-kui20 KUI20 -f apps/collab-server/Dockerfile .`
-- [ ] V02 `docker image inspect --format '{{json .Config.Cmd}}' "$KUI20_IMAGE_ID" | jq -e '. == ["node","--import","tsx","src/index.ts"]'`
-- [ ] V03 TERM20 信号前服务已通过就绪检查。
-- [ ] V04 TERM20 `test "$STATUS" = "exited"`。
-- [ ] V05 TERM20 `test "$EXIT_CODE" -eq 0`。
-- [ ] V06 TERM20 `test "$OOM_KILLED" = "false"`。
-- [ ] V07 TERM20 `test "$ELAPSED" -lt 10`。
+- [x] V01 `build_pin megaui-collab-kui20 KUI20 -f apps/collab-server/Dockerfile .`
+- [x] V02 `docker image inspect --format '{{json .Config.Cmd}}' "$KUI20_IMAGE_ID" | jq -e '. == ["node","--import","tsx","src/index.ts"]'`
+- [x] V03 TERM20 信号前服务已通过就绪检查。
+- [x] V04 TERM20 `test "$STATUS" = "exited"`。
+- [x] V05 TERM20 `test "$EXIT_CODE" -eq 0`。
+- [x] V06 TERM20 `test "$OOM_KILLED" = "false"`。
+- [x] V07 TERM20 `test "$ELAPSED" -lt 10`。
 
 `TERM20` 共用入口
 
@@ -2999,9 +3000,9 @@ test "$OOM_KILLED" = "false"
 test "$ELAPSED" -lt 10
 ```
 
-- [ ] V08 KILL20 信号前 `test "$STATUS" = "running"`。
-- [ ] V09 KILL20 在有界轮询内进入 exited。
-- [ ] V10 KILL20 `test "$EXIT_CODE" -ne 0`。
+- [x] V08 KILL20 信号前 `test "$STATUS" = "running"`。
+- [x] V09 KILL20 在有界轮询内进入 exited。
+- [x] V10 KILL20 `test "$EXIT_CODE" -ne 0`。
 
 `KILL20` 共用入口
 
@@ -3038,8 +3039,8 @@ EXIT_CODE=$(docker inspect -f '{{.State.ExitCode}}' "$CID")
 test "$EXIT_CODE" -ne 0
 ```
 
-- [ ] V11 `test "$(docker run --rm --entrypoint id "$KUI20_IMAGE_ID" -u)" = 1001`
-- [ ] V12 `docker image inspect --format '{{json .Config.Env}}' "$KUI20_IMAGE_ID" | jq -e 'index("TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json") != null'`
+- [x] V11 `test "$(docker run --rm --entrypoint id "$KUI20_IMAGE_ID" -u)" = 1001`
+- [x] V12 `docker image inspect --format '{{json .Config.Env}}' "$KUI20_IMAGE_ID" | jq -e 'index("TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json") != null'`
 
 **判据规范（非计数正文）:**
 
@@ -12324,6 +12325,13 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-20（2026-12-17 03:46:19 UTC，`CARD_BASE=b5738d47a56d2fcc1e4b2e69ad24975f25862fda`）。已核对 KUI-18 父链、签名头与末尾 DCO，回填其 SHA。配对版本均为 0.45.12，账本末项 0038_doc_workspace。切换到协作应用工作目录直接以 Node 运行入口。配置指南同步 UID、工作目录、探针与信号退出语义。EX-03 以原命令分别在断言后向 FD3 记录，汇总排序比对 V01 至 V12 全部仅一次。V01 以独立键 KUI20 构建新候选 sha256:eddc7a0d9624edb2498a6f8f9081aad492e20ecfc840cc870dfe970d7cab9df5，所有独立消费都先校验固定键、标签和实际 ID。V02 镜像 Cmd 四项精确匹配，另从容器内读取 /proc/1/cmdline 核实 PID 1 依次为 node、--import、tsx、src/index.ts。
+
+V03 就绪精确 200 后发 TERM，V04 至 V07 在清理前分别实测 exited、退出码 0、OOMKilled 为 false、3 秒。V08 至 V10 另一实例处于 running 时发 KILL，有界轮询得 exited、退出码 137。V11、12 UID 1001 和指定 TSX 配置均正确。以新键重跑 HTTP 探针基线，初始就绪、健康、末次就绪均为 200，未发现模块加载错误。启动中一次空响应未计为就绪。
+
+另在 TERM20 实测共用夹具准入。独立 Bash 中真实 create 后丢弃 ID 并报错、创建后立即发 TERM、目标 start 返回非零三种注入退出分别为 1、130、1。每次实际命中完整 ID、本轮标签的容器及网络清零，容器和网络完整 ID 及卷名全清单与预存哨兵状态、标签均不变，清理哨兵后恢复原清单。CMD-01、02 各 12/12，CMD-03 为 13/13，六项静态检查通过，含 247 条相对链接和 735 个包许可。未改 Web 应用，未触发全量。
+复审 P2 由 Codex 接受并实测边界。另一容器刚 start 就发 TERM，3 秒后仍 running 且就绪 200，再发 TERM 后退出 0。信号处理器注册前的窗口仍可能错过停机请求，容器平台须保留超时强制终止兜底。就绪后 TERM 与 KILL 谓词均已逐项通过，不推断进程启动最早阶段也能优雅终止。完成复核后按固定键再核对 KUI18、KUI20 身份，各自仅按唯一临时标签释放，复扫两标签均为空。 本卡 SHA 由后续提交回填。
+
 KUI-18（2026-12-17 03:41:17 UTC，`CARD_BASE=14aa9fcb0132d9e146befe613cc18e054c2dd38a`）。已核对 KUI-05 父链、签名头与末尾 DCO，回填其 SHA。配对版本均为 0.45.12，账本末项 0038_doc_workspace。EX-02 按原命令逐入口用独立 FD3 写入，排序后与 V01 至 V24 的固定行集逐字节一致，24 项均只出现一次。V01 实建只读记录 KUI18，镜像 sha256:1f69173041aef99a2483dad165ee9c6a778fc7106f071e6859a35722404ace04。每个独立入口先核对固定键、唯一标签和实际 ID，保留给 KUI-20 对照。V02 容器 id 为 1001，V03 User 为 1001:1001，V04 检出指定 TSX_TSCONFIG_PATH，源码两条配置一致。
 
 V05 至 V08 真实进程在 30 秒总预算内通过初始就绪、健康、最终就绪三个精确 200，首次轮询空响应未计成功，日志无模块缺失。V09 至 V18 两个 TCP 服务均实际接收连接，静默与只发 200 头时各 3 秒超时，curl 均返回 28，状态依次 000、200。V19、20 服务端命中且精确 302，未跟随。V21 至 V24 禁网下以 UID/GID 1001 确认全局 Corepack 缓存路径正确、可读不可写，pnpm 版本 10.32.1。额外在禁网容器的协作包目录用 node --import tsx 导入 @megaui/core，输出 MODULE_OK。
@@ -12467,8 +12475,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-34` | `in-progress` / `locally-accepted` | `79d56f41290c7ee621ea92f4f22d7d9800b247d6` | PASS (exit=0): checks 8/8; KUI34_WAIT_A_OK; KUI34_WAIT_B_OK; KUI34_PG_TMPFS_OK; KUI34_POST_CLEANUP_PUBLISH_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cee4aa1966a84afce001f50c77568f1b5dc193756dd1342c700fedcfebc9d0dc | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-04` | `in-progress` / `locally-accepted` | `e67264dbc9a45b4e06fcb6f0494390608e5ac891` | PASS (exit=0): tests 8/8; cases 36/36; checks 7/7; tests 3/3; tests 69/69; READY_LIVE_DRAIN_OK; DOUBLE_STOP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5869f77836e03498363b4e0cdca85e72c255d946e1e4d25a80e2215bcf5ea7a0 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-05` | `in-progress` / `locally-accepted` | `14aa9fcb0132d9e146befe613cc18e054c2dd38a` | PASS (exit=0): checks 3/3; tests 69/69; tests 3975/3975; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; IMPORTER_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:9b0059550539963f61731957d899b45884b7267da58a0860dfb18d60b0fa9cf0 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-18` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 24/24; cases 3/3; HTTP18_OK; TCP18_OK; REDIRECT18_OK; OFFLINE18_OK; MODULE_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:2ada80ffbd52d4c7adb4e39207a5a18c3b6ccf903d5944bb5596d4d464f5c1de | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-20` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-18` | `in-progress` / `locally-accepted` | `b5738d47a56d2fcc1e4b2e69ad24975f25862fda` | PASS (exit=0): checks 24/24; cases 3/3; HTTP18_OK; TCP18_OK; REDIRECT18_OK; OFFLINE18_OK; MODULE_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:2ada80ffbd52d4c7adb4e39207a5a18c3b6ccf903d5944bb5596d4d464f5c1de | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-20` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 12/12; cases 3/3; TERM20_OK; KILL20_OK; PID1_OK; UID_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5be56df8a91cd2f4138e874c03f5d217e4a9a106c02308d1ae06548450b31265 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-06` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-07` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

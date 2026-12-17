@@ -42,10 +42,11 @@ ENV MEGA_COLLAB_BIND=0.0.0.0
 ENV MEGA_COLLAB_QUIET=1
 ENV TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json
 ENV COREPACK_ENABLE_NETWORK=0
+WORKDIR /app/apps/collab-server
 USER 1001:1001
 
 EXPOSE 7002
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:7002/health || exit 1
 
-CMD ["pnpm", "--filter", "@megaui/collab-server", "start"]
+CMD ["node", "--import", "tsx", "src/index.ts"]
