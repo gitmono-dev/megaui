@@ -1,82 +1,172 @@
 // megaui:libs/email/internal/idempotency-store.ts@0ff3a9d
+//
+// Diff vs upstream (GC-03 / KUI-11):
+// - PostgreSQL leases and fenced transitions replace process-local claims.
+// - Derive delivery IDs with UUIDv5. Keep memory storage only for tests.
 
 import { createHash, randomUUID } from "node:crypto";
 
-export type IdempotencyState = "in_progress" | "succeeded" | "failed";
+import { getPool } from "@megaui/database";
 
-export type IdempotencyRecord = {
-  deliveryId: string;
+type Terminal = "succeeded" | "failed";
+type State = "in_progress" | "blocked_reconciliation" | Terminal;
+
+type RecordSnapshot = {
+  state: State;
   fingerprint: string;
-  state: IdempotencyState;
+  provider: string;
+  owner: string | null;
+  expired: boolean;
+  submitted: string | null;
+  resendExpired: boolean;
 };
 
-export type ReserveResult =
-  | { kind: "fresh"; deliveryId: string }
-  | { kind: "duplicate"; deliveryId: string }
-  | { kind: "awaiting"; deliveryId: string }
-  | { kind: "conflict" }
-  | { kind: "retry"; deliveryId: string };
+type Existing = { kind: "duplicate" | "awaiting" | "conflict" | "blocked" };
+type Reservation = Existing | { kind: "claimed"; owner: string };
 
-/**
- * Process-local idempotency store for internal product email acceptance.
- */
-export class MemoryIdempotencyStore {
-  private readonly records = new Map<string, IdempotencyRecord>();
+export interface IdempotencyStore {
+  get(key: string): Promise<RecordSnapshot | undefined>;
+  reserve(key: string, fingerprint: string, provider: string): Promise<Reservation>;
+  finish(key: string, owner: string, state: Terminal): Promise<boolean>;
+}
+
+// Stable UUIDv5 namespace for internal email deliveries. Never rotate with deployment secrets.
+const namespace = Buffer.from("74a72e4d310d46458429c493358bca3d", "hex");
+
+export function deliveryIdFor(key: string): string {
+  const bytes = createHash("sha1").update(namespace).update(key, "utf8").digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+export function replay(row: RecordSnapshot | undefined, fingerprint: string): Existing | undefined {
+  if (!row) return;
+  if (row.fingerprint !== fingerprint) return { kind: "conflict" };
+  switch (row.state) {
+    case "succeeded": return { kind: "duplicate" };
+    case "blocked_reconciliation": return { kind: "blocked" };
+    case "failed": return;
+    case "in_progress": return row.expired ? undefined : { kind: "awaiting" };
+    default: return { kind: "conflict" };
+  }
+}
+
+function needsReconciliation(row: RecordSnapshot, provider: string): boolean {
+  return row.provider !== provider || row.resendExpired ||
+    (provider === "smtp" && row.state === "in_progress" && row.submitted !== null);
+}
+
+// Preserve PostgreSQL microseconds across the compare-and-set round trip.
+const snapshot = `SELECT state, request_fingerprint AS fingerprint, provider, owner_id AS owner,
+    COALESCE(lease_expires_at <= now(), false) AS expired, to_char(first_submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS submitted,
+    provider = 'resend' AND first_submitted_at IS NOT NULL AND first_submitted_at <= now() - interval '23 hours' AS "resendExpired"
+  FROM internal_email_idempotency WHERE idempotency_key = $1`;
+
+export class PostgresIdempotencyStore implements IdempotencyStore {
+  constructor(private readonly pool = getPool) {}
+
+  async get(key: string): Promise<RecordSnapshot | undefined> {
+    return (await this.pool().query<RecordSnapshot>(snapshot, [key])).rows[0];
+  }
+
+  async reserve(key: string, fingerprint: string, provider: string): Promise<Reservation> {
+    const owner = randomUUID();
+    const inserted = await this.pool().query(
+      `INSERT INTO internal_email_idempotency
+        (idempotency_key, request_fingerprint, provider, owner_id, state, lease_expires_at, attempt_count)
+       VALUES ($1, $2, $3, $4, 'in_progress', now() + interval '1 minute', 1)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [key, fingerprint, provider, owner],
+    );
+    if (inserted.rowCount === 1) return { kind: "claimed", owner };
+
+    const row = await this.get(key);
+    if (!row) return { kind: "awaiting" };
+    const current = replay(row, fingerprint);
+    if (current) return current;
+    if (needsReconciliation(row, provider)) {
+      const blocked = await this.pool().query(
+        `UPDATE internal_email_idempotency
+         SET state='blocked_reconciliation', expires_at=NULL, lease_expires_at=NULL
+         WHERE idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3
+           AND state=$4 AND owner_id IS NOT DISTINCT FROM $5
+           AND first_submitted_at IS NOT DISTINCT FROM $6::timestamptz
+           AND (state='failed' OR (state='in_progress' AND lease_expires_at <= now()))
+           AND (provider<>$7
+             OR (provider='resend' AND first_submitted_at <= now() - interval '23 hours')
+             OR (provider='smtp' AND state='in_progress' AND first_submitted_at IS NOT NULL))`,
+        [key, fingerprint, row.provider, row.state, row.owner, row.submitted, provider],
+      );
+      if (blocked.rowCount === 1) return { kind: "blocked" };
+    } else {
+      const claimed = await this.pool().query(
+        `UPDATE internal_email_idempotency
+         SET state='in_progress', owner_id=$4, lease_expires_at=now() + interval '1 minute',
+             attempt_count=attempt_count+1
+         WHERE idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3
+           AND state=$5 AND owner_id IS NOT DISTINCT FROM $6
+           AND first_submitted_at IS NOT DISTINCT FROM $7::timestamptz
+           AND (state='failed' OR (state='in_progress' AND lease_expires_at <= now()))
+           AND (provider<>'resend' OR first_submitted_at IS NULL OR first_submitted_at > now() - interval '23 hours')
+           AND (provider<>'smtp' OR state='failed' OR first_submitted_at IS NULL)`,
+        [key, fingerprint, provider, owner, row.state, row.owner, row.submitted],
+      );
+      if (claimed.rowCount === 1) return { kind: "claimed", owner };
+    }
+    // A lost race only reads the winner. Never dispatch from stale state.
+    return replay(await this.get(key), fingerprint) ?? { kind: "awaiting" };
+  }
+
+  async finish(key: string, owner: string, state: Terminal): Promise<boolean> {
+    const result = await this.pool().query(
+      `UPDATE internal_email_idempotency SET state=$3, lease_expires_at=NULL
+       WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'`,
+      [key, owner, state],
+    );
+    return result.rowCount === 1;
+  }
+}
+
+export const defaultIdempotencyStore = new PostgresIdempotencyStore();
+
+/** Isolated test double. No production fallback. */
+export class MemoryIdempotencyStore implements IdempotencyStore {
+  private readonly records = new Map<string, RecordSnapshot>();
 
   clear(): void {
     this.records.clear();
   }
 
-  get(key: string): IdempotencyRecord | undefined {
+  async get(key: string) {
     return this.records.get(key);
   }
 
-  reserve(key: string, fingerprint: string): ReserveResult {
-    const existing = this.records.get(key);
-    if (!existing) {
-      const deliveryId = randomUUID();
-      this.records.set(key, {
-        deliveryId,
-        fingerprint,
-        state: "in_progress",
-      });
-      return { kind: "fresh", deliveryId };
+  async reserve(key: string, fingerprint: string, provider: string): Promise<Reservation> {
+    const row = this.records.get(key);
+    const current = replay(row, fingerprint);
+    if (current) return current;
+    if (row && needsReconciliation(row, provider)) {
+      row.state = "blocked_reconciliation";
+      return { kind: "blocked" };
     }
-
-    if (existing.fingerprint !== fingerprint) {
-      return { kind: "conflict" };
-    }
-
-    if (existing.state === "succeeded") {
-      return { kind: "duplicate", deliveryId: existing.deliveryId };
-    }
-
-    if (existing.state === "in_progress") {
-      return { kind: "awaiting", deliveryId: existing.deliveryId };
-    }
-
-    existing.state = "in_progress";
-    return { kind: "retry", deliveryId: existing.deliveryId };
+    const owner = randomUUID();
+    this.records.set(key, {
+      fingerprint, provider, owner, state: "in_progress", expired: false,
+      submitted: null, resendExpired: false,
+    });
+    return { kind: "claimed", owner };
   }
 
-  markSucceeded(key: string): void {
-    const existing = this.records.get(key);
-    if (!existing) {
-      return;
-    }
-    existing.state = "succeeded";
-  }
-
-  markFailed(key: string): void {
-    const existing = this.records.get(key);
-    if (!existing) {
-      return;
-    }
-    existing.state = "failed";
+  async finish(key: string, owner: string, state: Terminal) {
+    const row = this.records.get(key);
+    if (row?.owner !== owner || row.state !== "in_progress") return false;
+    row.state = state;
+    return true;
   }
 }
 
-export const defaultIdempotencyStore = new MemoryIdempotencyStore();
 
 export function fingerprintInternalEmailBody(body: {
   event_type: string;

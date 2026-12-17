@@ -2,9 +2,9 @@
 //
 // Diff vs upstream (GC-03 / WA-05):
 // - Bearer verify via `@megaui/engine` (`compareBearerToken` / `extractBearerToken`).
-// - Production send via `createEmailSender` from `@megaui/email`.
-
-import { randomUUID } from "node:crypto";
+// - Resolve mail settings before claiming, send via `@megaui/email` and redact failures.
+// - Replay stable UUIDv5 delivery IDs from shared PostgreSQL state. Return 425 for
+//   active leases and 409 for blocked reconciliation without polling or sending.
 
 import { readMailOverride } from "../mail-settings";
 import { resolveAuthMailRuntime } from "../email-runtime";
@@ -21,8 +21,9 @@ import { extractBearerToken, verifyInternalMailBearer } from "./bearer";
 import {
   defaultIdempotencyStore,
   fingerprintInternalEmailBody,
-  type IdempotencyRecord,
-  type MemoryIdempotencyStore as MemoryIdempotencyStoreType,
+  deliveryIdFor,
+  replay,
+  type IdempotencyStore,
 } from "./idempotency-store";
 
 export { MemoryIdempotencyStore } from "./idempotency-store";
@@ -35,6 +36,7 @@ export type InternalEmailErrorCode =
   | "invalid_payload"
   | "idempotency_conflict"
   | "idempotency_in_progress"
+  | "blocked_reconciliation"
   | "upstream_unavailable";
 
 type ErrorBody = {
@@ -54,9 +56,10 @@ export type ProductEmailSender = (
   args: ProductEmailSendArgs,
 ) => Promise<{ ok: true } | { ok: false; message?: string }>;
 
-async function createProductionSender(): Promise<ProductEmailSender> {
-  const sender = createEmailSender((await readMailOverride()) ?? resolveAuthMailRuntime());
-  return async args => {
+async function createProductionSender() {
+  const runtime = (await readMailOverride()) ?? resolveAuthMailRuntime();
+  const sender = createEmailSender(runtime);
+  const send: ProductEmailSender = async args => {
     const result = await sender.sendEmail({
       to: args.to,
       subject: args.template.subject,
@@ -64,10 +67,11 @@ async function createProductionSender(): Promise<ProductEmailSender> {
     });
     return result.success ? { ok: true } : { ok: false };
   };
+  return { send, provider: runtime.provider.kind };
 }
 
-let testSender: ProductEmailSender | null = null;
-let idempotencyStore: MemoryIdempotencyStoreType = defaultIdempotencyStore;
+let testSender: { send: ProductEmailSender; provider: string } | null = null;
+let idempotencyStore: IdempotencyStore = defaultIdempotencyStore;
 
 /**
  * Resolve the mode needed by this legacy-only entry point without opening a
@@ -85,12 +89,12 @@ export function resolveInternalEmailMode(source: NodeJS.Dict<string> = process.e
   }
 }
 
-export function setInternalEmailSenderForTests(sender: ProductEmailSender | null): void {
-  testSender = sender;
+export function setInternalEmailSenderForTests(sender: ProductEmailSender | null, provider = "test"): void {
+  testSender = sender ? { send: sender, provider } : null;
 }
 
 export function setInternalEmailIdempotencyStoreForTests(
-  store: MemoryIdempotencyStoreType | null,
+  store: IdempotencyStore | null,
 ): void {
   idempotencyStore = store ?? defaultIdempotencyStore;
 }
@@ -104,61 +108,50 @@ function jsonError(status: number, code: InternalEmailErrorCode, message: string
   return Response.json(body, { status });
 }
 
-async function waitForIdempotencyTerminal(
-  key: string,
-  timeoutMs = 2_000,
-  intervalMs = 5,
-): Promise<IdempotencyRecord | undefined> {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const current = idempotencyStore.get(key);
-    if (!current || current.state !== "in_progress") {
-      return current;
-    }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+function existingResponse(kind: "duplicate" | "awaiting" | "conflict" | "blocked", key: string): Response {
+  switch (kind) {
+    case "duplicate":
+      return Response.json({ delivery_id: deliveryIdFor(key), accepted: true, duplicate: true }, { status: 202 });
+    case "blocked":
+      return jsonError(409, "blocked_reconciliation", "email delivery requires reconciliation");
+    case "conflict":
+      return jsonError(409, "idempotency_conflict", "Idempotency-Key conflict");
+    case "awaiting":
+      return jsonError(425, "idempotency_in_progress", "Idempotency-Key is still in progress; retry the same key");
   }
-  return idempotencyStore.get(key);
 }
 
-function deliveryFailed(category: "configuration" | "provider"): Response {
+function deliveryFailed(category: "configuration" | "provider" | "storage"): Response {
   console.warn("internal email: delivery failed", category);
   return jsonError(503, "upstream_unavailable", "email delivery failed");
 }
 
-async function sendAndFinalize(sender: ProductEmailSender, args: {
-  email: string;
-  template: EmailTemplate;
-  eventType: ProductEventType;
-  deliveryId: string;
-  idempotencyKey: string;
-}): Promise<Response> {
+async function dispatch(store: IdempotencyStore, fingerprint: string, args: ProductEmailSendArgs): Promise<Response> {
+  const key = args.idempotencyKey;
+  const previous = replay(await store.get(key), fingerprint);
+  if (previous) return existingResponse(previous.kind, key);
+
+  let sender;
+  try {
+    sender = testSender ?? await createProductionSender();
+  } catch {
+    return deliveryFailed("configuration");
+  }
+  const reservation = await store.reserve(key, fingerprint, sender.provider);
+  if (reservation.kind !== "claimed") return existingResponse(reservation.kind, key);
+
   let sent = false;
   try {
-    const result = await sender({
-      to: args.email,
-      template: args.template,
-      eventType: args.eventType,
-      deliveryId: args.deliveryId,
-      idempotencyKey: args.idempotencyKey,
-    });
-    sent = result.ok;
+    sent = (await sender.send(args)).ok;
   } catch {
-    // Provider exceptions can contain credentials or message contents.
+    // Never log the provider exception or the rendered message.
   }
-  if (!sent) {
-    idempotencyStore.markFailed(args.idempotencyKey);
-    return deliveryFailed("provider");
+  if (!await store.finish(key, reservation.owner, sent ? "succeeded" : "failed")) {
+    const winner = replay(await store.get(key), fingerprint);
+    return existingResponse(winner?.kind ?? "awaiting", key);
   }
-
-  idempotencyStore.markSucceeded(args.idempotencyKey);
-  return Response.json(
-    {
-      delivery_id: args.deliveryId,
-      accepted: true,
-      duplicate: false,
-    },
-    { status: 202 },
-  );
+  if (!sent) return deliveryFailed("provider");
+  return Response.json({ delivery_id: args.deliveryId, accepted: true, duplicate: false }, { status: 202 });
 }
 
 /** Handle POST /api/internal/notifications/email. */
@@ -261,65 +254,15 @@ export async function handleInternalNotificationEmail(request: Request): Promise
     payload: payload as Record<string, unknown>,
   });
 
-  let sender: ProductEmailSender;
   try {
-    sender = testSender ?? await createProductionSender();
+    return await dispatch(idempotencyStore, fingerprint, {
+      to: email,
+      template: rendered.template,
+      eventType,
+      deliveryId: deliveryIdFor(idempotencyKey),
+      idempotencyKey,
+    });
   } catch {
-    return deliveryFailed("configuration");
+    return deliveryFailed("storage");
   }
-
-  let reserved = idempotencyStore.reserve(idempotencyKey, fingerprint);
-  if (reserved.kind === "conflict") {
-    return jsonError(409, "idempotency_conflict", "Idempotency-Key conflict");
-  }
-  if (reserved.kind === "duplicate") {
-    return Response.json(
-      {
-        delivery_id: reserved.deliveryId,
-        accepted: true,
-        duplicate: true,
-      },
-      { status: 202 },
-    );
-  }
-  if (reserved.kind === "awaiting") {
-    const terminal = await waitForIdempotencyTerminal(idempotencyKey);
-    if (terminal?.state === "succeeded" && terminal.fingerprint === fingerprint) {
-      return Response.json(
-        {
-          delivery_id: terminal.deliveryId,
-          accepted: true,
-          duplicate: true,
-        },
-        { status: 202 },
-      );
-    }
-    if (terminal?.state === "failed" && terminal.fingerprint === fingerprint) {
-      reserved = idempotencyStore.reserve(idempotencyKey, fingerprint);
-      if (reserved.kind !== "retry" && reserved.kind !== "fresh") {
-        return jsonError(
-          425,
-          "idempotency_in_progress",
-          "Idempotency-Key retry is already in progress; retry the same key",
-        );
-      }
-    } else if (terminal && terminal.fingerprint !== fingerprint) {
-      return jsonError(409, "idempotency_conflict", "Idempotency-Key conflict");
-    } else {
-      return jsonError(
-        425,
-        "idempotency_in_progress",
-        "Idempotency-Key is still in progress; retry the same key",
-      );
-    }
-  }
-
-  const deliveryId = reserved.deliveryId || randomUUID();
-  return sendAndFinalize(sender, {
-    email,
-    template: rendered.template,
-    eventType,
-    deliveryId,
-    idempotencyKey,
-  });
 }

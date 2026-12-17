@@ -81,6 +81,13 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 管理端读取、解析、解密失败或环境配置不完整时，接口不会认领幂等键。上述情况和供应商投递失败均返回 HTTP 503，响应固定为 `{"code":"upstream_unavailable","message":"email delivery failed"}`，不包含服务商原始错误或凭据。
 
+内部邮件的所有 Web 实例须共享同一个 PostgreSQL 库，在部署前应用到 `0044`，运行角色需要对 `internal_email_idempotency` 表的读写权限。每个业务请求使用唯一的 `Idempotency-Key`，重试保留原键和请求体。推荐使用短 UUID。超出 PostgreSQL 主键索引容量的键可能导致存储错误和持续的 503，请检查键长。表内只保留请求指纹和投递状态等元数据，不保存正文和收件人。`delivery_id` 由固定命名空间和键按 UUIDv5 派生，跨实例及进程重启保持一致。
+
+- 首次接受返回 `202` 和 `duplicate: false`。已成功的同指纹请求直接返回相同投递编号、`202` 和 `duplicate: true`，不再读取邮件配置或发送。
+- 同键不同指纹返回 `409 idempotency_conflict`。原请求仍在一分钟租约内时返回 `425 idempotency_in_progress`，请稍后以相同键重试。
+- 仅当前持有者可以写回结果，被接管的旧持有者不能覆盖新结果。过期任务或可重试的失败任务重新认领时，系统核对原供应商并递增尝试次数。供应商切换等需要人工核对的请求返回 `409 blocked_reconciliation`，请先查验投递记录，避免用新键重复发送。
+- 存储不可用时返回同一脱敏 `503`，不会降级为进程内存。
+
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
 ## Web 认证限流与过期清理

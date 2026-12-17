@@ -23,14 +23,14 @@ const override = { host: "mail.example.invalid", port: 465, secure: true, from, 
 const key = "notification-1";
 const store = new MemoryIdempotencyStore();
 
-function post() {
+function post(locale = "en") {
   return POST(new Request("http://localhost/api/internal/notifications/email", {
     method: "POST",
     headers: { authorization: `Bearer ${bearer}`, "idempotency-key": key },
     body: JSON.stringify({
       event_type: "issue.comment.created",
       recipient: { username: "tester", email: "tester@example.com" },
-      locale: "en",
+      locale,
       payload: {
         actorUsername: "alice", issueLink: "https://example.com/issues/1",
         issueTitle: "Bug", commentExcerpt: "Looks good",
@@ -79,7 +79,7 @@ describe("internal email runtime", () => {
     vi.stubEnv("EMAIL_PROVIDER", kind);
     expect((await post()).status).toBe(202);
     expect(mail.createEmailSender).toHaveBeenCalledWith(resolveAuthMailRuntime());
-    expect(store.get(key)?.state).toBe("succeeded");
+    expect((await store.get(key))?.state).toBe("succeeded");
   });
 
   it("prefers saved SMTP even without an environment selector", async () => {
@@ -110,7 +110,7 @@ describe("internal email runtime", () => {
       }
       await expectFailure("configuration");
       expect(store.reserve).not.toHaveBeenCalled();
-      expect(store.get(key)).toBeUndefined();
+      expect(await store.get(key)).toBeUndefined();
       expect(mail.createEmailSender).not.toHaveBeenCalled();
     },
   );
@@ -121,10 +121,43 @@ describe("internal email runtime", () => {
     if (kind === "throw") send.mockRejectedValueOnce(new Error(message));
     else send.mockResolvedValueOnce({ success: false, error: { name: "gateway", message } });
     await expectFailure("provider");
-    expect(store.get(key)?.state).toBe("failed");
+    expect((await store.get(key))?.state).toBe("failed");
     expect((await post()).status).toBe(202);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(store.get(key)?.state).toBe("succeeded");
+    expect((await store.get(key))?.state).toBe("succeeded");
+  });
+
+  it("replays or rejects a conflict without consulting a broken mail configuration", async () => {
+    const first = await post();
+    expect(first.status).toBe(202);
+    const deliveryId = (await first.json()).delivery_id;
+    query.mockRejectedValue(new Error("configuration unavailable"));
+    expect(await (await post()).json()).toEqual({ delivery_id: deliveryId, accepted: true, duplicate: true });
+    const conflict = await post("zh");
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: "idempotency_conflict" });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(mail.createEmailSender).toHaveBeenCalledTimes(1);
+    expect(store.reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks active and blocked owners before reading settings", async () => {
+    const send = vi.spyOn(sender, "sendEmail").mockRejectedValueOnce(new Error("test failure"));
+    await expectFailure("provider");
+    const attempt = await store.get(key);
+    if (!attempt) throw new Error("expected a failed claim");
+    const owner = await store.reserve(key, attempt.fingerprint, "test");
+    if (owner.kind !== "claimed") throw new Error("expected a retry owner");
+    query.mockRejectedValue(new Error("configuration unavailable"));
+    expect((await post()).status).toBe(425);
+    expect(await store.finish(key, owner.owner, "failed")).toBe(true);
+    expect(await store.reserve(key, attempt.fingerprint, "smtp")).toEqual({ kind: "blocked" });
+    const response = await post();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "blocked_reconciliation" });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(mail.createEmailSender).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("measures configuration construction separately from settings I/O", () => {

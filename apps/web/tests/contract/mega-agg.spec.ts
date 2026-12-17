@@ -509,9 +509,12 @@ describe(
         const second = await postInternalEmail(
           new Request("http://127.0.0.1:3000/api/internal/notifications/email", requestInit),
         );
+        const accepted = await first.json();
+        expect(accepted.delivery_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
         expect(second.status).toBe(202);
         const body: unknown = await second.json();
         expect(body).toMatchObject({ accepted: true, duplicate: true });
+        expect(body).toMatchObject({ delivery_id: accepted.delivery_id });
       });
     });
 

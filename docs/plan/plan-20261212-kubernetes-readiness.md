@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-10 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-11 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 14:59:28 UTC` | KUI-11 本地验收 | `PostgresIdempotencyStore` 核心原子状态机与租约接管。 | KUI-11 | 实施证据、状态与索引 |
 | `2026-12-17 13:30:23 UTC` | KUI-10 本地验收 | `OP-01` 内部邮件懒加载配置（`EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`）与脱敏 `503`。 | KUI-10 | 实施证据、状态与索引 |
 | `2026-12-17 12:50:51 UTC` | KUI-33 本地验收 | `handlePresencePost` 异步 `await` DB 写入与双路由延迟/拒绝单测。 | KUI-33 | 实施证据、状态与索引 |
 | `2026-12-17 12:44:21 UTC` | KUI-27 本地验收 | `handleUsersGet` 批量 `SELECT` 接入与 UI 在线状态单测同步。 | KUI-27 | 实施证据、状态与索引 |
@@ -4173,7 +4174,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 默认存储升级为异步 `PostgresIdempotencyStore` 核心原子状态机：实现 fresh claim 原子落库（`owner_id`、`lease_expires_at`、`request_fingerprint`、`provider`）、任意状态（含过期 `in_progress`）的指纹不匹配 `409`、既有 `succeeded` 重放（`202` 与 `duplicate: true`）、活跃 `in_progress` `425`、带 `owner_id` + `state='in_progress'` 围栏的发送结果回写 `UPDATE`，以及绑定 `idempotency_key`/`request_fingerprint`/`provider`/`state='in_progress'`/`lease_expires_at <= now()` 的过期认领 `UPDATE` 与 `attempt_count` 递增。依 `U6-P1-1` 将 Caller `X-First-Attempt-At`（`400`/`422`）与 `COALESCE` 有界 TTL 自动清理拆入 `KUI-23`。 同指纹、租约已过期但 provider 已切换时，以原 owner、provider 与过期条件原子转为 `blocked_reconciliation`，不跨 provider 重发，更新零行则重读状态。 同一记录的 `delivery_id` 以固定 UUIDv5 规则由稳定命名空间和幂等键派生，使用内置 crypto，无新依赖。首次与重复接受、进程重启、跨实例及接管一律按同一算法产生。重复成功先返回既有结果。提交前失败和允许重试的已提交失败均须比较原指纹及 provider 后原子认领，条件包含原状态与 owner，禁止覆盖首投时间。所有 blocked 路径固定返回 HTTP `409` 及 `code=blocked_reconciliation`，不触发发送。 发送 owner 仅从其 `in_progress` 回写完成结果。转 `blocked_reconciliation` 使用独立原子条件更新，匹配键、原状态、原 owner、原指纹、原 provider 和 `first_submitted_at IS NOT DISTINCT FROM` 原值，仅允许 `failed` 或租约已过期的 `in_progress`，在 SQL 中复核阻断原因（供应商变更、Resend 已提交满 23h 或 SMTP 提交后结果不明），清空 expiry。并发更新零行必须重读，禁止覆盖成功、新 owner 或因冲突重发。 核心提供上述条件更新，派发判定和超窗处理分别由 KUI-17、KUI-35 接入。
 
@@ -4187,21 +4188,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] fresh claim 原子插入含 `owner_id`、`lease_expires_at`、`request_fingerprint`、`provider` 的初始记录
-- [ ] 任意状态的 `request_fingerprint` 不匹配均返回 `409`（包含过期 `in_progress`）
-- [ ] `succeeded` 重放返回 HTTP `202` 状态码
-- [ ] `succeeded` 重放响应体标记 `duplicate: true`
-- [ ] 活跃 `in_progress` 冲突返回 HTTP `425`
-- [ ] 发送 owner 的完成结果回写严格使用 `WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'` 围栏
-- [ ] 过期认领 `UPDATE` 在 SQL 条件中绑定 `idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3 AND state='in_progress' AND lease_expires_at <= now()`
-- [ ] 过期认领成功接管时在原子 `UPDATE` 中递增 `attempt_count`
+- [x] fresh claim 原子插入含 `owner_id`、`lease_expires_at`、`request_fingerprint`、`provider` 的初始记录
+- [x] 任意状态的 `request_fingerprint` 不匹配均返回 `409`（包含过期 `in_progress`）
+- [x] `succeeded` 重放返回 HTTP `202` 状态码
+- [x] `succeeded` 重放响应体标记 `duplicate: true`
+- [x] 活跃 `in_progress` 冲突返回 HTTP `425`
+- [x] 发送 owner 的完成结果回写严格使用 `WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'` 围栏
+- [x] 过期认领 `UPDATE` 在 SQL 条件中绑定 `idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3 AND state='in_progress' AND lease_expires_at <= now()`
+- [x] 过期认领成功接管时在原子 `UPDATE` 中递增 `attempt_count`
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（验证核心原子状态机、指纹冲突 `409`、重放 `202`/`duplicate: true`、活跃 `425` 与过期租约接管递增 `attempt_count`），覆盖切换 provider 阻断和并发接管。通过生产 handler 断言首次与重复接受、跨实例、进程重启和接管后 delivery_id 相同。以相同 key、不同指纹核实冲突无发送，已阻断重放分别断言 HTTP 与错误码。
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`（验证 `(new)` 状态转换单元用例）
-- [ ] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（验证核心原子状态机、指纹冲突 `409`、重放 `202`/`duplicate: true`、活跃 `425` 与过期租约接管递增 `attempt_count`），覆盖切换 provider 阻断和并发接管。通过生产 handler 断言首次与重复接受、跨实例、进程重启和接管后 delivery_id 相同。以相同 key、不同指纹核实冲突无发送，已阻断重放分别断言 HTTP 与错误码。
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`（验证 `(new)` 状态转换单元用例）
+- [x] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`
 
 **Dependencies:** `KUI-10`
 
@@ -12553,6 +12554,15 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-11（2026-12-17 14:59:28 UTC，`CARD_BASE=fbc229ea1d2d92922983c01136b6ea97d2f79c23`）。已核对 KUI-10 父链、签名头与末尾 DCO，回填其 SHA。卡前同版本仍为 0.45.12。已核对迁移至 0044。默认存储改为惰性取池的 PostgresIdempotencyStore。按主键检查成功、冲突、阻断或活跃请求，不需要投递时不再查邮件配置，覆盖 KUI-10 复审的重放限制。需认领时先解析配置，原子插入或比较原状态、指纹、owner、provider、首投时间及到期条件再更新，首笔 attempt_count=1。未指定租约时长，本卡取数据库时钟一分钟。零行更新只重读，不凭旧状态发送。只允许当前 in_progress owner 完成写回，投递编号使用固定命名空间 74a72e4d-310d-4645-8429-c493358bca3d 和原键 UTF-8 的 UUIDv5。已用 Python uuid 独立计算 fixture-1 对照。配置指南同步 PG 权限、租约、冲突与重复接受。当前核心包含阻断条件，首投标记、发送时复核及人工对账由 KUI-17/35 接入，TTL 由 KUI-23 接入，不单独发布本树。
+
+两轮 PG 契约各通过 8 项，首轮并行类型检查发现新测试使用超出 ES2022 的 Promise.withResolvers 和子进程未传类型要求的 NODE_ENV，改用显式 Promise 和 test 环境后再次运行通过。专用 PG16 真实迁移，非所有者 DML 角色通过作用域检查，独立连接池并发初次及过期争抢均只有一个 owner。两个独立 Node 进程调用生产 handler 和默认存储，首次发送一次、重启后发送零次、投递编号不变。挂起原 owner 后核对活跃 425，过期不同指纹 409，新 owner 接管并递增计数，旧结果不能回写。切换供应商永久阻断重放，模拟阻断竞争确认不覆盖成功。发送均受测试替身隔离。另验聚合契约 31 项、幂等单测 5 项、邮件单测 17 项。重建 megaui-next 后 GET 与 HEAD livez、GET health 均 200，私有路径 401。
+ER-13 命中 T-5。类型、lint、构建及六项脚本通过，未新增 lint 告警，保留 UI 1、Web 7 项。
+CI 全量 467 文件、4056 项通过，0 失败，原有手动登录、飞书和在线引擎条件项 4 文件 6 项跳过。
+首轮 ER-05 PASS（P2=3，SHA-256 555594248ced08e9927f35d581fdb5dc8d9f62de1cbacc84a5b0da5f40cc8c2e）。已恢复参照源注释并同步差异，补齐配置故障期间冲突、活跃和阻断不解析配置的断言。首投时间快照改用 UTC 显式六位微秒格式，不依赖 DateStyle。配置指南已订正当前持有者回写及超长键说明。Codex 接受超长键限制，保持原非空键契约，不擅自缩短可接受键范围，超出 PG 索引容量可持续返回 503，应使用短 UUID。首投标记与供应商级幂等未接入前，超过一分钟的慢请求或投递后写回失败仍有重复风险，禁止将此中间树独立上线。修后专项 8、31、5、18 项通过，重建探针、类型、lint、构建与静态门重跑通过。
+修后全量 467 文件、4057 项通过，0 失败，原有 4 文件 6 项条件跳过。
+Codex 具名接受复审四项 P2。补跑独立 PG16 双池非所有者 DML 接管，在新 owner 仍 in_progress 时，旧 owner 的成功、失败均返回 false，状态和计数未变，新 owner 成功回写。KUI-17 的持久化首投测试继续覆盖该窗口。慢投及超长键风险同上，使用固定 storage 分类不区分 SQLSTATE，排障需另核迁移、权限及键长，避免记录请求与数据库错误详情。回滚栏列出 0041 至 0043，实际还读取 0044 首投字段，前置 KUI-24 已提交。部署及回退均保留 0041 至 0044，依配置指南操作。 本卡 SHA 由后续提交回填。
+
 KUI-10（2026-12-17 13:30:23 UTC，`CARD_BASE=c7c938b96e76de3f3ab9a8760c9900e4419344e7`）。已核对 KUI-33 父链、签名头与末尾 DCO，回填其 SHA。卡前同版本仍为 0.45.12。原生产 sender 在认领幂等键后读取管理端设置，供应商失败详情可能出现在响应。现由通过请求校验的 handler 在认领前按请求解析，管理端 SMTP 优先，仅无覆盖时走统一 resolveAuthMailRuntime。配置失败不调用 reserve，固定响应 503 upstream_unavailable / email delivery failed，stderr 只记 configuration 或 provider 分类。保留注入与 null 还原语义。docs/configuration.md 已同步优先级、请求期必需变量、构建与失败契约，并纠正忽略 SMTP 凭据的选择器说明。
 
 专用 PG16 上 CI 模式聚合契约 31 项、运行时单测 4 和 7 项、内部邮件 16 项通过。新增用例首次执行因数据库全量替身缺少间接依赖导出未加载，改用局部替身后完整重跑。覆盖三种选择器、覆盖优先、读取失败、损坏 JSON、结构错误、解密鉴别失败、环境缺失及错误均无认领残留，供应商返回失败和异常均验证固定响应及日志、失败写回与重试。聚合契约在重置后以测试 provider 捕获发件人与收件人，未向外部发送。每种配置对象构造各测 1000 次，test、smtp、resend 的 p95 分别约 0.00075、0.00184、0.00109 ms，不含存储 I/O 和客户端初始化。无邮件配置的 Web 单独构建通过，仓根与 apps/web 均无 Next 加载的环境文件。执行重载后 GET 与 HEAD livez、GET health 均 200，私有子路径 401。
@@ -12840,8 +12850,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-09` | `in-progress` / `locally-accepted` | `8d703eb71369a2d70e24aefb0d7b880a08ac821e` | PASS (exit=0): tests 5/5; tests 3/3; checks 2/2; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:29437d8ac59cd1196102ba265b2319cd2fc4559c0095732044f7a281b03367a2 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-27` | `in-progress` / `locally-accepted` | `75a13e699d50473dd563dc8768568dc197ddb4e6` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-33` | `in-progress` / `locally-accepted` | `c7c938b96e76de3f3ab9a8760c9900e4419344e7` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-10` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 31/31; tests 4/4; tests 7/7; tests 16/16; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:7a57ac1ca459b6b58481a07a9bfb8ed10e905d983585150a5ee39886f64b0a79 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-11` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-10` | `in-progress` / `locally-accepted` | `fbc229ea1d2d92922983c01136b6ea97d2f79c23` | PASS (exit=0): tests 31/31; tests 4/4; tests 7/7; tests 16/16; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:7a57ac1ca459b6b58481a07a9bfb8ed10e905d983585150a5ee39886f64b0a79 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-11` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 8/8; tests 31/31; tests 5/5; tests 18/18; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=4): sha256:08de26505974c82a90706d1e761fb47e1c78d1be54f0e5b41e5c38f23b8d47cc | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-23` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-17` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-35` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
