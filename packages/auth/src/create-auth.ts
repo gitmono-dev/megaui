@@ -18,8 +18,9 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins";
+import { sql } from "drizzle-orm";
 import type { Database } from "@megaui/database";
-import { account, session, user, verification } from "@megaui/database";
+import { account, rateLimit, session, user, verification } from "@megaui/database";
 import type { EmailSender } from "@megaui/email";
 import { getTranslation, defaultLocale, type SupportedLocale } from "@megaui/i18n";
 
@@ -177,6 +178,88 @@ function attachDevContext(
   req.context[key] = url;
 }
 
+// Better Auth 1.7.30 passes a millisecond cutoff after a successful window reset.
+// Preserve the adapter instance (including its registered schema checks).
+function authDatabase(db: Database): ReturnType<typeof drizzleAdapter> {
+  const create = drizzleAdapter(db, {
+    provider: "pg",
+    schema: { user, account, session, verification, rateLimit },
+  });
+  let nextAttempt = 0;
+  let running = false;
+  let consecutiveFullPages = 0;
+  return (options) => {
+    const adapter = create(options);
+    const delegate = adapter.deleteMany.bind(adapter);
+    adapter.deleteMany = async (request) => {
+      if (request.model !== "rateLimit") return delegate(request);
+      const filter = request.where?.[0];
+      if (Object.keys(request).length !== 2 || !Array.isArray(request.where) || request.where.length !== 1
+        || !filter || Object.keys(filter).length !== 3 || filter.field !== "lastRequest"
+        || filter.operator !== "lt" || typeof filter.value !== "number"
+        || !Number.isSafeInteger(filter.value) || filter.value <= 0 || filter.value > Date.now()) {
+        throw new Error("RATE_LIMIT_INVALID_CLEANUP");
+      }
+      const cutoff = filter.value;
+      const now = performance.now();
+      if (running || now < nextAttempt) return 0;
+      nextAttempt = now + 60_000;
+      running = true;
+      let busy = false;
+      try {
+        const page = await db.transaction(async (tx) => {
+          await tx.execute(sql`SET LOCAL lock_timeout = '20ms'`);
+          await tx.execute(sql`SET LOCAL statement_timeout = '100ms'`);
+          const lock = await tx.execute<{ acquired: boolean }>(
+            sql`SELECT pg_try_advisory_xact_lock(1920299621, 39) AS acquired`,
+          );
+          if (!lock.rows[0]?.acquired) {
+            busy = true;
+            return tx.rollback();
+          }
+          // Page first. Locking the ordered scan directly could walk the whole backlog.
+          const result = await tx.execute<{ candidates: number; oldest: string | null; removed: number }>(sql`
+            WITH page AS MATERIALIZED (
+              SELECT id FROM public.rate_limit WHERE last_request < ${cutoff}
+              ORDER BY last_request LIMIT 128
+            ), locked AS MATERIALIZED (
+              SELECT l.id FROM page p CROSS JOIN LATERAL (
+                SELECT r.id FROM public.rate_limit r
+                WHERE r.id = p.id AND r.last_request < ${cutoff}
+                FOR UPDATE SKIP LOCKED
+              ) l
+            ), removed AS (
+              DELETE FROM public.rate_limit
+              WHERE id = ANY(ARRAY(SELECT id FROM locked)) AND last_request < ${cutoff}
+              RETURNING id
+            )
+            SELECT (SELECT count(*)::int FROM page) AS candidates,
+                   (SELECT min(last_request) FROM public.rate_limit
+                     WHERE id = ANY(ARRAY(SELECT id FROM page))) AS oldest,
+                   (SELECT count(*)::int FROM removed) AS removed
+          `);
+          return result.rows[0];
+        });
+        if (!page) return 0;
+        consecutiveFullPages = page.candidates === 128 ? consecutiveFullPages + 1 : 0;
+        const oldestMs = page.oldest === null ? null : Number(page.oldest);
+        const lag = consecutiveFullPages >= 3 || (oldestMs !== null && cutoff - oldestMs > 3_600_000);
+        const metrics = { candidates: page.candidates, removed: page.removed, oldestMs, consecutiveFullPages };
+        if (lag) console.warn("RATE_LIMIT_CLEANUP_LAG", metrics);
+        else console.info("RATE_LIMIT_CLEANUP", metrics);
+        return page.removed;
+      } catch {
+        console.warn(busy ? "RATE_LIMIT_CLEANUP_BUSY" : "RATE_LIMIT_CLEANUP_FAILED", { removed: 0 });
+        return 0;
+      } finally {
+        running = false;
+      }
+    };
+    return adapter;
+  };
+}
+
+
 /**
  * Build a better-auth instance for megaui (PG drizzle adapter + email hooks).
  */
@@ -226,15 +309,7 @@ export function createAuth(config: CreateAuthConfig) {
     secret,
     baseURL,
     trustedOrigins: async () => resolveAuthTrustedOrigins(trustedOriginsSources),
-    database: drizzleAdapter(config.db, {
-      provider: "pg",
-      schema: {
-        user,
-        account,
-        session,
-        verification,
-      },
-    }),
+    database: authDatabase(config.db),
     databaseHooks: {
       user: {
         create: {
@@ -401,6 +476,7 @@ export function createAuth(config: CreateAuthConfig) {
     },
     plugins,
     rateLimit: {
+      storage: "database",
       enabled: nodeEnv === "production",
       customRules: {
         "/send-verification-email": {

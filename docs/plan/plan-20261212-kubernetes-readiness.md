@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**R60 已落地，R65 双审通过，待签名，KUI-19 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-08 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 12:19:29 UTC` | KUI-08 本地验收 | Better Auth `1.7.30` PostgreSQL 共享限流与跨实例 `429` 验证。 | KUI-08 | 实施证据、状态与索引 |
 | `2026-12-17 10:45:46 UTC` | KUI-19 本地验收 | 角色范围与三张新表非 owner DML 授权实证。 | KUI-19 | 实施证据、状态与索引 |
 | `2026-12-17 10:11:45 UTC` | KUI-24 本地验收 | `internalEmailIdempotency` 过期时间列与 partial sweep index 迁移 `0044`。 | KUI-24 | 实施证据、状态与索引 |
 | `2026-12-17 09:12:15 UTC` | KUI-26 本地验收 | `internalEmailIdempotency` 租约与 `created_at` 列前滚迁移 `0043`。 | KUI-26 | 实施证据、状态与索引 |
@@ -3804,7 +3805,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 在 [`packages/auth/src/create-auth.ts`](../../packages/auth/src/create-auth.ts#L229-L237)（及 [`#L403-L416`](../../packages/auth/src/create-auth.ts#L403-L416)）切换认证限流至持久化 PostgreSQL 共享表：① 依据仓内锁定版本 **`better-auth@1.7.30`**（[`packages/auth/package.json`](../../packages/auth/package.json#L21) 与 `pnpm-lock.yaml:2794,6648`），在 `drizzleAdapter(config.db, { provider: "pg", schema: { user, account, session, verification, rateLimit } })` 中注册 `KUI-07` 导出的 `rateLimit` 表对象；② 在 `rateLimit` 配置 block 显式增加 `storage: "database"`（保持既有 `enabled: nodeEnv === "production"` 与 `customRules` 不变，保持生产边界 fail-closed）；③ 在 `packages/auth/src/create-auth.rate-limit.integration.test.ts` `(new)`（或整合进隔离 PG 测试套件）于一次性隔离 Docker PG 下构造 **两个完全独立的 `createAuth()` 实例** 模拟双 Pod 副本，以真实 DML-only 角色连接连续竞态请求直至触发限流阈值，断言跨实例精准汇总并均返回 HTTP `429`（随后等待或清理后恢复放行），同时同步 `packages/auth/README.md` 与 `docs/configuration.md`。 使用 `@megaui/database` 包根导出的 `rateLimit`。 Better Auth 1.7.30 常规路径按 key 唯一索引读取后创建或条件递增，争用时允许重读与重试。成功重置窗口另触发 `lastRequest < now - longestObservedWindow` 过期清理，按实际窗口单位换算，单独记录频率与耗时。 禁止直接放行依赖的无限制 deleteMany。封装本卡 Drizzle adapter，仅截获 rateLimit 实体的 lastRequest 过期清理分支，保持 Better Auth 1.7.30 的条件与返回类型。其余模型及限流读取、创建、条件计数照常委托。未知清理形态须报错，绝不退化为无界删除。每实例最多每分钟执行一次，跨实例用事务级 PG advisory try-lock 避免竞争，先用 MATERIALIZED CTE 按 last_request 索引排序，原阈值过滤后 LIMIT 128 只取主键，不加行锁。只在这个物化页内以主键逐行锁定候选（相关 LATERAL 子查询，FOR UPDATE SKIP LOCKED），复核同一阈值，按命中主键删并返回实际数量。锁冲突时不得向页外补行。独立短事务 SET LOCAL lock_timeout='20ms' 与 statement_timeout='100ms'，无互斥锁或清理超时则回滚、记录脱敏计数、下轮重试，不影响已完成的限流判定。未知请求形态在进入 SQL 前拒绝。冷却自尝试时计，实例内单飞。
 
@@ -3822,22 +3823,22 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `packages/auth/src/create-auth.ts` 在 `drizzleAdapter` `schema` 对象中传入 `KUI-07` `rateLimit` 表定义
-- [ ] `createAuth` `rateLimit` 配置显式设置 `storage: "database"`（对齐 `better-auth@1.7.30`）
-- [ ] 在隔离 Docker PG 下启用 `createAuth()` 双实例共享 PG 限流计数触发阈值时均返回 HTTP `429`
-- [ ] 现有限流定制规则（`/send-verification-email`、`/request-password-reset`、飞书发送路径）与单测保持零回归
-- [ ] 通过 `@megaui/database` 公共入口导入的 `rateLimit` 与认证 schema 对象相同
-- [ ] 过期清理即使发生锁冲突，每批也至多检查 128 个候选主键
-- [ ] 每实例每分钟至多尝试一次清理
-- [ ] 未识别的限流清理条件在执行 SQL 前拒绝
+- [x] `packages/auth/src/create-auth.ts` 在 `drizzleAdapter` `schema` 对象中传入 `KUI-07` `rateLimit` 表定义
+- [x] `createAuth` `rateLimit` 配置显式设置 `storage: "database"`（对齐 `better-auth@1.7.30`）
+- [x] 在隔离 Docker PG 下启用 `createAuth()` 双实例共享 PG 限流计数触发阈值时均返回 HTTP `429`
+- [x] 现有限流定制规则（`/send-verification-email`、`/request-password-reset`、飞书发送路径）与单测保持零回归
+- [x] 通过 `@megaui/database` 公共入口导入的 `rateLimit` 与认证 schema 对象相同
+- [x] 过期清理即使发生锁冲突，每批也至多检查 128 个候选主键
+- [x] 每实例每分钟至多尝试一次清理
+- [x] 未识别的限流清理条件在执行 SQL 前拒绝
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/auth/src/create-auth.rate-limit.integration.test.ts --reporter=verbose`（验证 `(new)` 双独立实例跨副本阈值 `429` 与真实 DML 角色读写） 记录常规与竞争 DML 次数、重试峰值、延时 p95、窗口重置后清理路径的调用次数与耗时，仍须验证两实例聚合阈值及限流恢复。 真实双实例对万条过期记录验证索引执行计划、单批上限、并发清理互斥、每实例限频和后续轮次推进，未过期记录保持，其他实体原样委托。 另一事务锁住最早 1024 行，实测 EXPLAIN (ANALYZE, BUFFERS) 物化页返回 128，主键查锁 loops ≤128，删除 0，无页外补行。解锁后下一批推进，改变阈值的行存活。记录超时与锁定时 p95、冷却后重试和未知形态拒绝。 万行积压时通过有界第 128 条之前的最老过期时间与饱和轮数发出滞后告警。 在本集成测试文件增加运维清理 SQL 的边界与锁冲突用例。
-- [ ] `pnpm vitest run packages/auth/src/create-auth.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose` 仅回归既有守卫。
-- [ ] `CI=true pnpm vitest run packages/auth/src/feishu-login/request.test.ts --reporter=verbose` 保留真实 PG 下无效输入 400 优先于 429 及限流响应一致性。
-- [ ] `CI=true pnpm vitest run packages/auth/src/feishu-login/key-check.test.ts --reporter=verbose` 仅回归既有密钥校验与生产限流用例。
+- [x] `CI=true pnpm vitest run packages/auth/src/create-auth.rate-limit.integration.test.ts --reporter=verbose`（验证 `(new)` 双独立实例跨副本阈值 `429` 与真实 DML 角色读写） 记录常规与竞争 DML 次数、重试峰值、延时 p95、窗口重置后清理路径的调用次数与耗时，仍须验证两实例聚合阈值及限流恢复。 真实双实例对万条过期记录验证索引执行计划、单批上限、并发清理互斥、每实例限频和后续轮次推进，未过期记录保持，其他实体原样委托。 另一事务锁住最早 1024 行，实测 EXPLAIN (ANALYZE, BUFFERS) 物化页返回 128，主键查锁 loops ≤128，删除 0，无页外补行。解锁后下一批推进，改变阈值的行存活。记录超时与锁定时 p95、冷却后重试和未知形态拒绝。 万行积压时通过有界第 128 条之前的最老过期时间与饱和轮数发出滞后告警。 在本集成测试文件增加运维清理 SQL 的边界与锁冲突用例。
+- [x] `pnpm vitest run packages/auth/src/create-auth.test.ts --reporter=verbose`
+- [x] `pnpm vitest run tests/guards/human-session-plugins.test.ts --reporter=verbose` 仅回归既有守卫。
+- [x] `CI=true pnpm vitest run packages/auth/src/feishu-login/request.test.ts --reporter=verbose` 保留真实 PG 下无效输入 400 优先于 429 及限流响应一致性。
+- [x] `CI=true pnpm vitest run packages/auth/src/feishu-login/key-check.test.ts --reporter=verbose` 仅回归既有密钥校验与生产限流用例。
 
 **Dependencies:** `KUI-19`
 
@@ -12548,6 +12549,18 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-08（2026-12-17 12:19:29 UTC，`CARD_BASE=cd4abda3bbefc4d0047a3ec4c70f2802d596acae`）。已核对 KUI-19 父链、签名头与末尾 DCO，回填其 SHA。已先执行 pnpm install --frozen-lockfile，直接读取 packages/auth 依赖版本严格等于 1.7.30。核对其限流模块的条件更新与窗口重置清理路径，保留生产开关、已有规则和其余模型委托。FSL-123 的 production limit 夹具注入隔离 PG，保留 400 优先及 429 一致性断言。VER2 create-auth.test.ts 7 项、守卫 17 项、请求 45 项、密钥检查 15 项均通过。另在 CMD-05 范围内单跑 apps/web/tests/contract/feishu-login-request.spec.ts，5 项通过，AC7 中已知与未知邮箱交替 100 次均 202，随后两种地址得到相同 429。
+
+双 DML-only 非 owner 实例实测 9 项通过。常规每请求 2 条点操作，20 个独立来源的 SQL p95 为 0.382 ms。12 并发各执行 2、6、3、3、3、3、3、3、2、3、2、3 条，重试峰值 1，请求 p95 为 17.671 ms。仅 3 次进入表单校验返回 400，另 9 次返回 429，两个副本均拒绝后续请求。窗口重置恢复，耗时 4.892 ms，按最长 60 秒窗口清理 1 次，SQL 用时 1 ms。此前三轮独立复测也均通过。初测中计数误纳入 EXPLAIN 及测试时钟小数边界已更正。
+
+万行过期积压锁住最早 1024 行，EXPLAIN ANALYZE BUFFERS 实测按 rate_limit_last_request_idx 取 128 条物化候选，主键锁定 loops=128、删除 0，不补行，锁定时 p95 为 3 ms，超时时为 113 ms。逐项断言解锁后推进、清理前改到截止值的行存活、活跃行保留、单飞与分钟冷却、跨实例互斥、超时回滚后保留请求判定、未知条件零 SQL、滞后告警及人工 SQL 的确认和冲突边界。已同步两份说明。megaui-next 重建健康，GET 与 HEAD /api/livez、GET /api/health 为 200，子路径匿名为 401。
+全量 Vitest 通过 4009 项，失败 0，原有手工认证、飞书在线与引擎在线测试按条件跳过 6 项。类型、lint、构建和静态脚本退出 0，Web lint 保留原有 7 项告警，认证包无新增告警。双仓计划结构与链接复核通过。
+
+首轮 ER-05 通过（P2=3，报告 SHA-256 1e052e94a4a4ac3ff191b0663b463cd661a97cba9b45f378c1bb0b3a2dcb2980）。已补充可信单值 X-Forwarded-For 与缺失时跨副本共用桶的操作要求。Codex 具名接受脱敏失败日志不细分 SQLSTATE，补充持续告警的数据库排查步骤。更正实测范围，锁后时间复核见 SQL，测试未在候选页物化和加锁之间改写行。首轮后仅修改配置指南，运维 SQL、代码和测试均未改变。
+仅指南修订后复核代码、测试及其余文件摘要未变，重跑 98 项定向测试与静态、类型、lint、构建均通过。Codex 具名接受复审两项 P2。锁定版本的清理形态已核验，若升级后出现 RATE_LIMIT_INVALID_CLEANUP 或 Error pruning rate limit rows，应视为自动清理受阻，复核版本、阈值与最长窗口后再按指南人工处理。另在互斥回滚用例中，第一次取时至拿锁超过 1 秒可能耗尽模拟时钟余量，存在慢机误报风险。本轮定向复测与全量均通过。 本卡 SHA 由后续提交回填。
+
+R65 续接落地（2026-12-17 12:19:29 UTC 核验）。三文件签名提交 mega2 `e371ac1e155235424fb042bff65691ff29268b63`，megaui `984800d63d41d4dbe6c6411f07df79df70f7012e`，单文件 plan-long 签名提交 `cd4abda3bbefc4d0047a3ec4c70f2802d596acae`。已对照 36 笔成员原始签名链与审批证据。两棵独立树各 247 条链接通过。两仓发布入口的签名和原始链校验均已实测。仓外收据 SHA-256 为 `7cd40b22fd9ea629a97943145d0876fe5e9f686639ea161d28556742c239ac7f`。
+
 R65 双审（2026-12-17 11:28:06 UTC）。Codex 具名接受 Claude Code 的五项及 Codex 的三项 P2。Claude Code M65-P2-01、U65-P2-01 以卡片验收与修订两个序列分别阅读，R64 双审登记合并入 v0.65 修订行，报告摘要见 Review log。M65-P2-02、U65-P2-02 以本节 R63 续接记录为准，R63 的三个 SHA 依次是 mega2 `c8adbd7423bf60ba8130f32f8a87ad087e615054`、megaui `284cd6312d65ece6cb5300a7d69ce0d22fe8b873`、`2dea6f6820c098046a56155ead32b5adb474cda8`，当前阶段行的 12 月 16 日时刻指原始基线核对。U65-P2-03 在 KUI-08 验收证据中单列已有 CMD-05 的 apps/web/tests/contract/feishu-login-request.spec.ts AC7 与 VER2 的 create-auth.test.ts。Codex M65-P2-01、U65-P2-01 因部分中间校验仍允许旧基线表示，执行人将在生成与消费时先对比 R60 原始 PLAN_BASE，megaui 固定为 `c554ad5f0580013973133568e9c1f1170f444a34`，governance_commit 为空，至 KUI-28 共 38 笔。U65-P2-02 在终态另逐项核对首个非空主题中任务编号唯一且与卡相符。
 
 R64 处置（2026-12-17 11:15:02 UTC）。Codex 接受 Claude Code 的 M64-P2-01、U64-P2-01 和 Codex 的 M2-64-01、UI-64-01、UI-64-02。R60 和 R63 已签名落地，R64 两份报告通过，尚未用于签名。修正时间线与受保护的续接段，KUI-08 两份飞书回归分别执行、分别计数，补齐追溯与矩阵。原写集、行为边界和用户批准不变，重放仍为 36 笔成员与 3 笔既有治理提交。
@@ -12793,7 +12806,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-26` | `in-progress` / `locally-accepted` | `caa7ae63c6de1f575f6af669a846f2813b94f832` | PASS (exit=0): tests 37/37; tests 8/8; tests 10/10; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2152106d05fec08af4027d23b7c4d0e6c9a27cb580b35922504cd6dc3175af78 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-24` | `in-progress` / `locally-accepted` | `79dc4339d7b7623c07748ac6f0195f06e0183fb2` | PASS (exit=0): tests 38/38; tests 8/8; tests 11/11; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:a29c98fd4a4d85a8577bc3b9a74fca721f84908aab5017025438cdb7043196c9 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-19` | `in-progress` / `locally-accepted` | `19c317eb9774114fda9281011f3479b6acd0622e` | PASS (exit=0): tests 39/39; tests 77/77; checks 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:c8b27f39a03bc36d5c0bbd1e8437145a296c292d7e71625c7f807b128cad0c8a | PASS (exit=0): docs/configuration.md; docs/implementation/feishu-login.md | 继承 `../mega2` `KRD-17` |
-| `KUI-08` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-08` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 9/9; tests 7/7; tests 17/17; tests 45/45; tests 15/15; tests 5/5; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5f8507c9b6dbbe9a39d3722b8215df2d1a9995ff10aff5c0d5ac5774f25d7383 | PASS (exit=0): packages/auth/README.md; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-09` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-27` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-33` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

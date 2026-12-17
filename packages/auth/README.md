@@ -80,6 +80,10 @@ export const authClient = createAuthClient();
 
 Auth pages / `/api/auth` wiring are out of scope (WA-02).
 
+## Shared rate limits
+
+In production, `createAuth` uses Better Auth 1.7.30 database storage. All replicas need the same migrated PostgreSQL `rate_limit` table and row DML permissions. No separate Redis instance is required. The existing verification, password reset and Feishu rules still apply. The adapter delegates normal accounting to Better Auth and limits expiry cleanup to one attempt per instance per minute, with up to 128 candidates per transaction. See [capacity planning and manual cleanup](../../docs/configuration.md#web-认证限流与过期清理).
+
 ## Local smoke (not a CI gate)
 
 With a reachable Postgres (see `@megaui/database` README):

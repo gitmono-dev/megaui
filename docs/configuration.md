@@ -79,6 +79,61 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
+## Web 认证限流与过期清理
+
+生产模式下每个实例的 Better Auth 1.7.30 都读写 PostgreSQL 的 `public.rate_limit`，按同一来源与路径共享计数，无需额外部署 Redis。先完成迁移和上文授权，再切换所有实例。混用旧内存计数的实例会削弱跨副本限制。请在入口限制新来源。默认窗口为 10 秒，验证邮件和重置密码各为每 60 秒 1 次，飞书请求沿用原输入检查与窗口。当前最长有效窗口为 60 秒，`last_request` 按 Unix 毫秒存储。升级依赖或更改插件、动态规则后须重新核对所有副本的最长窗口。
+
+应用当前没有配置 `trustedProxies`。入口代理须根据受信任的连接信息确定真实客户端地址，把 `X-Forwarded-For` 覆写成单个合法 IP，并限制直接访问应用端口。请勿透传客户端自带的值或追加多跳地址列表。生产环境下，缺失、无效或多值的头会让同一路径的请求共用整个集群的 `no-trusted-ip` 限流桶，其他用户也可能收到 429。
+
+同一键过窗后成功重置才触发自动清理。每实例每分钟最多尝试一次，每次只取最早的 128 个过期主键，跳过锁定行，锁后复核时间。各副本使用同一事务级 advisory try-lock 互斥，按实际成功批次统计吞吐。超时或争锁失败会回滚并记录脱敏计数，后续符合条件的请求可重试。`RATE_LIMIT_CLEANUP_LAG` 表示连续三次候选页满或页内最老记录超过截止时间一小时。观察 `oldestMs`、`consecutiveFullPages`、`removed`、`RATE_LIMIT_CLEANUP_BUSY` 和 `RATE_LIMIT_CLEANUP_FAILED`。`RATE_LIMIT_CLEANUP_FAILED` 只记录脱敏计数。若持续触发，请核对迁移是否完成、运行角色是否有表的 DML 权限，再查数据库端的锁等待与语句超时记录。没有清理流量时，定期只读索引最老一行，并结合数据库磁盘监控核对空间。
+
+```sql
+SELECT last_request FROM public.rate_limit ORDER BY last_request LIMIT 1;
+```
+
+以每分钟新增键数 `K`、最长窗口秒数 `W` 和含索引的实测平均行字节数 `B` 估算，活跃数据至少预留 `K × W / 60 × B` 字节，另留突发和膨胀空间。每分钟实删 `D` 行时，按 `max(K - D, 0) × B` 估算净增长。用磁盘配额减已用空间和保留水位，再除以正净增长得到剩余分钟数。净增长为零也要观测实际空间和回收延迟。若新增速度持续过高，先在可信代理限制新来源与请求速率，再人工追赶。禁止全表计数或自动扩批。
+
+### 人工清理一页
+
+在目标库确认窗口、迁移、运行角色权限和磁盘水位。若最长窗口未知，停止操作。每批重新确认，将下方 `confirmed` 改成 `true`、`longest_window_seconds` 改成已验证秒数（至少 60）。一次事务只执行一页，与自动清理使用相同互斥锁和超时。检查 `removed` 和最老时间，再决定是否确认下一批。返回零行、争锁失败或超时立即停止，错误后执行 `ROLLBACK` 并排查，禁止循环重试。
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '20ms';
+SET LOCAL statement_timeout = '100ms';
+DO $cleanup$
+DECLARE
+  confirmed boolean := false;
+  longest_window_seconds bigint := NULL;
+  cutoff bigint;
+  deleted integer;
+BEGIN
+  IF confirmed IS NOT TRUE OR longest_window_seconds IS NULL OR longest_window_seconds < 60 THEN
+    RAISE EXCEPTION 'confirmation and verified window required';
+  END IF;
+  IF NOT pg_try_advisory_xact_lock(1920299621, 39) THEN
+    RAISE EXCEPTION 'cleanup busy';
+  END IF;
+  cutoff := floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint - longest_window_seconds * 1000;
+  WITH page AS MATERIALIZED (
+    SELECT id FROM public.rate_limit WHERE last_request < cutoff
+    ORDER BY last_request LIMIT 128
+  ), locked AS MATERIALIZED (
+    SELECT l.id FROM page p CROSS JOIN LATERAL (
+      SELECT r.id FROM public.rate_limit r
+      WHERE r.id = p.id AND r.last_request < cutoff
+      FOR UPDATE SKIP LOCKED
+    ) l
+  )
+  DELETE FROM public.rate_limit
+  WHERE id = ANY(ARRAY(SELECT id FROM locked)) AND last_request < cutoff;
+  GET DIAGNOSTICS deleted = ROW_COUNT;
+  RAISE NOTICE 'removed %', deleted;
+END
+$cleanup$;
+COMMIT;
+```
+
 ## Web 存活与就绪检查
 
 匿名请求 `GET /api/livez` 返回 HTTP 200，响应仅含应用名 `application` 和 `status: "alive"`。`HEAD /api/livez` 返回相同状态且没有响应体。两者均设置 `Cache-Control: no-cache, no-store, must-revalidate`。此路由只检查 Web 进程能否响应，不读取会话或数据库。不要据此判断数据库可用。将 Kubernetes 的 `livenessProbe` 指向这条路径。

@@ -1,6 +1,8 @@
 // FSL-123, FSL-154: the request contract of `POST /feishu-login/request`, driven through the real
-// `createAuth` handler with injected `reserve` / `deliver` ports (no database, no Feishu).
+// `createAuth` handler with injected `reserve` / `deliver` ports. Only the production rate-limit case needs a database. No Feishu calls.
 import { createHash } from "node:crypto";
+import { createDatabaseClient, type Database } from "@megaui/database";
+import { createIsolatedPostgres } from "@megaui/database/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAuth } from "../create-auth";
@@ -42,12 +44,13 @@ function buildAuth(options: {
   log?: (key: string) => void;
   enabled?: boolean;
   nodeEnv?: string;
+  db?: Database;
 } = {}) {
   return createAuth({
     appName: "megaui-test",
     secret: "test-secret-at-least-32-characters-long",
     baseURL: ORIGIN,
-    db: {} as never,
+    db: options.db ?? ({} as never),
     email: { sendVerificationEmail: vi.fn(), sendResetPasswordEmail: vi.fn() } as never,
     nodeEnv: options.nodeEnv ?? "test",
     ...(options.enabled === false
@@ -139,9 +142,14 @@ describe("feishu login request endpoint (FSL-123)", () => {
     expect(await rule(request(exact), current)).toBe(current);
   });
 
-  it("production limit: invalid input answers 400 before 429, admissible emails all answer the same 429", async () => {
+  it("production limit: invalid input answers 400 before 429, admissible emails all answer the same 429", async ({ onTestFinished }) => {
+    const isolated = await createIsolatedPostgres();
+    onTestFinished(() => isolated.destroy());
+    await isolated.migrate();
+    const database = createDatabaseClient({ connectionString: isolated.databaseUrl });
+    onTestFinished(() => database.close());
     const issue = makePorts();
-    const auth = buildAuth({ issue, nodeEnv: "production" });
+    const auth = buildAuth({ issue, nodeEnv: "production", db: database.db });
     const address = { "x-forwarded-for": "198.51.100.23" };
     let limited: Response | undefined;
     for (let attempt = 0; attempt < 500 && !limited; attempt++) {
@@ -187,7 +195,7 @@ describe("feishu login request endpoint (FSL-123)", () => {
     expect(issue.reserve.mock.calls.every(call => call[0].email === "known@example.com")).toBe(true);
     // A limited request reserves nothing; every admitted one was reserved, then delivered.
     expect(issue.deliver).toHaveBeenCalledTimes(issue.reserve.mock.calls.length);
-  });
+  }, 120_000);
 
   it("AC1/AC2: a valid email answers 202 accepted and sets a new host-only flow cookie", async () => {
     const issue = makePorts();
