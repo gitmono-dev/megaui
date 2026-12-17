@@ -8,6 +8,7 @@ import {
   MEGA_ERROR_CODES,
   SearchCjkScaleExceededError,
 } from "@megaui/engine";
+import * as mail from "@megaui/email";
 import { SAMPLE_CHANNEL, SAMPLE_DOC } from "@megaui/engine/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -73,6 +74,7 @@ describe(
 
     afterEach(() => {
       vi.restoreAllMocks();
+      vi.unstubAllEnvs();
       setInternalEmailSenderForTests(null);
       setInternalEmailIdempotencyStoreForTests(null);
     });
@@ -453,6 +455,36 @@ describe(
         expect(response.status).toBe(202);
         const body: unknown = await response.json();
         expect(body).toMatchObject({ accepted: true, duplicate: false });
+      });
+
+      it("resets to the configured test provider without an external delivery", async () => {
+        vi.stubEnv("EMAIL_PROVIDER", "test");
+        vi.stubEnv("EMAIL_DEFAULT_FROM", "notifications@example.invalid");
+        const recorded = mail.createTestEmailProvider();
+        const factory = mail.createEmailSender;
+        const create = vi.spyOn(mail, "createEmailSender").mockImplementation(config => {
+          if (config.provider.kind !== "test") throw new Error("unexpected external provider");
+          return factory({ ...config, provider: { kind: "test", provider: recorded } });
+        });
+        const injected = vi.fn().mockResolvedValue({ ok: false });
+        setInternalEmailSenderForTests(injected);
+        setInternalEmailSenderForTests(null);
+        setInternalEmailIdempotencyStoreForTests(new MemoryIdempotencyStore());
+        const response = await postInternalEmail(new Request("http://127.0.0.1:3000/api/internal/notifications/email", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${internalBearer}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": "wa05-reset-provider",
+          },
+          body: JSON.stringify(emailPayload),
+        }));
+        expect(response.status).toBe(202);
+        expect(injected).not.toHaveBeenCalled();
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(recorded.getLast()).toMatchObject({
+          from: "notifications@example.invalid", to: emailPayload.recipient.email,
+        });
       });
 
       it("returns duplicate:true for the same idempotency key and body", async () => {

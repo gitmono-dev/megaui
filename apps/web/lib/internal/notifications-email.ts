@@ -54,22 +54,19 @@ export type ProductEmailSender = (
   args: ProductEmailSendArgs,
 ) => Promise<{ ok: true } | { ok: false; message?: string }>;
 
-function createProductionSender(): ProductEmailSender {
-  return async (args) => {
-    const sender = createEmailSender((await readMailOverride()) ?? resolveAuthMailRuntime());
+async function createProductionSender(): Promise<ProductEmailSender> {
+  const sender = createEmailSender((await readMailOverride()) ?? resolveAuthMailRuntime());
+  return async args => {
     const result = await sender.sendEmail({
       to: args.to,
       subject: args.template.subject,
       html: args.template.html,
     });
-    if (result.success) {
-      return { ok: true };
-    }
-    return { ok: false, message: result.error?.message || "email provider failed" };
+    return result.success ? { ok: true } : { ok: false };
   };
 }
 
-let productEmailSender: ProductEmailSender = createProductionSender();
+let testSender: ProductEmailSender | null = null;
 let idempotencyStore: MemoryIdempotencyStoreType = defaultIdempotencyStore;
 
 /**
@@ -89,7 +86,7 @@ export function resolveInternalEmailMode(source: NodeJS.Dict<string> = process.e
 }
 
 export function setInternalEmailSenderForTests(sender: ProductEmailSender | null): void {
-  productEmailSender = sender ?? createProductionSender();
+  testSender = sender;
 }
 
 export function setInternalEmailIdempotencyStoreForTests(
@@ -123,28 +120,34 @@ async function waitForIdempotencyTerminal(
   return idempotencyStore.get(key);
 }
 
-async function sendAndFinalize(args: {
+function deliveryFailed(category: "configuration" | "provider"): Response {
+  console.warn("internal email: delivery failed", category);
+  return jsonError(503, "upstream_unavailable", "email delivery failed");
+}
+
+async function sendAndFinalize(sender: ProductEmailSender, args: {
   email: string;
   template: EmailTemplate;
   eventType: ProductEventType;
   deliveryId: string;
   idempotencyKey: string;
 }): Promise<Response> {
-  const sendResult = await productEmailSender({
-    to: args.email,
-    template: args.template,
-    eventType: args.eventType,
-    deliveryId: args.deliveryId,
-    idempotencyKey: args.idempotencyKey,
-  });
-
-  if (!sendResult.ok) {
+  let sent = false;
+  try {
+    const result = await sender({
+      to: args.email,
+      template: args.template,
+      eventType: args.eventType,
+      deliveryId: args.deliveryId,
+      idempotencyKey: args.idempotencyKey,
+    });
+    sent = result.ok;
+  } catch {
+    // Provider exceptions can contain credentials or message contents.
+  }
+  if (!sent) {
     idempotencyStore.markFailed(args.idempotencyKey);
-    return jsonError(
-      503,
-      "upstream_unavailable",
-      sendResult.message || "email provider failed",
-    );
+    return deliveryFailed("provider");
   }
 
   idempotencyStore.markSucceeded(args.idempotencyKey);
@@ -258,6 +261,13 @@ export async function handleInternalNotificationEmail(request: Request): Promise
     payload: payload as Record<string, unknown>,
   });
 
+  let sender: ProductEmailSender;
+  try {
+    sender = testSender ?? await createProductionSender();
+  } catch {
+    return deliveryFailed("configuration");
+  }
+
   let reserved = idempotencyStore.reserve(idempotencyKey, fingerprint);
   if (reserved.kind === "conflict") {
     return jsonError(409, "idempotency_conflict", "Idempotency-Key conflict");
@@ -305,7 +315,7 @@ export async function handleInternalNotificationEmail(request: Request): Promise
   }
 
   const deliveryId = reserved.deliveryId || randomUUID();
-  return sendAndFinalize({
+  return sendAndFinalize(sender, {
     email,
     template: rendered.template,
     eventType,

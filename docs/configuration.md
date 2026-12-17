@@ -16,7 +16,7 @@
 | `EMAIL_PROVIDER` | 是 | Better Auth 邮件：仅 `test` / `smtp` / `resend`；缺失、空白或未知值 fail-closed，无默认值 |
 | `EMAIL_DEFAULT_FROM` | 是 | Better Auth 发件人；缺失或空白 fail-closed，无 `noreply@example.com` fallback |
 | `SMTP_HOST` / `SMTP_PORT` | 当 `EMAIL_PROVIDER=smtp` | host 必填；port 必须是 `1..65535` 的十进制整数。`test` / `resend` 下忽略 |
-| `SMTP_USER` / `SMTP_PASS` | 当 `EMAIL_PROVIDER=smtp` | 必须成对非空，或都空以省略 auth。`test` / `smtp` 下忽略 |
+| `SMTP_USER` / `SMTP_PASS` | 当 `EMAIL_PROVIDER=smtp` | 必须成对非空，或都空以省略 auth。`test` / `resend` 下忽略 |
 | `RESEND_API_KEY` | 当 `EMAIL_PROVIDER=resend` | 必填。`test` / `smtp` 下忽略 |
 | `MEGA2_PUBLIC_BASE_URL` / `MEGA2_INTERNAL_MAIL_BEARER` | 联调 | mega2 |
 | `MEGA2_INTERNAL_ADMIN_BEARER` | 否 | mega2 内部管理接口的 Bearer 口令，须与 mega2 `MEGA_OAUTH__INTERNAL_ADMIN_TOKEN` 一致。运行期懒读：缺失或空白时不阻塞 `next build`；已设置但短于 32 字符时调用方 fail-closed 报错且不回显原值。系统管理员封禁用户后，Web 以该口令调用 mega2 `POST /api/v1/admin/users/{username}/credentials/revoke-all` 撤销其 mega2 访问令牌与 SSH 公钥；未配置时改为转发操作者 Cookie，两者皆无或未配置 `MEGA2_PUBLIC_BASE_URL` 时跳过并在 `system_admin_audit` 记录结果 |
@@ -76,6 +76,10 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 旧内部通知邮件路由（`/api/internal/notifications/email`）只在 `AUTH_MODE=legacy` 保留，继续要求
 `MEGA2_INTERNAL_MAIL_BEARER`，并拒绝 `identity.invalid` 兼容地址和未知认证事件。飞书模式（以及
 `resolveAuthMode` 拒绝的组合）对该退场路由固定返回 HTTP 410；不会重启 mega2 邮件或从兼容邮箱推导通知地址。
+
+`POST /api/internal/notifications/email` 在请求通过验证后、认领幂等键前读取管理端 SMTP 覆盖配置。仅在没有覆盖时，才按请求读取 `EMAIL_PROVIDER`（`test`、`smtp` 或 `resend`）、`EMAIL_DEFAULT_FROM` 和上表中相应的供应商配置。请使用 `EMAIL_DEFAULT_FROM`，接口不会读取 `EMAIL_FROM`。`test` 仅供测试，不向外部投递。构建 Web 时无需提供邮件配置。
+
+管理端读取、解析、解密失败或环境配置不完整时，接口不会认领幂等键。上述情况和供应商投递失败均返回 HTTP 503，响应固定为 `{"code":"upstream_unavailable","message":"email delivery failed"}`，不包含服务商原始错误或凭据。
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 

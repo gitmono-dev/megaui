@@ -1,0 +1,142 @@
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as mail from "@megaui/email";
+import { POST } from "@/app/api/internal/notifications/email/route";
+import { resolveAuthMailRuntime } from "@/lib/email-runtime";
+import {
+  MemoryIdempotencyStore,
+  setInternalEmailIdempotencyStoreForTests,
+  setInternalEmailSenderForTests,
+} from "@/lib/internal/notifications-email";
+
+const query = vi.hoisted(() => vi.fn());
+vi.mock("@megaui/database", async original => ({
+  ...await original<typeof import("@megaui/database")>(),
+  getPool: () => ({ query }),
+}));
+vi.mock("@/lib/env", () => ({ getRuntimeSecrets: () => ({ betterAuthSecret: randomBytes(32) }) }));
+
+const bearer = randomBytes(32).toString("hex");
+const from = "notify@example.invalid";
+const override = { host: "mail.example.invalid", port: 465, secure: true, from, user: "", secret: "" };
+const key = "notification-1";
+const store = new MemoryIdempotencyStore();
+
+function post() {
+  return POST(new Request("http://localhost/api/internal/notifications/email", {
+    method: "POST",
+    headers: { authorization: `Bearer ${bearer}`, "idempotency-key": key },
+    body: JSON.stringify({
+      event_type: "issue.comment.created",
+      recipient: { username: "tester", email: "tester@example.com" },
+      locale: "en",
+      payload: {
+        actorUsername: "alice", issueLink: "https://example.com/issues/1",
+        issueTitle: "Bug", commentExcerpt: "Looks good",
+      },
+    }),
+  }));
+}
+
+async function expectFailure(category: "configuration" | "provider") {
+  const response = await post();
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ code: "upstream_unavailable", message: "email delivery failed" });
+  expect(vi.mocked(console.warn).mock.calls).toEqual([["internal email: delivery failed", category]]);
+}
+
+describe("internal email runtime", () => {
+  const sender = mail.createEmailSender({ defaultFrom: from, provider: { kind: "test" } });
+
+  beforeEach(() => {
+    vi.stubEnv("AUTH_MODE", "legacy");
+    vi.stubEnv("AUTH_PROVIDER", undefined);
+    vi.stubEnv("MEGA2_INTERNAL_MAIL_BEARER", bearer);
+    vi.stubEnv("EMAIL_PROVIDER", "test");
+    vi.stubEnv("EMAIL_DEFAULT_FROM", from);
+    vi.stubEnv("SMTP_HOST", "smtp.example.invalid");
+    vi.stubEnv("SMTP_PORT", "587");
+    vi.stubEnv("SMTP_USER", undefined);
+    vi.stubEnv("SMTP_PASS", undefined);
+    vi.stubEnv("RESEND_API_KEY", randomBytes(24).toString("hex"));
+    setInternalEmailIdempotencyStoreForTests(store);
+    query.mockReset().mockResolvedValue({ rows: [] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(store, "reserve");
+    vi.spyOn(mail, "createEmailSender").mockReturnValue(sender);
+  });
+
+  afterEach(() => {
+    setInternalEmailIdempotencyStoreForTests(null);
+    setInternalEmailSenderForTests(null);
+    store.clear();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["test", "smtp", "resend"])("resolves %s per request", async kind => {
+    vi.stubEnv("EMAIL_PROVIDER", kind);
+    expect((await post()).status).toBe(202);
+    expect(mail.createEmailSender).toHaveBeenCalledWith(resolveAuthMailRuntime());
+    expect(store.get(key)?.state).toBe("succeeded");
+  });
+
+  it("prefers saved SMTP even without an environment selector", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", undefined);
+    query.mockResolvedValue({ rows: [{ value: JSON.stringify(override) }] });
+    expect((await post()).status).toBe(202);
+    expect(mail.createEmailSender).toHaveBeenCalledWith({
+      defaultFrom: from, provider: { kind: "smtp", config: {
+        host: override.host, port: 465, secure: true, requireTLS: false, auth: undefined,
+      } },
+    });
+  });
+
+  it.each(["read", "json", "schema", "decrypt", "selector", "from", "invalid", "smtp", "resend"])(
+    "leaves no reservation on %s failure", async failure => {
+      switch (failure) {
+        case "read": query.mockRejectedValue(new Error("private diagnostic")); break;
+        case "json": query.mockResolvedValue({ rows: [{ value: "{" }] }); break;
+        case "schema": query.mockResolvedValue({ rows: [{ value: "{}" }] }); break;
+        case "decrypt": query.mockResolvedValue({ rows: [{ value: JSON.stringify({
+          ...override, user: "mailer", secret: randomBytes(42).toString("base64"),
+        }) }] }); break;
+        case "selector": vi.stubEnv("EMAIL_PROVIDER", undefined); break;
+        case "from": vi.stubEnv("EMAIL_DEFAULT_FROM", undefined); break;
+        case "invalid": vi.stubEnv("EMAIL_PROVIDER", "unknown"); break;
+        case "smtp": vi.stubEnv("EMAIL_PROVIDER", "smtp"); vi.stubEnv("SMTP_PORT", "0"); break;
+        case "resend": vi.stubEnv("EMAIL_PROVIDER", "resend"); vi.stubEnv("RESEND_API_KEY", undefined); break;
+      }
+      await expectFailure("configuration");
+      expect(store.reserve).not.toHaveBeenCalled();
+      expect(store.get(key)).toBeUndefined();
+      expect(mail.createEmailSender).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["throw", "result"])("redacts a provider %s and permits retry", async kind => {
+    const send = vi.spyOn(sender, "sendEmail");
+    const message = randomBytes(20).toString("hex");
+    if (kind === "throw") send.mockRejectedValueOnce(new Error(message));
+    else send.mockResolvedValueOnce({ success: false, error: { name: "gateway", message } });
+    await expectFailure("provider");
+    expect(store.get(key)?.state).toBe("failed");
+    expect((await post()).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(store.get(key)?.state).toBe("succeeded");
+  });
+
+  it("measures configuration construction separately from settings I/O", () => {
+    for (const kind of ["test", "smtp", "resend"]) {
+      vi.stubEnv("EMAIL_PROVIDER", kind);
+      const samples = Array.from({ length: 1000 }, () => {
+        const start = performance.now();
+        resolveAuthMailRuntime();
+        return performance.now() - start;
+      }).sort((a, b) => a - b);
+      console.info("KUI10_CONFIG_P95_MS", kind, samples[949]);
+      expect(samples[949]).toBeLessThan(0.1);
+    }
+  });
+});

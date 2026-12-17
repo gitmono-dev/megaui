@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-33 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-10 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 13:30:23 UTC` | KUI-10 本地验收 | `OP-01` 内部邮件懒加载配置（`EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`）与脱敏 `503`。 | KUI-10 | 实施证据、状态与索引 |
 | `2026-12-17 12:50:51 UTC` | KUI-33 本地验收 | `handlePresencePost` 异步 `await` DB 写入与双路由延迟/拒绝单测。 | KUI-33 | 实施证据、状态与索引 |
 | `2026-12-17 12:44:21 UTC` | KUI-27 本地验收 | `handleUsersGet` 批量 `SELECT` 接入与 UI 在线状态单测同步。 | KUI-27 | 实施证据、状态与索引 |
 | `2026-12-17 12:28:40 UTC` | KUI-09 本地验收 | `apps/web/lib/presence/store.ts` 迁至 PG `user_presence` 与多账号隔离验证。 | KUI-09 | 实施证据、状态与索引 |
@@ -4104,7 +4105,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 解决 `OP-01` 长期缺口（[`apps/web/lib/internal/notifications-email.ts`](../../apps/web/lib/internal/notifications-email.ts#L55-L160)）：① 保留管理端 `readMailOverride()` 的优先级，无覆盖值时在内部邮件发送阶段（**请求期懒构造，绝不阻塞 `next build`**）直接复用统一配置事实源 [`resolveAuthMailRuntime()`](../../apps/web/lib/email-runtime.ts#L54)（严格读取 `EMAIL_PROVIDER` 与 **`EMAIL_DEFAULT_FROM`**——注意仓内无 `EMAIL_FROM` 变量，配置无效或缺省时 fail-closed）；② 在发送失败分支修复供应商返回失败的处理逻辑：统一向外返回脱敏 HTTP `503` `{ code: "upstream_unavailable", message: "email delivery failed" }`（只记录脱敏错误分类于服务端 stderr，绝不将可能含连接串/Key/邮件网关隐私信息的原始 `result.error.message` 透传给 HTTP 响应方）；③ 保留测试 seam `setInternalEmailSenderForTests`，保留 `null` 重置为 `createProductionSender()` 的现有行为，显式隔离外部投递并核验 [`apps/web/tests/contract/mega-agg.spec.ts`](../../apps/web/tests/contract/mega-agg.spec.ts#L14-L77)（`U-P1-3`）。新增单元/契约用例验证 `test` / `smtp` / `resend` 配置解析、无管理端覆盖且缺 `EMAIL_PROVIDER` 或缺 `EMAIL_DEFAULT_FROM` 的请求期 fail-closed `503`、脱敏报错响应（不泄露真实报错/API Key）及 `next build` 在无邮件 env 下绿灯通过。
 
@@ -4118,21 +4119,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `notifications-email.ts` 按请求懒加载复用 `resolveAuthMailRuntime()` 支持 `EMAIL_PROVIDER=test|smtp|resend` 与 `EMAIL_DEFAULT_FROM`
-- [ ] `next build` 在未配置 `EMAIL_PROVIDER` / `EMAIL_DEFAULT_FROM` / SMTP / Resend 环境变量时不因内部邮件模块而阻塞失败
-- [ ] 在认领前解析配置，管理端读取、解析、解密或无覆盖时的环境配置校验失败统一返回脱敏 `503 upstream_unavailable`
-- [ ] 配置获取失败不写入 `in_progress` 记录
-- [ ] 邮件发送返回上游错误时 `notifications-email.ts` 仅向 HTTP 响应方回传固定脱敏错误信息而不泄露 `result.error.message` 原文或秘钥
-- [ ] [`apps/web/tests/contract/mega-agg.spec.ts`](../../apps/web/tests/contract/mega-agg.spec.ts) 清理时以 `null` 重置后，通过测试 provider 验证未触发真实外部发送
-- [ ] `docs/configuration.md` 同步说明内部邮件沿用 `EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`
+- [x] `notifications-email.ts` 按请求懒加载复用 `resolveAuthMailRuntime()` 支持 `EMAIL_PROVIDER=test|smtp|resend` 与 `EMAIL_DEFAULT_FROM`
+- [x] `next build` 在未配置 `EMAIL_PROVIDER` / `EMAIL_DEFAULT_FROM` / SMTP / Resend 环境变量时不因内部邮件模块而阻塞失败
+- [x] 在认领前解析配置，管理端读取、解析、解密或无覆盖时的环境配置校验失败统一返回脱敏 `503 upstream_unavailable`
+- [x] 配置获取失败不写入 `in_progress` 记录
+- [x] 邮件发送返回上游错误时 `notifications-email.ts` 仅向 HTTP 响应方回传固定脱敏错误信息而不泄露 `result.error.message` 原文或秘钥
+- [x] [`apps/web/tests/contract/mega-agg.spec.ts`](../../apps/web/tests/contract/mega-agg.spec.ts) 清理时以 `null` 重置后，通过测试 provider 验证未触发真实外部发送
+- [x] `docs/configuration.md` 同步说明内部邮件沿用 `EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`（显式检验 `mega-agg.spec.ts` 在保留原有重置语义、显式注入测试 provider 后全部通过）
-- [ ] `pnpm vitest run apps/web/tests/unit/email-runtime.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/email-runtime-provider.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（`(new)`），覆盖管理端读取、解析和解密失败的无残留验证
-- [ ] `env -u EMAIL_PROVIDER -u EMAIL_DEFAULT_FROM pnpm --filter @megaui/web run build`（实证缺少邮件变量时不阻塞 `next build`）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`（显式检验 `mega-agg.spec.ts` 在保留原有重置语义、显式注入测试 provider 后全部通过）
+- [x] `pnpm vitest run apps/web/tests/unit/email-runtime.test.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/email-runtime-provider.test.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（`(new)`），覆盖管理端读取、解析和解密失败的无残留验证
+- [x] `env -u EMAIL_PROVIDER -u EMAIL_DEFAULT_FROM pnpm --filter @megaui/web run build`（实证缺少邮件变量时不阻塞 `next build`）
 
 **Dependencies:** `KUI-33`
 
@@ -12552,6 +12553,12 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-10（2026-12-17 13:30:23 UTC，`CARD_BASE=c7c938b96e76de3f3ab9a8760c9900e4419344e7`）。已核对 KUI-33 父链、签名头与末尾 DCO，回填其 SHA。卡前同版本仍为 0.45.12。原生产 sender 在认领幂等键后读取管理端设置，供应商失败详情可能出现在响应。现由通过请求校验的 handler 在认领前按请求解析，管理端 SMTP 优先，仅无覆盖时走统一 resolveAuthMailRuntime。配置失败不调用 reserve，固定响应 503 upstream_unavailable / email delivery failed，stderr 只记 configuration 或 provider 分类。保留注入与 null 还原语义。docs/configuration.md 已同步优先级、请求期必需变量、构建与失败契约，并纠正忽略 SMTP 凭据的选择器说明。
+
+专用 PG16 上 CI 模式聚合契约 31 项、运行时单测 4 和 7 项、内部邮件 16 项通过。新增用例首次执行因数据库全量替身缺少间接依赖导出未加载，改用局部替身后完整重跑。覆盖三种选择器、覆盖优先、读取失败、损坏 JSON、结构错误、解密鉴别失败、环境缺失及错误均无认领残留，供应商返回失败和异常均验证固定响应及日志、失败写回与重试。聚合契约在重置后以测试 provider 捕获发件人与收件人，未向外部发送。每种配置对象构造各测 1000 次，test、smtp、resend 的 p95 分别约 0.00075、0.00184、0.00109 ms，不含存储 I/O 和客户端初始化。无邮件配置的 Web 单独构建通过，仓根与 apps/web 均无 Next 加载的环境文件。执行重载后 GET 与 HEAD livez、GET health 均 200，私有子路径 401。
+ER-13 命中 T-5，CI 全量 465 文件、4042 项通过，0 失败，原有手动登录、在线飞书与引擎条件项 4 文件 6 项跳过，无新增跳过。类型、lint、构建与六项脚本通过，UI 1、Web 7 项既有 lint 告警。
+Codex 具名接受两个 P2。本卡配置故障期间重放也会收到 503，未重发。KUI-11 持久状态机先读成功、冲突和活跃状态，再为实际认领加载配置。日志只区分配置与投递两类，定位粒度较粗，保持不含供应商详情。 本卡 SHA 由后续提交回填。
+
 KUI-33（2026-12-17 12:50:51 UTC，`CARD_BASE=75a13e699d50473dd563dc8768568dc197ddb4e6`）。已核对 KUI-27 父链、签名头与末尾 DCO，回填其 SHA。卡前复核仅 users.ts 的写路径尚在消费旧同步接口，现两条路由均在数据库承诺完成后才返回，删除了旧全局存储和同步接口。三分支守卫确认旧符号清空。用真实路由与实际异步存储，在执行和删除边界分别挂起及拒绝数据库 Promise，均核对无提前成功、拒绝原样传播、匿名请求不开库。另用一次性 PG 和两个独立客户端验证写入后立即对端可见，伪造请求体 userId 不改变会话主体。30 轮路由心跳和离线耗时 p95 分别 0.636、0.528 ms，测试不含真实会话解析及网络往返到 Web。写侧 7 项、既有 PG 存储 5 项、额外列表与面板 5 项均通过。KUI-09 的删除竞态和万行用例复测通过。
 
 ER-13 的 T-1 至 T-6 均未触发。移除项仅限应用内部过渡函数，包公共导出及路由未改变。类型、lint、构建和六项静态检查通过，保留 UI 1 项与 Web 7 项既有 lint 告警。重建 megaui-next 成功，GET 及 HEAD /api/livez、GET /api/health 返回 200，匿名子路径返回 401。
@@ -12832,8 +12839,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-08` | `in-progress` / `locally-accepted` | `d52f77ecd787a620e4047578a13b2491697a4eb6` | PASS (exit=0): tests 9/9; tests 7/7; tests 17/17; tests 45/45; tests 15/15; tests 5/5; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5f8507c9b6dbbe9a39d3722b8215df2d1a9995ff10aff5c0d5ac5774f25d7383 | PASS (exit=0): packages/auth/README.md; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-09` | `in-progress` / `locally-accepted` | `8d703eb71369a2d70e24aefb0d7b880a08ac821e` | PASS (exit=0): tests 5/5; tests 3/3; checks 2/2; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:29437d8ac59cd1196102ba265b2319cd2fc4559c0095732044f7a281b03367a2 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-27` | `in-progress` / `locally-accepted` | `75a13e699d50473dd563dc8768568dc197ddb4e6` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-33` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-10` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-33` | `in-progress` / `locally-accepted` | `c7c938b96e76de3f3ab9a8760c9900e4419344e7` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-10` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 31/31; tests 4/4; tests 7/7; tests 16/16; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:7a57ac1ca459b6b58481a07a9bfb8ed10e905d983585150a5ee39886f64b0a79 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-11` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-23` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-17` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
