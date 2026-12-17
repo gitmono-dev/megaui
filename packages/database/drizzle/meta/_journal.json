@@ -295,6 +295,13 @@
       "when": 1797492574545,
       "tag": "0041_internal_email_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797494604170,
+      "tag": "0042_email_attempt",
+      "breakpoints": true
     }
   ]
 }

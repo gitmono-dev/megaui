@@ -291,6 +291,57 @@ describe.skipIf(!dockerAvailable)(
       });
     }, 120_000);
 
+    it("KUI-31: preserves 0041 keys across interrupted 0042 and requires explicit attempt data", async () => {
+      await withPriorDatabase("0042_email_attempt", "0041_internal_email_idempotency", async (ctx) => {
+        const { pool, dir } = ctx;
+        await pool.query("insert into internal_email_idempotency values ('old', 'succeeded')");
+        await migrateAfterInterruption(ctx, async () => {
+          expect((await pool.query("select * from internal_email_idempotency")).rows).toEqual([
+            { idempotency_key: "old", state: "succeeded" },
+          ]);
+        });
+
+        const prior = JSON.parse(readFileSync(join(dir, "meta/0041_snapshot.json"), "utf8"));
+        const next = JSON.parse(readFileSync(join(dir, "meta/0042_snapshot.json"), "utf8"));
+        expect(next.prevId).toBe(prior.id);
+        const table = "public.internal_email_idempotency";
+        expect(next.tables).toEqual({
+          ...prior.tables,
+          [table]: {
+            ...prior.tables[table],
+            columns: {
+              ...prior.tables[table].columns,
+              request_fingerprint: { name: "request_fingerprint", type: "text", primaryKey: false, notNull: true },
+              provider: { name: "provider", type: "text", primaryKey: false, notNull: true },
+              attempt_count: { name: "attempt_count", type: "integer", primaryKey: false, notNull: true },
+            },
+          },
+        });
+        expect((await pool.query("select * from internal_email_idempotency")).rows).toEqual([{
+          idempotency_key: "old", state: "succeeded", request_fingerprint: "unknown", provider: "unknown", attempt_count: 0,
+        }]);
+        const columns = await pool.query(`select column_name, data_type, is_nullable, column_default
+          from information_schema.columns where table_schema = 'public' and table_name = 'internal_email_idempotency'
+          and ordinal_position > 2 order by ordinal_position`);
+        expect(columns.rows).toEqual([
+          { column_name: "request_fingerprint", data_type: "text", is_nullable: "NO", column_default: null },
+          { column_name: "provider", data_type: "text", is_nullable: "NO", column_default: null },
+          { column_name: "attempt_count", data_type: "integer", is_nullable: "NO", column_default: null },
+        ]);
+
+        const fields = ["request_fingerprint", "provider", "attempt_count"];
+        const values = ["a".repeat(64), "smtp", 1];
+        const insert = (data: unknown[]) => pool.query(`insert into internal_email_idempotency
+          (idempotency_key, state, request_fingerprint, provider, attempt_count)
+          values ('new', 'in_progress', $1, $2, $3)`, data);
+        for (const [index, column] of fields.entries()) {
+          await expect(insert(values.map((value, i) => i === index ? null : value)))
+            .rejects.toMatchObject({ code: "23502", column });
+        }
+        expect((await insert(values)).rowCount).toBe(1);
+      });
+    }, 120_000);
+
     it("creates every table of the explicit manifest", async () => {
       const tables = await readPublicTables(pool);
       expect(missingTables(EXPECTED_PUBLIC_TABLES, tables)).toEqual([]);

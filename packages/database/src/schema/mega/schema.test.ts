@@ -248,3 +248,14 @@ it("KUI-22: exports the email idempotency key and required state", () => {
   expect(idempotencyKey.getSQLType()).toBe("text");
   expect(state.getSQLType()).toBe("text");
 });
+
+it("KUI-31: requires fingerprint, provider and attempt count for email claims", () => {
+  const { requestFingerprint, provider, attemptCount } = getTableColumns(internalEmailIdempotency);
+  expect([requestFingerprint, provider, attemptCount].map(column =>
+    [column.name, column.getSQLType(), column.notNull, column.hasDefault],
+  )).toEqual([
+    ["request_fingerprint", "text", true, false],
+    ["provider", "text", true, false],
+    ["attempt_count", "integer", true, false],
+  ]);
+});

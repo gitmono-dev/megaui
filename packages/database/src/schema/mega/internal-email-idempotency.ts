@@ -1,8 +1,11 @@
-import { pgTable, text } from "drizzle-orm/pg-core";
+import { integer, pgTable, text } from "drizzle-orm/pg-core";
 
 export const internalEmailIdempotency = pgTable("internal_email_idempotency", {
   idempotencyKey: text("idempotency_key").primaryKey(),
   state: text("state").notNull(),
+  requestFingerprint: text("request_fingerprint").notNull(),
+  provider: text("provider").notNull(),
+  attemptCount: integer("attempt_count").notNull(),
 });
 
 export type InternalEmailIdempotency = typeof internalEmailIdempotency.$inferSelect;
