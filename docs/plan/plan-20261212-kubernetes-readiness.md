@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-25 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-03 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 01:23:47 UTC` | KUI-03 本地验收 | `packages/database/src/migrate-locked.ts` 冷库建库串行化与目标库加锁迁移入口。 | KUI-03 | 实施证据、状态与索引 |
 | `2026-12-16 23:50:41 UTC` | KUI-25 本地验收 | `docker-workflow-contract.test.ts` 三镜像 Digest 与负控制守卫。 | KUI-25 | 实施证据、状态与索引 |
 | `2026-12-16 22:26:44 UTC` | KUI-29 本地验收 | `docker.yml` attempt 产物上传与 `@sha256` 部署文档同步。 | KUI-29 | 实施证据、状态与索引 |
 | `2026-12-16 21:53:10 UTC` | KUI-15 本地验收 | `docker.yml` 三镜像多架构 Digest 与 Metadata 生成。 | KUI-15 | 实施证据、状态与索引 |
@@ -1065,7 +1066,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 新建 `packages/database/src/migrate-locked.ts` `(new)` 并新增 `db:migrate:locked` 脚本，保留原 `db:migrate`（`v0.12` 闭环 `U11-04` 与 `N-C`/`N-D`）。连接前强制校验非空目标库名 `targetDb`（拒绝包含空字符 `\0` 或 UTF-8 字节长 `> 63` 的非法名称），并从 DSN 查询参数 `application_name`（回退 `process.env.PGAPPNAME`）向 admin 与目标 `pg.Client` 透传连接身份。当 `DATABASE_ADMIN_URL` 已配置或目标数据库不存在时，连接 maintenance DB `postgres`，一律使用参数化 `$1` 查询 `SELECT 1 FROM pg_database WHERE datname = $1` 与 `SELECT pg_advisory_lock(730194, hashtext($1) & 2147483647)` / `pg_advisory_unlock(...)` 在锁内幂等创建目标库，其中 `CREATE DATABASE` 强制通过 `client.escapeIdentifier(targetDb)` 转义标识符（禁止直接拼接 SQL 字符串）。锁获取前设置默认 `60s` 的 `lock_timeout`（支持 `MEGAUI_MIGRATE_LOCK_TIMEOUT_MS`，校验下限 `>= 30000` 毫秒防止短超时误杀 `30s` 并发栅栏），获取锁后立即 `RESET lock_timeout`。并发 `CREATE DATABASE` 返回 `42P04` 或 `23505` 时按安全竞争结果处理，随后重新连接目标库验证可用性，释放 maintenance 锁并关闭 admin 连接。随后以单条 pinned `pg.Client` 连接目标库，依次执行 `SET lock_timeout`、参数化 `pg_advisory_lock(730194, hashtext($1) & 2147483647)` 与 `RESET lock_timeout`，确认重置发生在任何 Drizzle DDL 之前，再执行 `migrate()`。目标连接在 `finally` 中解锁并关闭；一次性信号处理器负责有界清理。测试必须覆盖两个完整并发进程从目标库不存在的状态启动、含嵌入式双引号与连字符需转义标识符的目标库（`megaui-kui03-"q"`，`DATABASE_URL` 经 `%22` URL 编码传递）创建与校验、持锁者 `SIGKILL` 后恢复、`application_name` 透传和 DSN 脱敏。 显式提供管理 DSN 时一律先进入管理阶段，包括已有目标库。管理连接限制 10 秒，失败在 stderr 只写固定诊断 `migration_admin_connect_failed` 加一个 LF，stdout 为空， 后退出 1，不打印驱动异常或连接内容，不尝试目标库。 运行时依赖限于既有 pg 与 drizzle-orm，最终依赖清单的独立审计归 KUI-12 表面 ②。
 
@@ -1080,21 +1081,21 @@ PY
 **Acceptance criteria:**
 
 
-- [ ] 缺失或空白 `DATABASE_URL` 时进程以脱敏错误 fail-closed 退出
-- [ ] maintenance-DB 持有 `pg_advisory_lock(730194, hashtext($1) & 2147483647)` 后立即执行 `RESET lock_timeout`
-- [ ] 目标库创建幂等处理 `42P04`/`23505` 竞争结果
-- [ ] 建库流程在释放 maintenance 连接前重新验证目标库连通性
-- [ ] 目标库 pinned `pg.Client` 在 Drizzle DDL 前执行 `RESET lock_timeout`
-- [ ] 目标连接的 `finally` 路径调用 `client.end()`
-- [ ] 并发冷库初始化的完整 `migrate-locked.ts` 进程 A 退出码为 0。
-- [ ] 同轮完整进程 B 退出码为 0。
+- [x] 缺失或空白 `DATABASE_URL` 时进程以脱敏错误 fail-closed 退出
+- [x] maintenance-DB 持有 `pg_advisory_lock(730194, hashtext($1) & 2147483647)` 后立即执行 `RESET lock_timeout`
+- [x] 目标库创建幂等处理 `42P04`/`23505` 竞争结果
+- [x] 建库流程在释放 maintenance 连接前重新验证目标库连通性
+- [x] 目标库 pinned `pg.Client` 在 Drizzle DDL 前执行 `RESET lock_timeout`
+- [x] 目标连接的 `finally` 路径调用 `client.end()`
+- [x] 并发冷库初始化的完整 `migrate-locked.ts` 进程 A 退出码为 0。
+- [x] 同轮完整进程 B 退出码为 0。
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate-locked.integration.test.ts --reporter=verbose`（验证 `(new)` 两个完整进程冷库并发、参数化 `$1` 与 `escapeIdentifier` 引号/连字符库名 `megaui-kui03-"q"`［`%22` 编码］夹具、重复建库错误处理、`>=30s` 超时与锁后 `RESET`、`application_name` 透传、持锁强杀恢复与 DSN 脱敏） 同一整文件套件须在已有库核对 `explicit-admin` 阶段诊断，同时用跳过管理阶段的变异体证明该路径不会被接受。
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
-- [ ] 验证 `packages/database/package.json` 的 `db:migrate` 与 `db:migrate:locked` 脚本定义（`U7-01` 多行 Python）：
+- [x] `CI=true pnpm vitest run packages/database/src/migrate-locked.integration.test.ts --reporter=verbose`（验证 `(new)` 两个完整进程冷库并发、参数化 `$1` 与 `escapeIdentifier` 引号/连字符库名 `megaui-kui03-"q"`［`%22` 编码］夹具、重复建库错误处理、`>=30s` 超时与锁后 `RESET`、`application_name` 透传、持锁强杀恢复与 DSN 脱敏） 同一整文件套件须在已有库核对 `explicit-admin` 阶段诊断，同时用跳过管理阶段的变异体证明该路径不会被接受。
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
+- [x] 验证 `packages/database/package.json` 的 `db:migrate` 与 `db:migrate:locked` 脚本定义（`U7-01` 多行 Python）：
 
 ```bash
 set -euo pipefail
@@ -12317,6 +12318,17 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-03（2026-12-17 01:23:47 UTC，`CARD_BASE=d585735f7ae1af4d54335f74c9fd96d9c70e763d`）。已核对 KUI-25 父链、签名头与末尾 DCO，回填其 SHA。以 0038_doc_workspace、配对 0.45.12 为基线，原 db:migrate 保留，新 db:migrate:locked 使用既有 tsx 运行，迁移代码只依赖 Node 内置模块、pg 和 drizzle-orm。未改历史 SQL、导出面或 Web 运行入口。维护库和目标库分别在专用连接上按目标库名加锁，成功立即重置 lock_timeout。显式管理连接失败只输出固定诊断，目标库不存在时的建库竞争需在解锁前重新验证连接。已在包说明、环境样本及配置指南说明迁移凭据隔离、超时默认值及失败处理。
+
+VER1 在一次性 PostgreSQL 运行十一项集成用例。通过 pg_locks 和 pg_stat_activity 观察两个完整进程以不同身份同时等待同一把维护锁，释放后分别以 0 退出，带双引号的库名正确转义，迁移记录数与 journal 一致。已有库加不可达显式管理 DSN 得到退出 1、空标准输出、标准错误仅 migration_admin_connect_failed 加 LF，跳过管理路径的临时变异则退出 0。合成 42P04、23505 和权限错误验证分类及连接核验。另测锁后重置、持锁者被 SIGKILL 后存活进程接手、等锁期间 SIGTERM 返回 143、真实等锁至少 30 秒后超时、非法输入拒绝与脱敏。临时变异及隔离容器均按夹具清理。VER2 既有迁移 32/32，VER3 导出 13/13，VER4 基线缺脚本，改后 KUI03_SCRIPTS_OK。附加环境样本检查 2/2。
+
+初次 lint 提示 finally 中抛错，提取解锁结果校验后重跑。CMD-01、02 各 12/12，CMD-03 为 13/13，八条既有警告均在未修改文件。六项静态脚本通过，含 247 条相对链接、735 个包许可检查。
+
+补充回归覆盖管理连接无响应、TLS 选项与会话丢失。真实本机无响应 TCP 端点耗时约 10 秒，带 sslmode=require 的不可达管理 DSN 同样只写单行固定诊断。等待中的目标锁会话被测试库单独终止时，进程以 1 退出并仅输出 migration_failed。驱动与 URL 对保留字符有不同解码时在建库前拒绝，补测 %2F 和 %23，文档注明需要可解析的主机、库名，以及管理与迁移角色不同时预先由管理员以迁移角色为库所有者建库。信号时客户端主动结束并以 5 秒计时器限制清理。未改 Web 应用代码，原 db-init 容器入口升级归 KUI-16。
+T-1 触发 CMD-05。独立 PG、临时目录与单工作进程下全量 456 文件 3967 项通过，零失败，四个手工或实网套件的六项依原条件跳过，十一项新增集成检查均执行。六个文件前后 SHA-256 一致。测试专用 PG 和临时目录已回收。
+
+复审 P2 三项由 Codex 记录。接受一般失败仅给固定诊断的排障限制，以免驱动信息泄露。tsx 来自根工作区 devDependencies，部署需完整安装的镜像，KUI-16 实测默认入口与离线运行，KUI-12 复核来源。性能补测直接取候选的 withLock、releaseLock，在隔离测试库两条已建本机连接上依次执行两阶段空操作共八次往返，预热十轮后测一百轮，无竞争时合计平均 1.57 ms、中位 1.43 ms、P95 为 2.14 ms、最高 7.39 ms。常态低于 5 ms，接受个别峰值超过预算的风险，非生产网络延迟保证。 本卡 SHA 由后续提交回填。
+
 KUI-25（2026-12-16 23:50:41 UTC，`CARD_BASE=de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd`）。已核对 KUI-29 父链、签名头与末尾 DCO，回填其 SHA。复核 0038_doc_workspace、配对 0.45.12、真实工作流生成、上传与平台判定。保留原五例，新增七例，VER1 合计 12/12。使用 jq 1.7.1 执行发布脚本与平台判定。在仓外临时目录中限制 PATH 为 jq，使用 Docker 函数替身，不访问守护进程及外部 registry。验证实际生成的三个引用及六字段、当前尝试与过期尝试，基于实际输出注入错误命名空间、额外行与多摘要。完整索引、含两条 unknown/unknown 证明的索引均通过，分别缺少或重复架构、大小为零时返回 1，缺摘要时 jq 对非字符串执行 test 返回 5。初测曾误认为类型错误也返回 1，已单独断言，并保留返回 1 的结构残缺检查。
 
 仓外复制受测文件和说明，原版 12 项通过。移除协作镜像、固定上传尝试编号、错绑尝试号、对重复架构去重、放行零大小、替换命名空间、向数组追加引用、注释掉输出、删除 Linux 过滤、向文件追加额外行，十种工作流变异均触发失败。目录已清理。当前自托管 CI 未显式安装 jq，使用的 runner 是否具备该工具须在提交远端前复核，不允许跳过。CMD-01、02 各 12/12，CMD-03 为 13/13，八条警告均在未修改文件。六项 CI 静态脚本通过，含 247 条链接和 735 个包许可检查。
@@ -12397,8 +12409,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-02` | `in-progress` / `locally-accepted` | `de4137e020521493a2606670386130020f921c27` | PASS (exit=0): checks 2/2; vitest 5/5; LOOPBACK_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2e0f8a4ee13689a92665fc8b78b9246af81c0d20961c66fa378c9020ff9a4de9 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-15` | `in-progress` / `locally-accepted` | `1c253aa9d68b6ae621f289f4841e8d5c345f022d` | PASS (exit=0): checks 2/2; KUI15_METADATA_GENERATION_OK; KUI15_DIGEST_IMAGETOOLS_OK; cases 17/17; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1872ff27971f5c887da4b526d5fd28dc29d364964a826379878b7ad18e896a4c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-29` | `in-progress` / `locally-accepted` | `de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-25` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-03` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-25` | `in-progress` / `locally-accepted` | `d585735f7ae1af4d54335f74c9fd96d9c70e763d` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-03` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 4/4; vitest 11/11; cases 32/32; tests 13/13; KUI03_SCRIPTS_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:b3ca3738ed6e6726afad5080b2d3ae9f367cccafa58596c47971abc387e5d76d | PASS (exit=0): packages/database/README.md; env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-16` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-30` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-34` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

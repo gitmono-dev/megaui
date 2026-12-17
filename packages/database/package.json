@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:locked": "node --import tsx ./src/migrate-locked.ts",
     "db:push": "node ./scripts/db-push-disabled.mjs"
   },
   "dependencies": {

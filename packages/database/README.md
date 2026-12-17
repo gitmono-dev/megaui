@@ -183,12 +183,30 @@ list `admin` among the plugins it removes (it only removes
 |---|---|---|
 | `db:generate` | `drizzle-kit generate` | Diff `src/schema/**` against the last migration snapshot and write a new `drizzle/NNNN_*.sql` file. Doesn't touch a live database. |
 | `db:migrate` | `drizzle-kit migrate` | Apply every not-yet-applied migration in `drizzle/` to `DATABASE_URL`. Idempotent — safe to run repeatedly. |
+| `db:migrate:locked` | `node --import tsx ./src/migrate-locked.ts` | Serialize database creation and Drizzle migration across concurrent initializers. |
 | `db:push` | `node ./scripts/db-push-disabled.mjs` (**hard-disabled**) | See "`db:push` is disabled" below. |
 
 `db:generate`/`db:migrate` require `DATABASE_URL` to be set (fail-closed —
 `drizzle.config.ts` throws a clear error otherwise, per GC-07). `db:push`
 needs nothing — it never touches a database; it always prints an error to
 stderr and exits `1`.
+
+For concurrent startup, run `pnpm --filter @megaui/database db:migrate:locked`
+with the migration role's `DATABASE_URL`. Use the same target database name
+on all replicas and keep the Web runtime role separate. Do not run the original
+`db:migrate` concurrently with the locked command.
+
+An explicit `DATABASE_ADMIN_URL` always connects to the cluster's `postgres`
+database first, even for an existing target. Omit it to try the target first
+and use the migration role for creation only if the database is missing.
+Automatic creation requires `CREATEDB`. If the creator and migration role
+differ, provision the database ahead of time with the migration role as
+its owner. Use a PostgreSQL URL with an explicit host and database name.
+Encoded reserved characters such as `%2F` and `%23` that the driver and URL
+parser interpret differently are rejected before creation.
+`MEGAUI_MIGRATE_LOCK_TIMEOUT_MS` defaults to `60000` (minimum `30000`).
+It limits each advisory lock wait. A timeout exits with status 1. The session
+resets the lock timeout before running DDL.
 
 ### `db:push` is disabled (ADR-FS-01 Consequences #7 / EG-10)
 

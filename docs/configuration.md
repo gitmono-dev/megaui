@@ -9,6 +9,8 @@
 | `APP_BASE_URL` | 是 | 应用对外 URL |
 | `BETTER_AUTH_URL` / `BETTER_AUTH_SECRET` / `BETTER_AUTH_TRUSTED_ORIGINS` | 是 | Better Auth |
 | `DATABASE_URL` | 是 | Postgres（联调栈库名 `megaui`；mega2 后端使用独立 `mega2` 库） |
+| `DATABASE_ADMIN_URL` | 否 | 仅供迁移任务连接同一集群的维护库 `postgres`。不用时请完全省略。 |
+| `MEGAUI_MIGRATE_LOCK_TIMEOUT_MS` | 否 | 迁移任务每次等待 PostgreSQL 会话锁的毫秒数，默认 `60000`，允许 `30000` 至 `2147483647` 的十进制整数。 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 否 | Google OAuth |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | GitHub OAuth |
 | `EMAIL_PROVIDER` | 是 | Better Auth 邮件：仅 `test` / `smtp` / `resend`；缺失、空白或未知值 fail-closed，无默认值 |
@@ -58,6 +60,16 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 `resolveAuthMode` 拒绝的组合）对该退场路由固定返回 HTTP 410；不会重启 mega2 邮件或从兼容邮箱推导通知地址。
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
+
+## 并发迁移
+
+多个初始化任务可能同时运行时，向每个任务单独注入迁移角色的 `DATABASE_URL`，执行 `pnpm --filter @megaui/database db:migrate:locked`。原有的 `db:migrate` 仍可用于串行迁移。两种入口不要同时运行。Web 运行角色应保持独立，不能将建库或迁移凭据传给 Web。
+
+目标库不存在时，任务先在 `postgres` 上按目标库名加锁、建库并验证迁移角色可以连接。提供 `DATABASE_ADMIN_URL` 时，即便目标库已存在也会先连接维护库，连接限时 10 秒。省略该变量时，只有目标库不存在才使用迁移凭据尝试建库。自动建库的角色须有 `CREATEDB` 权限。建库角色与迁移角色不同时，请由管理员事先建库并将迁移角色指定为库的所有者。
+
+使用含明确主机和库名的 PostgreSQL URL。库名最多 63 个 UTF-8 字节。若编码的保留字符（例如 `%2F` 或 `%23`）导致驱动与 URL 解析结果不一致，任务会在建库前拒绝该地址。使用 TLS 时推荐显式设置 `sslmode=verify-full`。
+
+迁移任务在目标库内另取会话锁，持锁期间使用同一连接执行 Drizzle。两处锁均在获取后立即恢复数据库默认的锁等待设置。`MEGAUI_MIGRATE_LOCK_TIMEOUT_MS` 只控制等锁时间。等待超时或迁移失败时进程以状态码 1 退出。请检查持锁任务和数据库权限后再重试。
 
 ## Kubernetes 生产镜像
 
