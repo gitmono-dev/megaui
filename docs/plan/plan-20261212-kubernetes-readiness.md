@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**R60 已落地，R63 双审通过，待签名，KUI-06 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-37 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 05:42:53 UTC` | KUI-37 本地验收 | Web 就绪路由的数据库查询与响应契约。 | KUI-37 | 实施证据、状态与索引 |
 | `2026-12-17 03:59:34 UTC` | KUI-06 本地验收 | Web `/api/livez`（保持 `instrumentation.ts` 零变动）与无库响应契约。 | KUI-06 | 实施证据、状态与索引 |
 | `2026-12-17 03:46:19 UTC` | KUI-20 本地验收 | `apps/collab-server` Direct Node PID 1 与信号生命周期。 | KUI-20 | 实施证据、状态与索引 |
 | `2026-12-17 03:41:17 UTC` | KUI-18 本地验收 | `apps/collab-server` Dockerfile 非 Root 配置与严格 HTTP 探针。 | KUI-18 | 实施证据、状态与索引 |
@@ -3181,7 +3182,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 修复 `/api/health`，GET 和 HEAD 每次 await Drizzle execute 执行只读 `SELECT 1`。保持公开访问，执行成功 200，拒绝 503。新增路由单测覆盖两个分支。就绪行为、路由回归与产品文档同卡交付，一次 revert 恢复。
 
@@ -3195,21 +3196,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] A01 `/api/health` GET 每次实际调用数据库执行 `SELECT 1`
-- [ ] A02 `/api/health` HEAD 每次实际调用数据库执行 `SELECT 1`
-- [ ] A03 GET 的 JSON 结构与既有契约一致
-- [ ] A04 GET 的失败响应不泄露底层错误详情
-- [ ] A05 GET 保持既有禁缓存响应头
-- [ ] A06 HEAD 保持既有禁缓存响应头
-- [ ] A07 HEAD 响应体为空
+- [x] A01 `/api/health` GET 每次实际调用数据库执行 `SELECT 1`
+- [x] A02 `/api/health` HEAD 每次实际调用数据库执行 `SELECT 1`
+- [x] A03 GET 的 JSON 结构与既有契约一致
+- [x] A04 GET 的失败响应不泄露底层错误详情
+- [x] A05 GET 保持既有禁缓存响应头
+- [x] A06 HEAD 保持既有禁缓存响应头
+- [x] A07 HEAD 响应体为空
 
 **Verification:**
 
-- [ ] V01 `CI=true pnpm vitest run apps/web/tests/unit/health-route.test.ts --reporter=verbose`
-- [ ] V02 在 V01 内独立核验 GET 查询成功返回 HTTP 200
-- [ ] V03 在 V01 内独立核验 GET 查询拒绝返回 HTTP 503
-- [ ] V04 在 V01 内独立核验 HEAD 查询成功返回 HTTP 200
-- [ ] V05 在 V01 内独立核验 HEAD 查询拒绝返回 HTTP 503
+- [x] V01 `CI=true pnpm vitest run apps/web/tests/unit/health-route.test.ts --reporter=verbose`
+- [x] V02 在 V01 内独立核验 GET 查询成功返回 HTTP 200
+- [x] V03 在 V01 内独立核验 GET 查询拒绝返回 HTTP 503
+- [x] V04 在 V01 内独立核验 HEAD 查询成功返回 HTTP 200
+- [x] V05 在 V01 内独立核验 HEAD 查询拒绝返回 HTTP 503
 
 **Dependencies:** `KUI-06`
 
@@ -12478,6 +12479,16 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-37（2026-12-17 05:42:53 UTC，`CARD_BASE=2dea6f6820c098046a56155ead32b5adb474cda8`）。已核对 KUI-06 父链、签名头与末尾 DCO，回填其 SHA。KUI-06 提交上的 Drizzle select 构造结果无 then，连接拒绝时 GET、HEAD 均误报 200。先加 V01 两项均失败，再改用 await execute。V01 通过两项，每个方法连续执行两次，PgDialect 核对四次均为无参 SELECT 1。V02 GET 成功 200，V03 GET 拒绝 503，V04 HEAD 成功 200，V05 HEAD 拒绝 503。GET 的响应字段、报错脱敏、HEAD 空体和双方禁缓存头均独立核验。真实拒连端口对照查询 ECONNREFUSED，修改后同一组 GET 和 HEAD 均为 503。按仓库脚本重建隔离的 megaui-next 后健康，在线匿名 GET、HEAD 就绪均为 200，禁缓存，存活均为 200，受保护接口仍为 401。双语 README 和配置指南区分存活与就绪，说明探针超时与连接释放的差别。未改 instrumentation、鉴权或池配置。独占 standalone 持续断库与停机演练由 KUI-32 承接。
+
+T-5 全量 CMD-05 成功退出，459 文件通过、4 文件按既有条件跳过，3980 项通过、6 项既有跳过，未计作通过。专属 PostgreSQL 容器已清理，复扫为空。CMD-01 类型检查 12/12，CMD-03 lint 13/13，CMD-02 构建 12/12。环境占位符、密钥、品牌、公有资源、247 条相对链接、735 包许可证（14 项具名例外）检查通过。
+
+初审 P2 已处理。按 GC-03 更新原路由头部差异说明。配置指南明确区分使用 readiness 的 HTTP 检查和联调 Compose megaui-next 的 TCP 7001 检查，后者在断库时仍可能 healthy。V01、真实拒连对照、静态门、脚本重建、HTTP 冒烟和全量复跑通过，测试及既有跳过数量均未变，复查临时容器已回收。保留既有连接池和超时行为，未覆盖网络黑洞。按 R63 约定交由 KUI-12 核对 Compose 表面。
+
+终审一项 P2 由 Codex 接受并逐分支定位。apps/web/tests/unit/health-route.test.ts 第 14 行 GET 的第 20–22 行首轮 200 为 V02，次轮 503 为 V03。第 15 行 HEAD 在同处首轮 200 为 V04，次轮 503 为 V05。第 18 行分别安排成功与拒绝，第 41–44 行逐次校验两次调用及 SQL。四项均通过，报告按两个方法各一个用例汇总。 本卡 SHA 由后续提交回填。
+
+R63 续接落地（2026-12-17 05:42:53 UTC 核验）。三文件签名提交 mega2 `c8adbd7423bf60ba8130f32f8a87ad087e615054`，megaui `284cd6312d65ece6cb5300a7d69ce0d22fe8b873`，单文件 plan-long 签名提交 `2dea6f6820c098046a56155ead32b5adb474cda8`。已对照 19 笔成员原始签名链与审批证据。两棵独立树各 247 条链接通过。两仓发布入口的签名和原始链校验均已实测。仓外收据 SHA-256 为 `fa1557faa563e8f3265705fd2f86840229760645ade25a39c4c601a6ac305d2e`。
+
 R63 双审（2026-12-17 04:42:36 UTC）。Codex 具名接受 Claude Code 的八项 P2。M63-01、02 在 KRD-38 的测试与 ER-05 中逐项核验 KRD-04 移交场景、额外占用拒绝与两表快照，核查无参数清理仅供显式重置。M63-03 按续接规则，重锚必须重新双审与完整回放。M63-04 和 U63-04 校正账本摘要的版本、并行计划原始时间。U63-01、03 在 KUI-32 隔离旧产物、通过 TURBO_FORCE 禁用缓存读取、移除测试专属 PG 后确认拒连。U63-02 在 KUI-12 表面③记录 health 断库改回 503 对 Compose 健康检查的影响。Codex 的两项 P2 同样由 Codex 具名接受。M63-01 的 VER4 在调用重置前已追加占用，锁表与重验另以源码和调用路径证明，不把该回归当作两会话同时写入。U63-01 按 KUI-28 生产脚本执行，JSON 内部只有小写摘要字段 handoff_bundle_sha256，DEP_KUI_05_BUNDLE_SHA256 为文件外传递的值。
 
 R62 评审处置（2026-12-17 04:33:47 UTC）。两份报告各有一项 P1，未放行。Codex M62-P1-01 修正 KRD-38 自动恢复接口，增加已有占用变更回归。Claude Code U62-P1-01 以本仓锁定的 Next 16.5.1 源码与现有 standalone 实测为准。独立子进程的 livez 200 后发送 SIGTERM，11 毫秒后主动退出 143，进程组为空。仅作计划前提核验，不计为 KUI-32 正式断库验收。M62-01、M62-02、M62-P2-01、U62-02 至 U62-04、U62-P2-01 修正 108 节点、37 卡、里程碑与依赖。U62-01 逐项核对健康与失败状态码。U62-P2-02 更正探针事实、代码目录及测试矩阵。
@@ -12648,7 +12659,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-18` | `in-progress` / `locally-accepted` | `b5738d47a56d2fcc1e4b2e69ad24975f25862fda` | PASS (exit=0): checks 24/24; cases 3/3; HTTP18_OK; TCP18_OK; REDIRECT18_OK; OFFLINE18_OK; MODULE_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:2ada80ffbd52d4c7adb4e39207a5a18c3b6ccf903d5944bb5596d4d464f5c1de | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-20` | `in-progress` / `locally-accepted` | `8176add6aa821e77a186ce9f814a010a49712d92` | PASS (exit=0): checks 12/12; cases 3/3; TERM20_OK; KILL20_OK; PID1_OK; UID_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5be56df8a91cd2f4138e874c03f5d217e4a9a106c02308d1ae06548450b31265 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-06` | `in-progress` / `locally-accepted` | `50044fe90b17638a758e099af3c691e5c3a85657` | PASS (exit=0): tests 3/3; tests 18/18; checks 4/4; HTTP_OK; RELOAD_OK; SAME_BYTES_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:8283bc11476e3be3a83db46081a3b0069076fda888110707692fd5c182242fec | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-37` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-37` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 2/2; checks 5/5; HTTP_OK; RELOAD_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cc14f4e7e34a205d5e4d1caab45828af6717d05679d86ef6c792cbdc740fb122 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-07` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-21` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

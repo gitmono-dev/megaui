@@ -100,7 +100,7 @@ pnpm --filter @megaui/web run dev               # http://127.0.0.1:3000
 pnpm --filter @megaui/collab-server run dev     # 默认端口 7002
 ```
 
-至少需要设置 `APP_BASE_URL`、`BETTER_AUTH_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_TRUSTED_ORIGINS`、`DATABASE_URL`、`EMAIL_PROVIDER` 和 `EMAIL_DEFAULT_FROM`。`env.example` 中的取值都是占位符（`replace-with-...`），必须替换；应用对缺失或未知的取值会拒绝启动（fail-closed）。要连接 mega2，请设置 `MEGA2_PUBLIC_BASE_URL` 以及[配置参考](docs/configuration.md)中的协作相关变量。`GET /api/health` 用于存活探测。
+至少需要设置 `APP_BASE_URL`、`BETTER_AUTH_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_TRUSTED_ORIGINS`、`DATABASE_URL`、`EMAIL_PROVIDER` 和 `EMAIL_DEFAULT_FROM`。`env.example` 中的取值都是占位符（`replace-with-...`），必须替换；应用对缺失或未知的取值会拒绝启动（fail-closed）。要连接 mega2，请设置 `MEGA2_PUBLIC_BASE_URL` 以及[配置参考](docs/configuration.md)中的协作相关变量。用 `/api/livez` 检查进程存活，用 `/api/health` 检查数据库就绪。两条路径均支持 GET 和 HEAD。
 
 ### Docker
 

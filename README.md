@@ -100,7 +100,7 @@ Optional: start the collaboration server, which powers documents and chat.
 pnpm --filter @megaui/collab-server run dev     # default port 7002
 ```
 
-At minimum set `APP_BASE_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS`, `DATABASE_URL`, `EMAIL_PROVIDER`, and `EMAIL_DEFAULT_FROM`. Sample values in `env.example` are placeholders (`replace-with-...`) and must be replaced; the app fails closed on missing or unknown values. To connect to mega2, set `MEGA2_PUBLIC_BASE_URL` and the collaboration variables described in the [configuration reference](docs/configuration.md). `GET /api/health` reports liveness.
+At minimum set `APP_BASE_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS`, `DATABASE_URL`, `EMAIL_PROVIDER`, and `EMAIL_DEFAULT_FROM`. Sample values in `env.example` are placeholders (`replace-with-...`) and must be replaced; the app fails closed on missing or unknown values. To connect to mega2, set `MEGA2_PUBLIC_BASE_URL` and the collaboration variables described in the [configuration reference](docs/configuration.md). Use `/api/livez` for liveness and `/api/health` for database readiness. Both support GET and HEAD.
 
 ### Docker
 

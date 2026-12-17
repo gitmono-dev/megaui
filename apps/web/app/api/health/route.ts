@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 // megaui:apps/next-app/app/api/health/route.ts@0ff3a9d
 //
 // Diff vs upstream (GC-03 / WA-01):
+// - Both methods await execute() to send SELECT 1. A bare select() only builds a query.
 // - Application name from `MEGAUI_APP_NAME` (no hardcoded `next-app`).
 // - Omits memory/system/pid dump; only DB check + sanitized timings
 //   (never echoes connection strings).
@@ -27,7 +28,7 @@ export async function GET() {
 
   try {
     const dbStart = Date.now();
-    await getDb().select({ value: sql`1` });
+    await getDb().execute(sql`SELECT 1`);
     dbResponseTime = Date.now() - dbStart;
   } catch {
     dbStatus = "unhealthy";
@@ -55,7 +56,7 @@ export async function GET() {
 
 export async function HEAD() {
   try {
-    await getDb().select({ value: sql`1` });
+    await getDb().execute(sql`SELECT 1`);
     return new Response(null, { status: 200, headers: noStoreHeaders });
   } catch {
     return new Response(null, { status: 503, headers: noStoreHeaders });
