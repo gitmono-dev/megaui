@@ -6,11 +6,13 @@
 import { act, createElement, StrictMode, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { megaQueryKeys } from "@megaui/ui/query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const boundary = vi.hoisted(() => ({
   user: null as Record<string, unknown> | null,
   prefsUsername: undefined as string | undefined,
+  users: [] as Array<{ id: string; displayName: string; isSelf: boolean; online: boolean }>,
 }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ lang: "en" }),
@@ -59,8 +61,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       return json({ count: 0 });
     case "/api/mega/cls":
     case "/api/mega/channels":
-    case "/api/mega/users":
       return json([]);
+    case "/api/mega/users":
+      return json(boundary.users);
     case "/api/mega/presence/heartbeat":
     case "/api/mega/presence/offline":
       return json({ ok: true });
@@ -75,6 +78,7 @@ let queryClient: QueryClient;
 
 beforeEach(() => {
   boundary.user = null;
+  boundary.users = [];
   boundary.prefsUsername = undefined;
   fetchSpy.mockClear();
   vi.stubGlobal("fetch", fetchSpy);
@@ -167,6 +171,17 @@ const feishuCases = [
 ] as const;
 
 describe("Feishu session: own name from the projection displayName", () => {
+  it("keeps the session name on the rail while the shared list reports the user offline", async () => {
+    boundary.user = feishuUser("Session Name");
+    boundary.users = [
+      { id: FEISHU_USER_ID, displayName: "Cached Name", isSelf: true, online: false },
+    ];
+    expect((await renderRail()).name).toBe("Session Name");
+    expect(queryClient.getQueryData(megaQueryKeys.users())).toMatchObject([
+      { id: FEISHU_USER_ID, displayName: "Cached Name", online: false },
+    ]);
+  });
+
   it.each(feishuCases)("rail name and initials ($label)", async ({ displayName, prefs, rail }) => {
     boundary.user = feishuUser(displayName);
     boundary.prefsUsername = prefs;

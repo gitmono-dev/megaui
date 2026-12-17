@@ -2,7 +2,7 @@ import type { WorkspaceUserPresence } from "@megaui/core";
 import { getDb } from "@megaui/database";
 import { listAllPublicProfiles, MegaUnauthorizedError } from "@megaui/engine";
 
-import { isUserOnline, markUserOffline, markUserOnline } from "@/lib/presence/store";
+import { isUsersOnlineMap, markUserOffline, markUserOnline } from "@/lib/presence/store";
 import { registerMegaRoute, type MegaDispatchContext } from "../dispatch";
 import { resolveActorUserId } from "../session";
 import { invalidRoute, only } from "./shared";
@@ -29,10 +29,12 @@ async function handleUsersGet(context: MegaDispatchContext): Promise<WorkspaceUs
   const actorUserId = await resolveActorUserId(headers);
   if (!actorUserId) throw new MegaUnauthorizedError("Authentication required");
 
-  const profiles = await listAllPublicProfiles(getDb());
+  const db = getDb();
+  const profiles = await listAllPublicProfiles(db);
+  const online = await isUsersOnlineMap(profiles.map(profile => profile.id), db);
   const mapped: WorkspaceUserPresence[] = profiles.map((profile) => ({
     ...profile,
-    online: isUserOnline(profile.id),
+    online: online.get(profile.id) ?? false,
     isSelf: profile.id === actorUserId,
   }));
   return sortWorkspaceUsersWithPresence(mapped);

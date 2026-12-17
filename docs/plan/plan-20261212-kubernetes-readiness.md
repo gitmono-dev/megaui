@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-09 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-27 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 12:44:21 UTC` | KUI-27 本地验收 | `handleUsersGet` 批量 `SELECT` 接入与 UI 在线状态单测同步。 | KUI-27 | 实施证据、状态与索引 |
 | `2026-12-17 12:28:40 UTC` | KUI-09 本地验收 | `apps/web/lib/presence/store.ts` 迁至 PG `user_presence` 与多账号隔离验证。 | KUI-09 | 实施证据、状态与索引 |
 | `2026-12-17 12:19:29 UTC` | KUI-08 本地验收 | Better Auth `1.7.30` PostgreSQL 共享限流与跨实例 `429` 验证。 | KUI-08 | 实施证据、状态与索引 |
 | `2026-12-17 10:45:46 UTC` | KUI-19 本地验收 | 角色范围与三张新表非 owner DML 授权实证。 | KUI-19 | 实施证据、状态与索引 |
@@ -3957,7 +3958,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-09` 拆出（`v0.10` 对齐 `U9-P1-1` 编译无缝切换）。** 更新 [`apps/web/lib/adapter/handlers/users.ts`](../../apps/web/lib/adapter/handlers/users.ts#L5-L53) 中的 `handleUsersGet` 改为 `await isUsersOnlineMap(profiles.map((p) => p.id), getDb())`（严格每次列表请求仅发 `1` 次批量 `SELECT`，遵守 `GC-10` 零 N+1），并同步 [`apps/web/tests/unit/presence-panel.test.tsx`](../../apps/web/tests/unit/presence-panel.test.tsx) 迁离旧同步内存 API 至新异步契约与相关用户显示单测（`workspace-self-display.test.tsx`、`doc-writer-self-name.test.tsx`）；旧同步 `markUserOnline`/`markUserOffline` 仍由 `handlePresencePost` 保持同步消费，直至下一卡 `KUI-33` 统一切换并清理。
 
@@ -3971,17 +3972,17 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] `handleUsersGet` 切换为调用 `isUsersOnlineMap` 执行单次批量 `SELECT`（零 N+1 查询）
-- [ ] [`apps/web/tests/unit/presence-panel.test.tsx`](../../apps/web/tests/unit/presence-panel.test.tsx) 同步异步契约后全部通过
-- [ ] [`apps/web/tests/unit/workspace-self-display.test.tsx`](../../apps/web/tests/unit/workspace-self-display.test.tsx) 在更新后全部通过
-- [ ] [`apps/web/tests/unit/doc-writer-self-name.test.tsx`](../../apps/web/tests/unit/doc-writer-self-name.test.tsx) 在更新后全部通过
+- [x] `handleUsersGet` 切换为调用 `isUsersOnlineMap` 执行单次批量 `SELECT`（零 N+1 查询）
+- [x] [`apps/web/tests/unit/presence-panel.test.tsx`](../../apps/web/tests/unit/presence-panel.test.tsx) 同步异步契约后全部通过
+- [x] [`apps/web/tests/unit/workspace-self-display.test.tsx`](../../apps/web/tests/unit/workspace-self-display.test.tsx) 在更新后全部通过
+- [x] [`apps/web/tests/unit/doc-writer-self-name.test.tsx`](../../apps/web/tests/unit/doc-writer-self-name.test.tsx) 在更新后全部通过
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/presence-panel.test.tsx --reporter=verbose`（确认命中 `.tsx` 并全部通过）
-- [ ] `pnpm vitest run apps/web/tests/unit/workspace-self-display.test.tsx --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/doc-writer-self-name.test.tsx --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/users-presence-query.test.ts --reporter=verbose` 调用真实 handleUsersGet 和真实批量 store，在 SQL 边界计数，对非空单人及多人样本断言 user_presence 查询恰为一次，排除每行单查。
+- [x] `pnpm vitest run apps/web/tests/unit/presence-panel.test.tsx --reporter=verbose`（确认命中 `.tsx` 并全部通过）
+- [x] `pnpm vitest run apps/web/tests/unit/workspace-self-display.test.tsx --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/doc-writer-self-name.test.tsx --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/users-presence-query.test.ts --reporter=verbose` 调用真实 handleUsersGet 和真实批量 store，在 SQL 边界计数，对非空单人及多人样本断言 user_presence 查询恰为一次，排除每行单查。
 
 **Dependencies:** `KUI-09`
 
@@ -12550,6 +12551,15 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-27（2026-12-17 12:44:21 UTC，`CARD_BASE=8d703eb71369a2d70e24aefb0d7b880a08ac821e`）。已核对 KUI-09 父链、签名头与末尾 DCO，回填其 SHA。复核 users.ts 原来逐行调用同步内存接口。现以同一数据库客户端获取公开资料与一次批量在线映射，保持原响应、本人优先、在线优先与姓名排序。KUI-33 前写侧仍使用原内存接口，只保留在本地不推送窗口。
+
+聚焦验证 3、18、13、2 项均通过。通过真实路由分发、真实公开资料查询与 PG 存储，在独立迁移数据库的 SQL 客户端边界计数。单人和 100 人均只查询 user_presence 一次且参数覆盖全部返回用户，校验本人优先与在线优先、自身标记、在线状态及响应不带邮箱或 last_seen_at 字段。用数据库语句时间构造 44999、45000、45001 ms 三种年龄执行同一条捕获的批量 SQL，前两者命中、后一种过期。再实际离线并重读。面板改用异步在线映射，只验证批量行到布尔映射的变化，过期和离线由上述真实 SQL 与 KUI-09 覆盖。工作区与文档协作显示名额外核对不受缓存列表中不同名称影响。无共享测试基建、公开面和迁移变更，ER-13 的 T-1 至 T-6 均未触发。
+类型检查、lint、构建和六项静态脚本均通过，保留既有 UI 1 项及 Web 7 项 lint 告警。重建 megaui-next 后 GET 和 HEAD /api/livez、GET /api/health 均 200，匿名访问子路径为 401。
+
+首轮 ER-05 通过，P2=2，报告 SHA-256 e783675dab043227a62b57261bc0b17c9ca01e8957601786a7662bb7bb8766c3。已更正面板用例名称和验证范围，工作区测试通过实际刷新返回离线列表并在渲染后核对缓存仍为不同的离线名称。生产文件未再修改。
+补测时发现单设 staleTime 无法避免心跳刷新带来的空列表，已由 BFF 夹具返回本人离线且显示名不同的列表，渲染结束断言缓存内容。重跑 36 项、类型、lint、构建与静态门均通过。单人与 100 人的原始查询分别另做 30 次 SQL 客户端计时，p95 为 0.387 与 0.448 ms，计时在单请求查询条数断言之后，独立于路由取资料开销。
+Codex 具名接受复审 P2。动态断言检查 last_seen_at，未穷举驼峰拼写。另核对 listOnlineUserIds 只投影并返回 ID，handler 对公开资料仅加 online 和 isSelf，未混入时间字段。 本卡 SHA 由后续提交回填。
+
 KUI-09（2026-12-17 12:28:40 UTC，`CARD_BASE=d52f77ecd787a620e4047578a13b2491697a4eb6`）。已核对 KUI-08 父链、签名头与末尾 DCO，回填其 SHA。复核 0040 的主键、用户外键级联、last_seen_at 索引以及 users.ts 的旧调用。新增四个独立异步导出，原五个同步导出的代码保持不变，读写侧分别留给 KUI-27 和 KUI-33。心跳以数据库语句时间做单条 INSERT SELECT FOR KEY SHARE ON CONFLICT，用户已删除时无源行，避免查后删除竞态和迟到心跳覆盖较新值。查询只带一组去重后的 ID 数组和 45000 毫秒阈值。没有修改包公共导出、路由、共享测试设施或迁移。
 
 独立 Docker PG 迁移后使用两套连接池和 DML-only 非 owner 角色，5 项契约通过。双 provider 并发心跳只有一行，解绑单账号保留，删除用户级联，46 秒过期、重发恢复、主动离线立即对端可见。还验证空白、未知用户、外部账号 ID、真实删除持锁期间启动心跳再提交，以及非外键错误向上传播。万行过期样本中实测批量查询 1 次，EXPLAIN ANALYZE BUFFERS 命中索引，30 轮 p95 为 0.999 ms。原同步面板 3 项通过，导出检查覆盖 4 个异步和 5 个过渡同步接口。卡片 Full-suite trigger 为 none，ER-13 的 T-1 至 T-6 均未触发，按指定聚焦验收。
@@ -12814,8 +12824,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-24` | `in-progress` / `locally-accepted` | `79dc4339d7b7623c07748ac6f0195f06e0183fb2` | PASS (exit=0): tests 38/38; tests 8/8; tests 11/11; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:a29c98fd4a4d85a8577bc3b9a74fca721f84908aab5017025438cdb7043196c9 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-19` | `in-progress` / `locally-accepted` | `19c317eb9774114fda9281011f3479b6acd0622e` | PASS (exit=0): tests 39/39; tests 77/77; checks 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:c8b27f39a03bc36d5c0bbd1e8437145a296c292d7e71625c7f807b128cad0c8a | PASS (exit=0): docs/configuration.md; docs/implementation/feishu-login.md | 继承 `../mega2` `KRD-17` |
 | `KUI-08` | `in-progress` / `locally-accepted` | `d52f77ecd787a620e4047578a13b2491697a4eb6` | PASS (exit=0): tests 9/9; tests 7/7; tests 17/17; tests 45/45; tests 15/15; tests 5/5; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5f8507c9b6dbbe9a39d3722b8215df2d1a9995ff10aff5c0d5ac5774f25d7383 | PASS (exit=0): packages/auth/README.md; docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-09` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 5/5; tests 3/3; checks 2/2; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:29437d8ac59cd1196102ba265b2319cd2fc4559c0095732044f7a281b03367a2 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-27` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-09` | `in-progress` / `locally-accepted` | `8d703eb71369a2d70e24aefb0d7b880a08ac821e` | PASS (exit=0): tests 5/5; tests 3/3; checks 2/2; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:29437d8ac59cd1196102ba265b2319cd2fc4559c0095732044f7a281b03367a2 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-27` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-33` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-10` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-11` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |

@@ -7,6 +7,7 @@
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { megaQueryKeys } from "@megaui/ui/query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc } from "@megaui/core";
@@ -167,6 +168,15 @@ function previousUsername(user: { name?: string } | null, prefs: string | undefi
 }
 
 describe("Feishu session: presence username from the projection displayName", () => {
+  it("does not use the online list as the collab display name", async () => {
+    boundary.setUser(feishuUser("Session Name"));
+    queryClient.setQueryData(megaQueryKeys.users(), [
+      { id: FEISHU_USER_ID, displayName: "Cached Name", isSelf: true, online: true },
+    ]);
+    await renderWriter();
+    expect(lastCollab().username).toBe("Session Name");
+  });
+
   it.each([
     { label: "plain name", displayName: "Synthetic Person" },
     { label: "surrounding whitespace", displayName: "  Synthetic Person  " },

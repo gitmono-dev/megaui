@@ -21,28 +21,24 @@ vi.mock("@/hooks/use-translation", async () => {
 
 import { OnlineUsersPanel } from "@/app/[lang]/workspace/components/online-users-panel";
 import { sortWorkspaceUsersWithPresence } from "@/lib/adapter/handlers/users";
-import {
-  isUserOnline,
-  markUserOffline,
-  markUserOnline,
-  PRESENCE_TTL_MS,
-  resetPresenceStoreForTest,
-} from "@/lib/presence/store";
+import { isUsersOnlineMap, PRESENCE_TTL_MS } from "@/lib/presence/store";
 
 describe("presence store & sorting", () => {
-  beforeEach(() => {
-    resetPresenceStoreForTest();
-  });
-
-  it("tracks online/offline state with TTL expiration", () => {
-    markUserOnline("u_1", 1_000);
-    expect(isUserOnline("u_1", 1_000 + PRESENCE_TTL_MS - 1)).toBe(true);
-    expect(isUserOnline("u_1", 1_000 + PRESENCE_TTL_MS + 1)).toBe(false);
-
-    markUserOnline("u_2", 2_000);
-    expect(isUserOnline("u_2", 2_500)).toBe(true);
-    markUserOffline("u_2");
-    expect(isUserOnline("u_2", 2_500)).toBe(false);
+  it("maps each batch result to a fresh set of online flags", async () => {
+    // The SQL boundary test exercises the exact TTL against a fixed statement timestamp.
+    const where = vi.fn()
+      .mockResolvedValueOnce([{ userId: "u_1" }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ userId: "u_2" }])
+      .mockResolvedValueOnce([]);
+    const db = { select: () => ({ from: () => ({ where }) }) } as unknown as import("@megaui/database").Database;
+    const online = async (id: string) => (await isUsersOnlineMap([id], db)).get(id);
+    expect(PRESENCE_TTL_MS).toBe(45_000);
+    expect(await online("u_1")).toBe(true);
+    expect(await online("u_1")).toBe(false);
+    expect(await online("u_2")).toBe(true);
+    expect(await online("u_2")).toBe(false);
+    expect(where).toHaveBeenCalledTimes(4);
   });
 
   it("sorts self first, then online users green, then offline users alphabetically", () => {
