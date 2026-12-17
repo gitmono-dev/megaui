@@ -14,7 +14,7 @@ import {
   setInternalEmailIdempotencyStoreForTests, setInternalEmailSenderForTests, type ProductEmailSendArgs,
 } from "@/lib/internal/notifications-email";
 import {
-  deliveryIdFor, fingerprintInternalEmailBody, PostgresIdempotencyStore,
+  deliveryIdFor, fingerprintInternalEmailBody, PostgresIdempotencyStore, reconciliationQuery, startEmailReconciliation,
 } from "@/lib/internal/idempotency-store";
 
 const key = "fixture-1";
@@ -736,5 +736,131 @@ describe("Postgres internal email coordination", () => {
     await assertError(await post(false, await stamp(-72 * 60 - 1)), 422, "retry_horizon_expired");
     expect(send).not.toHaveBeenCalled();
     expect(await read()).toMatchObject({ state: "failed", submitted: null });
+  });
+
+  async function seedPage(count: number, prefix = "m") {
+    await admin.pool.query(
+      `INSERT INTO internal_email_idempotency
+         (idempotency_key, state, request_fingerprint, provider, attempt_count, first_submitted_at)
+       SELECT $1::text || lpad(i::text, 6, '0'), 'succeeded', 'fp', 'resend', 1, now() - interval '24 hours'
+       FROM generate_series(1, $2::int) AS i`, [prefix, count],
+    );
+  }
+
+  it("uses bounded primary-key scans before eligibility, even past 10,000 unrelated keys", async () => {
+    await seedPage(10_000);
+    await admin.pool.query("ANALYZE internal_email_idempotency");
+    const initial = (await first.pool.query(reconciliationQuery())).rows[0];
+    expect(initial).toMatchObject({ high: "m010000", last: "m000128", scanned: 128, blocked: 0, done: false });
+    for (const cursor of [undefined, "m009850"]) {
+      const query = reconciliationQuery(cursor ? { cursor, high: initial.high, started: initial.started } : undefined);
+      const explain = await first.pool.query("EXPLAIN (ANALYZE, FORMAT JSON) " + query.text, query.values);
+      const plan = JSON.stringify(explain.rows);
+      expect(plan).toContain("internal_email_idempotency_pkey");
+      expect(plan).not.toContain("Seq Scan");
+      expect(plan).not.toContain("Rows Removed by Filter\":9850");
+      expect(plan).toContain(cursor ? "m009850" : "Backward");
+      expect(query.text).not.toMatch(/\bOFFSET\b/i);
+    }
+    const page = (await first.pool.query(reconciliationQuery({
+      high: initial.high, started: initial.started, cursor: "m009850",
+    }))).rows[0];
+    expect(page).toMatchObject({ last: "m009978", started: initial.started, scanned: 128, blocked: 0 });
+  });
+
+  it("finishes each round despite high inserts, covers low inserts and newly expired keys, and restarts", async () => {
+    await seedPage(256);
+    await admin.pool.query(`UPDATE internal_email_idempotency SET state='failed',
+      first_submitted_at=now()-interval '22 hours' WHERE idempotency_key='m000001'`);
+    await admin.pool.query("UPDATE internal_email_idempotency SET state='failed' WHERE idempotency_key='m000256'");
+    const scan = vi.fn(async (round?: Parameters<typeof reconciliationQuery>[0]) =>
+      (await first.pool.query(reconciliationQuery(round))).rows[0]);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const timeout = vi.spyOn(globalThis, "setTimeout");
+    const rotation = startEmailReconciliation(scan);
+    try {
+      async function page(n: number) {
+        await vi.waitFor(() => expect(info).toHaveBeenCalledTimes(n));
+        const row = await scan.mock.results[n - 1]!.value;
+        expect(row.scanned).toBeLessThanOrEqual(128);
+        return row;
+      }
+      async function advance(n: number) {
+        await seedPage(129, "z" + n);
+        const index = timeout.mock.calls.map(call => call[1]).lastIndexOf(60_000);
+        const handle = timeout.mock.results[index]!.value as NodeJS.Timeout;
+        expect(handle.hasRef()).toBe(false);
+        clearTimeout(handle);
+        const fire = timeout.mock.calls[index]![0] as () => void;
+        fire();
+        return page(n);
+      }
+      const start = await page(1);
+      expect(start).toMatchObject({ high: "m000256", last: "m000128", done: false, blocked: 0 });
+      await seedPage(1, "a");
+      await admin.pool.query(`UPDATE internal_email_idempotency SET state='failed',
+        first_submitted_at=now()-interval '23 hours' WHERE idempotency_key IN ('a000001','m000001')`);
+      expect(await advance(2)).toMatchObject({ started: start.started, high: start.high, done: true, blocked: 1 });
+      expect(await advance(3)).toMatchObject({ high: "z3000129", last: "m000127", blocked: 2 });
+      for (let n = 4; n <= 7; n++) {
+        expect(await advance(n)).toMatchObject({ high: "z3000129", done: n === 7 });
+      }
+      expect(info.mock.calls.map(call => call[1].pages)).toEqual([1, 2, 1, 2, 3, 4, 5]);
+      expect((await admin.pool.query("SELECT count(*)::int AS n FROM internal_email_idempotency WHERE state='blocked_reconciliation'")).rows[0].n).toBe(3);
+    } finally {
+      await rotation.close();
+      timeout.mockRestore();
+    }
+    await seedPage(1, "b");
+    await admin.pool.query("UPDATE internal_email_idempotency SET state='failed' WHERE idempotency_key='b000001'");
+    const restarted = startEmailReconciliation(scan);
+    await restarted.close();
+    expect(scan).toHaveBeenLastCalledWith(undefined);
+    expect(info.mock.calls.at(-1)?.[1]).toMatchObject({ pages: 1, blocked: 1 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("ends on an empty page after the highest key disappears", async () => {
+    await seedPage(129);
+    const page = (await first.pool.query(reconciliationQuery())).rows[0];
+    await admin.pool.query("DELETE FROM internal_email_idempotency WHERE idempotency_key=$1", [page.high]);
+    const end = (await second.pool.query(reconciliationQuery({
+      high: page.high, started: page.started, cursor: page.last,
+    }))).rows[0];
+    expect(end).toMatchObject({ scanned: 0, last: null, blocked: 0, done: true });
+  });
+
+  it("two replicas recheck success after waiting on a writer and only block eligible leases once", async () => {
+    await seedPage(6);
+    await admin.pool.query(`UPDATE internal_email_idempotency SET state='in_progress',
+      lease_expires_at=now()-interval '1 minute', owner_id='worker'`);
+    await admin.pool.query("UPDATE internal_email_idempotency SET provider='smtp' WHERE idempotency_key IN ('m000002','m000003')");
+    await admin.pool.query("UPDATE internal_email_idempotency SET state='failed' WHERE idempotency_key='m000003'");
+    await admin.pool.query("UPDATE internal_email_idempotency SET first_submitted_at=NULL WHERE idempotency_key='m000004'");
+    await admin.pool.query("UPDATE internal_email_idempotency SET lease_expires_at=now()+interval '1 hour' WHERE idempotency_key='m000005'");
+    const writer = await admin.pool.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("UPDATE internal_email_idempotency SET state='succeeded' WHERE idempotency_key='m000001'");
+      const scans = Promise.all([first, second].map(db => db.pool.query(reconciliationQuery())));
+      try {
+        await vi.waitFor(async () => {
+          const waiting = await admin.pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE usename='mail_runtime' AND wait_event_type='Lock'`);
+          expect(waiting.rows[0].n).toBe(2);
+        }, { timeout: 5_000 });
+      } finally {
+        await writer.query("COMMIT");
+      }
+      const results = await scans;
+      expect(results[0]!.rows[0].blocked + results[1]!.rows[0].blocked).toBe(2);
+      const rows = await admin.pool.query("SELECT state FROM internal_email_idempotency ORDER BY idempotency_key");
+      expect(rows.rows.map(row => row.state)).toEqual([
+        "succeeded", "blocked_reconciliation", "failed", "in_progress", "in_progress", "blocked_reconciliation",
+      ]);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      writer.release();
+    }
   });
 });

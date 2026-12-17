@@ -11,6 +11,8 @@
 // FSL-150: in Feishu mode it then waits for the first run of the Feishu login code cleanup. It
 // never installs a signal handler: shutdown keeps Next's default behaviour, and the cleanup timer
 // is unref()ed so it never keeps the process alive.
+// KUI-36: legacy Node servers with a database start background reconciliation
+// after bootstrap, never during builds. Registration awaits no page and adds no signal handlers.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { assertWebAuthMode, isFeishuWebMode, startFeishuWebRuntime } = await import("./lib/auth");
@@ -32,6 +34,9 @@ export async function register() {
     }
     if (feishuMode) {
       await startFeishuWebRuntime();
+    } else if (process.env.DATABASE_URL && process.env.NEXT_PHASE !== "phase-production-build") {
+      const { startEmailReconciliation } = await import("./lib/internal/idempotency-store");
+      startEmailReconciliation();
     }
   }
 }

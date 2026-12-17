@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-35 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-36 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 19:22:15 UTC` | KUI-36 本地验收 | 邮件超窗对账的有界轮转。 | KUI-36 | 实施证据、状态与索引 |
 | `2026-12-17 17:40:57 UTC` | KUI-35 本地验收 | Resend `>= 23h` 阻断、`blocked` 零调用、SMTP 对账与 `OP-01` 文档交付。 | KUI-35 | 实施证据、状态与索引 |
 | `2026-12-17 16:15:01 UTC` | KUI-17 本地验收 | Provider 幂等头、`first_submitted_at` 不可变写入与旧 Owner 隔离。 | KUI-17 | 实施证据、状态与索引 |
 | `2026-12-17 15:37:22 UTC` | KUI-23 本地验收 | `X-First-Attempt-At` 校验与有界 TTL 清理策略。 | KUI-23 | 实施证据、状态与索引 |
@@ -4451,7 +4452,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 继承 KUI-35 的同键阻断条件与原子更新。在 `apps/web/instrumentation.ts` 的 Node.js register() 既有角色检查与 bootstrap 之后，仅在 legacy 且有 DATABASE_URL 的服务运行时动态导入 PG 对账函数，启动时主动执行第一页，独立于任何邮件请求，不加载 provider 配置或发送器；构建、Edge 和 retired 模式不得启动。使用进程全局幂等单例，数据库暂不可用时脱敏报告后限频重试，禁止挂起 Web 启动或安装信号处理器。启动单飞定时器，间隔至少 60s，unref，关闭时取消。每次只处理一页。每轮开始用主键索引倒序 LIMIT 1 锁定本轮最高键 H 与数据库时间 T，保存内存游标。物化页按主键升序查询 `cursor < idempotency_key AND idempotency_key <= H LIMIT 128`，首批无下界。再对页内记录按 DB 当前时间与所有原条件复核，禁止 OFFSET，不能先筛符合条件记录再取页。处理成功才推进到本页最后一键，取满到 H 或不足一页就结束本轮，下一次重新取上界，从最小键开始。若 H 已删除，空页同样结束。新写入高键不能拉长本轮。小键和经过后才到期的记录下一轮覆盖。重启从最小键重新扫描，条件更新保证可重入，不用新表。超时或错误保留游标，下一分钟重试。每页单一有界语句，只复用阻断条件，无发送操作。
 在定时器正常调度、每页预算 1s、无失败且每轮范围内可访问键累计不超过 N（含插入）时，一轮最多 B=ceil(N/128)+1 次触发，经过后才到期最迟在随后完整一轮结束前处理，即不超过 2B×61s，另计每次失败、调度延迟与重启开销。记录本轮起始 T、耗时和页数，禁止记录键。对无限范围内新增、持续锁竞争或反复重启不承诺固定延迟。
@@ -4466,22 +4467,22 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] 无同键后续访问也将达到阈值的失败行转入永久阻断
-- [ ] 每次物化候选不超过 128 行
-- [ ] 每实例每分钟至多扫描一页
-- [ ] 持续新增更高键时仍在声明的时限内处理游标后方已越过的旧记录
-- [ ] 扫描重启后重新覆盖低键
-- [ ] 并发成功行不被覆盖
-- [ ] 失败时保留进度
-- [ ] 关闭 store 后不再调度
+- [x] 无同键后续访问也将达到阈值的失败行转入永久阻断
+- [x] 每次物化候选不超过 128 行
+- [x] 每实例每分钟至多扫描一页
+- [x] 持续新增更高键时仍在声明的时限内处理游标后方已越过的旧记录
+- [x] 扫描重启后重新覆盖低键
+- [x] 并发成功行不被覆盖
+- [x] 失败时保留进度
+- [x] 关闭 store 后不再调度
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（真实 PG 万条无关行，EXPLAIN ANALYZE，连续追加超过单页的高键、删除 H、低键追加、已越过行跨 23h、无后续请求、重启和双实例竞争，按可控时钟验证页数与推进时限以及供应商零调用）
-- [ ] `CI=true pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（单飞、失败、冷却和关闭）
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/email-reconciliation-startup.spec.ts --reporter=verbose`（实启生产 Node 服务两次，不触发邮件请求，验证已有超窗记录转终态、重复 register 去重、缺少 provider 也不阻断启动）
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/feishu-login-shutdown.spec.ts --reporter=verbose`
-- [ ] `CI=true pnpm vitest run apps/web/tests/unit/feishu-login-wiring.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（真实 PG 万条无关行，EXPLAIN ANALYZE，连续追加超过单页的高键、删除 H、低键追加、已越过行跨 23h、无后续请求、重启和双实例竞争，按可控时钟验证页数与推进时限以及供应商零调用）
+- [x] `CI=true pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（单飞、失败、冷却和关闭）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/email-reconciliation-startup.spec.ts --reporter=verbose`（实启生产 Node 服务两次，不触发邮件请求，验证已有超窗记录转终态、重复 register 去重、缺少 provider 也不阻断启动）
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/feishu-login-shutdown.spec.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/unit/feishu-login-wiring.test.ts --reporter=verbose`
 
 全量 `CMD-05` 仍按继承门独立必跑。
 
@@ -12557,6 +12558,14 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-36（2026-12-17 19:22:15 UTC，`CARD_BASE=82a230783d308fbaaf7537f3a271929bfca6d40a`）。已核对 KUI-35 父链、签名头与末尾 DCO，回填其 SHA。Node register 先完成现有认证模式校验、角色检查和管理员初始化。仅配置 DATABASE_URL 的 legacy Node 服务动态启动单个进程级轮转。无请求主动启动第一页，不等待扫描，不安装信号处理器，不依赖发送器或供应商设置。使用独立单连接，连接与查询共用一秒，连接后按单调时钟剩余时间限制驱动查询，服务端语句另限一秒，每页销毁连接并关闭池。完成后 unref 计时 60 秒，关闭取消调度并等待在途页，失败仅脱敏告警、保留游标。按轮记录数据库起始时间、累计页数和耗时，文档同步推进时限及不保证固定时限的情形。
+单条 SQL 以主键逆序 LIMIT 1 和数据库时间固定本轮上界及起点，再正序物化至多 128 条，不按状态预筛。仅对本页按指纹、状态、持有者、供应商、首次提交、当前租约和时间条件复核。首轮万行 EXPLAIN ANALYZE 显示取页命中索引，但 UPDATE 端仍顺扫并过滤 10000 行。增加物化页主键数组约束后，首尾两页都使用主键索引且无顺扫。真实 DML 角色 PG 合约 55/55，含每页追加 129 个高键、低键插入、越过后跨 23 小时、H 删除、双实例等待成功写入和无发送。通知单测 40/40 验证单飞、冷却、失败后原游标与关闭。
+生产 standalone 初版单独给连接 250 毫秒、语句 750 毫秒，第二次启动有一次 45 秒内 SMTP 行未转终态。增加仅记录是否扫描或不可用的诊断，保持原阈值和断言。随后三轮两轮通过，第三轮确认扫描记录数据库不可用，未输出原异常，无法确定连接或查询哪一步超时。按 ER-10 限制暂态验证在五次、30 分钟内，改为冷连接和查询共用一秒，复跑全部验证。每次均启动两次真实生产进程，使用隔离 PostgreSQL 且不提供供应商配置，检查首个探针之前的状态转换与重复注册单例。
+调整后生产启动合约连续三次 1/1，无需重试即观察到两类超窗状态转换，飞书退出 2/2、接线 15/15。ER-13 命中 T-5，隔离 PG16 完整 CMD-05 耗时 1680.05 秒，468 文件、4133 项通过，零失败。4 文件 6 条既有条件跳过（手动登录、在线飞书及引擎），无新增。类型 12/12、lint 13/13、构建 12/12、仓库检查及 249 条链接通过。lint 保留 UI 1、Web 7 条既有警告。私有 megaui-next 由指定脚本重建健康，存活 GET 和 HEAD 及健康探针均 200，私有路径 401。
+ER-05 首轮 PASS（P0=0、P1=0、P2=3，SHA-256 c19021351537521763615bec538e20599ab015f4f0190fcfb6a7015a8c84b94f）。逐项处理。新增仅关闭已有任务的 stopEmailReconciliation，启动合约 finally 也清理。数据库地址绑定到启动实例，环境中切库时原计时器在下一次触发即取消，不连接新地址，换库与重复关闭有单测。现有飞书接线测试在写集外，保留其独立文件进程、独立库和销毁行为，不向该文件添加清理代码。instrumentation 文件头补充启动边界。配置手册明确长发送超租约时即使实际已投递也可能收到 409，须人工核对，保留不自动重发和原租约规则。
+处理后重复 5 项定向门分别为 55/55、41/41、1/1、2/2、15/15。复跑全量 CMD-05 1800.80 秒，468 文件 4134 项通过，零失败，仍为同 4 文件 6 条既有条件跳过。重复类型、lint、构建、静态脚本、文档链接、私有重建和探针均通过。
+复审非阻断意见。两份写集外用例 signin-entry 与 feishu-login-wiring 的 legacy 注册仍会运行首页且未显式停止单例。前者仅替换共享池，独立连接会用合成测试地址访问本机 5432，后者用专库。文件隔离、单页断开、unref 和切库停止不能消除首页行为，登记后续测试隔离项。另用一次性 PG16 与独立 DML 角色持行锁走真实调度和生产查询，无注入，1004 ms 脱敏超时且行未变、角色连接清零，解锁后距启动 61341 ms 已阻断且连接清零。保留启动合约首轮 45 秒内成功的强约束及诊断，未放宽为等待下一分钟重试。 本卡 SHA 由后续提交回填。
+
 KUI-35（2026-12-17 17:40:57 UTC，`CARD_BASE=1da3dc8493cd478e3de48d312556dbec7fcc4260`）。已核对 KUI-17 父链、签名头与末尾 DCO，回填其 SHA。KUI-17 已固定首次提交时刻，但缺少临界时刻复核、SMTP 结果不明的分类和恢复规程。现读取过期记录后按原状态、持有者、指纹、供应商和首投时间做条件更新，阻断时清空到期时间。发送前锁行后以数据库时钟复核租约、供应商、指纹、首投和调用方重试窗口。冲突重读，禁止自动重发。SMTP 仅在单收件人明确拒绝且写回成功时可重试，未知时输出无收件人、正文、键与凭据的人工核对提示。配置文档同步 409 和运维规程，plan-long 记录 OP-01 切片进度，无请求后台轮转由 KUI-36 承接。12 月 17 日查验 Resend 官方幂等键文档，24 小时窗口、最长 256 字符，注意同键载荷发生变化时的限制。
 隔离 PG16 上以非表主 DML 角色执行邮件合约 51/51。真实 sender 连接可控 client，分别对已受理超时 failed、进程中断后过期 in_progress 在同一事务以固定数据库时钟验证 23 小时前 1 ms、正好及后 1 ms 调用增量 1、0、0。另有两连接竞争、接管后跨窗、成功行优先、换供应商、TTL、首次尝试头、阻断 409 与原持有者用例。直接回放配置文档离线 SQL，三轮命中 128、1、0，保留未确认行及负控。聚合合约 32/32，SMTP 8/8（真实 Nodemailer 访问本机拒连端口及 DATA 后断连服务），通知单测 38/38，未对外发信。类型检查 12/12、lint 13/13、build 12/12、仓库静态脚本及 249 条链接通过。按项目脚本私有重建 megaui-next，GET 和 HEAD 存活及健康 200，受保护路径 401。
 ER-13 命中 T-5，lint 仍为 UI 1 条、Web 7 条既有警告。首轮隔离库全量 CMD-05 467 文件 4125 项通过，零失败，原有手动登录、在线飞书与引擎 4 文件 6 条条件跳过保持不变。
@@ -12880,8 +12889,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-11` | `in-progress` / `locally-accepted` | `6f5c40428f71cc601cd020984a4593d7b4f76bec` | PASS (exit=0): tests 8/8; tests 31/31; tests 5/5; tests 18/18; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=4): sha256:08de26505974c82a90706d1e761fb47e1c78d1be54f0e5b41e5c38f23b8d47cc | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-23` | `in-progress` / `locally-accepted` | `5a2def8850c7a8878a72627e9304b90330b5fa72` | PASS (exit=0): tests 25/25; tests 31/31; tests 6/6; tests 23/23; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:814af1ebd5c57b13e208b85a362ca16e58879303379283076f27b1fce4c68e39 | PASS (exit=0): env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-17` | `in-progress` / `locally-accepted` | `1da3dc8493cd478e3de48d312556dbec7fcc4260` | PASS (exit=0): tests 6/6; tests 10/10; tests 7/7; tests 27/27; tests 27/27; tests 31/31; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:026dadca3ef858faa9f0983a03d98c6367aa71fd3269e9b9ada91f5d67c57f83 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-35` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 51/51; tests 32/32; tests 8/8; tests 38/38; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:d87c88d12f204e25f2c1e2e8803e63d7982051e2457b9f8932a4e8119ffb3796 | PASS (exit=0): docs/configuration.md; docs/plan/plan-long.md | 继承 `../mega2` `KRD-17` |
-| `KUI-36` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-35` | `in-progress` / `locally-accepted` | `82a230783d308fbaaf7537f3a271929bfca6d40a` | PASS (exit=0): tests 51/51; tests 32/32; tests 8/8; tests 38/38; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:d87c88d12f204e25f2c1e2e8803e63d7982051e2457b9f8932a4e8119ffb3796 | PASS (exit=0): docs/configuration.md; docs/plan/plan-long.md | 继承 `../mega2` `KRD-17` |
+| `KUI-36` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 55/55; tests 41/41; tests 1/1; tests 2/2; tests 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=3): sha256:40a5268716353d6a69c597e91fcef25366486d0c186a92166921a76b60ce32e9 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-28` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-13` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |

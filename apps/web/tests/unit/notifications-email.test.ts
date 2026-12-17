@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { startEmailReconciliation, stopEmailReconciliation } from "@/lib/internal/idempotency-store";
 import * as mail from "@megaui/email";
 import { POST } from "@/app/api/internal/notifications/email/route";
 import { resolveAuthMailRuntime } from "@/lib/email-runtime";
@@ -331,5 +332,87 @@ describe("internal email runtime", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(console.warn).toHaveBeenCalledWith("internal email: reconciliation required", expect.any(Object));
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("private");
+  });
+});
+
+describe("email reconciliation schedule", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("runs once at startup, serializes pages, and retries the exact cursor after a full cooldown", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const page = { high: "private-high", last: "private-low", started: "2026-12-16T01:20:00.000001Z", scanned: 128, blocked: 0, done: false };
+    let release!: (value: typeof page) => void;
+    const first = new Promise<typeof page>(resolve => { release = resolve; });
+    const scan = vi.fn().mockReturnValueOnce(first)
+      .mockRejectedValueOnce(new Error("private connection error"))
+      .mockResolvedValue({ ...page, done: true });
+    const rotation = startEmailReconciliation(scan);
+    try {
+      expect(startEmailReconciliation(scan)).toBe(rotation);
+      expect(scan.mock.calls).toEqual([[undefined]]);
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(scan).toHaveBeenCalledTimes(1);
+      release(page);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(scan).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const round = { high: page.high, started: page.started, cursor: page.last };
+      expect(scan).toHaveBeenLastCalledWith(round);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(scan).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(scan.mock.calls).toEqual([[undefined], [round], [round]]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(scan).toHaveBeenLastCalledWith(undefined);
+      expect(info.mock.calls.map(call => call[1].pages)).toEqual([1, 2, 1]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify([info.mock.calls, warn.mock.calls])).not.toContain("private");
+    } finally {
+      release(page);
+      await rotation.close();
+    }
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(scan).toHaveBeenCalledTimes(4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops on a database switch and closing an absent singleton never starts a page", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DATABASE_URL", "postgresql://first.invalid/isolated");
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const scan = vi.fn().mockResolvedValue({ done: true, blocked: 0, started: "now" });
+    try {
+      await stopEmailReconciliation();
+      expect(vi.getTimerCount()).toBe(0);
+      const initial = startEmailReconciliation(scan);
+      await vi.advanceTimersByTimeAsync(1);
+      vi.stubEnv("DATABASE_URL", "postgresql://second.invalid/isolated");
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(startEmailReconciliation(scan)).not.toBe(initial);
+      await stopEmailReconciliation();
+      await stopEmailReconciliation();
+      expect(scan).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      await stopEmailReconciliation();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not reschedule when closed with a page outstanding", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const scan = vi.fn(async () => { throw new Error("unavailable"); });
+    await startEmailReconciliation(scan).close();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(scan).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

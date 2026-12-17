@@ -2,6 +2,7 @@
 //
 // Diff vs upstream (GC-03 / KUI-11, KUI-23):
 // - Bound expiry and cleanup using PostgreSQL time and the configured retry window.
+// - KUI-36 scans a bounded primary-key range without loading a sender.
 // - KUI-35 rechecks the retry window after acquiring the dispatch lock.
 // - KUI-17 fences dispatch and preserves the first submission across owners.
 // - PostgreSQL leases and fenced transitions replace process-local claims.
@@ -9,7 +10,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 
-import { getPool } from "@megaui/database";
+import { createDatabaseClient, getPool } from "@megaui/database";
 
 type Terminal = "succeeded" | "failed";
 type State = "in_progress" | "blocked_reconciliation" | Terminal;
@@ -204,6 +205,133 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     );
     return result.rowCount === 1;
   }
+}
+
+type Round = { high: string; cursor: string; started: string };
+type Page = { high: string | null; last: string | null; started: string; scanned: number; blocked: number; done: boolean };
+
+// Keep both index bounds independent of eligibility. A hot tail must not
+// postpone revisiting keys that expired behind the cursor.
+export function reconciliationQuery(round?: Round) {
+  const upper = round
+    ? "SELECT $1::text AS high, $2::text AS started"
+    : `SELECT (SELECT idempotency_key FROM internal_email_idempotency
+               ORDER BY idempotency_key DESC LIMIT 1) AS high,
+              to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started`;
+  return {
+    text: `WITH bounds AS MATERIALIZED (${upper}),
+      page AS MATERIALIZED (
+        SELECT idempotency_key, request_fingerprint, state, owner_id, first_submitted_at, provider
+        FROM internal_email_idempotency
+        WHERE idempotency_key <= (SELECT high FROM bounds)
+          ${round ? "AND idempotency_key > $3" : ""}
+        ORDER BY idempotency_key LIMIT 128
+      ), changed AS (
+        UPDATE internal_email_idempotency AS m
+        SET state='blocked_reconciliation', expires_at=NULL, lease_expires_at=NULL
+        FROM page AS p WHERE m.idempotency_key=p.idempotency_key
+          AND m.idempotency_key = ANY(ARRAY(SELECT idempotency_key FROM page))
+          AND m.request_fingerprint=p.request_fingerprint AND m.provider=p.provider
+          AND m.owner_id IS NOT DISTINCT FROM p.owner_id AND m.state=p.state
+          AND m.first_submitted_at IS NOT DISTINCT FROM p.first_submitted_at
+          AND m.first_submitted_at IS NOT NULL
+          AND (m.state='failed' OR (m.state='in_progress' AND m.lease_expires_at <= clock_timestamp()))
+          AND ((m.provider='resend' AND m.first_submitted_at <= clock_timestamp() - interval '23 hours')
+            OR (m.provider='smtp' AND m.state='in_progress'))
+        RETURNING 1
+      ), progress AS (
+        SELECT count(*)::int AS scanned, max(idempotency_key) AS last FROM page
+      )
+      SELECT high, started, scanned, last, scanned < 128 OR last = high AS done,
+        (SELECT count(*)::int FROM changed) AS blocked FROM bounds, progress`,
+    values: round ? [round.high, round.started, round.cursor] : [],
+  };
+}
+
+async function reconcilePage(connectionString: string, round?: Round): Promise<Page> {
+  // A cold connection and the statement share one budget. Never let a
+  // timed-out query survive into a later page or the application's pool.
+  const deadline = performance.now() + 1_000;
+  const disconnected = () => console.warn("internal email: reconciliation connection closed");
+  const client = createDatabaseClient({
+    connectionString, max: 1,
+    connectionTimeoutMillis: 1_000, statementTimeoutMillis: 1_000, onPoolError: disconnected,
+  });
+  try {
+    const conn = await client.pool.connect();
+    conn.on("error", disconnected);
+    try {
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) throw new Error("Reconciliation connection deadline");
+      const query = { ...reconciliationQuery(round), query_timeout: remaining };
+      return (await conn.query<Page>(query)).rows[0]!;
+    } finally {
+      conn.release(true);
+    }
+  } finally {
+    await client.close();
+  }
+}
+
+type Rotation = { close(): Promise<void> };
+const runtime = globalThis as typeof globalThis & { megauiEmailRotation?: Rotation };
+
+export async function stopEmailReconciliation(): Promise<void> {
+  await runtime.megauiEmailRotation?.close();
+}
+
+export function startEmailReconciliation(scan?: (round?: Round) => Promise<Page>): Rotation {
+  if (runtime.megauiEmailRotation) return runtime.megauiEmailRotation;
+  const connectionString = process.env.DATABASE_URL;
+  const run = scan ?? ((page?: Round) => reconcilePage(connectionString ?? "", page));
+  let round: Round | undefined;
+  let pages = 0;
+  let since = performance.now();
+  let timer: NodeJS.Timeout | undefined;
+  let closed = false;
+  let pending: Promise<void>;
+
+  async function tick() {
+    if (!round) {
+      pages = 0;
+      since = performance.now();
+    }
+    try {
+      const page = await run(round);
+      round = page.done || page.high === null || page.last === null
+        ? undefined : { high: page.high, started: page.started, cursor: page.last };
+      console.info("internal email reconciliation", {
+        started: page.started, pages: ++pages, elapsedMs: Math.round(performance.now() - since),
+        blocked: page.blocked, complete: !round,
+      });
+    } catch {
+      console.warn("internal email: reconciliation unavailable, retrying next minute");
+    } finally {
+      if (!closed) {
+        timer = setTimeout(() => {
+          // A new database must start its own round during registration.
+          if (connectionString !== process.env.DATABASE_URL) {
+            void rotation.close();
+            return;
+          }
+          pending = tick();
+        }, 60_000);
+        timer.unref();
+      }
+    }
+  }
+
+  const rotation = {
+    async close() {
+      closed = true;
+      clearTimeout(timer);
+      await pending;
+      if (runtime.megauiEmailRotation === rotation) delete runtime.megauiEmailRotation;
+    },
+  };
+  runtime.megauiEmailRotation = rotation;
+  pending = tick();
+  return rotation;
 }
 
 export const defaultIdempotencyStore = new PostgresIdempotencyStore();
