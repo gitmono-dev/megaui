@@ -68,4 +68,26 @@ describe("internal email idempotency", () => {
     expect(await store.reserve("key", "a", "smtp")).toEqual({ kind: "blocked" });
     expect(await store.reserve("key", "a", "test")).toEqual({ kind: "blocked" });
   });
+
+  it("binds dispatch to a live owner and keeps the original submission on takeover", async () => {
+    const store = new MemoryIdempotencyStore();
+    const first = await store.reserve("k", "body", "resend");
+    if (first.kind !== "claimed") throw new Error("expected a claim");
+    expect(await store.markSubmitted("k", first.owner, "other", "resend")).toBe(false);
+    expect(await store.markSubmitted("k", first.owner, "body", "smtp")).toBe(false);
+    expect(await store.markSubmitted("k", first.owner, "body", "resend")).toBe(true);
+    const row = await store.get("k");
+    if (!row?.submitted) throw new Error("expected a submission");
+    row.submitted = "2026-12-10T00:00:00Z";
+    row.expired = true;
+    expect(await store.markSubmitted("k", first.owner, "body", "resend")).toBe(false);
+    const next = await store.reserve("k", "body", "resend");
+    if (next.kind !== "claimed") throw new Error("expected takeover");
+    expect(await store.markSubmitted("k", first.owner, "body", "resend")).toBe(false);
+    expect(await store.finish("k", first.owner, "succeeded")).toBe(false);
+    expect(await store.markSubmitted("k", next.owner, "body", "resend")).toBe(true);
+    expect(await store.get("k")).toMatchObject({
+      owner: next.owner, state: "in_progress", submitted: "2026-12-10T00:00:00Z",
+    });
+  });
 });

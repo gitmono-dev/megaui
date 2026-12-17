@@ -5,6 +5,7 @@
 //   `cloudflare` / `sendgrid` / `mailchimp` (product-scope strip, ADR
 //   brand/vendor strip; those three were either unimplemented stubs or a
 //   Cloudflare-Workers-only binding not applicable to this Node target).
+// - KUI-17 adds an optional idempotency key for provider requests.
 export type EmailProvider = "test" | "smtp" | "resend";
 
 export interface EmailOptions {
@@ -16,6 +17,7 @@ export interface EmailOptions {
   cc?: string | string[];
   bcc?: string | string[];
   replyTo?: string;
+  idempotencyKey?: string;
 }
 
 export interface EmailResponse {

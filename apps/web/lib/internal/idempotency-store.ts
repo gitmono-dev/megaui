@@ -2,6 +2,7 @@
 //
 // Diff vs upstream (GC-03 / KUI-11, KUI-23):
 // - Bound expiry and cleanup using PostgreSQL time and the configured retry window.
+// - KUI-17 fences dispatch and preserves the first submission across owners.
 // - PostgreSQL leases and fenced transitions replace process-local claims.
 // - Derive delivery IDs with UUIDv5. Keep memory storage only for tests.
 
@@ -38,6 +39,7 @@ export interface IdempotencyStore {
   sweep(): Promise<{ deleted: number; nowMicros: bigint }>;
   get(key: string): Promise<RecordSnapshot | undefined>;
   reserve(key: string, fingerprint: string, provider: string): Promise<Reservation>;
+  markSubmitted(key: string, owner: string, fingerprint: string, provider: string): Promise<boolean>;
   finish(key: string, owner: string, state: Terminal, hours?: number): Promise<boolean>;
 }
 
@@ -148,6 +150,23 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     return replay(await this.get(key), fingerprint) ?? { kind: "awaiting" };
   }
 
+  async markSubmitted(key: string, owner: string, fingerprint: string, provider: string) {
+    // Check the lease after any lock wait, before handing work to the provider.
+    const result = await this.pool().query(
+      `WITH locked AS (
+         SELECT idempotency_key FROM internal_email_idempotency
+         WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'
+           AND request_fingerprint=$3 AND provider=$4 FOR UPDATE
+       )
+       UPDATE internal_email_idempotency AS m
+       SET first_submitted_at=COALESCE(m.first_submitted_at, clock_timestamp())
+       FROM locked WHERE m.idempotency_key=locked.idempotency_key
+         AND m.owner_id=$2 AND m.state='in_progress' AND m.lease_expires_at > clock_timestamp()`,
+      [key, owner, fingerprint, provider],
+    );
+    return result.rowCount === 1;
+  }
+
   async finish(key: string, owner: string, state: Terminal, hours = retryHorizonHours()): Promise<boolean> {
     const result = await this.pool().query(
       `UPDATE internal_email_idempotency SET state=$3, lease_expires_at=NULL,
@@ -192,9 +211,17 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     const owner = randomUUID();
     this.records.set(key, {
       fingerprint, provider, owner, state: "in_progress", expired: false,
-      submitted: null, resendExpired: false,
+      submitted: row?.submitted ?? null, resendExpired: false,
     });
     return { kind: "claimed", owner };
+  }
+
+  async markSubmitted(key: string, owner: string, fingerprint: string, provider: string) {
+    const row = this.records.get(key);
+    if (!row || row.state !== "in_progress" || row.expired || row.owner !== owner ||
+        row.fingerprint !== fingerprint || row.provider !== provider) return false;
+    row.submitted ??= new Date().toISOString();
+    return true;
   }
 
   async finish(key: string, owner: string, state: Terminal) {

@@ -6,6 +6,7 @@
 //   an explicit `ResendProviderConfig` and exposes a `client` test seam
 //   (`ResendClientLike`) so unit tests can stub `emails.send` without a
 //   real network call or the real `resend` package's constructor.
+// - KUI-17 passes the key through the SDK request options, outside the body.
 import { Resend } from "resend";
 import type { EmailOptions, EmailProviderClient, EmailResponse } from "../types";
 
@@ -28,7 +29,7 @@ export type ResendSendResult = {
 /** Test seam — any object with this shape (incl. a real `Resend` instance) works. */
 export interface ResendClientLike {
   emails: {
-    send(payload: ResendSendPayload): Promise<ResendSendResult>;
+    send(payload: ResendSendPayload, options?: { idempotencyKey: string }): Promise<ResendSendResult>;
   };
 }
 
@@ -56,7 +57,7 @@ export function createResendEmailProvider(options: CreateResendEmailProviderOpti
   return {
     async send(mailOptions: EmailOptions): Promise<EmailResponse> {
       try {
-        const { data, error } = await client.emails.send({
+        const payload: ResendSendPayload = {
           from: mailOptions.from,
           to: mailOptions.to,
           subject: mailOptions.subject,
@@ -65,7 +66,10 @@ export function createResendEmailProvider(options: CreateResendEmailProviderOpti
           cc: mailOptions.cc,
           bcc: mailOptions.bcc,
           replyTo: mailOptions.replyTo,
-        });
+        };
+        const { data, error } = mailOptions.idempotencyKey === undefined
+          ? await client.emails.send(payload)
+          : await client.emails.send(payload, { idempotencyKey: mailOptions.idempotencyKey });
 
         if (error) {
           return {

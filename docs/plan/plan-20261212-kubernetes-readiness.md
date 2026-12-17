@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-23 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-17 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 16:15:01 UTC` | KUI-17 本地验收 | Provider 幂等头、`first_submitted_at` 不可变写入与旧 Owner 隔离。 | KUI-17 | 实施证据、状态与索引 |
 | `2026-12-17 15:37:22 UTC` | KUI-23 本地验收 | `X-First-Attempt-At` 校验与有界 TTL 清理策略。 | KUI-23 | 实施证据、状态与索引 |
 | `2026-12-17 14:59:28 UTC` | KUI-11 本地验收 | `PostgresIdempotencyStore` 核心原子状态机与租约接管。 | KUI-11 | 实施证据、状态与索引 |
 | `2026-12-17 13:30:23 UTC` | KUI-10 本地验收 | `OP-01` 内部邮件懒加载配置（`EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`）与脱敏 `503`。 | KUI-10 | 实施证据、状态与索引 |
@@ -4311,7 +4312,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-11` 拆出（G-09），并按 `U7-P1-1`/`U7-03` 去掉与 `KUI-23` 重复的 `400 invalid_first_attempt_at` 条目，同时将 Resend `>= 23h` `blocked_reconciliation` 永久保留、post-TTL 重放边界、SMTP 人工对账 warning 与 `docs/configuration.md` / `plan-long.md` 同步拆入下一卡 `KUI-35`。** 扩展 `EmailOptions` 与 `packages/email/src/providers/resend.ts` 转发 `Idempotency-Key`，首次 dispatch 写入不可变 `first_submitted_at`（后续认领永不覆盖），并通过 owner token / fence 约束保证迟到旧 owner 回写影响 `0 rows` 且不破坏新持有人状态。 生产 sender 先在当前 owner 围栏内持久化首次提交时间，影响零行不得 dispatch；将入站幂等键原样作为选项传入 `sendEmail`。 生产 sender 在请求前仅对有效 owner 原子记录首次提交时间，发送超时及不能证明未投递的异常按结果未知处理，SMTP 明确的 DATA 前失败由 KUI-35 细化。切换 provider 时不得重发。
 
@@ -4325,22 +4326,22 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `EmailOptions` 增加向后兼容的可选 `idempotencyKey` 字段
-- [ ] `resend.ts` 将 `idempotencyKey` 转发为 Resend `Idempotency-Key` 请求头
-- [ ] `first_submitted_at` 在首次 provider dispatch 时写入一次
-- [ ] `first_submitted_at` 在后续任何过期认领中保持首次写入时间戳不可覆盖
-- [ ] 迟到旧 owner 的完成更新条件影响行数为 `0 rows`
-- [ ] 迟到旧 owner 写入被拒绝后新持有人行状态保持原样不变
-- [ ] 内部通知邮件从首次发送到租约接管重发的每次实际 Resend 请求均携带相同的入站幂等键
-- [ ] 原 provider 已变更的同指纹重试原子转为 `blocked_reconciliation`
+- [x] `EmailOptions` 增加向后兼容的可选 `idempotencyKey` 字段
+- [x] `resend.ts` 将 `idempotencyKey` 转发为 Resend `Idempotency-Key` 请求头
+- [x] `first_submitted_at` 在首次 provider dispatch 时写入一次
+- [x] `first_submitted_at` 在后续任何过期认领中保持首次写入时间戳不可覆盖
+- [x] 迟到旧 owner 的完成更新条件影响行数为 `0 rows`
+- [x] 迟到旧 owner 写入被拒绝后新持有人行状态保持原样不变
+- [x] 内部通知邮件从首次发送到租约接管重发的每次实际 Resend 请求均携带相同的入站幂等键
+- [x] 原 provider 已变更的同指纹重试原子转为 `blocked_reconciliation`
 
 **Verification:**
 
-- [ ] `pnpm vitest run packages/email/src/providers/resend.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/email/src/email-sender.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`（验证 `first_submitted_at` 单次写入与迟到旧 owner `0 rows` 隔离）
-- [ ] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（通过真实生产 sender 与注入 Resend client 观测首次 dispatch、接管重发时请求的相同幂等键，以及失去 owner 时零发送）。同时覆盖管理端 SMTP 优先与无覆盖回退环境配置。 对过期认领与提交后失败分别切换 provider，断言原子阻断、零发送。
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（真实 PG 两条独立连接竞争，验证首次提交时间只写一次和接管后旧 owner 迟到回写零行）
+- [x] `pnpm vitest run packages/email/src/providers/resend.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/email/src/email-sender.test.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`（验证 `first_submitted_at` 单次写入与迟到旧 owner `0 rows` 隔离）
+- [x] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`（通过真实生产 sender 与注入 Resend client 观测首次 dispatch、接管重发时请求的相同幂等键，以及失去 owner 时零发送）。同时覆盖管理端 SMTP 优先与无覆盖回退环境配置。 对过期认领与提交后失败分别切换 provider，断言原子阻断、零发送。
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（真实 PG 两条独立连接竞争，验证首次提交时间只写一次和接管后旧 owner 迟到回写零行）
 
 **Dependencies:** `KUI-23`
 
@@ -12555,6 +12556,14 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-17（2026-12-17 16:15:01 UTC，`CARD_BASE=5a2def8850c7a8878a72627e9304b90330b5fa72`）。已核对 KUI-23 父链、签名头与末尾 DCO，回填其 SHA。卡前版本仍为 0.45.12，已迁移至 0044。EmailOptions 新增可选 idempotencyKey。原无键调用继续用一个参数，有键时作为已安装 Resend SDK 的请求选项传递。使用真实 SDK 拦截本地 fetch，核对有键请求头原值、无键请求头为空且正文不含该键。生产 handler 在发送前对照当前 in_progress、owner、原指纹和供应商，锁行后用数据库时钟确认租约仍有效。通过 COALESCE 只记录一次首投时间，零行重读且不发送。复用已有的完成条件更新，旧 owner 不能覆盖接管者。Resend 异常保留首投标记。SMTP 未能证明结果时暂留已提交的 in_progress 等待接管核对，KUI-35 细分明确拒绝、歧义和人工提示。配置指南同步上线前提、幂等键与回写规则。
+
+专项测试通过 Resend 6 项、EmailSender 10 项、存储 7 项、邮件入口 27 项、实际 PG16 27 项。单测通过生产发送器注入本地客户端，首次与接管重发都按原键提交。覆盖发送前 owner 丢失、数据库异常、环境回退与管理端覆盖，在已提交失败和过期两种状态切换供应商都阻断且不发送。独立 PG 双连接池验证标记时机、原始时间戳不变、真实竞争后旧 owner 完成更新两种结果均影响零行，新 owner 保持活跃且可完成。另起独立 PG16，持锁期间从 pg_stat_activity 确认仍在有效期的角色确实在等待锁，跨过截止点后释放。此时更新返回 false 且首投仍为空，第二池可接管并提交，原 owner 无法写回成功。所有测试未向外部发信。
+
+最初类型门和容器构建发现测试的 RequestInfo 不在当前 Node 类型里，改为从现有 fetch 函数取参数类型。重跑 Resend 6 项和类型检查通过。
+聚合契约 31 项通过。ER-13 命中 T-5，类型 12、lint 13、构建 12 个任务及六项检查均通过，未增加 lint 告警。再次重建 megaui-next，GET 和 HEAD livez、GET health 返回 200，私有路径 401。CI 全量 467 文件 4088 项通过，零失败，保留手动登录、飞书及在线引擎 4 文件 6 条条件跳过。
+Codex 具名接受 P2。补验独立 PG16 与生产 handler，SMTP 替身返回失败和抛异常两类各先返回 503，状态为已记录首投时间的 in_progress，立即重试 425，租约过期后连续两次返回 409 blocked_reconciliation，每类总共只发送一次。此临时保守分类不独立上线。永久测试、明确拒绝重试及对账文档按分工交接 KUI-35。另查 [Resend 幂等说明](https://resend.com/docs/dashboard/emails/idempotency-keys)，重试应沿用相同内容与短键，供应商保留窗口 24 小时，键长上限 256 字符。KUI-35 补充配置变更、跨年渲染差异及人工核对提示。 本卡 SHA 由后续提交回填。
+
 KUI-23（2026-12-17 15:37:22 UTC，`CARD_BASE=6f5c40428f71cc601cd020984a4593d7b4f76bec`）。已核对 KUI-11 父链、签名头与末尾 DCO，回填其 SHA。卡前 0.45.12，已有 0044 部分索引。入口在 legacy 认证和键校验后严格校验可选 UTC 时间，整秒按 ISO 往返核对日历，亚微秒尾数向上取整以精确比较数据库整微秒边界。窗口默认 72 小时，显式值限十进制 25 至 2147483647 整小时，沿用 make_interval 的整数参数范围，配置错误返回固定 503。对合法请求在读取键前用单条 SQL 得到 PostgreSQL 时间并按最早到期顺序尝试清除最多 32 条，跳过已锁行。只允许到期成功和未提交失败。已提交失败与永久阻断写空期限，终态期限取基准、写回时间保护及既有值的最大值。无流量时无清理。示例环境和配置指南说明所有副本同窗、同链沿用原时间、停机延长、排空和回退。
 
 独立 PG16 迁移后，非所有者双连接池契约 25 项通过。畸形值、非 Z、未来偏差和超龄各自验证零发送。168 与 240 小时均以数据库时钟加 5 分钟发起首投，平移整条时间线，过旧阈值 1 分钟及实际边界前 1 分钟仍重复接受，越界 1 分钟后旧请求 422 且零新增，清理后无头新请求发送一次。验证暂停延长、写回下界、旧期限、未提交失败清理和已提交失败、阻断、进行中各自负控。另在 10 万行 PG16 数据上对实际 SQL 做 EXPLAIN，使用 0044 部分索引，无顺序扫描。单独锁定最早一行，两连接并发各删 32 条，余 99936 条，解锁后下一批清掉此前锁定的行。
@@ -12861,8 +12870,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-33` | `in-progress` / `locally-accepted` | `c7c938b96e76de3f3ab9a8760c9900e4419344e7` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-10` | `in-progress` / `locally-accepted` | `fbc229ea1d2d92922983c01136b6ea97d2f79c23` | PASS (exit=0): tests 31/31; tests 4/4; tests 7/7; tests 16/16; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:7a57ac1ca459b6b58481a07a9bfb8ed10e905d983585150a5ee39886f64b0a79 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-11` | `in-progress` / `locally-accepted` | `6f5c40428f71cc601cd020984a4593d7b4f76bec` | PASS (exit=0): tests 8/8; tests 31/31; tests 5/5; tests 18/18; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=4): sha256:08de26505974c82a90706d1e761fb47e1c78d1be54f0e5b41e5c38f23b8d47cc | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-23` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 25/25; tests 31/31; tests 6/6; tests 23/23; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:814af1ebd5c57b13e208b85a362ca16e58879303379283076f27b1fce4c68e39 | PASS (exit=0): env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-17` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-23` | `in-progress` / `locally-accepted` | `5a2def8850c7a8878a72627e9304b90330b5fa72` | PASS (exit=0): tests 25/25; tests 31/31; tests 6/6; tests 23/23; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:814af1ebd5c57b13e208b85a362ca16e58879303379283076f27b1fce4c68e39 | PASS (exit=0): env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-17` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 6/6; tests 10/10; tests 7/7; tests 27/27; tests 27/27; tests 31/31; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:026dadca3ef858faa9f0983a03d98c6367aa71fd3269e9b9ada91f5d67c57f83 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-35` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-36` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-28` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |

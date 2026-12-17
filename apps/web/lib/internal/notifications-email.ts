@@ -3,6 +3,7 @@
 // Diff vs upstream (GC-03 / WA-05):
 // - Bearer verify via `@megaui/engine` (`compareBearerToken` / `extractBearerToken`).
 // - Resolve mail settings before claiming, send via `@megaui/email` and redact failures.
+// - KUI-17 records submission before I/O and forwards the inbound key to Resend.
 // - Validate the optional first-attempt time against the database clock before replay.
 // - Replay stable UUIDv5 delivery IDs from shared PostgreSQL state. Return 425 for
 //   active leases and 409 for blocked reconciliation without polling or sending.
@@ -68,6 +69,7 @@ async function createProductionSender() {
       to: args.to,
       subject: args.template.subject,
       html: args.template.html,
+      idempotencyKey: args.idempotencyKey,
     });
     return result.success ? { ok: true } : { ok: false };
   };
@@ -176,12 +178,19 @@ async function dispatch(
   const reservation = await store.reserve(key, fingerprint, sender.provider);
   if (reservation.kind !== "claimed") return existingResponse(reservation.kind, key);
 
+  if (!await store.markSubmitted(key, reservation.owner, fingerprint, sender.provider)) {
+    const winner = replay(await store.get(key), fingerprint);
+    return existingResponse(winner?.kind ?? "awaiting", key);
+  }
+
   let sent = false;
   try {
     sent = (await sender.send(args)).ok;
   } catch {
     // Never log the provider exception or the rendered message.
   }
+  // An ambiguous SMTP result must not become a retryable failure.
+  if (!sent && sender.provider === "smtp") return deliveryFailed("provider");
   if (!await store.finish(key, reservation.owner, sent ? "succeeded" : "failed", hours)) {
     const winner = replay(await store.get(key), fingerprint);
     return existingResponse(winner?.kind ?? "awaiting", key);

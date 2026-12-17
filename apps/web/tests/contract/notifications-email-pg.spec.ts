@@ -175,6 +175,7 @@ describe("Postgres internal email coordination", () => {
     try {
       await started.promise;
       const row = await read();
+      expect(row.submitted).toEqual(expect.any(String));
       expect(row).toMatchObject({
         idempotency_key: key, request_fingerprint: fingerprint, provider: "test",
         state: "in_progress", attempt_count: 1, owner_id: expect.any(String), active: true,
@@ -388,5 +389,46 @@ describe("Postgres internal email coordination", () => {
     send.mockClear();
     expect(await (await post(false, await stamp(-200 * 60))).json()).toMatchObject({ duplicate: true });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("persists first dispatch before I/O and rejects a late owner during takeover", async () => {
+    const firstClaim = await a.reserve(key, fingerprint, "resend");
+    if (firstClaim.kind !== "claimed") throw new Error("expected initial claim");
+    expect((await read()).submitted).toBeNull();
+    expect(await a.markSubmitted(key, firstClaim.owner, "other", "resend")).toBe(false);
+    expect(await a.markSubmitted(key, firstClaim.owner, fingerprint, "smtp")).toBe(false);
+    expect((await read()).submitted).toBeNull();
+    expect(await a.markSubmitted(key, firstClaim.owner, fingerprint, "resend")).toBe(true);
+    const submitted = (await read()).submitted;
+    expect(submitted).toEqual(expect.any(String));
+    await expire();
+    expect(await a.markSubmitted(key, firstClaim.owner, fingerprint, "resend")).toBe(false);
+    const rivals = await Promise.all([a, b].map(store => store.reserve(key, fingerprint, "resend")));
+    expect(rivals.filter(r => r.kind === "awaiting")).toHaveLength(1);
+    const winner = rivals.find(r => r.kind === "claimed");
+    if (!winner || winner.kind !== "claimed") throw new Error("expected takeover");
+    expect(winner.owner).not.toBe(firstClaim.owner);
+    expect(await b.markSubmitted(key, winner.owner, fingerprint, "resend")).toBe(true);
+    expect(await a.markSubmitted(key, firstClaim.owner, fingerprint, "resend")).toBe(false);
+    for (const state of ["succeeded", "failed"] as const) {
+      expect(await a.finish(key, firstClaim.owner, state)).toBe(false);
+      expect(await read()).toMatchObject({
+        state: "in_progress", active: true, attempt_count: 2, submitted, owner_id: winner.owner,
+      });
+    }
+    expect(await b.finish(key, winner.owner, "succeeded")).toBe(true);
+    expect(await read()).toMatchObject({ submitted, state: "succeeded" });
+  });
+
+  it("never submits when a different owner has taken the claim before dispatch", async () => {
+    const mark = a.markSubmitted.bind(a);
+    vi.spyOn(a, "markSubmitted").mockImplementationOnce(async (...args) => {
+      await expire();
+      expect((await b.reserve(key, fingerprint, "test")).kind).toBe("claimed");
+      return mark(...args);
+    });
+    await assertError(await post(), 425, "idempotency_in_progress");
+    expect(send).not.toHaveBeenCalled();
+    expect(await read()).toMatchObject({ submitted: null, state: "in_progress", attempt_count: 2 });
   });
 });

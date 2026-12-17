@@ -197,4 +197,82 @@ describe("internal email runtime", () => {
     expect((await post("en", header)).status).toBe(status);
     expect(send).toHaveBeenCalledTimes(status === 202 ? 1 : 0);
   });
+
+  function useResend() {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    const send = vi.fn<mail.ResendClientLike["emails"]["send"]>(async () => ({
+      data: { id: "accepted" }, error: null,
+    }));
+    vi.mocked(mail.createEmailSender).mockImplementation(config => {
+      if (config.provider.kind !== "resend") return sender;
+      return new mail.EmailSender({
+        ...config, provider: { ...config.provider, client: { emails: { send } } },
+      });
+    });
+    return send;
+  }
+
+  it("sends the same key through the production sender on takeover and refuses stale completion", async () => {
+    const send = useResend();
+    let accept!: () => void;
+    let arrived!: () => void;
+    const started = new Promise<void>(resolve => { arrived = resolve; });
+    const waiting = new Promise<void>(resolve => { accept = resolve; });
+    send.mockImplementationOnce(async () => {
+      arrived();
+      await waiting;
+      return { data: { id: "old" }, error: null };
+    });
+    const old = post();
+    try {
+      await started;
+      const row = await store.get(key);
+      expect(row?.submitted).toEqual(expect.any(String));
+      if (!row) throw new Error("missing in-flight attempt");
+      row.expired = true;
+      const response = await post();
+      expect(response.status).toBe(202);
+      expect((await store.get(key))?.submitted).toEqual(row.submitted);
+      expect((await store.get(key))?.owner).not.toBe(row.owner);
+      expect(send.mock.calls.map(([, request]) => request?.idempotencyKey)).toEqual([key, key]);
+    } finally {
+      accept();
+      await old;
+    }
+    expect(await (await old).json()).toMatchObject({ duplicate: true });
+    expect((await store.get(key))?.state).toBe("succeeded");
+  });
+
+  it("never invokes the client when the dispatch update misses or fails", async () => {
+    const send = useResend();
+    const mark = vi.spyOn(store, "markSubmitted").mockResolvedValueOnce(false);
+    expect((await post()).status).toBe(425);
+    expect((await store.get(key))?.submitted).toBeNull();
+    store.clear();
+    mark.mockRejectedValueOnce(new Error("private database diagnostic"));
+    expect((await post()).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each(["failed", "expired"])("blocks saved SMTP takeover of a submitted Resend %s", async state => {
+    const send = useResend();
+    send.mockRejectedValueOnce(new Error("response timeout"));
+    await expectFailure("provider");
+    const row = await store.get(key);
+    if (!row?.submitted) throw new Error("missing submission");
+    expect(row.state).toBe("failed");
+    if (state === "expired") {
+      row.state = "in_progress";
+      row.expired = true;
+    }
+    const smtp = vi.spyOn(sender, "sendEmail");
+    send.mockClear();
+    query.mockResolvedValue({ rows: [{ value: JSON.stringify(override) }] });
+    const response = await post();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "blocked_reconciliation" });
+    expect((await store.get(key))?.state).toBe("blocked_reconciliation");
+    expect(smtp).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
 });
