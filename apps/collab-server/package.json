@@ -15,12 +15,12 @@
   "dependencies": {
     "@hocuspocus/server": "4.10.0",
     "@megaui/core": "workspace:*",
+    "tsx": "^4.23.15",
     "yjs": "13.6.33"
   },
   "devDependencies": {
     "@hocuspocus/provider": "4.10.0",
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
   "engines": {

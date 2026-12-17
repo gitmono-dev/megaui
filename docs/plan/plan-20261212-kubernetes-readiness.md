@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-04 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-05 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 03:27:49 UTC` | KUI-05 本地验收 | `apps/collab-server` `tsx` 运行时依赖与根 lockfile 同步。 | KUI-05 | 实施证据、状态与索引 |
 | `2026-12-17 02:10:05 UTC` | KUI-04 本地验收 | `apps/collab-server` 生产禁用 dev 开关、`/readyz` 与平滑停机。 | KUI-04 | 实施证据、状态与索引 |
 | `2026-12-17 01:51:48 UTC` | KUI-34 本地验收 | `megaui-db-init` 维护锁双初始化器精确归属、PG17 tmpfs 零匿名卷与清理后原子发布。 | KUI-34 | 实施证据、状态与索引 |
 | `2026-12-17 01:47:01 UTC` | KUI-30 本地验收 | `megaui-db-init` 双并发冷库初始化退出码、无 OOM、迁移计数与运行重叠。 | KUI-30 | 实施证据、状态与索引 |
@@ -2584,7 +2585,7 @@ echo "KUI34_PRECHECK_DELETE_NEG_OK"
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 仅处理运行时依赖分类：将 `tsx` 从 `apps/collab-server/package.json` 的 `devDependencies` 移入 `dependencies`，通过 CMD-10 同步根 `pnpm-lock.yaml` importer，以 frozen lockfile 安装验证可复现性，并从 `@megaui/collab-server` 运行时上下文实际加载 `tsx` 与 `@megaui/core`。Dockerfile 与容器生命周期验收拆入 `KUI-18`。
 
@@ -2598,16 +2599,16 @@ echo "KUI34_PRECHECK_DELETE_NEG_OK"
 
 **Acceptance criteria:**
 
-- [ ] `apps/collab-server/package.json` 的 `tsx` 仅位于 `dependencies`（不在 `devDependencies`）
-- [ ] 根 `pnpm-lock.yaml` 通过 CMD-10 同步该依赖分类
-- [ ] `pnpm install --frozen-lockfile` 通过
-- [ ] `@megaui/collab-server` 运行时解析成功加载 `tsx` 与 `@megaui/core`
+- [x] `apps/collab-server/package.json` 的 `tsx` 仅位于 `dependencies`（不在 `devDependencies`）
+- [x] 根 `pnpm-lock.yaml` 通过 CMD-10 同步该依赖分类
+- [x] `pnpm install --frozen-lockfile` 通过
+- [x] `@megaui/collab-server` 运行时解析成功加载 `tsx` 与 `@megaui/core`
 
 **Verification:**
 
-- [ ] `pnpm install --frozen-lockfile`
-- [ ] `node -e 'const p=require("./apps/collab-server/package.json"); if(!p.dependencies?.tsx || p.devDependencies?.tsx) process.exit(1)'`
-- [ ] `pnpm --filter @megaui/collab-server exec tsx -e "import '@megaui/core'; console.log('OK')"`
+- [x] `pnpm install --frozen-lockfile`
+- [x] `node -e 'const p=require("./apps/collab-server/package.json"); if(!p.dependencies?.tsx || p.devDependencies?.tsx) process.exit(1)'`
+- [x] `pnpm --filter @megaui/collab-server exec tsx -e "import '@megaui/core'; console.log('OK')"`
 
 **Dependencies:** `KUI-04`
 
@@ -12322,6 +12323,13 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-05（2026-12-17 03:27:49 UTC，`CARD_BASE=e67264dbc9a45b4e06fcb6f0494390608e5ac891`）。已核对 KUI-04 父链、签名头与末尾 DCO，回填其 SHA。配对版本 0.45.12，数据库账本末项 0038_doc_workspace。将协作服务的 tsx 从开发依赖移入运行依赖，以 pnpm 10.32.1 的 CMD-10 生成根锁文件，完整解析前后内容对照仅该 importer 的分类改变，声明范围 ^4.23.15 与解析版本 4.23.15 均不变。安装仍有既有的间接依赖弃用和 React 19 peer 警告。VER1 冻结安装确认锁文件已同步，VER2 实测生产依赖唯一，VER3 在协作包内通过 tsx 导入 @megaui/core 并输出 OK。协作服务 src 下七个文件 69 项测试通过。
+
+CMD-01、02 各 12/12，CMD-03 为 13/13，八条原有警告位于未修改文件。六项静态检查通过，覆盖 247 条相对链接和 735 个包许可。没有改动 Web 应用依赖或配置。容器复核由 KUI-18 承接。
+
+T-1 触发 CMD-05。首轮 3974 项通过，仓库生产文件扫描在另一个仓库递归遍历构建目录期间超时。停止该遍历后扫描由约 9.7 秒降到约 0.4 秒，相关守卫 113/113。第二轮 3974 项通过，模拟实时栈脚本 RN-45-08 遇到超时状态 124，该脚本的八项隔离复跑全过。两次均仅一个超时，无断言修改或超时调整。最后将编译与启动脚本测试错开，同一候选、相同单工作进程设置、新建隔离 PostgreSQL 16 和临时目录，完整复跑 457 文件 3975 项通过，零失败，协作服务 src 69 项和 room-lock 7 项共 76 项均执行，两项超时用例分别用时 440 毫秒及约 61 秒通过。四个手动或实网套件共六项沿用原条件跳过。各轮候选双文件 SHA-256 一致，专属容器与临时目录均已清理。
+复审两项 P2 已核实。上文按目录区分测试数量。KUI-05 的安全影响仅限运行依赖分类，原卡合并描述的非 root 与进程信号保障仍各由 KUI-18、KUI-20 负责，不在本次验收内。 本卡 SHA 由后续提交回填。
+
 KUI-04（2026-12-17 02:10:05 UTC，`CARD_BASE=79d56f41290c7ee621ea92f4f22d7d9800b247d6`）。已核对 KUI-34 父链、签名头与末尾 DCO，回填其 SHA。配对 0.45.12，账本末项 0038_doc_workspace。生产环境在解析权限策略前拒绝开发开关，非生产显式开启时保留原有策略。协作服务器监听完成后才就绪，停机共享同一清理 Promise，开始即在传输层关闭新 WebSocket 升级请求，留 250 毫秒供最后探测，随后调用 Hocuspocus 关闭监听并清理。首次终止信号启动一次总计时，默认 10000 毫秒，允许 500 到 60000 的整数。按期退出 0，超时或错误退出 1。配置说明已列出用法、边界与配套 Compose 切换。
 
 VER1 八项通过，分别覆盖生产开关拒绝、开发环境实际票据连接、应用监听尚未完成时 503、就绪 200 及进入排空立即 503 且健康 200、在途授权完成、临时断连后重连、在线客户端真实子进程双信号一次清理退出 0 和模拟清理挂起超时退出 1。VER2 飞书模式 36 项、VER3 服务器集成 7 项、VER4 内部 API 3 项全部通过。另跑协作服务七文件共 69 项通过。补充直启未替换方法的 Node 进程，生产误配退出 1 并含指定错误，正常进程监听后就绪与健康均为 200，SIGTERM 后就绪 503、健康 200，再发 SIGINT 后只记录一次停机，约 260 毫秒退出 0，进程已回收。
@@ -12450,8 +12458,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-16` | `in-progress` / `locally-accepted` | `2827d55d03831589711e6187e11e68d88ba392b6` | PASS (exit=0): checks 25/25; tests 34/34; KUI16_NEGATIVE_ADMIN_DSN_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:996c641cc76572eb4ac0ffd1c84cfbc95b3308d142dcf2e2427237bd7d14047a | PASS (exit=0): docs/configuration.md; docs/implementation/document-page-features.md | 继承 `../mega2` `KRD-17` |
 | `KUI-30` | `in-progress` / `locally-accepted` | `877405c76370797825e50ee0addfc965398abca2` | PASS (exit=0): checks 8/8; KUI30_EXIT_A_OK; KUI30_EXIT_B_OK; KUI30_OOM_A_OK; KUI30_OOM_B_OK; KUI30_MIG_COUNT_OK; KUI30_DISTINCT_CONTAINERS_OK; KUI30_INTERVAL_OVERLAP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:a621b826dd47fa81992e11bb628b0caca1a62a642481f2aeb617884c7ba2099d | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-34` | `in-progress` / `locally-accepted` | `79d56f41290c7ee621ea92f4f22d7d9800b247d6` | PASS (exit=0): checks 8/8; KUI34_WAIT_A_OK; KUI34_WAIT_B_OK; KUI34_PG_TMPFS_OK; KUI34_POST_CLEANUP_PUBLISH_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cee4aa1966a84afce001f50c77568f1b5dc193756dd1342c700fedcfebc9d0dc | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-04` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 8/8; cases 36/36; checks 7/7; tests 3/3; tests 69/69; READY_LIVE_DRAIN_OK; DOUBLE_STOP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5869f77836e03498363b4e0cdca85e72c255d946e1e4d25a80e2215bcf5ea7a0 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-05` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-04` | `in-progress` / `locally-accepted` | `e67264dbc9a45b4e06fcb6f0494390608e5ac891` | PASS (exit=0): tests 8/8; cases 36/36; checks 7/7; tests 3/3; tests 69/69; READY_LIVE_DRAIN_OK; DOUBLE_STOP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5869f77836e03498363b4e0cdca85e72c255d946e1e4d25a80e2215bcf5ea7a0 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-05` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 3/3; tests 69/69; tests 3975/3975; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; IMPORTER_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:9b0059550539963f61731957d899b45884b7267da58a0860dfb18d60b0fa9cf0 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-18` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-20` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-06` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
