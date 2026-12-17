@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  deliveryIdFor, fingerprintInternalEmailBody, MemoryIdempotencyStore, replay,
+  deliveryIdFor, fingerprintInternalEmailBody, MemoryIdempotencyStore, replay, retryHorizonHours,
 } from "@/lib/internal/idempotency-store";
 
 describe("internal email idempotency", () => {
+  it("requires whole retry hours above one day within PostgreSQL integer range", () => {
+    expect(retryHorizonHours("25")).toBe(25);
+    expect(retryHorizonHours("240")).toBe(240);
+    for (const bad of ["", " ", "24", "0", "25.5", "2e2", "-100", "NaN", "2147483648"]) {
+      expect(() => retryHorizonHours(bad)).toThrow();
+    }
+  });
+
   it("derives the pinned UUIDv5 from the exact key", () => {
     expect(deliveryIdFor("fixture-1")).toBe("bbdb521c-fada-5ecd-9ead-c1402cef3f94");
     expect(deliveryIdFor("fixture-2")).not.toBe(deliveryIdFor("fixture-1"));

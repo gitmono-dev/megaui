@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-11 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-23 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 15:37:22 UTC` | KUI-23 本地验收 | `X-First-Attempt-At` 校验与有界 TTL 清理策略。 | KUI-23 | 实施证据、状态与索引 |
 | `2026-12-17 14:59:28 UTC` | KUI-11 本地验收 | `PostgresIdempotencyStore` 核心原子状态机与租约接管。 | KUI-11 | 实施证据、状态与索引 |
 | `2026-12-17 13:30:23 UTC` | KUI-10 本地验收 | `OP-01` 内部邮件懒加载配置（`EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM`）与脱敏 `503`。 | KUI-10 | 实施证据、状态与索引 |
 | `2026-12-17 12:50:51 UTC` | KUI-33 本地验收 | `handlePresencePost` 异步 `await` DB 写入与双路由延迟/拒绝单测。 | KUI-33 | 实施证据、状态与索引 |
@@ -4242,7 +4243,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-11` 拆出（G-09 / U6-P1-1）**。负责内部邮件入口 `X-First-Attempt-At` 校验与基于 `COALESCE` 的有界 TTL 清理边界：可选 `X-First-Attempt-At` 必须严格匹配 RFC 3339 `Z` UTC 形式且不晚于 `now + 5 minutes`；畸形、非 UTC offset 或未来超偏斜返回 `400 invalid_first_attempt_at`（零 provider 调用），不得静默忽略；当 `now - X-First-Attempt-At >= retry_horizon`（`INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS`，默认 `72` 且严格 `> 24`）时返回 `422 retry_horizon_expired`（即使无 DB row 也零 provider 调用）；`succeeded` 与提交前 `failed` 终态 expiry 使用 `COALESCE(first_submitted_at, created_at) + make_interval(hours => GREATEST(168, retry_horizon_hours), mins => 5)`（保证 pre-dispatch `failed` 行亦有非空 expiry）；有界 TTL 自动清理仅匹配 `(state='succeeded' OR (state='failed' AND first_submitted_at IS NULL)) AND expires_at IS NOT NULL AND expires_at <= now()`，永远保留 `blocked_reconciliation`（`expires_at = NULL`）。 提交后 `failed` 是结果未知，严禁因过期删除，`expires_at = NULL`。既有 partial index 保留为可清理集合的上界，扫描同时写明索引条件与安全子集条件。 所有判断统一数据库时钟。另取写入终态时间加重试窗和五分钟正偏斜与上式的较晚值（不可缩短原 expiry）。运行中与滚动部署禁止直接扩大已使用的重试窗口。变更窗口前先暂停新旧入口及清理，按新窗延长仍在库可清理记录的过期下界；已删除记录无法回填，须先核实所有发送方已停止重试旧请求，或完全排空并等待新窗加 5 分钟后再恢复。将这一前提与回退步骤列入配置文档。相同重试链沿用原始首次尝试时间，不得刷新该时间规避窗口。
 
@@ -4256,21 +4257,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `X-First-Attempt-At` 畸形或使用非 `Z` UTC offset 时返回 `400 invalid_first_attempt_at`
-- [ ] `X-First-Attempt-At` 晚于 `now + 5 minutes` 时返回 `400 invalid_first_attempt_at`
-- [ ] `now - X-First-Attempt-At >= retry_horizon` 时即使无 DB row 也返回 `422 retry_horizon_expired`
-- [ ] `succeeded` 与提交前 `failed` 行以 `COALESCE(first_submitted_at, created_at) + make_interval(hours => GREATEST(168, retry_horizon_hours), mins => 5)` 计算非 NULL expiry（含 pre-dispatch `failed` 行），如终态时间加重试窗和 5 分钟或已有有效期更晚则取较晚者。
-- [ ] 有界自动 TTL 批删仅清理 `(state='succeeded' OR (state='failed' AND first_submitted_at IS NULL)) AND expires_at IS NOT NULL AND expires_at <= now()` 的行
-- [ ] `X-First-Attempt-At` 畸形或使用非 `Z` UTC offset时 provider 调用次数为 `0`
-- [ ] `X-First-Attempt-At` 晚于 `now + 5 minutes`时 provider 调用次数为 `0`
-- [ ] `X-First-Attempt-At` 已达到或越过 `retry_horizon`（含无 DB row）时 provider 调用次数为 `0`
+- [x] `X-First-Attempt-At` 畸形或使用非 `Z` UTC offset 时返回 `400 invalid_first_attempt_at`
+- [x] `X-First-Attempt-At` 晚于 `now + 5 minutes` 时返回 `400 invalid_first_attempt_at`
+- [x] `now - X-First-Attempt-At >= retry_horizon` 时即使无 DB row 也返回 `422 retry_horizon_expired`
+- [x] `succeeded` 与提交前 `failed` 行以 `COALESCE(first_submitted_at, created_at) + make_interval(hours => GREATEST(168, retry_horizon_hours), mins => 5)` 计算非 NULL expiry（含 pre-dispatch `failed` 行），如终态时间加重试窗和 5 分钟或已有有效期更晚则取较晚者。
+- [x] 有界自动 TTL 批删仅清理 `(state='succeeded' OR (state='failed' AND first_submitted_at IS NULL)) AND expires_at IS NOT NULL AND expires_at <= now()` 的行
+- [x] `X-First-Attempt-At` 畸形或使用非 `Z` UTC offset时 provider 调用次数为 `0`
+- [x] `X-First-Attempt-At` 晚于 `now + 5 minutes`时 provider 调用次数为 `0`
+- [x] `X-First-Attempt-At` 已达到或越过 `retry_horizon`（含无 DB row）时 provider 调用次数为 `0`
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（验证 `400`/`422` 零调用、pre-dispatch `failed` 非 NULL expiry 清理、`blocked_reconciliation` 永久保留与清理后无 header fresh send） 覆盖已提交未知失败越过 168h 的清理负控。 以 168h 和 240h 两个窗口叠加合法的 +5min 首次时间，覆盖旧阈值后 1 分钟、实际边界前后清理与重复投递，原请求始终零新增发送。覆盖窗口扩大前后未过期记录的保留。 分别重置 provider spy 并独立断言三类拒绝的调用次数。对第 5 项清理选择谓词，除正样本外，须以 `blocked_reconciliation` 和提交后 `failed` 作为独立反例验证均未被删除。永久阻断行的 `expires_at = NULL` 归 `KUI-35` 验收，本卡一并回归。
-- [ ] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`（验证 `400`/`422` 零调用、pre-dispatch `failed` 非 NULL expiry 清理、`blocked_reconciliation` 永久保留与清理后无 header fresh send） 覆盖已提交未知失败越过 168h 的清理负控。 以 168h 和 240h 两个窗口叠加合法的 +5min 首次时间，覆盖旧阈值后 1 分钟、实际边界前后清理与重复投递，原请求始终零新增发送。覆盖窗口扩大前后未过期记录的保留。 分别重置 provider spy 并独立断言三类拒绝的调用次数。对第 5 项清理选择谓词，除正样本外，须以 `blocked_reconciliation` 和提交后 `failed` 作为独立反例验证均未被删除。永久阻断行的 `expires_at = NULL` 归 `KUI-35` 验收，本卡一并回归。
+- [x] `CI=true pnpm vitest run apps/web/tests/contract/mega-agg.spec.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/idempotency-store.test.ts --reporter=verbose`
+- [x] `pnpm vitest run apps/web/tests/unit/notifications-email.test.ts --reporter=verbose`
 
 **Dependencies:** `KUI-11`
 
@@ -12554,6 +12555,14 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-23（2026-12-17 15:37:22 UTC，`CARD_BASE=6f5c40428f71cc601cd020984a4593d7b4f76bec`）。已核对 KUI-11 父链、签名头与末尾 DCO，回填其 SHA。卡前 0.45.12，已有 0044 部分索引。入口在 legacy 认证和键校验后严格校验可选 UTC 时间，整秒按 ISO 往返核对日历，亚微秒尾数向上取整以精确比较数据库整微秒边界。窗口默认 72 小时，显式值限十进制 25 至 2147483647 整小时，沿用 make_interval 的整数参数范围，配置错误返回固定 503。对合法请求在读取键前用单条 SQL 得到 PostgreSQL 时间并按最早到期顺序尝试清除最多 32 条，跳过已锁行。只允许到期成功和未提交失败。已提交失败与永久阻断写空期限，终态期限取基准、写回时间保护及既有值的最大值。无流量时无清理。示例环境和配置指南说明所有副本同窗、同链沿用原时间、停机延长、排空和回退。
+
+独立 PG16 迁移后，非所有者双连接池契约 25 项通过。畸形值、非 Z、未来偏差和超龄各自验证零发送。168 与 240 小时均以数据库时钟加 5 分钟发起首投，平移整条时间线，过旧阈值 1 分钟及实际边界前 1 分钟仍重复接受，越界 1 分钟后旧请求 422 且零新增，清理后无头新请求发送一次。验证暂停延长、写回下界、旧期限、未提交失败清理和已提交失败、阻断、进行中各自负控。另在 10 万行 PG16 数据上对实际 SQL 做 EXPLAIN，使用 0044 部分索引，无顺序扫描。单独锁定最早一行，两连接并发各删 32 条，余 99936 条，解锁后下一批清掉此前锁定的行。
+
+聚合契约 31 项、幂等单测 6 项、邮件单测 23 项通过，覆盖默认窗和正偏斜临界点及纳秒级输入。类型、lint、构建和六项静态检查通过，保留原有 UI 1、Web 7 项 lint 告警。已按仓库要求重建并重启 megaui-next，GET 和 HEAD livez 及 GET health 均 200，私有路径 401。ER-13 命中 T-1、T-5。
+CI 全量 467 文件 4080 项通过，零失败，原有手动登录、飞书、在线引擎 4 文件 6 项条件跳过。
+ER-05 无分级问题。复核当前 mega2 的 src 不含该请求头或内部邮件路径。KUI-17 接入前生产尚不写 first_submitted_at，本中间树不能对外发布。时间检查到读取记录间存在极窄并发窗口，后续将结合最终投递复核继续验证。 本卡 SHA 由后续提交回填。
+
 KUI-11（2026-12-17 14:59:28 UTC，`CARD_BASE=fbc229ea1d2d92922983c01136b6ea97d2f79c23`）。已核对 KUI-10 父链、签名头与末尾 DCO，回填其 SHA。卡前同版本仍为 0.45.12。已核对迁移至 0044。默认存储改为惰性取池的 PostgresIdempotencyStore。按主键检查成功、冲突、阻断或活跃请求，不需要投递时不再查邮件配置，覆盖 KUI-10 复审的重放限制。需认领时先解析配置，原子插入或比较原状态、指纹、owner、provider、首投时间及到期条件再更新，首笔 attempt_count=1。未指定租约时长，本卡取数据库时钟一分钟。零行更新只重读，不凭旧状态发送。只允许当前 in_progress owner 完成写回，投递编号使用固定命名空间 74a72e4d-310d-4645-8429-c493358bca3d 和原键 UTF-8 的 UUIDv5。已用 Python uuid 独立计算 fixture-1 对照。配置指南同步 PG 权限、租约、冲突与重复接受。当前核心包含阻断条件，首投标记、发送时复核及人工对账由 KUI-17/35 接入，TTL 由 KUI-23 接入，不单独发布本树。
 
 两轮 PG 契约各通过 8 项，首轮并行类型检查发现新测试使用超出 ES2022 的 Promise.withResolvers 和子进程未传类型要求的 NODE_ENV，改用显式 Promise 和 test 环境后再次运行通过。专用 PG16 真实迁移，非所有者 DML 角色通过作用域检查，独立连接池并发初次及过期争抢均只有一个 owner。两个独立 Node 进程调用生产 handler 和默认存储，首次发送一次、重启后发送零次、投递编号不变。挂起原 owner 后核对活跃 425，过期不同指纹 409，新 owner 接管并递增计数，旧结果不能回写。切换供应商永久阻断重放，模拟阻断竞争确认不覆盖成功。发送均受测试替身隔离。另验聚合契约 31 项、幂等单测 5 项、邮件单测 17 项。重建 megaui-next 后 GET 与 HEAD livez、GET health 均 200，私有路径 401。
@@ -12851,8 +12860,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-27` | `in-progress` / `locally-accepted` | `75a13e699d50473dd563dc8768568dc197ddb4e6` | PASS (exit=0): tests 3/3; tests 18/18; tests 13/13; tests 2/2; checks 6/6; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:c8b0e43bf26de5e48c154a96f5ccaa93897307769d45b4799ca170a21031388c | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-33` | `in-progress` / `locally-accepted` | `c7c938b96e76de3f3ab9a8760c9900e4419344e7` | PASS (exit=0): tests 7/7; tests 5/5; tests 5/5; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:fe282a82cc4a639ab64949fd10ac77bbd1944c77d14abb179f6247b728c31add | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-10` | `in-progress` / `locally-accepted` | `fbc229ea1d2d92922983c01136b6ea97d2f79c23` | PASS (exit=0): tests 31/31; tests 4/4; tests 7/7; tests 16/16; checks 7/7; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:7a57ac1ca459b6b58481a07a9bfb8ed10e905d983585150a5ee39886f64b0a79 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-11` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 8/8; tests 31/31; tests 5/5; tests 18/18; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=4): sha256:08de26505974c82a90706d1e761fb47e1c78d1be54f0e5b41e5c38f23b8d47cc | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-23` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-11` | `in-progress` / `locally-accepted` | `6f5c40428f71cc601cd020984a4593d7b4f76bec` | PASS (exit=0): tests 8/8; tests 31/31; tests 5/5; tests 18/18; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=4): sha256:08de26505974c82a90706d1e761fb47e1c78d1be54f0e5b41e5c38f23b8d47cc | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-23` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 25/25; tests 31/31; tests 6/6; tests 23/23; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:814af1ebd5c57b13e208b85a362ca16e58879303379283076f27b1fce4c68e39 | PASS (exit=0): env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-17` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-35` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-36` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |

@@ -88,6 +88,32 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 - 仅当前持有者可以写回结果，被接管的旧持有者不能覆盖新结果。过期任务或可重试的失败任务重新认领时，系统核对原供应商并递增尝试次数。供应商切换等需要人工核对的请求返回 `409 blocked_reconciliation`，请先查验投递记录，避免用新键重复发送。
 - 存储不可用时返回同一脱敏 `503`，不会降级为进程内存。
 
+`INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS` 是内部邮件重试窗口，默认 72 小时。所有副本使用相同的十进制整数，须大于 24 且在 PostgreSQL 正整数范围内。配置无效时请求返回脱敏的 `503`。
+
+建议从首次发送开始携带 `X-First-Attempt-At`。它是可选的 UTC 时间，例如 `2026-12-12T08:30:00.123Z`。同一重试链始终使用原值。时间须含日期、`T`、时分秒和结尾的 `Z`，允许小数秒。格式错误、使用时区偏移或比数据库时钟超前超过 5 分钟都会返回 `400 invalid_first_attempt_at`。达到或超过重试窗口返回 `422 retry_horizon_expired`，即使记录已清理也不会投递。省略该头时，清理后再次使用相同键会发起新投递。
+
+请求触发清理，每次最多删除 32 条已到期的成功记录或首投前失败记录。过期时间取以下三者中的最晚值。
+
+- 从首次提交开始计算，未提交时从创建开始计算，保留至少 168 小时或整个重试窗口，取较长者，再加 5 分钟。
+- 从写入终态开始保留整个重试窗口再加 5 分钟。
+- 已有的过期时间。
+
+提交后失败、需要人工核对及处理中的记录不参与清理。无请求时不会触发清理。
+
+**变更与回退**　禁止在线上运行或滚动部署期间直接扩大已使用的重试窗口。先暂停新旧入口和清理，等待在途请求结束。按新窗口延长仍在库的可清理记录，保留已有的更晚期限。例如改为 240 小时时可在停机期间执行以下 SQL。
+
+```sql
+UPDATE internal_email_idempotency
+SET expires_at = GREATEST(
+  expires_at,
+  COALESCE(first_submitted_at, created_at) + interval '240 hours 5 minutes',
+  now() + interval '240 hours 5 minutes'
+)
+WHERE state = 'succeeded' OR (state = 'failed' AND first_submitted_at IS NULL);
+```
+
+已删除记录无法回填。确认所有发送方已停止重试旧请求，或彻底排空并等待新窗口加 5 分钟后，才可按统一配置恢复所有副本。回退时同样暂停入口和清理，恢复先前窗口并保留已延长的期限。若回退会扩大窗口，重复上述延长和等待步骤。回退到不校验请求头的代码前须排空旧重试，并保留数据库迁移至 `0044`。
+
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
 ## Web 认证限流与过期清理

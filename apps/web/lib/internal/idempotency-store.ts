@@ -1,6 +1,7 @@
 // megaui:libs/email/internal/idempotency-store.ts@0ff3a9d
 //
-// Diff vs upstream (GC-03 / KUI-11):
+// Diff vs upstream (GC-03 / KUI-11, KUI-23):
+// - Bound expiry and cleanup using PostgreSQL time and the configured retry window.
 // - PostgreSQL leases and fenced transitions replace process-local claims.
 // - Derive delivery IDs with UUIDv5. Keep memory storage only for tests.
 
@@ -24,10 +25,20 @@ type RecordSnapshot = {
 type Existing = { kind: "duplicate" | "awaiting" | "conflict" | "blocked" };
 type Reservation = Existing | { kind: "claimed"; owner: string };
 
+export function retryHorizonHours(value = process.env.INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS): number {
+  if (value === undefined) return 72;
+  const hours = Number(value);
+  if (!/^[0-9]+$/.test(value) || hours <= 24 || hours > 2_147_483_647) {
+    throw new Error("Invalid internal email retry horizon");
+  }
+  return hours;
+}
+
 export interface IdempotencyStore {
+  sweep(): Promise<{ deleted: number; nowMicros: bigint }>;
   get(key: string): Promise<RecordSnapshot | undefined>;
   reserve(key: string, fingerprint: string, provider: string): Promise<Reservation>;
-  finish(key: string, owner: string, state: Terminal): Promise<boolean>;
+  finish(key: string, owner: string, state: Terminal, hours?: number): Promise<boolean>;
 }
 
 // Stable UUIDv5 namespace for internal email deliveries. Never rotate with deployment secrets.
@@ -66,6 +77,24 @@ const snapshot = `SELECT state, request_fingerprint AS fingerprint, provider, ow
 
 export class PostgresIdempotencyStore implements IdempotencyStore {
   constructor(private readonly pool = getPool) {}
+
+  async sweep() {
+    const result = await this.pool().query<{ deleted: number; micros: string }>(
+      `WITH batch AS (
+         SELECT idempotency_key FROM internal_email_idempotency
+         WHERE state IN ('succeeded', 'failed') AND expires_at IS NOT NULL AND expires_at <= now()
+           AND (state='succeeded' OR (state='failed' AND first_submitted_at IS NULL))
+         ORDER BY expires_at LIMIT 32 FOR UPDATE SKIP LOCKED
+       ), removed AS (
+         DELETE FROM internal_email_idempotency AS m USING batch
+         WHERE m.idempotency_key=batch.idempotency_key RETURNING 1
+       )
+       SELECT count(*)::int AS deleted,
+         (extract(epoch FROM clock_timestamp()) * 1000000)::bigint::text AS micros FROM removed`,
+    );
+    const { deleted, micros } = result.rows[0]!;
+    return { deleted, nowMicros: BigInt(micros) };
+  }
 
   async get(key: string): Promise<RecordSnapshot | undefined> {
     return (await this.pool().query<RecordSnapshot>(snapshot, [key])).rows[0];
@@ -119,11 +148,16 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     return replay(await this.get(key), fingerprint) ?? { kind: "awaiting" };
   }
 
-  async finish(key: string, owner: string, state: Terminal): Promise<boolean> {
+  async finish(key: string, owner: string, state: Terminal, hours = retryHorizonHours()): Promise<boolean> {
     const result = await this.pool().query(
-      `UPDATE internal_email_idempotency SET state=$3, lease_expires_at=NULL
+      `UPDATE internal_email_idempotency SET state=$3, lease_expires_at=NULL,
+         expires_at=CASE WHEN $3='succeeded' OR first_submitted_at IS NULL THEN
+           GREATEST(expires_at,
+             COALESCE(first_submitted_at, created_at) + make_interval(hours => GREATEST(168, $4::int), mins => 5),
+             clock_timestamp() + make_interval(hours => $4::int, mins => 5))
+         ELSE NULL END
        WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'`,
-      [key, owner, state],
+      [key, owner, state, hours],
     );
     return result.rowCount === 1;
   }
@@ -134,6 +168,10 @@ export const defaultIdempotencyStore = new PostgresIdempotencyStore();
 /** Isolated test double. No production fallback. */
 export class MemoryIdempotencyStore implements IdempotencyStore {
   private readonly records = new Map<string, RecordSnapshot>();
+
+  async sweep() {
+    return { deleted: 0, nowMicros: BigInt(Date.now()) * 1000n };
+  }
 
   clear(): void {
     this.records.clear();

@@ -34,10 +34,13 @@ function signal() {
   return { promise, resolve };
 }
 
-function post(changed = false) {
+function post(changed = false, attempted?: string) {
   return POST(new Request("http://localhost/api/internal/notifications/email", {
     method: "POST",
-    headers: { authorization: `Bearer ${bearer}`, "idempotency-key": key },
+    headers: {
+      authorization: `Bearer ${bearer}`, "idempotency-key": key,
+      ...(attempted === undefined ? {} : { "X-First-Attempt-At": attempted }),
+    },
     body: JSON.stringify(changed ? { ...payload, locale: "zh" } : payload),
   }));
 }
@@ -86,6 +89,7 @@ describe("Postgres internal email coordination", () => {
   }, 120_000);
 
   beforeEach(async () => {
+    vi.stubEnv("INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS", undefined);
     vi.stubEnv("AUTH_MODE", "legacy");
     vi.stubEnv("AUTH_PROVIDER", undefined);
     vi.stubEnv("MEGA2_INTERNAL_MAIL_BEARER", bearer);
@@ -249,6 +253,140 @@ describe("Postgres internal email coordination", () => {
     const response = await post();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ code: "upstream_unavailable", message: "email delivery failed" });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  async function stamp(minutes: number): Promise<string> {
+    const { rows } = await admin.pool.query(
+      "SELECT now() + make_interval(mins => $1::int) AS stamp", [minutes],
+    );
+    return rows[0].stamp.toISOString();
+  }
+
+  it.each(["", "wrong", "2026-02-29T00:00:00Z", "2024-01-01T24:00:00Z",
+    "2026-12-17T12:00:00+00:00", "2026-12-17T12:00:00", "2026-12-17 12:00:00Z",
+  ])("rejects malformed or non-Z time %s without delivery", async header => {
+    await assertError(await post(false, header), 400, "invalid_first_attempt_at");
+    expect(send).not.toHaveBeenCalled();
+    expect(await a.get(key)).toBeUndefined();
+  });
+
+  it("refuses excessive positive skew", async () => {
+    await assertError(await post(false, await stamp(6)), 400, "invalid_first_attempt_at");
+    expect(send).not.toHaveBeenCalled();
+    expect(await a.get(key)).toBeUndefined();
+  });
+
+  it("refuses an expired chain without a row, using database time", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(0);
+    await assertError(await post(false, await stamp(-72 * 60)), 422, "retry_horizon_expired");
+    expect(send).not.toHaveBeenCalled();
+    expect(await a.get(key)).toBeUndefined();
+  });
+
+  it.each([168, 240])("keeps the full five-minute margin for %i hours", async hours => {
+    vi.stubEnv("INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS", String(hours));
+    const header = await stamp(5);
+    expect((await post(false, header)).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockClear();
+    const initial = await read();
+    const ttl = hours * 60 + 5;
+    expect(initial.expires_at.getTime()).toBeGreaterThanOrEqual(initial.created_at.getTime() + ttl * 60_000);
+    // Advance the whole chain relative to the real database clock, never refresh its header.
+    let previous = 0;
+    for (const elapsed of [ttl - 4, ttl - 1, ttl + 1]) {
+      await admin.pool.query(
+        `UPDATE internal_email_idempotency
+         SET created_at=created_at-make_interval(mins=>$1::int),
+             first_submitted_at=first_submitted_at-make_interval(mins=>$1::int),
+             expires_at=expires_at-make_interval(mins=>$1::int)`, [elapsed - previous],
+      );
+      previous = elapsed;
+      const shifted = new Date(Date.parse(header) - elapsed * 60_000).toISOString();
+      const response = await post(false, shifted);
+      if (elapsed < ttl) {
+        expect(response.status).toBe(202);
+        expect(await response.json()).toMatchObject({ duplicate: true });
+        expect((await read()).state).toBe("succeeded");
+      } else {
+        await assertError(response, 422, "retry_horizon_expired");
+        expect(await a.get(key)).toBeUndefined();
+      }
+      expect(send).not.toHaveBeenCalled();
+    }
+    expect((await post()).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains a pre-dispatch failure for seven days and bounds each sweep", async () => {
+    const claim = await a.reserve(key, fingerprint, "test");
+    if (claim.kind !== "claimed") throw new Error("expected a claim");
+    expect(await a.finish(key, claim.owner, "failed")).toBe(true);
+    const failure = await read();
+    expect(failure.first_submitted_at).toBeNull();
+    expect(failure.expires_at.getTime() - failure.created_at.getTime()).toBe(10_085 * 60_000);
+    expect((await b.sweep()).deleted).toBe(0);
+    await admin.pool.query(`
+      UPDATE internal_email_idempotency SET expires_at=now()-interval '1 minute';
+      INSERT INTO internal_email_idempotency
+        (idempotency_key, state, request_fingerprint, provider, attempt_count, expires_at)
+      SELECT n::text, 'succeeded', 'fixture', 'test', 1, now() FROM generate_series(1, 33) AS n`);
+    expect((await a.sweep()).deleted).toBe(32);
+    expect(await b.get(key)).toBeUndefined();
+    expect((await b.sweep()).deleted).toBe(2);
+  });
+
+  it.each(["blocked_reconciliation", "failed", "in_progress"])("never sweeps %s after submission", async state => {
+    const claim = await a.reserve(key, fingerprint, "resend");
+    if (claim.kind !== "claimed") throw new Error("expected a claim");
+    await admin.pool.query(
+      `UPDATE internal_email_idempotency SET first_submitted_at=now()-interval '200 hours',
+        expires_at=now()-interval '1 hour'`,
+    );
+    if (state === "failed") {
+      expect(await a.finish(key, claim.owner, "failed")).toBe(true);
+      expect((await read()).expires_at).toBeNull();
+    }
+    // Even a stale expiry imported with an unsafe state must not qualify.
+    await admin.pool.query(
+      "UPDATE internal_email_idempotency SET state=$1, expires_at=now()-interval '1 hour'", [state],
+    );
+    expect((await b.sweep()).deleted).toBe(0);
+    expect((await read()).state).toBe(state);
+  });
+
+  it("honors the terminal time and preserves any longer existing expiry", async () => {
+    for (const [name, extension] of [["late", 0], ["extended", 300]] as const) {
+      const claim = await a.reserve(name, fingerprint, "test");
+      if (claim.kind !== "claimed") throw new Error("expected a claim");
+      const row = await admin.pool.query(
+        `UPDATE internal_email_idempotency SET created_at=now()-interval '6 days',
+           first_submitted_at=now()-interval '5 days', expires_at=now()+make_interval(hours=>$2::int)
+         WHERE idempotency_key=$1 RETURNING expires_at, now()+interval '72 hours 5 minutes' AS minimum`,
+        [name, extension],
+      );
+      expect(await a.finish(name, claim.owner, "succeeded")).toBe(true);
+      const { rows } = await admin.pool.query(
+        "SELECT expires_at FROM internal_email_idempotency WHERE idempotency_key=$1", [name],
+      );
+      expect(rows[0].expires_at.getTime()).toBeGreaterThanOrEqual(row.rows[0].minimum.getTime());
+      expect(rows[0].expires_at.getTime()).toBeGreaterThanOrEqual(row.rows[0].expires_at.getTime());
+    }
+  });
+
+  it("extends retained records during a paused window change", async () => {
+    expect((await post()).status).toBe(202);
+    const before = await read();
+    expect((await a.sweep()).deleted).toBe(0);
+    await admin.pool.query(`UPDATE internal_email_idempotency
+      SET expires_at=GREATEST(expires_at, now()+interval '240 hours 5 minutes')
+      WHERE state='succeeded' OR (state='failed' AND first_submitted_at IS NULL)`);
+    vi.stubEnv("INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS", "240");
+    expect((await read()).expires_at.getTime()).toBeGreaterThan(before.expires_at.getTime());
+    await admin.pool.query("UPDATE internal_email_idempotency SET expires_at=expires_at-interval '200 hours'");
+    send.mockClear();
+    expect(await (await post(false, await stamp(-200 * 60))).json()).toMatchObject({ duplicate: true });
     expect(send).not.toHaveBeenCalled();
   });
 });

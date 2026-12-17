@@ -3,6 +3,7 @@
 // Diff vs upstream (GC-03 / WA-05):
 // - Bearer verify via `@megaui/engine` (`compareBearerToken` / `extractBearerToken`).
 // - Resolve mail settings before claiming, send via `@megaui/email` and redact failures.
+// - Validate the optional first-attempt time against the database clock before replay.
 // - Replay stable UUIDv5 delivery IDs from shared PostgreSQL state. Return 425 for
 //   active leases and 409 for blocked reconciliation without polling or sending.
 
@@ -23,6 +24,7 @@ import {
   fingerprintInternalEmailBody,
   deliveryIdFor,
   replay,
+  retryHorizonHours,
   type IdempotencyStore,
 } from "./idempotency-store";
 
@@ -30,6 +32,8 @@ export { MemoryIdempotencyStore } from "./idempotency-store";
 
 export type InternalEmailErrorCode =
   | "invalid_request"
+  | "invalid_first_attempt_at"
+  | "retry_horizon_expired"
   | "unauthorized"
   | "retired"
   | "unsupported_event"
@@ -126,7 +130,39 @@ function deliveryFailed(category: "configuration" | "provider" | "storage"): Res
   return jsonError(503, "upstream_unavailable", "email delivery failed");
 }
 
-async function dispatch(store: IdempotencyStore, fingerprint: string, args: ProductEmailSendArgs): Promise<Response> {
+// Round up only sub-microsecond tails. Both database cutoffs are integral microseconds.
+function parseFirstAttempt(value: string): bigint | undefined {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?Z$/.exec(value);
+  if (!match) return;
+  const canonical = `${match[1]}.000Z`;
+  const ms = Date.parse(canonical);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== canonical) return;
+  const fraction = match[2] ?? "";
+  const micros = BigInt(fraction.slice(0, 6).padEnd(6, "0"));
+  return BigInt(ms) * 1000n + micros + (/[1-9]/.test(fraction.slice(6)) ? 1n : 0n);
+}
+
+function invalidFirstAttempt() {
+  return jsonError(400, "invalid_first_attempt_at", "invalid X-First-Attempt-At");
+}
+
+async function dispatch(
+  store: IdempotencyStore, fingerprint: string, args: ProductEmailSendArgs, firstAttempt: bigint | undefined,
+): Promise<Response> {
+  let hours;
+  try {
+    hours = retryHorizonHours();
+  } catch {
+    return deliveryFailed("configuration");
+  }
+  const { nowMicros } = await store.sweep();
+  if (firstAttempt !== undefined) {
+    if (firstAttempt > nowMicros + 300_000_000n) return invalidFirstAttempt();
+    if (nowMicros - firstAttempt >= BigInt(hours) * 3_600_000_000n) {
+      return jsonError(422, "retry_horizon_expired", "email retry horizon expired");
+    }
+  }
+
   const key = args.idempotencyKey;
   const previous = replay(await store.get(key), fingerprint);
   if (previous) return existingResponse(previous.kind, key);
@@ -146,7 +182,7 @@ async function dispatch(store: IdempotencyStore, fingerprint: string, args: Prod
   } catch {
     // Never log the provider exception or the rendered message.
   }
-  if (!await store.finish(key, reservation.owner, sent ? "succeeded" : "failed")) {
+  if (!await store.finish(key, reservation.owner, sent ? "succeeded" : "failed", hours)) {
     const winner = replay(await store.get(key), fingerprint);
     return existingResponse(winner?.kind ?? "awaiting", key);
   }
@@ -178,6 +214,10 @@ export async function handleInternalNotificationEmail(request: Request): Promise
   if (!idempotencyKey || idempotencyKey.trim().length === 0) {
     return jsonError(400, "invalid_request", "Idempotency-Key header is required");
   }
+
+  const header = request.headers.get("x-first-attempt-at");
+  const firstAttempt = header === null ? undefined : parseFirstAttempt(header);
+  if (header !== null && firstAttempt === undefined) return invalidFirstAttempt();
 
   let body: unknown;
   try {
@@ -261,7 +301,7 @@ export async function handleInternalNotificationEmail(request: Request): Promise
       eventType,
       deliveryId: deliveryIdFor(idempotencyKey),
       idempotencyKey,
-    });
+    }, firstAttempt);
   } catch {
     return deliveryFailed("storage");
   }

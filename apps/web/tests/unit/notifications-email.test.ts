@@ -23,10 +23,13 @@ const override = { host: "mail.example.invalid", port: 465, secure: true, from, 
 const key = "notification-1";
 const store = new MemoryIdempotencyStore();
 
-function post(locale = "en") {
+function post(locale = "en", attempted?: string) {
   return POST(new Request("http://localhost/api/internal/notifications/email", {
     method: "POST",
-    headers: { authorization: `Bearer ${bearer}`, "idempotency-key": key },
+    headers: {
+      authorization: `Bearer ${bearer}`, "idempotency-key": key,
+      ...(attempted === undefined ? {} : { "X-First-Attempt-At": attempted }),
+    },
     body: JSON.stringify({
       event_type: "issue.comment.created",
       recipient: { username: "tester", email: "tester@example.com" },
@@ -50,6 +53,7 @@ describe("internal email runtime", () => {
   const sender = mail.createEmailSender({ defaultFrom: from, provider: { kind: "test" } });
 
   beforeEach(() => {
+    vi.stubEnv("INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS", undefined);
     vi.stubEnv("AUTH_MODE", "legacy");
     vi.stubEnv("AUTH_PROVIDER", undefined);
     vi.stubEnv("MEGA2_INTERNAL_MAIL_BEARER", bearer);
@@ -171,5 +175,26 @@ describe("internal email runtime", () => {
       console.info("KUI10_CONFIG_P95_MS", kind, samples[949]);
       expect(samples[949]).toBeLessThan(0.1);
     }
+  });
+
+  it("rejects an invalid window before claim or delivery", async () => {
+    vi.stubEnv("INTERNAL_EMAIL_MAX_RETRY_AGE_HOURS", "24");
+    await expectFailure("configuration");
+    expect(store.reserve).not.toHaveBeenCalled();
+    expect(mail.createEmailSender).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["2026-12-17T12:05:00Z", 202],
+    ["2026-12-17T12:05:00.000000001Z", 400],
+    ["2026-12-14T12:00:00Z", 422],
+    ["2026-12-14T12:00:00.000000001Z", 202],
+  ] as const)("compares %s to the exact database cutoff", async (header, status) => {
+    const nowMicros = BigInt(Date.parse("2026-12-17T12:00:00Z")) * 1000n;
+    vi.spyOn(store, "sweep").mockResolvedValue({ deleted: 0, nowMicros });
+    const send = vi.fn(async () => ({ ok: true as const }));
+    setInternalEmailSenderForTests(send);
+    expect((await post("en", header)).status).toBe(status);
+    expect(send).toHaveBeenCalledTimes(status === 202 ? 1 : 0);
   });
 });
