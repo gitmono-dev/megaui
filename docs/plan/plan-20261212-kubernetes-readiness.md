@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-24 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-19 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 10:45:46 UTC` | KUI-19 本地验收 | 角色范围与三张新表非 owner DML 授权实证。 | KUI-19 | 实施证据、状态与索引 |
 | `2026-12-17 10:11:45 UTC` | KUI-24 本地验收 | `internalEmailIdempotency` 过期时间列与 partial sweep index 迁移 `0044`。 | KUI-24 | 实施证据、状态与索引 |
 | `2026-12-17 09:12:15 UTC` | KUI-26 本地验收 | `internalEmailIdempotency` 租约与 `created_at` 列前滚迁移 `0043`。 | KUI-26 | 实施证据、状态与索引 |
 | `2026-12-17 08:38:28 UTC` | KUI-31 本地验收 | `internalEmailIdempotency` 指纹、通道与尝试计数列前滚迁移 `0042`。 | KUI-31 | 实施证据、状态与索引 |
@@ -3736,7 +3737,7 @@ fi
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-07` 拆出（G-09 / U6-03）**。仅负责 `packages/database/src/role-scope.ts` 与新表最小权限边界（表清单校验已归属各建表迁移卡）。真实非 owner DML-only 角色在 `packages/database/src/migrate.test.ts` 中对 `rate_limit`、`user_presence`、`internal_email_idempotency` 执行 CRUD，并在 `docs/configuration.md` 与 `docs/implementation/feishu-login.md` 同步最小 DML `GRANT` 和 `ALTER DEFAULT PRIVILEGES` 指引。
 
@@ -3750,17 +3751,17 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `role-scope.ts` 的 DDL/over-privilege 检查覆盖新 schema/table 对象
-- [ ] 非 owner DML-only 角色对 `rate_limit` 的 CRUD 通过
-- [ ] 非 owner DML-only 角色对 `user_presence` 的 CRUD 通过
-- [ ] 非 owner DML-only 角色对 `internal_email_idempotency` 的 CRUD 通过
-- [ ] `role-scope` 与两个授权文档共同拒绝新表 DDL/over-privilege
+- [x] `role-scope.ts` 的 DDL/over-privilege 检查覆盖新 schema/table 对象
+- [x] 非 owner DML-only 角色对 `rate_limit` 的 CRUD 通过
+- [x] 非 owner DML-only 角色对 `user_presence` 的 CRUD 通过
+- [x] 非 owner DML-only 角色对 `internal_email_idempotency` 的 CRUD 通过
+- [x] `role-scope` 与两个授权文档共同拒绝新表 DDL/over-privilege
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证三表非 owner DML CRUD）
-- [ ] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
-- [ ] `rg -n 'ALTER DEFAULT PRIVILEGES|GRANT SELECT, INSERT, UPDATE, DELETE' docs/configuration.md docs/implementation/feishu-login.md`
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证三表非 owner DML CRUD）
+- [x] `CI=true pnpm vitest run packages/database/src/role-scope.test.ts --reporter=verbose`
+- [x] `rg -n 'ALTER DEFAULT PRIVILEGES|GRANT SELECT, INSERT, UPDATE, DELETE' docs/configuration.md docs/implementation/feishu-login.md`
 
 **Dependencies:** `KUI-24`
 
@@ -12486,6 +12487,12 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-19（2026-12-17 10:45:46 UTC，`CARD_BASE=79dc4339d7b7623c07748ac6f0195f06e0183fb2`）。已核对 KUI-24 父链、签名头与末尾 DCO，回填其 SHA。原 DDL、所有权与角色成员集合检查继续生效。现对 public 下三张共享表补查 TRUNCATE、TRIGGER、REFERENCES、DML 转授权（含列级）及 PostgreSQL 17 起的 MAINTAIN。按系统目录 OID 查询，不向诊断暴露对象名。超级用户与直接所有者已被原事实拒绝，不重复报告其隐含特权。运行角色通过检查不代表已获足够 DML。两份授权文档均区分既有表与未来由指定角色新建的表，说明默认授权适用条件、禁止项及逐表复核，指定检索命中 6 行。
+独立 PostgreSQL 迁移测试 39/39，通过实际非所有者登录验证默认授权对已建表无追溯效力。显式最小授权后，按主键更新、读回并删除 rate_limit、user_presence、internal_email_idempotency 三张表各自插入的行。三次 ALTER 与三次 TRUNCATE 均为 SQLSTATE 42501，权限检查通过。角色模块 77/77，含六项 NOINHERIT 间接授权越界测试，生产拒绝、测试环境仅告警，保留原精确断言。CMD-01 12/12、CMD-03 13/13、CMD-02 12/12 与六项脚本通过，含 247 条链接及 735 包、14 项具名许可证例外。重建 megaui-next 后 5 个服务健康，GET 与 HEAD livez 均 200、health 200、livez/private 401。
+另在一次性 PostgreSQL 17 上先设置建表角色的 ALTER DEFAULT PRIVILEGES，随后建三张同名最小测试表，非所有者登录 DML 均成功。逐表依次添加 MAINTAIN、SELECT 转授权、列 INSERT 转授权、UPDATE 转授权与 TRIGGER 共 15 例，实际 checkRuntimeRoleScope 均在 production 返回准确越权类别，逐项撤销后恢复通过。
+全量 CMD-05 通过 4000 项，保留既有条件跳过 6 项，未改跳过条件。两次专用数据库容器均清理。
+Codex 接受两项 P2。PG17 与部分授权组合由上述额外实测覆盖，常驻套件仍基于 PG16，未扩大 CI 矩阵。飞书文档中 FSL 历史测试清单仍按原任务列举，新权限类别已写入运行契约，KUI-19 新增测试证据在本卡记录。 本卡 SHA 由后续提交回填。
+
 KUI-24（2026-12-17 10:11:45 UTC，`CARD_BASE=caa7ae63c6de1f575f6af669a846f2813b94f832`）。已核对 KUI-26 父链、签名头与末尾 DCO，回填其 SHA。核对 0043_email_lease、快照和版本。用 db:generate --name=email_expiry 生成 0044，journal 仅追加且时间递增，snapshot 前驱正确，仅增加两个可空带时区时间列与一个按 expires_at 的部分索引，表清单与 HEAD 一致。文档 N/A。
 V01 以临时 PG 在 0043 插入旧行，临时 SQL 末尾注入除零得到 22012，原行、列及账本保持不变且索引未创建。恢复原 SQL 前滚并重跑，核对摘要、时间和次数，旧行只增加两个空值，SQL 无扩展或授权。对照快照、PG 列的类型、可空性和默认值、pg_index 有效索引的键与 pg_get_expr 原谓词。过期查询只选出成功和失败，排除处理中、待对账及无过期时间记录。V03 从包根核对类型及索引。另在临时 PG16 以 0041..0044 原 SQL 建表，构造 30003 行，ANALYZE 后原生 EXPLAIN ANALYZE DELETE 实测 Index Scan using internal_email_idempotency_sweep_idx，命中 2 行。剩余 30001 行，含 15000 条 blocked_reconciliation，容器核验已清理。
 V01 至 V04 通过 38、8、11、14 项。隔离 megaui-next 重建健康，存活 GET/HEAD 及就绪 GET 均 200，私有路径 401。
@@ -12717,8 +12724,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-22` | `in-progress` / `locally-accepted` | `f6b77c3a0626a78efe656d7d8985527179a04477` | PASS (exit=0): tests 35/35; tests 8/8; tests 8/8; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:1e1a7db6217a971e6fff506e86c369476d0dd173435858f9149637b408fb586a | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-31` | `in-progress` / `locally-accepted` | `6bff4b2779098ae7cff866a8547735e5e183a463` | PASS (exit=0): tests 36/36; tests 8/8; tests 9/9; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5e08df638029b184d4756598540d6f1567484afee7d6f189810037b84017636d | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-26` | `in-progress` / `locally-accepted` | `caa7ae63c6de1f575f6af669a846f2813b94f832` | PASS (exit=0): tests 37/37; tests 8/8; tests 10/10; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:2152106d05fec08af4027d23b7c4d0e6c9a27cb580b35922504cd6dc3175af78 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-24` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 38/38; tests 8/8; tests 11/11; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:a29c98fd4a4d85a8577bc3b9a74fca721f84908aab5017025438cdb7043196c9 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-19` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-24` | `in-progress` / `locally-accepted` | `79dc4339d7b7623c07748ac6f0195f06e0183fb2` | PASS (exit=0): tests 38/38; tests 8/8; tests 11/11; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:a29c98fd4a4d85a8577bc3b9a74fca721f84908aab5017025438cdb7043196c9 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-19` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 39/39; tests 77/77; checks 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:c8b27f39a03bc36d5c0bbd1e8437145a296c292d7e71625c7f807b128cad0c8a | PASS (exit=0): docs/configuration.md; docs/implementation/feishu-login.md | 继承 `../mega2` `KRD-17` |
 | `KUI-08` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-09` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-27` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

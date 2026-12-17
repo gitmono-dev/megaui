@@ -288,6 +288,32 @@ describe("FSL-158 Web runtime role privilege isolation", () => {
     }
   });
 
+  it.each([
+    ["rate_limit", "truncate"],
+    ["user_presence", "trigger"],
+    ["internal_email_idempotency", "references"],
+    ["rate_limit", "references (id)"],
+    ["user_presence", "update (last_seen_at) with grant option"],
+    ["internal_email_idempotency", "delete with grant option"],
+  ])("KUI-19: rejects %s with %s even through NOINHERIT membership", async (table, grant) => {
+    const admin = createPool(isolated!.databaseUrl);
+    const role = `rs_grantee_${randomBytes(6).toString("hex")}`;
+    await admin.query(`create role ${role}`);
+    const login = `${role}_login`;
+    await admin.query(`create role ${login} login noinherit password '${PASSWORD}'`);
+    await admin.query(`grant ${role} to ${login}`);
+    const [privilege, option = ""] = grant.split(" with ");
+    await admin.query(`grant ${privilege} on public.${table} to ${role} ${option ? "with grant option" : ""}`);
+    const runtime = poolAs(login);
+    const findings = [{ roleName: role, facts: ["excess_table_privilege"] }];
+    await expect(checkRuntimeRoleScope(runtime, { nodeEnv: "production" }))
+      .rejects.toMatchObject({ code: DATABASE_ROLE_SCOPE_REJECTED, unreadable: false, findings });
+    const warnings: string[] = [];
+    await expect(checkRuntimeRoleScope(runtime, { nodeEnv: "test", warn: line => warnings.push(line) }))
+      .resolves.toEqual(findings);
+    expect(warnings).toEqual([`${DATABASE_ROLE_SCOPE_WARNING}: role=${role} facts=excess_table_privilege`]);
+  });
+
   it("AC6: NODE_ENV=production accepts a role granted only DML and sequence USAGE", async () => {
     const pool = poolAs("rs_runtime");
     const privileges = await readRuntimeRolePrivileges(pool);

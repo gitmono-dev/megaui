@@ -9,7 +9,7 @@
 //
 // The suite needs a docker daemon. Without one it is skipped locally with a
 // warning, and in CI it is a hard failure.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +20,7 @@ import { migrate as drizzleMigrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { checkRuntimeRoleScope } from "./role-scope";
 import { rateLimit } from "./schema/auth";
 import { userPresence } from "./schema/mega";
 import {
@@ -443,6 +444,66 @@ describe.skipIf(!dockerAvailable)(
         expect(expired.rows).toEqual([{ idempotency_key: "failed" }, { idempotency_key: "succeeded" }]);
       });
     }, 120_000);
+
+    it("KUI-19: a non-owner login can only perform row DML on the three runtime tables", async () => {
+      const login = new URL(isolated.databaseUrl);
+      login.username = "kui_runtime";
+      login.password = randomBytes(16).toString("hex");
+      await pool.query(`create role kui_runtime login password '${login.password}'`);
+      await pool.query("grant usage on schema public to kui_runtime");
+      const runtime = new Pool({ connectionString: login.toString(), max: 1 });
+      runtime.on("error", () => {});
+      try {
+        const tables = ["rate_limit", "user_presence", "internal_email_idempotency"];
+        const owners = await runtime.query(`select current_user as login, tableowner = current_user as owned
+          from pg_catalog.pg_tables where schemaname = 'public' and tablename = any($1)`, [tables]);
+        expect(owners.rows).toEqual(tables.map(() => ({ login: "kui_runtime", owned: false })));
+        await pool.query(`insert into "user" (id, name, email, email_verified)
+          values ('kui19', 'Test', 'kui19@example.test', true)`);
+        await pool.query(`alter default privileges in schema public
+          grant select, insert, update, delete on tables to kui_runtime`);
+        for (const table of tables) {
+          await expect(runtime.query(`select 1 from public.${table} limit 0`)).rejects.toMatchObject({ code: "42501" });
+        }
+        await pool.query(`grant select, insert, update, delete on public.rate_limit, public.user_presence,
+          public.internal_email_idempotency to kui_runtime`);
+        await expect(checkRuntimeRoleScope(runtime, { nodeEnv: "production" })).resolves.toEqual([]);
+        for (const table of tables) {
+          await expect(runtime.query(`alter table public.${table} add column forbidden int`))
+            .rejects.toMatchObject({ code: "42501" });
+          await expect(runtime.query(`truncate public.${table}`)).rejects.toMatchObject({ code: "42501" });
+        }
+
+        await runtime.query(`insert into rate_limit (id, key, count, last_request) values ('kui19', 'test', 1, 123)`);
+        expect((await runtime.query("update rate_limit set count = count + 1 where id = 'kui19'")).rowCount).toBe(1);
+        expect((await runtime.query("select count from rate_limit where id = 'kui19'")).rows).toEqual([{ count: 2 }]);
+        expect((await runtime.query("delete from rate_limit where id = 'kui19'")).rowCount).toBe(1);
+
+        await runtime.query(`insert into user_presence (user_id, last_seen_at) values ('kui19', to_timestamp(10))`);
+        expect((await runtime.query(`update user_presence set last_seen_at = to_timestamp(20)
+          where user_id = 'kui19'`)).rowCount).toBe(1);
+        expect((await runtime.query(`select last_seen_at from user_presence where user_id = 'kui19'`)).rows)
+          .toEqual([{ last_seen_at: new Date(20_000) }]);
+        expect((await runtime.query("delete from user_presence where user_id = 'kui19'")).rowCount).toBe(1);
+
+        await runtime.query(`insert into internal_email_idempotency
+          (idempotency_key, state, request_fingerprint, provider, attempt_count)
+          values ('kui19', 'in_progress', $1, 'smtp', 1)`, ["f".repeat(64)]);
+        expect((await runtime.query(`update internal_email_idempotency set state = 'succeeded'
+          where idempotency_key = 'kui19'`)).rowCount).toBe(1);
+        expect((await runtime.query(`select state from internal_email_idempotency
+          where idempotency_key = 'kui19'`)).rows).toEqual([{ state: "succeeded" }]);
+        expect((await runtime.query(`delete from internal_email_idempotency
+          where idempotency_key = 'kui19'`)).rowCount).toBe(1);
+      } finally {
+        await runtime.end();
+        await pool.query(`delete from "user" where id = 'kui19'`);
+        await pool.query(`alter default privileges in schema public
+          revoke select, insert, update, delete on tables from kui_runtime`);
+        await pool.query("drop owned by kui_runtime");
+        await pool.query("drop role kui_runtime");
+      }
+    });
 
     it("creates every table of the explicit manifest", async () => {
       const tables = await readPublicTables(pool);

@@ -48,6 +48,23 @@ FS-58 的 mega2 通知偏好 adapter 只消费当前 `enabled` 与事件偏好�
 
 **production 的 Web 运行角色（FSL-158、FSL-162，GC-15）：** 飞书模式（`AUTH_MODE=enterprise` + `AUTH_PROVIDER=feishu`）的 Web 以 `DATABASE_URL` 连接的角色是运行角色，它只获授 `SELECT` / `INSERT` / `UPDATE` / `DELETE` 与序列 `USAGE`；表由迁移角色拥有，迁移由 `db:migrate` 以迁移角色（另一个连接串）执行。运行角色及其可 `SET ROLE` 的全部角色都不得为超级用户、不得具有 `CREATEDB` 属性，也不得对当前数据库或其中任一 schema（`pg_catalog`、`information_schema`、`pg_toast*` 除外）持有 `CREATE`；它们也不得拥有当前数据库、上述任一 schema 或当前数据库中的任一对象（表、序列、视图、函数、类型等，表由迁移角色拥有），因此运行角色不得是迁移角色，也不得可 `SET ROLE` 到迁移角色。飞书模式的 Web 启动时检查这些事实：`NODE_ENV=production` 下任一为真或权限无法读取时以 `DATABASE_ROLE_SCOPE_REJECTED` 拒绝启动；其它环境（`development`、`test` 与其它取值，含未设置）只输出 `DATABASE_ROLE_SCOPE_WARNING` 并继续。拒绝与告警只列出角色名与命中的事实类别，不含连接串或口令。`legacy` 与未设置 `AUTH_PROVIDER` 的部署不做该检查。详见 [飞书邮箱验证码登录 · 数据库角色](./implementation/feishu-login.md#数据库角色)。
 
+**三张共享表的最小授权（KUI-19）** 在迁移至 `0044` 后，以实际建表角色 `app_migrator` 执行下列语句，将两个示例角色名替换为部署中的名称。运行角色还需能连接目标数据库。
+
+```sql
+GRANT USAGE ON SCHEMA public TO app_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.rate_limit, public.user_presence, public.internal_email_idempotency TO app_runtime;
+```
+
+仅在专用库中且该角色未来创建的所有 `public` 表都需要相同权限时，才预设以下默认授权。它不补授现有表，不影响其他建表角色，也不适用于 `drizzle` 账本。其余部署应在每次迁移后逐表授权。
+
+```sql
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
+```
+
+禁止授予 DDL、所有权、`TRUNCATE`、`TRIGGER`、`REFERENCES`、`MAINTAIN`（PostgreSQL 17 起）或转授权限，包括列级与角色成员关系带来的权限。飞书模式的生产启动检查会拒绝三表多余的表或列权限（`excess_table_privilege`）。启动检查不证明 DML 齐全，部署前须以运行角色在隔离库核验三表增删改查。
+
 测试用的 Postgres 由 `packages/database/src/test-support/isolated-pg.ts` 隔离器独占：它在本次运行内创建带 run_id 标签的独立容器与一次性数据库，不读 `DATABASE_URL`，只销毁本次运行登记的资源；迁移一致性因此由隔离器证明，而不是拿环境里的数据库跑。
 
 密钥残留由 `scripts/check-secret-keys.sh` 守卫：它持有仍在使用的两个密钥 `FEISHU_APP_SECRET` 与 `ENTERPRISE_OTP_HMAC_KEY` 的单一清单（`--list` 打印清单），生产面（`apps`、`packages`、`scripts`、`package.json`、`pnpm-workspace.yaml`）不得给这些 key 赋值（所有文件拒绝 `KEY=`；测试文件之外还拒绝带空白、方括号或任一 JavaScript 复合赋值运算符的赋值，如 `process.env.KEY = value`、`process.env["KEY"] = value`、`process.env.KEY += value`、`process.env.KEY ||= value`，以及以字符串字面量赋值的 `KEY: "value"`；这些形式按整个文件匹配，跨行书写同样命中；不带空白的比较 `KEY===x` 不算赋值），样例文件（`env.example`、`.env.test.example`）中这些 key 只能取占位前缀（`replace-with-` / `REPLACE_WITH_`；行首空白、`export`、`=` 两侧空白与引号不影响判定，注释掉的赋值同样检查）；命中以退出码 1、扫描出错（含目录不可读）以其它非零退出码失败，失败输出只报 `文件:行:key`、不回显被检查的值。它是按文本匹配的静态检查，不是 JavaScript 解析器：只识别上述写法，键名由运行期计算得到（字符串拼接、变量下标等）的赋值不在检测范围内；首要防线是不把真实取值写进仓库。CI 在 `Secret key guard` 步骤执行它，测试见 `tests/guards/secret-keys.test.ts`。其它敏感键的样例占位由 `scripts/check-env-placeholders.sh` 检查。恢复方式是删除生产面中的赋值、改由部署的 secret store 注入，并把样例中的值改回占位前缀；不要把真实值贴进工单或提交信息。

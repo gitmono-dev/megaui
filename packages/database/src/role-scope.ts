@@ -23,6 +23,8 @@
 //      `pg_shdepend` records no dependency on a pinned role (the bootstrap superuser and the
 //      predefined `pg_*` roles); the bootstrap superuser is caught by `superuser`, and the
 //      schemas `pg_database_owner` owns by `schema_owner`.
+//   5. `excess_table_privilege`: privileges beyond row DML on the three shared runtime tables,
+//      including column grants and delegation. Superusers and owners already fail above.
 //
 // With `NODE_ENV=production` any fact refuses the startup with `DATABASE_ROLE_SCOPE_REJECTED`;
 // in every other environment (tests and local development commonly use a superuser) it only
@@ -41,7 +43,8 @@ export type RuntimeRoleFact =
   | "schema_create"
   | "database_owner"
   | "schema_owner"
-  | "object_owner";
+  | "object_owner"
+  | "excess_table_privilege";
 
 /** The facts of one role of the checked role set. */
 export interface RuntimeRolePrivilege {
@@ -60,6 +63,8 @@ export interface RuntimeRolePrivilege {
   readonly schemaOwner: boolean;
   /** Owns at least one object of the current database (an owner dependency in `pg_shdepend`). */
   readonly objectOwner: boolean;
+  /** Present only for excess privileges on the shared runtime tables. */
+  readonly excessTablePrivilege?: true;
 }
 
 /** What the connected role and every role it may `SET ROLE` to hold. */
@@ -133,7 +138,21 @@ const READ_PRIVILEGES_SQL = `
             where s.deptype = 'o'
               and s.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass
               and s.refobjid = r.oid
-         ) as object_owner
+         ) as object_owner,
+         exists (
+           select 1
+             from pg_catalog.pg_class t
+             join pg_catalog.pg_namespace n on n.oid = t.relnamespace
+            where n.nspname = 'public'
+              and t.relname in ('rate_limit', 'user_presence', 'internal_email_idempotency')
+              and not r.rolsuper and t.relowner <> r.oid
+              and (pg_catalog.has_table_privilege(r.oid, t.oid, 'TRUNCATE, TRIGGER, DELETE WITH GRANT OPTION')
+                or pg_catalog.has_any_column_privilege(r.oid, t.oid,
+                     'REFERENCES, SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION')
+                or case when pg_catalog.current_setting('server_version_num')::integer >= 170000
+                        then pg_catalog.has_table_privilege(r.oid, t.oid, 'MAINTAIN')
+                        else false end)
+         ) as excess_table_privilege
     from pg_catalog.pg_roles r
    where pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER')
    order by r.rolname`;
@@ -148,6 +167,7 @@ interface PrivilegeRow extends QueryResultRow {
   database_owner: boolean;
   schema_owner: boolean;
   object_owner: boolean;
+  excess_table_privilege: boolean;
 }
 
 /**
@@ -171,6 +191,7 @@ export async function readRuntimeRolePrivileges(queryable: RoleScopeQueryable): 
       databaseOwner: row.database_owner === true,
       schemaOwner: row.schema_owner === true,
       objectOwner: row.object_owner === true,
+      ...(row.excess_table_privilege === true ? { excessTablePrivilege: true as const } : {}),
     })),
   };
 }
@@ -187,6 +208,7 @@ export function findRuntimeRoleScopeViolations(privileges: RuntimeRolePrivileges
     if (role.databaseOwner) facts.push("database_owner");
     if (role.schemaOwner) facts.push("schema_owner");
     if (role.objectOwner) facts.push("object_owner");
+    if (role.excessTablePrivilege) facts.push("excess_table_privilege");
     if (facts.length > 0) findings.push({ roleName: role.roleName, facts });
   }
   return findings;
