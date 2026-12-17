@@ -70,6 +70,20 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 按数据库延迟和摘流预算设置 `timeoutSeconds`。网络无响应时，kubelet 可能在 Web 返回 503 之前就判定该次探测失败。探针超时不会自动取消数据库查询，也不保证连接已归还连接池。
 
+### Standalone 断库与停机演练
+
+在具备 Docker 的 Unix 环境中独占 Web 构建目录。停止使用本工作区构建产物的进程，先将原有 `apps/web/.next` 移至工作区之外，再从仓库根目录运行以下命令。
+
+```sh
+TURBO_FORCE=true pnpm turbo run build --filter=@megaui/web
+CI=true pnpm vitest run apps/web/tests/contract/standalone-shutdown.spec.ts --reporter=verbose
+CI=true pnpm vitest run apps/web/tests/contract/feishu-login-shutdown.spec.ts --reporter=verbose
+```
+
+第一个测试用独立的临时 PostgreSQL 启动 `node apps/web/.next/standalone/apps/web/server.js`，并记录 PID。数据库在线时 `/api/health` 的 GET 和 HEAD 均应返回 200。删除测试专属数据库容器并确认端口拒绝连接后，在同一进程上连续三轮核对就绪检查返回 503、存活检查返回 200。该演练覆盖拒绝连接，网络无响应时的表现见上文。
+
+发送 SIGTERM 后，Next 16.5.1 应在 10 秒内完成清理并主动退出。Node 的 exit 事件须为 `code=143`、`signal=null`。若进程直接被信号终止或兜底清理前进程组仍存在，演练失败。第二个测试单独核对飞书模式的停机行为。
+
 ## 协作服务启动与停机
 
 `NODE_ENV=production` 与 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1` 同时设置时，协作服务以 `COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION` 拒绝启动。生产环境请移除开发开关，使用 `MEGA_COLLAB_AUTHZ_URL` 和配对的内部令牌接入 Web 文档授权。旧版 Compose 须先完成 mega2 的 KRD-19、KRD-30 调整和 KRD-36 联调，再执行 KUI-13。
