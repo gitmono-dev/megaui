@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-20 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-06 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 03:59:34 UTC` | KUI-06 本地验收 | Web `/api/livez`（保持 `instrumentation.ts` 零变动）与无库响应契约。 | KUI-06 | 实施证据、状态与索引 |
 | `2026-12-17 03:46:19 UTC` | KUI-20 本地验收 | `apps/collab-server` Direct Node PID 1 与信号生命周期。 | KUI-20 | 实施证据、状态与索引 |
 | `2026-12-17 03:41:17 UTC` | KUI-18 本地验收 | `apps/collab-server` Dockerfile 非 Root 配置与严格 HTTP 探针。 | KUI-18 | 实施证据、状态与索引 |
 | `2026-12-17 03:27:49 UTC` | KUI-05 本地验收 | `apps/collab-server` `tsx` 运行时依赖与根 lockfile 同步。 | KUI-05 | 实施证据、状态与索引 |
@@ -3088,7 +3089,7 @@ test "$EXIT_CODE" -ne 0
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **实现 `/api/livez` 存活路由与匿名白名单，并保持 `apps/web/instrumentation.ts` 字节零变动（`v0.9` 将 `.next/standalone` 构建与实际进程断库/停机验证拆入下一卡 `KUI-32` 以闭合 `U8-02`）。** ① 新增 `apps/web/app/api/livez/route.ts` `(new)`，实现 `GET` 与 `HEAD`：零 `@megaui/database`、零 PG 查询、零外部 IO，固定返回 HTTP `200`（`Cache-Control: no-cache, no-store, must-revalidate`）；② 在 [`apps/web/middlewares/auth.ts`](../../apps/web/middlewares/auth.ts#L50) 将 `{ pattern: /^\/api\/livez$/i }` 加入公开路由白名单；③ **严格保持 `apps/web/instrumentation.ts` 字节完全零改动**；④ 新增 `apps/web/tests/unit/livez-route.test.ts` `(new)` 验证 `/api/livez` 返回 `200`、防缓存头与无 DB 失败时仍 `200`。
 
@@ -3102,17 +3103,17 @@ test "$EXIT_CODE" -ne 0
 
 **Acceptance criteria:**
 
-- [ ] `apps/web/app/api/livez/route.ts` `(new)` 的 `GET` 与 `HEAD` 请求均返回 HTTP `200`
-- [ ] `apps/web/app/api/livez/route.ts` 响应包含 `Cache-Control: no-cache, no-store, must-revalidate` 防缓存头
-- [ ] `apps/web/app/api/livez/route.ts` 源码零 `@megaui/database` / PG 查询调用
-- [ ] `apps/web/middlewares/auth.ts` 放行匿名访问 `/api/livez`
-- [ ] `apps/web/instrumentation.ts` 相对于 `$CARD_BASE` 保持字节零改动
+- [x] `apps/web/app/api/livez/route.ts` `(new)` 的 `GET` 与 `HEAD` 请求均返回 HTTP `200`
+- [x] `apps/web/app/api/livez/route.ts` 响应包含 `Cache-Control: no-cache, no-store, must-revalidate` 防缓存头
+- [x] `apps/web/app/api/livez/route.ts` 源码零 `@megaui/database` / PG 查询调用
+- [x] `apps/web/middlewares/auth.ts` 放行匿名访问 `/api/livez`
+- [x] `apps/web/instrumentation.ts` 相对于 `$CARD_BASE` 保持字节零改动
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/unit/livez-route.test.ts --reporter=verbose`（验证 `/api/livez` 200 与 `no-store`）
-- [ ] `pnpm vitest run apps/web/tests/unit/auth-middleware-feishu.test.ts --reporter=verbose`（验证中间件匿名放行）
-- [ ] 使用三分支 `rg` 守卫确认 `apps/web/app/api/livez/route.ts` 零数据库依赖引用：
+- [x] `pnpm vitest run apps/web/tests/unit/livez-route.test.ts --reporter=verbose`（验证 `/api/livez` 200 与 `no-store`）
+- [x] `pnpm vitest run apps/web/tests/unit/auth-middleware-feishu.test.ts --reporter=verbose`（验证中间件匿名放行）
+- [x] 使用三分支 `rg` 守卫确认 `apps/web/app/api/livez/route.ts` 零数据库依赖引用：
 
 ```bash
 set -euo pipefail
@@ -3125,7 +3126,7 @@ else
 fi
 ```
 
-- [ ] `libra diff --no-pager --exit-code "$CARD_BASE" -- apps/web/instrumentation.ts`
+- [x] `libra diff --no-pager --exit-code "$CARD_BASE" -- apps/web/instrumentation.ts`
 
 **Dependencies:** `KUI-20`
 
@@ -12325,6 +12326,15 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-06（2026-12-17 03:59:34 UTC，`CARD_BASE=8176add6aa821e77a186ce9f814a010a49712d92`）。已核对 KUI-20 父链、签名头与末尾 DCO，回填其 SHA。双仓 0.45.12，数据库账本末项 0038_doc_workspace。增加纯内存存活路由，响应只含配置应用名和固定状态，匿名放行使用完整路径，既有健康检查不变。VER1 新增三项通过，模拟数据库不可用，GET 和 HEAD 均为 200，防缓存头完全匹配，HEAD 无响应体，不访问数据库和会话，子路径仍受保护。VER2 既有认证中间件 18/18。VER3 三分支检查 rg 返回 1，无数据库引用。VER4 Libra 差异为空，另取 CARD_BASE 的 instrumentation.ts 与工作树逐字节相同。
+
+CMD-01、02 均 12/12，CMD-03 为 13/13，六项静态脚本通过，含 247 条相对链接和 735 个包许可。依仓库指令运行 reload-megaui-next.sh，专属 Compose 的 Web、协作服务、PostgreSQL 和 RustFS 健康。匿名实测 GET 与 HEAD livez 均 200 且 Cache-Control 精确匹配，GET 仅 application 和 status，HEAD 空体，同级保护检查 livez/private 为 401，health 为 200。配置指南同步。干净 standalone、断库对照和全量由 KUI-32 承接。
+
+额外以 Node 进程直接调用原路由函数，分别预热千次再测一万次，不含网络及中间件。GET 平均 0.0077 毫秒、P95 为 0.0112 毫秒，HEAD 平均 0.0011 毫秒、P95 为 0.0010 毫秒。常态在 1 毫秒以内，单次最高分别为 4.29 与 1.36 毫秒，不能据此声称每次必达。两条路径均无外部 I/O。
+
+复审发现已存在的健康探针问题。用本地未监听端口作隔离数据库目标，现有 Drizzle select 构造器的 then 为 undefined，GET 和 HEAD health 均回 200，同进程同一连接池的 SELECT 1 实际报 ECONNREFUSED。原计划关于已执行查询的假设有误。KUI-06 明确不改 health，本卡先在配置指南披露限制，KUI-32 开工前需调整其就绪验收实现范围，并同步 README 双语用法。测试模拟入口已改用真实 existing 模式，逐项清理调用记录。指定门、静态检查、重建与实际 HTTP 检查复跑通过。
+终审两项 P2 由 Codex 接受，限本卡的无库存活契约。KUI-32 在完成配对计划双审修订、将 health 真实查询、回归与双语根 README 纳入同一就绪行为轴前不得开工。接受上述本机计时峰值的限制，未将超出预算的个别调用计为低于 1 毫秒。 本卡 SHA 由后续提交回填。
+
 KUI-20（2026-12-17 03:46:19 UTC，`CARD_BASE=b5738d47a56d2fcc1e4b2e69ad24975f25862fda`）。已核对 KUI-18 父链、签名头与末尾 DCO，回填其 SHA。配对版本均为 0.45.12，账本末项 0038_doc_workspace。切换到协作应用工作目录直接以 Node 运行入口。配置指南同步 UID、工作目录、探针与信号退出语义。EX-03 以原命令分别在断言后向 FD3 记录，汇总排序比对 V01 至 V12 全部仅一次。V01 以独立键 KUI20 构建新候选 sha256:eddc7a0d9624edb2498a6f8f9081aad492e20ecfc840cc870dfe970d7cab9df5，所有独立消费都先校验固定键、标签和实际 ID。V02 镜像 Cmd 四项精确匹配，另从容器内读取 /proc/1/cmdline 核实 PID 1 依次为 node、--import、tsx、src/index.ts。
 
 V03 就绪精确 200 后发 TERM，V04 至 V07 在清理前分别实测 exited、退出码 0、OOMKilled 为 false、3 秒。V08 至 V10 另一实例处于 running 时发 KILL，有界轮询得 exited、退出码 137。V11、12 UID 1001 和指定 TSX 配置均正确。以新键重跑 HTTP 探针基线，初始就绪、健康、末次就绪均为 200，未发现模块加载错误。启动中一次空响应未计为就绪。
@@ -12476,8 +12486,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-04` | `in-progress` / `locally-accepted` | `e67264dbc9a45b4e06fcb6f0494390608e5ac891` | PASS (exit=0): tests 8/8; cases 36/36; checks 7/7; tests 3/3; tests 69/69; READY_LIVE_DRAIN_OK; DOUBLE_STOP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5869f77836e03498363b4e0cdca85e72c255d946e1e4d25a80e2215bcf5ea7a0 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-05` | `in-progress` / `locally-accepted` | `14aa9fcb0132d9e146befe613cc18e054c2dd38a` | PASS (exit=0): checks 3/3; tests 69/69; tests 3975/3975; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; IMPORTER_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:9b0059550539963f61731957d899b45884b7267da58a0860dfb18d60b0fa9cf0 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-18` | `in-progress` / `locally-accepted` | `b5738d47a56d2fcc1e4b2e69ad24975f25862fda` | PASS (exit=0): checks 24/24; cases 3/3; HTTP18_OK; TCP18_OK; REDIRECT18_OK; OFFLINE18_OK; MODULE_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:2ada80ffbd52d4c7adb4e39207a5a18c3b6ccf903d5944bb5596d4d464f5c1de | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-20` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 12/12; cases 3/3; TERM20_OK; KILL20_OK; PID1_OK; UID_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5be56df8a91cd2f4138e874c03f5d217e4a9a106c02308d1ae06548450b31265 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-06` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-20` | `in-progress` / `locally-accepted` | `8176add6aa821e77a186ce9f814a010a49712d92` | PASS (exit=0): checks 12/12; cases 3/3; TERM20_OK; KILL20_OK; PID1_OK; UID_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:5be56df8a91cd2f4138e874c03f5d217e4a9a106c02308d1ae06548450b31265 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-06` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 3/3; tests 18/18; checks 4/4; HTTP_OK; RELOAD_OK; SAME_BYTES_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:8283bc11476e3be3a83db46081a3b0069076fda888110707692fd5c182242fec | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-07` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-21` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

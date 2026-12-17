@@ -48,6 +48,7 @@ const publicRoutes: PublicRoute[] = [
   { pattern: new RegExp(`^(?:/(${localeAlt}))?/system-admin/verify-email/?$`, "i") },
   // Health + better-auth handler (handler route lands in WA-02)
   { pattern: /^\/api\/health$/i },
+  { pattern: /^\/api\/livez$/i },
   { pattern: /^\/api\/auth(\/.*)?$/i },
   // BFF session guard lives in WA-03 route handler (returns Mega envelope 401)
   { pattern: /^\/api\/mega(\/.*)?$/i },

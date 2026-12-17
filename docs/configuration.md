@@ -62,6 +62,10 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
+## Web 存活检查
+
+匿名请求 `GET /api/livez` 返回 HTTP 200，响应仅含应用名 `application` 和 `status: "alive"`。`HEAD /api/livez` 返回相同状态且没有响应体。两者均设置 `Cache-Control: no-cache, no-store, must-revalidate`。此路由只检查 Web 进程能否响应，不读取会话或数据库。不要据此判断数据库可用。当前版本的 `/api/health` 在数据库拒绝连接时也可能返回 200，部署前还需单独确认数据库连通性。
+
 ## 协作服务启动与停机
 
 `NODE_ENV=production` 与 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1` 同时设置时，协作服务以 `COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION` 拒绝启动。生产环境请移除开发开关，使用 `MEGA_COLLAB_AUTHZ_URL` 和配对的内部令牌接入 Web 文档授权。旧版 Compose 须先完成 mega2 的 KRD-19、KRD-30 调整和 KRD-36 联调，再执行 KUI-13。
