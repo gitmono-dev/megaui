@@ -10,6 +10,7 @@
 //   and re-testing a bespoke SMTP client.
 // - Config is explicit (`SmtpProviderConfig`); no `@config` / env singleton
 //   (GC-07 fail-closed — see also PK-08 `S3StorageConfig`).
+// - KUI-35 preserves a structured connection refusal, never the raw exception.
 import { createTransport } from "nodemailer";
 import type { EmailOptions, EmailProviderClient, EmailResponse } from "../types";
 
@@ -55,6 +56,8 @@ function smtpErrorDetails(error: unknown) {
   if (!error || typeof error !== "object") return {};
   return {
     code: "code" in error && typeof error.code === "string" ? error.code : undefined,
+    ...("originalCode" in error && error.originalCode === "ECONNREFUSED"
+      ? { originalCode: "ECONNREFUSED" as const } : {}),
     responseCode: "responseCode" in error && typeof error.responseCode === "number" ? error.responseCode : undefined,
     command: "command" in error && typeof error.command === "string" ? error.command : undefined,
   };

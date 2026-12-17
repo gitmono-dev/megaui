@@ -487,6 +487,22 @@ describe(
         });
       });
 
+      it("requires reconciliation after an ambiguous SMTP submission", async () => {
+        const send = vi.fn(async () => ({ ok: false as const }));
+        setInternalEmailSenderForTests(send, "smtp");
+        setInternalEmailIdempotencyStoreForTests(new MemoryIdempotencyStore());
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const response = await postInternalEmail(new Request("http://127.0.0.1:3000/api/internal/notifications/email", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${internalBearer}`, "Idempotency-Key": "wa05-ambiguous" },
+            body: JSON.stringify(emailPayload),
+          }));
+          expect(response.status).toBe(409);
+          expect(await response.json()).toMatchObject({ code: "blocked_reconciliation" });
+        }
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
       it("returns duplicate:true for the same idempotency key and body", async () => {
         setInternalEmailSenderForTests(async () => ({ ok: true }));
         setInternalEmailIdempotencyStoreForTests(new MemoryIdempotencyStore());

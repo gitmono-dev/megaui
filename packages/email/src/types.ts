@@ -5,6 +5,7 @@
 //   `cloudflare` / `sendgrid` / `mailchimp` (product-scope strip, ADR
 //   brand/vendor strip; those three were either unimplemented stubs or a
 //   Cloudflare-Workers-only binding not applicable to this Node target).
+// - KUI-35 exposes only a structured SMTP connection refusal.
 // - KUI-17 adds an optional idempotency key for provider requests.
 export type EmailProvider = "test" | "smtp" | "resend";
 
@@ -28,6 +29,7 @@ export interface EmailResponse {
     name: string;
     provider?: EmailProvider;
     code?: string;
+    originalCode?: "ECONNREFUSED";
     responseCode?: number;
     command?: string;
   };

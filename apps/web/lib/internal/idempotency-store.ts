@@ -2,6 +2,7 @@
 //
 // Diff vs upstream (GC-03 / KUI-11, KUI-23):
 // - Bound expiry and cleanup using PostgreSQL time and the configured retry window.
+// - KUI-35 rechecks the retry window after acquiring the dispatch lock.
 // - KUI-17 fences dispatch and preserves the first submission across owners.
 // - PostgreSQL leases and fenced transitions replace process-local claims.
 // - Derive delivery IDs with UUIDv5. Keep memory storage only for tests.
@@ -39,7 +40,8 @@ export interface IdempotencyStore {
   sweep(): Promise<{ deleted: number; nowMicros: bigint }>;
   get(key: string): Promise<RecordSnapshot | undefined>;
   reserve(key: string, fingerprint: string, provider: string): Promise<Reservation>;
-  markSubmitted(key: string, owner: string, fingerprint: string, provider: string): Promise<boolean>;
+  markSubmitted(key: string, owner: string, fingerprint: string, provider: string, until?: bigint): Promise<boolean | "horizon">;
+  block(key: string, row: RecordSnapshot, provider: string, currentOwner?: string): Promise<boolean>;
   finish(key: string, owner: string, state: Terminal, hours?: number): Promise<boolean>;
 }
 
@@ -66,7 +68,7 @@ export function replay(row: RecordSnapshot | undefined, fingerprint: string): Ex
   }
 }
 
-function needsReconciliation(row: RecordSnapshot, provider: string): boolean {
+export function needsReconciliation(row: RecordSnapshot, provider: string): boolean {
   return row.provider !== provider || row.resendExpired ||
     (provider === "smtp" && row.state === "in_progress" && row.submitted !== null);
 }
@@ -118,19 +120,7 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     const current = replay(row, fingerprint);
     if (current) return current;
     if (needsReconciliation(row, provider)) {
-      const blocked = await this.pool().query(
-        `UPDATE internal_email_idempotency
-         SET state='blocked_reconciliation', expires_at=NULL, lease_expires_at=NULL
-         WHERE idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3
-           AND state=$4 AND owner_id IS NOT DISTINCT FROM $5
-           AND first_submitted_at IS NOT DISTINCT FROM $6::timestamptz
-           AND (state='failed' OR (state='in_progress' AND lease_expires_at <= now()))
-           AND (provider<>$7
-             OR (provider='resend' AND first_submitted_at <= now() - interval '23 hours')
-             OR (provider='smtp' AND state='in_progress' AND first_submitted_at IS NOT NULL))`,
-        [key, fingerprint, row.provider, row.state, row.owner, row.submitted, provider],
-      );
-      if (blocked.rowCount === 1) return { kind: "blocked" };
+      if (await this.block(key, row, provider)) return { kind: "blocked" };
     } else {
       const claimed = await this.pool().query(
         `UPDATE internal_email_idempotency
@@ -150,21 +140,53 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
     return replay(await this.get(key), fingerprint) ?? { kind: "awaiting" };
   }
 
-  async markSubmitted(key: string, owner: string, fingerprint: string, provider: string) {
-    // Check the lease after any lock wait, before handing work to the provider.
+  async block(key: string, row: RecordSnapshot, provider: string, currentOwner?: string) {
     const result = await this.pool().query(
-      `WITH locked AS (
+      `UPDATE internal_email_idempotency
+       SET state='blocked_reconciliation', expires_at=NULL, lease_expires_at=NULL
+       WHERE idempotency_key=$1 AND request_fingerprint=$2 AND provider=$3
+         AND state=$4 AND owner_id IS NOT DISTINCT FROM $5
+         AND first_submitted_at IS NOT DISTINCT FROM $6::timestamptz
+         AND (
+           ((state='failed' OR (state='in_progress' AND lease_expires_at <= clock_timestamp()))
+             AND (provider<>$7
+               OR (provider='resend' AND first_submitted_at <= clock_timestamp() - interval '23 hours')
+               OR (provider='smtp' AND state='in_progress' AND first_submitted_at IS NOT NULL)))
+           OR (state='in_progress' AND owner_id=$8 AND provider=$7 AND first_submitted_at IS NOT NULL
+             AND lease_expires_at > clock_timestamp()
+             AND (provider='smtp' OR (provider='resend' AND first_submitted_at <= clock_timestamp() - interval '23 hours')))
+         )`,
+      [key, row.fingerprint, row.provider, row.state, row.owner, row.submitted, provider, currentOwner ?? null],
+    );
+    return result.rowCount === 1;
+  }
+
+  async markSubmitted(key: string, owner: string, fingerprint: string, provider: string, until?: bigint) {
+    // Sample after any lock wait, once for the lease, the caller and the provider.
+    const result = await this.pool().query<{ expired: boolean; marked: boolean }>(
+      `WITH locked AS MATERIALIZED (
          SELECT idempotency_key FROM internal_email_idempotency
          WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'
            AND request_fingerprint=$3 AND provider=$4 FOR UPDATE
+       ), checked AS MATERIALIZED (
+         SELECT idempotency_key, clock_timestamp() AS stamp FROM locked
+       ), marked AS (
+         UPDATE internal_email_idempotency AS m
+         SET first_submitted_at=COALESCE(m.first_submitted_at, c.stamp)
+         FROM checked AS c WHERE m.idempotency_key=c.idempotency_key
+           AND m.owner_id=$2 AND m.state='in_progress' AND m.lease_expires_at > c.stamp
+           AND m.request_fingerprint=$3 AND m.provider=$4
+           AND ($5::numeric IS NULL OR extract(epoch FROM c.stamp) * 1000000 < $5)
+           AND (m.provider<>'resend' OR m.first_submitted_at IS NULL
+                OR m.first_submitted_at > c.stamp - interval '23 hours')
+         RETURNING 1
        )
-       UPDATE internal_email_idempotency AS m
-       SET first_submitted_at=COALESCE(m.first_submitted_at, clock_timestamp())
-       FROM locked WHERE m.idempotency_key=locked.idempotency_key
-         AND m.owner_id=$2 AND m.state='in_progress' AND m.lease_expires_at > clock_timestamp()`,
-      [key, owner, fingerprint, provider],
+       SELECT extract(epoch FROM stamp) * 1000000 >= $5::numeric AS expired,
+              EXISTS(SELECT FROM marked) AS marked FROM checked`,
+      [key, owner, fingerprint, provider, until?.toString() ?? null],
     );
-    return result.rowCount === 1;
+    const row = result.rows[0];
+    return row?.expired ? "horizon" as const : row?.marked === true;
   }
 
   async finish(key: string, owner: string, state: Terminal, hours = retryHorizonHours()): Promise<boolean> {
@@ -175,7 +197,9 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
              COALESCE(first_submitted_at, created_at) + make_interval(hours => GREATEST(168, $4::int), mins => 5),
              clock_timestamp() + make_interval(hours => $4::int, mins => 5))
          ELSE NULL END
-       WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'`,
+       WHERE idempotency_key=$1 AND owner_id=$2 AND state='in_progress'
+         AND ($3<>'failed' OR provider<>'smtp' OR first_submitted_at IS NULL
+              OR lease_expires_at > clock_timestamp())`,
       [key, owner, state, hours],
     );
     return result.rowCount === 1;
@@ -216,10 +240,21 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     return { kind: "claimed", owner };
   }
 
+  async block(key: string, expected: RecordSnapshot, provider: string, currentOwner?: string) {
+    const row = this.records.get(key);
+    if (!row || row.owner !== expected.owner || row.fingerprint !== expected.fingerprint ||
+        row.provider !== expected.provider || row.state !== expected.state || row.submitted !== expected.submitted) return false;
+    if (row.state === "in_progress" && !row.expired) {
+      if (row.owner !== currentOwner || !row.submitted || (provider !== "smtp" && !row.resendExpired)) return false;
+    } else if (replay(row, row.fingerprint) || !needsReconciliation(row, provider)) return false;
+    row.state = "blocked_reconciliation";
+    return true;
+  }
+
   async markSubmitted(key: string, owner: string, fingerprint: string, provider: string) {
     const row = this.records.get(key);
     if (!row || row.state !== "in_progress" || row.expired || row.owner !== owner ||
-        row.fingerprint !== fingerprint || row.provider !== provider) return false;
+        row.fingerprint !== fingerprint || row.provider !== provider || row.resendExpired) return false;
     row.submitted ??= new Date().toISOString();
     return true;
   }

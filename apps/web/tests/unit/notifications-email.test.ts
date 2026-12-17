@@ -275,4 +275,61 @@ describe("internal email runtime", () => {
     expect(smtp).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { command: "CONN", originalCode: "ECONNREFUSED" as const },
+    { command: "AUTH LOGIN", responseCode: 535 },
+    { command: "MAIL FROM", responseCode: 451 },
+    { command: "RCPT TO", responseCode: 550 },
+  ])("retries a definite single-recipient $command failure", async evidence => {
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    const send = vi.spyOn(sender, "sendEmail").mockResolvedValueOnce({
+      success: false, error: { ...evidence, provider: "smtp", name: "SmtpError", message: "private" },
+    });
+    await expectFailure("provider");
+    const first = await store.get(key);
+    expect(first?.state).toBe("failed");
+    expect(first?.submitted).toEqual(expect.any(String));
+    expect((await post()).status).toBe(202);
+    expect((await store.get(key))?.submitted).toBe(first?.submitted);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { command: "CONN", code: "ESOCKET" }, { command: "CONN", code: "ECONNREFUSED" },
+    { command: "AUTH" }, { command: "RCPT TO", responseCode: 250 },
+    { command: "DATA", responseCode: 550 }, { code: "ETIMEDOUT" },
+  ])("blocks an ambiguous SMTP response %j and emits only redacted hints", async evidence => {
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    const send = vi.spyOn(sender, "sendEmail").mockResolvedValueOnce({
+      success: false, error: { ...evidence, provider: "smtp", name: "SmtpError", message: "private" },
+    });
+    for (let i = 0; i < 2; i++) {
+      const response = await post();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "blocked_reconciliation" });
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([["internal email: reconciliation required", {
+      provider: "smtp", reason: "delivery_unknown", action: "check provider logs before resending",
+    }]]);
+  });
+
+  it("fails closed if persisting a definite SMTP rejection fails", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    const send = vi.spyOn(sender, "sendEmail").mockResolvedValueOnce({
+      success: false,
+      error: { name: "SmtpError", provider: "smtp", message: "private", command: "AUTH", responseCode: 535 },
+    });
+    vi.spyOn(store, "finish").mockRejectedValueOnce(new Error("private database diagnostic"));
+    expect((await post()).status).toBe(503);
+    const row = await store.get(key);
+    if (!row?.submitted) throw new Error("missing first submission");
+    expect(row.state).toBe("in_progress");
+    row.expired = true;
+    expect((await post()).status).toBe(409);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith("internal email: reconciliation required", expect.any(Object));
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("private");
+  });
 });

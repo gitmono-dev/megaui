@@ -3,6 +3,7 @@
 // Diff vs upstream (GC-03 / WA-05):
 // - Bearer verify via `@megaui/engine` (`compareBearerToken` / `extractBearerToken`).
 // - Resolve mail settings before claiming, send via `@megaui/email` and redact failures.
+// - KUI-35 blocks late or ambiguous retries and emits redacted reconciliation hints.
 // - KUI-17 records submission before I/O and forwards the inbound key to Resend.
 // - Validate the optional first-attempt time against the database clock before replay.
 // - Replay stable UUIDv5 delivery IDs from shared PostgreSQL state. Return 425 for
@@ -16,6 +17,7 @@ import {
   generateProductNotificationEmail,
   isProductEventType,
   type EmailTemplate,
+  type EmailResponse,
   type ProductEventType,
 } from "@megaui/email";
 
@@ -25,6 +27,7 @@ import {
   fingerprintInternalEmailBody,
   deliveryIdFor,
   replay,
+  needsReconciliation,
   retryHorizonHours,
   type IdempotencyStore,
 } from "./idempotency-store";
@@ -59,7 +62,21 @@ export type ProductEmailSendArgs = {
 
 export type ProductEmailSender = (
   args: ProductEmailSendArgs,
-) => Promise<{ ok: true } | { ok: false; message?: string }>;
+) => Promise<{ ok: true } | { ok: false; message?: string; smtpRejected?: boolean }>;
+
+function rejectedBeforeData(to: string, error: EmailResponse["error"]): boolean {
+  if (error?.provider !== "smtp" || !/^[^@\s,;:<>"()]+@[^@\s,;:<>"()]+$/.test(to)) return false;
+  if (error.command === "CONN") return error.originalCode === "ECONNREFUSED";
+  const code = error.responseCode;
+  return code !== undefined && Number.isInteger(code) && code >= 400 && code <= 599 &&
+    /^(?:AUTH(?: [A-Z0-9_-]+)?|MAIL FROM|RCPT TO)$/.test(error.command ?? "");
+}
+
+function warnSmtp() {
+  console.warn("internal email: reconciliation required", {
+    provider: "smtp", reason: "delivery_unknown", action: "check provider logs before resending",
+  });
+}
 
 async function createProductionSender() {
   const runtime = (await readMailOverride()) ?? resolveAuthMailRuntime();
@@ -71,7 +88,7 @@ async function createProductionSender() {
       html: args.template.html,
       idempotencyKey: args.idempotencyKey,
     });
-    return result.success ? { ok: true } : { ok: false };
+    return result.success ? { ok: true } : { ok: false, smtpRejected: rejectedBeforeData(args.to, result.error) };
   };
   return { send, provider: runtime.provider.kind };
 }
@@ -166,8 +183,21 @@ async function dispatch(
   }
 
   const key = args.idempotencyKey;
-  const previous = replay(await store.get(key), fingerprint);
+  const row = await store.get(key);
+  const previous = replay(row, fingerprint);
   if (previous) return existingResponse(previous.kind, key);
+
+  async function latest() {
+    const winner = replay(await store.get(key), fingerprint);
+    return existingResponse(winner?.kind ?? "awaiting", key);
+  }
+
+  // Already unsafe under the original provider, regardless of current settings.
+  if (row && needsReconciliation(row, row.provider)) {
+    if (!await store.block(key, row, row.provider)) return latest();
+    if (row.provider === "smtp") warnSmtp();
+    return existingResponse("blocked", key);
+  }
 
   let sender;
   try {
@@ -178,22 +208,54 @@ async function dispatch(
   const reservation = await store.reserve(key, fingerprint, sender.provider);
   if (reservation.kind !== "claimed") return existingResponse(reservation.kind, key);
 
-  if (!await store.markSubmitted(key, reservation.owner, fingerprint, sender.provider)) {
-    const winner = replay(await store.get(key), fingerprint);
-    return existingResponse(winner?.kind ?? "awaiting", key);
+  const { owner } = reservation;
+  const { provider } = sender;
+  const until = firstAttempt === undefined ? undefined : firstAttempt + BigInt(hours) * 3_600_000_000n;
+  const marked = await store.markSubmitted(key, owner, fingerprint, provider, until);
+  if (marked !== true) {
+    const current = await store.get(key);
+    if (current?.owner === owner && current.state === "in_progress" && current.fingerprint === fingerprint &&
+        current.provider === provider) {
+      if (current.resendExpired) await store.block(key, current, provider, owner);
+      else if (marked === "horizon") {
+        // This owner never dispatched. A prior definite rejection stays retryable.
+        await store.finish(key, owner, "failed", hours);
+      }
+    }
+    if (marked === "horizon") return jsonError(422, "retry_horizon_expired", "email retry horizon expired");
+    return latest();
   }
 
   let sent = false;
+  let rejected = false;
   try {
-    sent = (await sender.send(args)).ok;
+    const result = await sender.send(args);
+    sent = result.ok;
+    rejected = !result.ok && result.smtpRejected === true;
   } catch {
     // Never log the provider exception or the rendered message.
   }
-  // An ambiguous SMTP result must not become a retryable failure.
-  if (!sent && sender.provider === "smtp") return deliveryFailed("provider");
-  if (!await store.finish(key, reservation.owner, sent ? "succeeded" : "failed", hours)) {
-    const winner = replay(await store.get(key), fingerprint);
-    return existingResponse(winner?.kind ?? "awaiting", key);
+
+  if (!sent && provider === "smtp" && !rejected) {
+    warnSmtp();
+    const current = await store.get(key);
+    if (current?.state === "in_progress" && current.owner === owner && current.provider === provider &&
+        current.fingerprint === fingerprint && current.submitted && await store.block(key, current, provider, owner)) {
+      return existingResponse("blocked", key);
+    }
+    return latest();
+  }
+
+  let completed;
+  try {
+    completed = await store.finish(key, owner, sent ? "succeeded" : "failed", hours);
+  } catch (error) {
+    if (provider === "smtp") warnSmtp();
+    throw error;
+  }
+  if (!completed) {
+    if (provider === "smtp") warnSmtp();
+    return latest();
   }
   if (!sent) return deliveryFailed("provider");
   return Response.json({ delivery_id: args.deliveryId, accepted: true, duplicate: false }, { status: 202 });

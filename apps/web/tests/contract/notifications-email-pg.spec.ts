@@ -1,11 +1,14 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRuntimeRoleScope, createDatabaseClient, type DatabaseClient } from "@megaui/database";
 import { createIsolatedPostgres, type IsolatedPostgres } from "@megaui/database/test-support";
+import * as mail from "@megaui/email";
+import * as settings from "@/lib/mail-settings";
 import { POST } from "@/app/api/internal/notifications/email/route";
 import {
   setInternalEmailIdempotencyStoreForTests, setInternalEmailSenderForTests, type ProductEmailSendArgs,
@@ -66,8 +69,10 @@ describe("Postgres internal email coordination", () => {
     url.username = "mail_runtime";
     url.password = randomBytes(16).toString("hex");
     await admin.pool.query(`
+      CREATE SCHEMA fixture;
+      CREATE FUNCTION fixture.clock_timestamp() RETURNS timestamptz LANGUAGE sql STABLE AS 'SELECT now()';
       CREATE ROLE mail_runtime LOGIN PASSWORD '${url.password}';
-      GRANT USAGE ON SCHEMA public TO mail_runtime;
+      GRANT USAGE ON SCHEMA fixture, public TO mail_runtime;
       GRANT SELECT, INSERT, UPDATE, DELETE ON internal_email_idempotency TO mail_runtime
     `);
     runtimeUrl = url.href;
@@ -430,5 +435,306 @@ describe("Postgres internal email coordination", () => {
     await assertError(await post(), 425, "idempotency_in_progress");
     expect(send).not.toHaveBeenCalled();
     expect(await read()).toMatchObject({ submitted: null, state: "in_progress", attempt_count: 2 });
+  });
+
+  function productionMail() {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("EMAIL_DEFAULT_FROM", "notify@example.com");
+    vi.stubEnv("RESEND_API_KEY", randomBytes(32).toString("hex"));
+    vi.stubEnv("SMTP_HOST", "localhost");
+    vi.stubEnv("SMTP_PORT", "587");
+    vi.stubEnv("SMTP_USER", undefined);
+    vi.stubEnv("SMTP_PASS", undefined);
+    setInternalEmailSenderForTests(null);
+    vi.spyOn(settings, "readMailOverride").mockResolvedValue(null);
+    const resend = vi.fn<mail.ResendClientLike["emails"]["send"]>(async () => ({
+      data: { id: "accepted" }, error: null,
+    }));
+    const smtp = vi.fn<mail.SmtpTransport["sendMail"]>(async () => ({ messageId: "accepted" }));
+    vi.spyOn(mail, "createEmailSender").mockImplementation(config => {
+      const provider = config.provider;
+      if (provider.kind === "resend") {
+        return new mail.EmailSender({ ...config, provider: { ...provider, client: { emails: { send: resend } } } });
+      }
+      if (provider.kind === "smtp") {
+        return new mail.EmailSender({ ...config, provider: { ...provider, transport: { sendMail: smtp } } });
+      }
+      throw new Error("unexpected provider");
+    });
+    return { resend, smtp };
+  }
+
+  async function submitAndLoseReply(resend: ReturnType<typeof productionMail>["resend"], state: string) {
+    const accepted: string[] = [];
+    resend.mockImplementationOnce(async (_, options) => {
+      accepted.push(options?.idempotencyKey ?? "");
+      throw new Error("timeout after acceptance");
+    });
+    await assertError(await post(), 503, "upstream_unavailable");
+    expect(accepted).toEqual([key]);
+    expect(await read()).toMatchObject({ state: "failed", submitted: expect.any(String), expires_at: null });
+    if (state === "expired") {
+      await admin.pool.query(`UPDATE internal_email_idempotency
+        SET state='in_progress', lease_expires_at=now()-interval '1 minute'`);
+    }
+    resend.mockClear();
+  }
+
+  // A private test schema freezes the dispatch clock at PostgreSQL transaction time.
+  // Production queries are unchanged. The actual two-connection race below uses wall time.
+  async function withFrozenClock(delta: number, exercise: (store: PostgresIdempotencyStore) => Promise<void>) {
+    const fixed = createDatabaseClient({ connectionString: runtimeUrl, max: 1 });
+    try {
+      await fixed.pool.query("BEGIN");
+      await fixed.pool.query("SET LOCAL search_path = fixture, pg_catalog, public");
+      expect((await fixed.pool.query("SELECT clock_timestamp()=now() AS frozen")).rows[0].frozen).toBe(true);
+      await fixed.pool.query(`UPDATE internal_email_idempotency
+        SET first_submitted_at=now()-interval '23 hours' - $1::int * interval '1 millisecond'`, [delta]);
+      const store = new PostgresIdempotencyStore(() => fixed.pool);
+      setInternalEmailIdempotencyStoreForTests(store);
+      await exercise(store);
+      await fixed.pool.query("COMMIT");
+    } finally {
+      setInternalEmailIdempotencyStoreForTests(a);
+      await fixed.close();
+    }
+  }
+
+  for (const state of ["expired", "failed"]) {
+    it.each([-1, 0, 1])(`enforces 23 hours for ${state} at offset %i ms`, async delta => {
+      const { resend } = productionMail();
+      await submitAndLoseReply(resend, state);
+      await withFrozenClock(delta, async () => {
+        const response = await post();
+        if (delta < 0) {
+          expect(response.status).toBe(202);
+          expect(resend.mock.calls.map(([, opts]) => opts?.idempotencyKey)).toEqual([key]);
+        } else {
+          await assertError(response, 409, "blocked_reconciliation");
+          expect(resend).not.toHaveBeenCalled();
+        }
+      });
+      if (delta < 0) {
+        expect((await read()).state).toBe("succeeded");
+        return;
+      }
+      expect(await read()).toMatchObject({ state: "blocked_reconciliation", expires_at: null });
+      await assertError(await post(), 409, "blocked_reconciliation");
+      await admin.pool.query("UPDATE internal_email_idempotency SET created_at=now()-interval '500 hours'");
+      expect((await b.sweep()).deleted).toBe(0);
+      await assertError(await post(), 409, "blocked_reconciliation");
+      expect(resend).not.toHaveBeenCalled();
+    });
+
+    it(`blocks a supplier change after submitted ${state}`, async () => {
+      const { resend, smtp } = productionMail();
+      await submitAndLoseReply(resend, state);
+      vi.stubEnv("EMAIL_PROVIDER", "smtp");
+      await assertError(await post(), 409, "blocked_reconciliation");
+      expect(await read()).toMatchObject({ state: "blocked_reconciliation", provider: "resend", expires_at: null });
+      expect(resend).not.toHaveBeenCalled();
+      expect(smtp).not.toHaveBeenCalled();
+    });
+  }
+
+  it.each([false, true])("rechecks after a real takeover crosses the cutoff, competing success %s", async success => {
+    const { resend } = productionMail();
+    await submitAndLoseReply(resend, "expired");
+    const fixed = createDatabaseClient({ connectionString: runtimeUrl, max: 1 });
+    try {
+      const store = new PostgresIdempotencyStore(() => fixed.pool);
+      setInternalEmailIdempotencyStoreForTests(store);
+      await fixed.pool.query("BEGIN");
+      await fixed.pool.query(`UPDATE internal_email_idempotency
+        SET first_submitted_at=now()-interval '23 hours'+interval '1 millisecond'`);
+      const mark = store.markSubmitted.bind(store);
+      vi.spyOn(store, "markSubmitted").mockImplementationOnce(async (...args) => {
+        const taken = await store.get(key);
+        expect(taken).toMatchObject({ owner: args[1], resendExpired: false, state: "in_progress" });
+        await fixed.pool.query("COMMIT");
+        await second.pool.query("SELECT pg_sleep(0.005)");
+        expect((await b.get(key))?.resendExpired).toBe(true);
+        return mark(...args);
+      });
+      if (success) {
+        const block = store.block.bind(store);
+        vi.spyOn(store, "block").mockImplementationOnce(async (...args) => {
+          expect(await b.finish(key, args[3]!, "succeeded")).toBe(true);
+          return block(...args);
+        });
+      }
+      const response = await post();
+      if (success) {
+        expect(response.status).toBe(202);
+        expect(await response.json()).toMatchObject({ duplicate: true });
+        expect((await read()).state).toBe("succeeded");
+      } else {
+        await assertError(response, 409, "blocked_reconciliation");
+        expect(await read()).toMatchObject({ state: "blocked_reconciliation", expires_at: null });
+      }
+      expect(resend).not.toHaveBeenCalled();
+    } finally {
+      await fixed.close();
+    }
+  });
+
+  it("sends once across two owners racing a submitted failure", async () => {
+    const { resend } = productionMail();
+    await submitAndLoseReply(resend, "failed");
+    const both = signal();
+    let waiting = 0;
+    for (const replica of [a, b]) {
+      const claim = replica.reserve.bind(replica);
+      vi.spyOn(replica, "reserve").mockImplementationOnce(async (...args) => {
+        if (++waiting === 2) both.resolve();
+        await both.promise;
+        return claim(...args);
+      });
+    }
+    const firstReserve = signal();
+    const get = a.get.bind(a);
+    vi.spyOn(a, "get").mockImplementationOnce(async name => {
+      firstReserve.resolve();
+      return get(name);
+    });
+    const one = post();
+    await firstReserve.promise;
+    setInternalEmailIdempotencyStoreForTests(b);
+    const replies = await Promise.all([one, post()]);
+    expect(replies.map(r => r.status)).toContain(202);
+    expect(replies.every(r => [202, 425].includes(r.status))).toBe(true);
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(await read()).toMatchObject({ state: "succeeded", attempt_count: 2 });
+  });
+
+  it.each([
+    { command: "CONN", code: "ESOCKET", originalCode: "ECONNREFUSED" },
+    { command: "AUTH PLAIN", responseCode: 535 },
+    { command: "MAIL FROM", responseCode: 451 },
+    { command: "RCPT TO", responseCode: 550 },
+  ])("allows proven SMTP $command rejection to retry without refreshing submission", async error => {
+    const { smtp } = productionMail();
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    smtp.mockRejectedValueOnce(Object.assign(new Error("private"), error));
+    await assertError(await post(), 503, "upstream_unavailable");
+    const row = await read();
+    expect(row).toMatchObject({ state: "failed", submitted: expect.any(String), expires_at: null });
+    expect((await post()).status).toBe(202);
+    expect(smtp).toHaveBeenCalledTimes(2);
+    expect(await read()).toMatchObject({ state: "succeeded", submitted: row.submitted });
+  });
+
+  it.each([{ command: "DATA" }, { code: "ESOCKET", command: "CONN" }, {}, { code: "ETIMEDOUT" }])(
+    "blocks uncertain SMTP %j without retaining private diagnostics", async evidence => {
+      const { smtp } = productionMail();
+      vi.stubEnv("EMAIL_PROVIDER", "smtp");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      smtp.mockRejectedValueOnce(Object.assign(new Error("private"), evidence));
+      await assertError(await post(), 409, "blocked_reconciliation");
+      expect((await b.sweep()).deleted).toBe(0);
+      await assertError(await post(), 409, "blocked_reconciliation");
+      expect(smtp).toHaveBeenCalledTimes(1);
+      expect(await read()).toMatchObject({ state: "blocked_reconciliation", expires_at: null });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/private|fixture-1|tester/);
+    },
+  );
+
+  it.each([false, true])("blocks a crashed SMTP submission unless completion wins (%s)", async success => {
+    const { smtp } = productionMail();
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    const claim = await b.reserve(key, fingerprint, "smtp");
+    if (claim.kind !== "claimed") throw new Error("expected first owner");
+    expect(await b.markSubmitted(key, claim.owner, fingerprint, "smtp")).toBe(true);
+    await expire();
+    if (success) {
+      const block = a.block.bind(a);
+      vi.spyOn(a, "block").mockImplementationOnce(async (...args) => {
+        expect(await b.finish(key, claim.owner, "succeeded")).toBe(true);
+        return block(...args);
+      });
+    }
+    const response = await post();
+    if (success) {
+      expect(response.status).toBe(202);
+      expect((await read()).state).toBe("succeeded");
+    } else {
+      await assertError(response, 409, "blocked_reconciliation");
+      expect(await b.finish(key, claim.owner, "succeeded")).toBe(false);
+      expect((await read()).state).toBe("blocked_reconciliation");
+    }
+    expect(smtp).not.toHaveBeenCalled();
+  });
+
+  it("replays the documented offline transaction in 128-row pages without touching unconfirmed mail", async () => {
+    const doc = await readFile(new URL("../../../../docs/configuration.md", import.meta.url), "utf8");
+    const section = doc.split("**离线处理提交前崩溃的孤立记录**")[1]!;
+    const [count, setup, batch] = Array.from(section.matchAll(/```sql\n([\s\S]*?)\n```/g), match => match[1]!);
+    const db = await admin.pool.connect();
+    try {
+      await db.query(`INSERT INTO internal_email_idempotency
+          (idempotency_key, owner_id, request_fingerprint, provider, attempt_count,
+           state, created_at, lease_expires_at, first_submitted_at)
+        SELECT label, label, 'test', 'smtp', 1,
+          CASE WHEN label='unknown' THEN 'unrecognized' ELSE 'in_progress' END,
+          now() - CASE WHEN label='recent' THEN interval '1 hour' ELSE interval '300 hours' END,
+          now() + CASE label WHEN 'active' THEN interval '1 hour' WHEN 'margin' THEN -interval '168 hours 1 minute'
+                  ELSE -interval '200 hours' END,
+          CASE WHEN label='submitted' THEN now()-interval '250 hours' END
+        FROM (
+          SELECT unnest(ARRAY['unknown','recent','active','margin','submitted','unconfirmed']) AS label
+          UNION ALL SELECT 'orphan-'||n FROM generate_series(1,129) n
+        ) data`);
+      expect((await db.query(count!)).rows[0].pending_review).toBe("130");
+      await db.query(setup!);
+      await db.query("INSERT INTO confirmed_unsent SELECT owner_id FROM internal_email_idempotency WHERE owner_id<>'unconfirmed'");
+      for (const expected of [128, 129, 129]) {
+        await db.query(batch!);
+        const result = await db.query(`SELECT count(*)::int AS changed FROM internal_email_idempotency
+          WHERE state='failed' AND idempotency_key LIKE 'orphan-%' AND lease_expires_at IS NULL
+            AND expires_at >= now()+interval '72 hours 4 minutes'`);
+        expect(result.rows[0].changed).toBe(expected);
+      }
+      const controls = await db.query(`SELECT state, count(*)::int AS n FROM internal_email_idempotency
+        WHERE idempotency_key NOT LIKE 'orphan-%' GROUP BY state ORDER BY state`);
+      expect(controls.rows).toEqual([{ state: "in_progress", n: 5 }, { state: "unrecognized", n: 1 }]);
+      expect((await db.query(count!)).rows[0].pending_review).toBe("1");
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      db.release(true);
+    }
+  });
+
+  it("restores a rejected SMTP attempt when the caller deadline crosses during takeover", async () => {
+    const { smtp } = productionMail();
+    vi.stubEnv("EMAIL_PROVIDER", "smtp");
+    smtp.mockRejectedValueOnce(Object.assign(new Error("private"), { command: "RCPT TO", responseCode: 550 }));
+    await assertError(await post(), 503, "upstream_unavailable");
+    const previous = await read();
+    expect(previous).toMatchObject({ state: "failed", submitted: expect.any(String) });
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sweep = a.sweep.bind(a);
+    vi.spyOn(a, "sweep").mockImplementationOnce(async () => {
+      const now = await sweep();
+      return { ...now, nowMicros: now.nowMicros - 120_000_000n };
+    });
+    await assertError(await post(false, await stamp(-72 * 60 - 1)), 422, "retry_horizon_expired");
+    expect(smtp).toHaveBeenCalledTimes(1);
+    expect(await read()).toMatchObject({
+      state: "failed", submitted: previous.submitted, attempt_count: 2, expires_at: null, lease_expires_at: null,
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("rejects a caller deadline crossed during claim without a provider call", async () => {
+    const sweep = a.sweep.bind(a);
+    vi.spyOn(a, "sweep").mockImplementationOnce(async () => {
+      const now = await sweep();
+      return { ...now, nowMicros: now.nowMicros - 120_000_000n };
+    });
+    await assertError(await post(false, await stamp(-72 * 60 - 1)), 422, "retry_horizon_expired");
+    expect(send).not.toHaveBeenCalled();
+    expect(await read()).toMatchObject({ state: "failed", submitted: null });
   });
 });

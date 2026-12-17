@@ -79,7 +79,7 @@ provider 的准入与唯一目标由 `@megaui/core` 的 `admitProvider`（`packa
 
 `POST /api/internal/notifications/email` 在请求通过验证后、认领幂等键前读取管理端 SMTP 覆盖配置。仅在没有覆盖时，才按请求读取 `EMAIL_PROVIDER`（`test`、`smtp` 或 `resend`）、`EMAIL_DEFAULT_FROM` 和上表中相应的供应商配置。请使用 `EMAIL_DEFAULT_FROM`，接口不会读取 `EMAIL_FROM`。`test` 仅供测试，不向外部投递。构建 Web 时无需提供邮件配置。
 
-管理端读取、解析、解密失败或环境配置不完整时，接口不会认领幂等键。上述情况和供应商投递失败均返回 HTTP 503，响应固定为 `{"code":"upstream_unavailable","message":"email delivery failed"}`，不包含服务商原始错误或凭据。
+管理端读取、解析、解密失败或环境配置不完整时，接口不会认领幂等键。上述情况和可重试的供应商投递失败均返回 HTTP 503，响应固定为 `{"code":"upstream_unavailable","message":"email delivery failed"}`，不包含服务商原始错误或凭据。
 
 内部邮件的所有 Web 实例须共享同一个 PostgreSQL 库，在部署前应用到 `0044`，运行角色需要对 `internal_email_idempotency` 表的读写权限。每个业务请求使用唯一的 `Idempotency-Key`，重试保留原键和请求体。推荐使用短 UUID。超出 PostgreSQL 主键索引容量的键可能导致存储错误和持续的 503，请检查键长。表内只保留请求指纹和投递状态等元数据，不保存正文和收件人。`delivery_id` 由固定命名空间和键按 UUIDv5 派生，跨实例及进程重启保持一致。
 
@@ -117,6 +117,61 @@ WHERE state = 'succeeded' OR (state = 'failed' AND first_submitted_at IS NULL);
 ```
 
 已删除记录无法回填。确认所有发送方已停止重试旧请求，或彻底排空并等待新窗口加 5 分钟后，才可按统一配置恢复所有副本。回退时同样暂停入口和清理，恢复先前窗口并保留已延长的期限。若回退会扩大窗口，重复上述延长和等待步骤。回退到不校验请求头的代码前须排空旧重试，并保留数据库迁移至 `0044`。
+
+**投递结果和人工核对**
+
+- Resend 在 PostgreSQL 记录的首次提交后未满 23 小时才允许同键重试。达到 23 小时后，无论上次是超时失败还是发送中崩溃，重试会转为 `409 blocked_reconciliation`。发送前会再次检查时间、供应商和持有者。依据 [Resend 幂等键说明](https://resend.com/docs/dashboard/emails/idempotency-keys)，供应商窗口是 24 小时，键最长 256 个字符。请使用短 UUID。发件地址、站点名或模板年份变化可能使同键重试的实际内容发生变化，持续失败时先核对供应商记录。
+- SMTP 仅允许明确未投递的单收件人会话重试。连接阶段必须有原始 `ECONNREFUSED`，或者认证、`MAIL FROM`、`RCPT TO` 阶段收到 4xx 或 5xx 拒绝。写回成功后保留首次提交时间，状态为 `failed`，本次 HTTP 返回 503。仅有 `CONN`、`ESOCKET` 或错误文本不能证明未投递。
+- SMTP 在 `DATA` 期间或之后出错、响应超时、证据不全或已提交的进程崩溃，都可能已投递。服务记录脱敏的 `internal email: reconciliation required` 警告。当前持有者可直接阻断，崩溃或写回失败时租约内可能先返回 425，过期后核对时阻断。已提交的失败及阻断记录没有自动到期时间。
+- 原供应商发生变化，需要重投的同指纹请求也会被阻断。对 `409 blocked_reconciliation` 停止自动重试，同键后续请求不会再发送。结合业务请求的投递编号、时间和供应商记录核对是否受理。已受理的请求不要重发，结果未知时保留阻断，确认未投递后由运营人员决定是否发起新业务请求。不要删除或重置原行，不要在日志或工单中输出键、凭据、收件人和正文。
+
+**离线处理提交前崩溃的孤立记录**
+
+每天至少核对一次已超出保留窗口且租约到期的未提交积压。以下语句只返回计数，示例窗口是 72 小时。两处 SQL 的 `hours` 都要替换为部署实际使用的重试窗口。
+
+```sql
+WITH policy AS (SELECT 72::int AS hours)
+SELECT count(*) AS pending_review
+FROM internal_email_idempotency, policy
+WHERE state = 'in_progress' AND first_submitted_at IS NULL
+  AND created_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5)
+  AND lease_expires_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5);
+```
+
+积压达到 128 行时暂停全部新旧入口和清理任务，确认无在途发送。保留无法证明未发送的行，交由人工复核。以下操作需要维护会话，日常运行角色无须建表权限。先建立仅本会话可见的空表。经业务和供应商记录确认从未发出的每个请求，才可通过绑定参数将其原 `owner_id` 写入该表。不要自动批准全部候选行，也不要导出键与载荷。
+
+```sql
+CREATE TEMP TABLE confirmed_unsent (owner_id text PRIMARY KEY);
+```
+
+在同一会话内逐批执行以下事务。每批按键排序，锁定并复查最多 128 行。只有创建与最后租约到期都早于保留下界的未提交行才能转为提交前失败。禁止直接删除或重新发送。
+
+```sql
+BEGIN;
+WITH policy AS (SELECT 72::int AS hours),
+batch AS MATERIALIZED (
+  SELECT m.idempotency_key, m.owner_id
+  FROM internal_email_idempotency m JOIN confirmed_unsent u USING (owner_id)
+  CROSS JOIN policy
+  WHERE m.state = 'in_progress' AND m.first_submitted_at IS NULL
+    AND m.created_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5)
+    AND m.lease_expires_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5)
+  ORDER BY m.idempotency_key LIMIT 128 FOR UPDATE OF m
+)
+UPDATE internal_email_idempotency m
+SET state = 'failed', lease_expires_at = NULL,
+    expires_at = GREATEST(m.expires_at,
+      m.created_at + make_interval(hours => GREATEST(168, hours), mins => 5),
+      now() + make_interval(hours => hours, mins => 5))
+FROM batch b CROSS JOIN policy
+WHERE m.idempotency_key = b.idempotency_key AND m.owner_id = b.owner_id
+  AND m.state = 'in_progress' AND m.first_submitted_at IS NULL
+  AND m.created_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5)
+  AND m.lease_expires_at < now() - make_interval(hours => GREATEST(168, hours), mins => 5);
+COMMIT;
+```
+
+重复至更新数为零。复核剩余积压和保留期，单独跟踪未确认的记录，关闭维护会话并恢复清理任务和入口。
 
 混合路由下，CL 文件、代码、文档和设置的六个导航消费者会等待完整上下文，避免把未知 search 当作默认可写页面。未知时不准入新写入或导航；已准入复合操作及子组件保存队列保持原生命周期。回归见 `apps/web/tests/e2e/navigation-readiness.spec.ts` 与 `apps/web/tests/unit/navigation-readiness.test.tsx`。
 
