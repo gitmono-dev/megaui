@@ -21,6 +21,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { rateLimit } from "./schema/auth";
+import { userPresence } from "./schema/mega";
 import {
   megaContentLinks,
   type MegaContentLink,
@@ -93,6 +94,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "system_admin_operation",
   "system_admin_session",
   "user",
+  "user_presence",
   "verification",
 ] as const;
 
@@ -183,6 +185,70 @@ describe.skipIf(!dockerAvailable)(
         expect((await pool.query(page, cutoff)).rows).toEqual([{ id: sample.id }]);
         const plan = await pool.query("explain (format json) " + page, cutoff);
         expect(JSON.stringify(plan.rows)).toContain(`"Index Name":"${name}"`);
+      });
+    }, 120_000);
+
+    it("KUI-21: upgrades 0039 to 0040 and shares presence across accounts until user deletion", async () => {
+      await withPriorDatabase("0040_user_presence", "0039_rate_limit", async (ctx) => {
+        const { pool, dir, originalSql } = ctx;
+        const db = drizzle(pool);
+        await pool.query(`insert into "user" (id, name, email, email_verified)
+          values ('person', 'Alice', 'alice@example.test', true)`);
+        await pool.query(`insert into account (id, account_id, provider_id, user_id)
+          values ('acct-a', 'alice-a', 'provider-a', 'person'), ('acct-b', 'alice-b', 'provider-b', 'person')`);
+        await migrateAfterInterruption(ctx, async () => {
+          expect((await pool.query("select to_regclass('public.user_presence') as name")).rows).toEqual([{ name: null }]);
+        });
+
+        const prior = JSON.parse(readFileSync(join(dir, "meta/0039_snapshot.json"), "utf8"));
+        const next = JSON.parse(readFileSync(join(dir, "meta/0040_snapshot.json"), "utf8"));
+        expect(next.prevId).toBe(prior.id);
+        const { "public.user_presence": table, ...unchanged } = next.tables;
+        expect(unchanged).toEqual(prior.tables);
+        expect(table.columns.user_id).toMatchObject({ type: "text", primaryKey: true, notNull: true });
+        expect(table.columns.last_seen_at).toMatchObject({ type: "timestamp with time zone", notNull: true });
+        expect(Object.values(table.foreignKeys)).toMatchObject([{
+          columnsFrom: ["user_id"], tableTo: "user", columnsTo: ["id"], onDelete: "cascade",
+        }]);
+        expect(Object.values(table.indexes)).toMatchObject([{
+          name: "user_presence_last_seen_at_idx", method: "btree", columns: [{ expression: "last_seen_at" }],
+        }]);
+        expect(originalSql).toContain('"user_id" text PRIMARY KEY NOT NULL');
+        expect(originalSql).toContain('REFERENCES "public"."user"("id") ON DELETE cascade');
+        const columns = await pool.query(`select column_name, data_type, is_nullable from information_schema.columns
+          where table_schema = 'public' and table_name = 'user_presence' order by ordinal_position`);
+        expect(columns.rows).toEqual([
+          { column_name: "user_id", data_type: "text", is_nullable: "NO" },
+          { column_name: "last_seen_at", data_type: "timestamp with time zone", is_nullable: "NO" },
+        ]);
+        const constraints = await pool.query(`select pg_get_constraintdef(oid) as def from pg_constraint
+          where conrelid = 'public.user_presence'::regclass and contype in ('p', 'f') order by contype`);
+        expect(constraints.rows).toEqual([
+          { def: 'FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE' },
+          { def: "PRIMARY KEY (user_id)" },
+        ]);
+        const index = await pool.query(`select indexdef from pg_indexes where schemaname = 'public'
+          and tablename = 'user_presence' and indexname = 'user_presence_last_seen_at_idx'`);
+        expect(index.rows).toEqual([{
+          indexdef: "CREATE INDEX user_presence_last_seen_at_idx ON public.user_presence USING btree (last_seen_at)",
+        }]);
+
+        const accounts = await pool.query<{ user_id: string; provider_id: string }>(
+          "select user_id, provider_id from account where user_id = 'person' order by provider_id",
+        );
+        expect(accounts.rows.map(row => row.provider_id)).toEqual(["provider-a", "provider-b"]);
+        const presence = () => db.select().from(userPresence);
+        for (const [i, account] of accounts.rows.entries()) {
+          const lastSeenAt = new Date(1_800_000_000_000 + i * 1000);
+          await db.insert(userPresence).values({ userId: account.user_id, lastSeenAt })
+            .onConflictDoUpdate({ target: userPresence.userId, set: { lastSeenAt } });
+          expect(await presence()).toEqual([{ userId: "person", lastSeenAt }]);
+        }
+        await expect(pool.query("insert into user_presence values ('acct-a', now())")).rejects.toMatchObject({ code: "23503" });
+        expect((await pool.query("delete from account where id='acct-a'")).rowCount).toBe(1);
+        expect(await presence()).toHaveLength(1);
+        expect((await pool.query('delete from "user" where id=$1', ["person"])).rowCount).toBe(1);
+        expect(await presence()).toEqual([]);
       });
     }, 120_000);
 

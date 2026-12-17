@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-07 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-21 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 07:28:52 UTC` | KUI-21 本地验收 | `userPresence` Schema 与前滚迁移 `0040`。 | KUI-21 | 实施证据、状态与索引 |
 | `2026-12-17 06:56:31 UTC` | KUI-07 本地验收 | `rateLimit` Schema 与前滚迁移 `0039`。 | KUI-07 | 实施证据、状态与索引 |
 | `2026-12-17 06:18:40 UTC` | KUI-32 本地验收 | Web standalone 断库与停机契约。 | KUI-32 | 实施证据、状态与索引 |
 | `2026-12-17 05:42:53 UTC` | KUI-37 本地验收 | Web 就绪路由的数据库查询与响应契约。 | KUI-37 | 实施证据、状态与索引 |
@@ -3391,7 +3392,7 @@ fi
 
 **Task type:** `migration`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-07` 拆出（G-09）**。负责 `packages/database/src/schema/mega/*` 的 `userPresence`、前滚 `0040_*.sql`、snapshot、journal 与 `packages/database/src/migrate.test.ts` 中的 `"user_presence"` 清单项。依 `U6-01` 修正：`user_presence.user_id` 外键必须指向 [`packages/database/src/schema/auth/user.ts`](../../packages/database/src/schema/auth/user.ts#L28-L30) 的 **`user.id`**（与 [`resolveActorUserId`](../../apps/web/lib/adapter/session.ts#L11-L13) 返回的 `snapshot.user.id` 同一主体，而非单一 OAuth provider 行 `account.id`）并定义 `ON DELETE CASCADE`；`last_seen_at` 带查询索引。分别验证 `0039 -> 0040` 升级、幂等重跑、中断前滚恢复，以及单用户多 provider `account` 共享与删 `user` 级联清理 schema 契约。 `user_id` 是非空单列主键，为后续 `ON CONFLICT (user_id)` 提供唯一约束。
 
@@ -3405,21 +3406,21 @@ fi
 
 **Acceptance criteria:**
 
-- [ ] `userPresence.userId` 定义指向 `user.id`（`packages/database/src/schema/auth/user.ts`）的 `ON DELETE CASCADE` 外键约束
-- [ ] `userPresence` 定义 `last_seen_at` 查询索引
-- [ ] `0040_*.sql` 不含 `CREATE EXTENSION`
-- [ ] `0040_*.sql` 不含硬编码角色 `GRANT`
-- [ ] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"user_presence"`
-- [ ] 隔离 PG 的 `0039 -> 0040` 升级后的 `user_presence.user_id` 满足单列非空主键契约
-- [ ] `0040` 幂等重跑通过
-- [ ] `0040` 中断前滚恢复通过
+- [x] `userPresence.userId` 定义指向 `user.id`（`packages/database/src/schema/auth/user.ts`）的 `ON DELETE CASCADE` 外键约束
+- [x] `userPresence` 定义 `last_seen_at` 查询索引
+- [x] `0040_*.sql` 不含 `CREATE EXTENSION`
+- [x] `0040_*.sql` 不含硬编码角色 `GRANT`
+- [x] `EXPECTED_PUBLIC_TABLES` 在 `packages/database/src/migrate.test.ts` 中新增 `"user_presence"`
+- [x] 隔离 PG 的 `0039 -> 0040` 升级后的 `user_presence.user_id` 满足单列非空主键契约
+- [x] `0040` 幂等重跑通过
+- [x] `0040` 中断前滚恢复通过
 
 **Verification:**
 
-- [ ] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0039 -> 0040` 升级、幂等重跑、中断恢复与精确表清单） 核实 Drizzle schema、生成 SQL、snapshot 与 PG catalog 一致，连续两次对同用户 UPSERT 后只有一行且时间已更新，另测 user 级联删除与多账号绑定。
-- [ ] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
-- [ ] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
+- [x] `CI=true pnpm vitest run packages/database/src/migrate.test.ts --reporter=verbose`（验证 `0039 -> 0040` 升级、幂等重跑、中断恢复与精确表清单） 核实 Drizzle schema、生成 SQL、snapshot 与 PG catalog 一致，连续两次对同用户 UPSERT 后只有一行且时间已更新，另测 user 级联删除与多账号绑定。
+- [x] `CI=true pnpm vitest run packages/database/src/client.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/schema/mega/schema.test.ts --reporter=verbose`
+- [x] `pnpm vitest run packages/database/src/exports.test.ts --reporter=verbose`
 
 **Dependencies:** `KUI-07`
 
@@ -12481,6 +12482,12 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-21（2026-12-17 07:28:52 UTC，`CARD_BASE=acf9020b3c1d693a88133ade51f4e4be1bdce4c8`）。已核对 KUI-07 父链、签名头与末尾 DCO，回填其 SHA。开工核对 0039_rate_limit、snapshot 与对端版本 0.45.12。使用 db:generate --name=user_presence 生成 0040_user_presence.sql、单表增量快照及 journal。新表在包根导出，以非空单列主键 user_id 引用 user.id，按用户删除级联，last_seen_at 为非空带时区时间戳并有 B-tree。V01 临时 PG 先应用至 0039、插入一用户两种提供方的账号，再追加 0040，在临时 SQL 末注入除零，核对 22012、无残表及迁移记录不变。恢复原 SQL 前滚后重复执行，核对原字节摘要、时间和 journal。SQL 无扩展和授权，真实 PG 列、主外键、索引及 snapshot 均已核对。以两个账号的同一个 user_id 顺次 UPSERT，各次均一行且时间跟随更新。误用账号主键触发 23503，解除单个账号后保留记录，删除用户后清零。V03 从包根读取 userPresence 并核对 Drizzle 元数据，V04 回归既有包导出。业务接线由 KUI-09、KUI-27、KUI-33 承接，角色授权由 KUI-19 交付，本卡文档 N/A。
+
+指定门按序通过 34、8、7、14 项。CMD-01 12/12、CMD-03 13/13、CMD-02 12/12，未改文件保留既有 lint 告警。六项脚本均通过，含 247 条链接、735 包与 14 项许可证具名例外。脚本重建隔离的 megaui-next 后健康，匿名存活 GET 和 HEAD、就绪 GET 均 200，受保护路径 401。
+全量 CMD-05 通过 3985 项，保留既有条件跳过 6 项，未改跳过条件。两次专用数据库容器均清理。
+评审 P2 由 Codex 接受。原估 4 个生产文件，实际 5 个，新增项为 schema/mega/index.ts 的包根导出，包含在已审写集且仍属 M。 本卡 SHA 由后续提交回填。
+
 KUI-07（2026-12-17 06:56:31 UTC，`CARD_BASE=d862767f34e7d471ef4652c18dbb51518efdb542`）。已核对 KUI-32 父链、签名头与末尾 DCO，回填其 SHA。按开工次序复核 0038_doc_workspace、前驱 snapshot 与对端版本 0.45.12。pnpm install --frozen-lockfile 成功后按指定 Node 命令核对 Better Auth 版本严格等于 1.7.30，参考本地依赖的 get-tables 字段定义。GC-03 同步移植文件差异。经 db:generate --name=rate_limit 生成唯一 0039_rate_limit.sql、0039_snapshot.json 与 journal，不含扩展或角色授权。链式快照仅多出 rate_limit，独立 B-tree 与 pg_indexes 一致，主键和唯一键由数据库约束。包根导入的 rateLimit 同时核对 JS 四字段、必填类型、last_request 的 bigint 与毫秒数值读回。
 
 四组指定门按序通过 33、8、4、14 项。首轮 client 组因 CI 未配置 DATABASE_URL 在收集前停止，改用独立临时 PostgreSQL 16 后重跑全部四组，复核容器已回收。迁移测试另外使用测试自有的独立 PG。在临时副本将 journal 截至 0038，追加 0039 并在索引语句后注入除零，核对 SQLSTATE 22012、表未创建且历史不变。恢复原字节后以真实 migrator 前滚，核对 hash、时间和重跑后记录不变，重复键得到 23505 及预期约束名。三万条未过期记录和一条过期记录经 ANALYZE 后，限量有序查询只命中过期行，EXPLAIN 选中 rate_limit_last_request_idx。迁移仅向前，无线上写入，非 owner 授权和生产接线交 KUI-19、KUI-08。
@@ -12677,8 +12684,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-06` | `in-progress` / `locally-accepted` | `50044fe90b17638a758e099af3c691e5c3a85657` | PASS (exit=0): tests 3/3; tests 18/18; checks 4/4; HTTP_OK; RELOAD_OK; SAME_BYTES_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:8283bc11476e3be3a83db46081a3b0069076fda888110707692fd5c182242fec | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-37` | `in-progress` / `locally-accepted` | `10a309b230abab5a006ce0858d78b42c264cce33` | PASS (exit=0): tests 2/2; checks 5/5; HTTP_OK; RELOAD_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cc14f4e7e34a205d5e4d1caab45828af6717d05679d86ef6c792cbdc740fb122 | PASS (exit=0): docs/configuration.md; README.zh.md; README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `in-progress` / `locally-accepted` | `d862767f34e7d471ef4652c18dbb51518efdb542` | PASS (exit=0): tests 1/1; tests 2/2; checks 8/8; checks 5/5; RELOAD_OK; HTTP_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:c43f67441d64168886349ff36f8c836801eccef0bf57e49786f2d9d95d33b78c | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-07` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 33/33; tests 8/8; tests 4/4; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:ee0f133c5c24498e3a379ca2cd3b4fd5485afb99086899ebacd6f39244de4872 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-21` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-07` | `in-progress` / `locally-accepted` | `acf9020b3c1d693a88133ade51f4e4be1bdce4c8` | PASS (exit=0): tests 33/33; tests 8/8; tests 4/4; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:ee0f133c5c24498e3a379ca2cd3b4fd5485afb99086899ebacd6f39244de4872 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-21` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 34/34; tests 8/8; tests 7/7; tests 14/14; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:6ada267493ad53dead0537e3ce841d444ee4fdef3ede6d6d9b6301c2c1ffdee2 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-22` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-31` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-26` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |

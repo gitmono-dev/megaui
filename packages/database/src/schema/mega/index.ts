@@ -11,3 +11,4 @@ export * from "./mega-site-settings";
 export * from "./mega-bots";
 export * from "./system-admin-bootstrap";
 export * from "./system-admin-audit";
+export * from "./user-presence";

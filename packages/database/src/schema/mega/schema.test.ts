@@ -1,3 +1,4 @@
+import { userPresence } from "@megaui/database";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
@@ -218,4 +219,23 @@ describe("BOT-01: bot tables, doc epoch/revision columns, and FK delete rules", 
       onDelete: "set null",
     });
   });
+});
+
+it("KUI-21: exposes presence per user with a timestamp index and a cascading user reference", () => {
+  expect(getTableName(userPresence)).toBe("user_presence");
+  const config = getTableConfig(userPresence);
+  expect(config.columns.filter(column => column.primary).map(column => column.name)).toEqual(["user_id"]);
+  expect(userPresence.userId.notNull).toBe(true);
+  expect(userPresence.lastSeenAt.notNull).toBe(true);
+  expect(userPresence.lastSeenAt.getSQLType()).toBe("timestamp with time zone");
+  expect(config.foreignKeys).toHaveLength(1);
+  const fk = config.foreignKeys[0]!;
+  const ref = fk.reference();
+  expect(ref.columns.map(column => column.name)).toEqual(["user_id"]);
+  expect(getTableName(ref.foreignTable)).toBe("user");
+  expect(ref.foreignColumns.map(column => column.name)).toEqual(["id"]);
+  expect(fk.onDelete).toBe("cascade");
+  expect(config.indexes.map(index => index.config)).toMatchObject([{
+    name: "user_presence_last_seen_at_idx", method: "btree", columns: [{ name: "last_seen_at" }],
+  }]);
 });
