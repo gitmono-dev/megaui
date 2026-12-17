@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-16 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-30 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 01:47:01 UTC` | KUI-30 本地验收 | `megaui-db-init` 双并发冷库初始化退出码、无 OOM、迁移计数与运行重叠。 | KUI-30 | 实施证据、状态与索引 |
 | `2026-12-17 01:42:38 UTC` | KUI-16 本地验收 | `apps/web/Dockerfile` `db-init` 阶段非 Root UID `1001`、离线 Corepack 与 admin DSN 负控。 | KUI-16 | 实施证据、状态与索引 |
 | `2026-12-17 01:23:47 UTC` | KUI-03 本地验收 | `packages/database/src/migrate-locked.ts` 冷库建库串行化与目标库加锁迁移入口。 | KUI-03 | 实施证据、状态与索引 |
 | `2026-12-16 23:50:41 UTC` | KUI-25 本地验收 | `docker-workflow-contract.test.ts` 三镜像 Digest 与负控制守卫。 | KUI-25 | 实施证据、状态与索引 |
@@ -1373,7 +1374,7 @@ echo KUI16_NEGATIVE_ADMIN_DSN_OK
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-16` 拆出（`v0.12` 按 `U11-05` 将锁归属/tmpfs/清理后发布拆入 `KUI-34`，并将 `U11-02` 升级为 `pg_locks JOIN pg_stat_activity` + `pg_blocking_pids` 分别验证互异 `application_name`）。** 针对 `KUI-16` 构建的 `KUI16_IMAGE_ID` 镜像执行单次共享双并发完整冷库容器实测（`7 AC / 8 VER`，仅验证并发启动与迁移业务状态；maintenance 锁身份归属、PG17 tmpfs 无匿名卷与清理后原子发布见独立子卡 `KUI-34`）：VER1 校验 `${KUI30_RUN_ID:?}` 匹配 `^[A-Za-z0-9_-]{1,40}$`、前删旧 `${KUI30_OBS:?}`、`PG17 tmpfs`、FIFO `psql`（`-e PGAPPNAME="kui30-barrier-${RUN_ID}"`）持有 `(730194, hashtext('megaui_kui30') & 2147483647)` 后同时拉起带互异 `application_name` 参数的 `INIT_A` 与 `INIT_B`，由单条 `WITH ... AS MATERIALIZED` 事务快照 SQL 同时确认 `DB_CNT == 0`、`HOLD_CNT == 1`、`WAIT_A_CNT >= 1`、`WAIT_B_CNT >= 1` 且 `DISTINCT_WAIT_PIDS >= 2`（拒绝先停 A 后起 B 假并发，`U12-03`）后放行并核验生命周期区间重叠（`interval_overlap == true`），仅在三类资源 `inv_nonempty_or_err` 清零后原子发布 `${KUI30_OBS:?}`；VER2..VER8 共消费同一 `${KUI30_OBS:?}` 分别断言 `exit_a == 0`、`exit_b == 0`、`oom_a == false`、`oom_b == false`、`applied_count == journal_count >= 39`、`init_a_id != init_b_id` 与 `interval_overlap == true`。
 
@@ -1387,17 +1388,17 @@ echo KUI16_NEGATIVE_ADMIN_DSN_OK
 
 **Acceptance criteria:**
 
-- [ ] 并发冷库初始化容器 `INIT_A` 退出码严格为 `0`（基于同一双并发共享观测）
-- [ ] 并发冷库初始化容器 `INIT_B` 退出码严格为 `0`（基于同一双并发共享观测）
-- [ ] 并发冷库初始化容器 `INIT_A` 未触发内存溢出（`OOMKilled == false`）
-- [ ] 并发冷库初始化容器 `INIT_B` 未触发内存溢出（`OOMKilled == false`）
-- [ ] 并发初始化完成后的 `drizzle.__drizzle_migrations` 记录数等于 `_journal.json` 条目总数（`>= 39`）
-- [ ] 并发冷库初始化启动两个互异初始化容器实例（`init_a_id != init_b_id`）
-- [ ] `INIT_A` 与 `INIT_B` 容器生命周期时间区间严格重叠（`interval_overlap == true`）
+- [x] 并发冷库初始化容器 `INIT_A` 退出码严格为 `0`（基于同一双并发共享观测）
+- [x] 并发冷库初始化容器 `INIT_B` 退出码严格为 `0`（基于同一双并发共享观测）
+- [x] 并发冷库初始化容器 `INIT_A` 未触发内存溢出（`OOMKilled == false`）
+- [x] 并发冷库初始化容器 `INIT_B` 未触发内存溢出（`OOMKilled == false`）
+- [x] 并发初始化完成后的 `drizzle.__drizzle_migrations` 记录数等于 `_journal.json` 条目总数（`>= 39`）
+- [x] 并发冷库初始化启动两个互异初始化容器实例（`init_a_id != init_b_id`）
+- [x] `INIT_A` 与 `INIT_B` 容器生命周期时间区间严格重叠（`interval_overlap == true`）
 
 **Verification:**
 
-- [ ] 运行单次共享双并发冷库初始化夹具，前删旧观测、`assert_docker_absent`、PG17 tmpfs、FIFO `psql`（`BARRIER_PG_PID`）与互异 `application_name` + `pg_blocking_pids` 阻断确认后放行重叠，并在三类盘点归零后原子发布 `${KUI30_OBS:?}`：
+- [x] 运行单次共享双并发冷库初始化夹具，前删旧观测、`assert_docker_absent`、PG17 tmpfs、FIFO `psql`（`BARRIER_PG_PID`）与互异 `application_name` + `pg_blocking_pids` 阻断确认后放行重叠，并在三类盘点归零后原子发布 `${KUI30_OBS:?}`：
 
 ```bash
 set -euo pipefail
@@ -1747,7 +1748,7 @@ print("KUI30_SHARED_RUN_STAGED")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `EXIT_A == 0`：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `EXIT_A == 0`：
 
 ```bash
 set -euo pipefail
@@ -1771,7 +1772,7 @@ print("KUI30_EXIT_A_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `EXIT_B == 0`：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `EXIT_B == 0`：
 
 ```bash
 set -euo pipefail
@@ -1795,7 +1796,7 @@ print("KUI30_EXIT_B_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `oom_a == false`：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `oom_a == false`：
 
 ```bash
 set -euo pipefail
@@ -1819,7 +1820,7 @@ print("KUI30_OOM_A_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `oom_b == false`：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `oom_b == false`：
 
 ```bash
 set -euo pipefail
@@ -1843,7 +1844,7 @@ print("KUI30_OOM_B_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `applied_count == journal_count >= 39`：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中 `run_id`、`cleanup_ok` 与 `applied_count == journal_count >= 39`：
 
 ```bash
 set -euo pipefail
@@ -1868,7 +1869,7 @@ print("KUI30_MIG_COUNT_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中两初始化容器实例 ID 互异（`init_a_id != init_b_id`）：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中两初始化容器实例 ID 互异（`init_a_id != init_b_id`）：
 
 ```bash
 set -euo pipefail
@@ -1893,7 +1894,7 @@ print("KUI30_DISTINCT_CONTAINERS_OK")
 PY
 ```
 
-- [ ] 核验共享观测 `${KUI30_OBS:?}` 中容器生命周期时间区间严格重叠（`interval_overlap == true`）：
+- [x] 核验共享观测 `${KUI30_OBS:?}` 中容器生命周期时间区间严格重叠（`interval_overlap == true`）：
 
 ```bash
 set -euo pipefail
@@ -12319,6 +12320,11 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-30（2026-12-17 01:47:01 UTC，`CARD_BASE=2827d55d03831589711e6187e11e68d88ba392b6`）。已核对 KUI-16 父链、签名头与末尾 DCO，回填其 SHA。本卡为验证卡，只写三份计划文档。配对 0.45.12，账本末项 0038_doc_workspace。VER1 从只读记录按固定 KUI16 键核对标签、镜像 ID、守护进程，沿用已通过七项异常注入的数据库夹具。在同一轮 bbcd2812cc44f2b8d7c4797dcad72510 中使用全新 PG17 tmpfs 和 FIFO 维护会话，目标库尚不存在时一次数据库快照显示 PID 76 持有一把目标维护锁，两个 application_name 各对应一个被它阻断的等待会话，互异等待 PID 数为 2，两个容器当时均在运行。栅栏释放后两容器均完成，VER1 全程 22 秒，低于 30 秒栅栏及 120 秒退出上限。清理后容器、网络、卷盘点均空，原子写入单份观测。VER2、3 各自核对退出码均为 0，VER4、5 各自核对无 OOM，VER6 实际迁移 39 条与账本 39 条一致，VER7 重新核对两个完整容器 ID 互异，VER8 复核 VER1 根据容器起止时间计算的重叠结果为真。全部复用同一轮观测，未改产品代码。KUI-34 仍需此镜像。
+
+CMD-01、02 各 12/12，CMD-03 为 13/13，六项静态脚本通过，含 247 条相对链接和 735 个包的许可检查。未触发全量。
+复审一项 P2 由 Codex 补记。两容器均在创建后核对镜像 ID 为 `sha256:9798f9fa883bf222037d0f2bb5d1dd0f9e63394869cf57f19b1c11dad3d0d783`，即 KUI-16 候选。VER1 从 01:43:54 到 01:44:16 UTC，观测仅保留重叠结论，未保留四个原始时间戳。 本卡 SHA 由后续提交回填。
+
 KUI-16（2026-12-17 01:42:38 UTC，`CARD_BASE=a870900a88b241ec27ec4396f47d8fae4c743a13`）。已核对 KUI-03 父链、签名头与末尾 DCO，回填其 SHA。基线 0038_doc_workspace、配对 0.45.12。base 阶段将 Corepack 缓存改为全局可读，db-init 使用冻结安装的工作区 tsx 与数据库包 drizzle-kit，关闭 Corepack 联网，取消动态加包和占位命令。更新两份产品文档，说明旧命令覆盖、会话连接约束和配套 KRD-19、28。未改 Compose 和运行角色。
 
 EX-01 共用入口按原断言逐项输出至描述符 3，排序后与 25 个固定编号逐行 cmp 相同，均通过且各一次。V01 构建并核验镜像 `sha256:9798f9fa883bf222037d0f2bb5d1dd0f9e63394869cf57f19b1c11dad3d0d783`，登记 KUI-30 与末位 KUI-34 为消费者。V02 实际 UID 1001，V03 镜像用户 1001:1001，V04 默认命令四项逐字匹配，V05 缓存路径正确，V06 断网非 root 可读，V07 未匹配动态装包。V08 同一镜像首次初始化 PG17 成功，V09 重跑退出 0，V10 正常重跑未命中失败断言，V11 目标库查询返回 1。V12 仅改为不可达管理地址后退出 1，V13 前后逻辑备份摘要相等，V14 标准输出为空，V15 标准错误逐字节只有 migration_admin_connect_failed 加 LF，V16 正控同名目标连接至少两次，V17 负控未新增。V18 预占标签拒建，V19 失败不签发，V20 拒绝替换标签与 ID，V21 拒绝缺失记录，V22 拒绝权限变化，V23 拒绝镜像漂移，V24 拒删漂移镜像。V25 禁网运行 drizzle-kit 0.31.11 与 drizzle-orm 0.45.4。一次性容器、网络和临时文件均已清理。
@@ -12424,8 +12430,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-29` | `in-progress` / `locally-accepted` | `de95d0c93ebf0876ea0b626bc5b903bdaf2f72dd` | PASS (exit=0): checks 2/2; KUI29_UPLOAD_ARTIFACT_OK; vitest 5/5; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:a9484368bf673f49b2c41763a8924169c5566ef4a8dda914fe87481b3aeb8242 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-25` | `in-progress` / `locally-accepted` | `d585735f7ae1af4d54335f74c9fd96d9c70e763d` | PASS (exit=0): checks 1/1; vitest 12/12; cases 14/14; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:97d63c2dc1dd8886abcc2092ef2b1ab7b2c0be688bc2501676b97dd18f9ac6ee | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-03` | `in-progress` / `locally-accepted` | `a870900a88b241ec27ec4396f47d8fae4c743a13` | PASS (exit=0): checks 4/4; vitest 11/11; cases 32/32; tests 13/13; KUI03_SCRIPTS_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 247/247 | PASS (P0=0, P1=0, P2=3): sha256:b3ca3738ed6e6726afad5080b2d3ae9f367cccafa58596c47971abc387e5d76d | PASS (exit=0): packages/database/README.md; env.example; docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-16` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 25/25; tests 34/34; KUI16_NEGATIVE_ADMIN_DSN_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:996c641cc76572eb4ac0ffd1c84cfbc95b3308d142dcf2e2427237bd7d14047a | PASS (exit=0): docs/configuration.md; docs/implementation/document-page-features.md | 继承 `../mega2` `KRD-17` |
-| `KUI-30` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-16` | `in-progress` / `locally-accepted` | `2827d55d03831589711e6187e11e68d88ba392b6` | PASS (exit=0): checks 25/25; tests 34/34; KUI16_NEGATIVE_ADMIN_DSN_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:996c641cc76572eb4ac0ffd1c84cfbc95b3308d142dcf2e2427237bd7d14047a | PASS (exit=0): docs/configuration.md; docs/implementation/document-page-features.md | 继承 `../mega2` `KRD-17` |
+| `KUI-30` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 8/8; KUI30_EXIT_A_OK; KUI30_EXIT_B_OK; KUI30_OOM_A_OK; KUI30_OOM_B_OK; KUI30_MIG_COUNT_OK; KUI30_DISTINCT_CONTAINERS_OK; KUI30_INTERVAL_OVERLAP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:a621b826dd47fa81992e11bb628b0caca1a62a642481f2aeb617884c7ba2099d | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-34` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-04` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-05` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
