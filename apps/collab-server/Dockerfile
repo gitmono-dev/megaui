@@ -10,7 +10,9 @@
 FROM node:24-alpine AS base
 RUN apk add --no-cache libc6-compat wget
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+ENV COREPACK_HOME=/usr/local/share/corepack
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate \
+  && chmod -R a+rX,go-w "$COREPACK_HOME"
 
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
@@ -38,6 +40,9 @@ ENV NODE_ENV=production
 ENV MEGA_COLLAB_PORT=7002
 ENV MEGA_COLLAB_BIND=0.0.0.0
 ENV MEGA_COLLAB_QUIET=1
+ENV TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json
+ENV COREPACK_ENABLE_NETWORK=0
+USER 1001:1001
 
 EXPOSE 7002
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \

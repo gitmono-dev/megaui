@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-05 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**M0 已通过，KUI-18 本地验收通过，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-17 03:41:17 UTC` | KUI-18 本地验收 | `apps/collab-server` Dockerfile 非 Root 配置与严格 HTTP 探针。 | KUI-18 | 实施证据、状态与索引 |
 | `2026-12-17 03:27:49 UTC` | KUI-05 本地验收 | `apps/collab-server` `tsx` 运行时依赖与根 lockfile 同步。 | KUI-05 | 实施证据、状态与索引 |
 | `2026-12-17 02:10:05 UTC` | KUI-04 本地验收 | `apps/collab-server` 生产禁用 dev 开关、`/readyz` 与平滑停机。 | KUI-04 | 实施证据、状态与索引 |
 | `2026-12-17 01:51:48 UTC` | KUI-34 本地验收 | `megaui-db-init` 维护锁双初始化器精确归属、PG17 tmpfs 零匿名卷与清理后原子发布。 | KUI-34 | 实施证据、状态与索引 |
@@ -2648,7 +2649,7 @@ echo "KUI34_PRECHECK_DELETE_NEG_OK"
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** **自 `KUI-05` 拆出（G-09）**。仅负责 Dockerfile 的非 root UID 与 `TSX_TSCONFIG_PATH`，以及真实镜像的模块解析和严格 HTTP 探针。所有 curl 均使用 `--connect-timeout 2 --max-time 3` 并比较精确 HTTP `200`；silent listener 与 `302` redirect 必须在 wall-clock budget 内失败。Direct Node PID 1 与信号生命周期拆入 `KUI-20`。 root 执行 `corepack prepare` 前设 `ENV COREPACK_HOME=/usr/local/share/corepack`，运行阶段继承此路径及完整缓存。确认 UID 1001 可读不可写且禁网执行 `pnpm --version` 成功，无需写入用户目录。
 
@@ -2662,27 +2663,27 @@ echo "KUI34_PRECHECK_DELETE_NEG_OK"
 
 **Acceptance criteria:**
 
-- [ ] A01 Dockerfile 设置 `ENV TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json`
-- [ ] A02 Dockerfile 运行阶段使用 `USER 1001:1001`
-- [ ] A03 容器导入 `@megaui/core` 时日志无 `ERR_MODULE_NOT_FOUND`
-- [ ] A04 `/health` 在请求超时内返回精确 HTTP `200`
-- [ ] A05 `/readyz` 在请求超时内返回精确 HTTP `200`
-- [ ] A06 静默 TCP 连接在限时内被判失败。
-- [ ] A07 HTTP 200 响应体挂起在限时内被判失败。
-- [ ] A08 不跟随 HTTP 302。
+- [x] A01 Dockerfile 设置 `ENV TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json`
+- [x] A02 Dockerfile 运行阶段使用 `USER 1001:1001`
+- [x] A03 容器导入 `@megaui/core` 时日志无 `ERR_MODULE_NOT_FOUND`
+- [x] A04 `/health` 在请求超时内返回精确 HTTP `200`
+- [x] A05 `/readyz` 在请求超时内返回精确 HTTP `200`
+- [x] A06 静默 TCP 连接在限时内被判失败。
+- [x] A07 HTTP 200 响应体挂起在限时内被判失败。
+- [x] A08 不跟随 HTTP 302。
 
-- [ ] A09 UID 1001 可在禁网下从只读的全局 Corepack 缓存启动 pnpm。
+- [x] A09 UID 1001 可在禁网下从只读的全局 Corepack 缓存启动 pnpm。
 
 **Verification:**
 
-- [ ] V01 `build_pin megaui-collab-kui18 KUI18 -f apps/collab-server/Dockerfile .`
-- [ ] V02 `test "$(docker run --rm --entrypoint id "$KUI18_IMAGE_ID" -u)" = "1001"`
-- [ ] V03 `docker image inspect --format '{{.Config.User}}' "$KUI18_IMAGE_ID" | grep -Fxq '1001:1001'`
-- [ ] V04 `docker image inspect --format '{{json .Config.Env}}' "$KUI18_IMAGE_ID" | jq -e 'index("TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json") != null'`
-- [ ] V05 HTTP18 初始 `/readyz` 在截止前返回 200。
-- [ ] V06 HTTP18 `/health` 在余量内返回 200。
-- [ ] V07 HTTP18 最终 `/readyz` 在余量内返回 200。
-- [ ] V08 HTTP18 无 `ERR_MODULE_NOT_FOUND` 日志。
+- [x] V01 `build_pin megaui-collab-kui18 KUI18 -f apps/collab-server/Dockerfile .`
+- [x] V02 `test "$(docker run --rm --entrypoint id "$KUI18_IMAGE_ID" -u)" = "1001"`
+- [x] V03 `docker image inspect --format '{{.Config.User}}' "$KUI18_IMAGE_ID" | grep -Fxq '1001:1001'`
+- [x] V04 `docker image inspect --format '{{json .Config.Env}}' "$KUI18_IMAGE_ID" | jq -e 'index("TSX_TSCONFIG_PATH=/app/apps/collab-server/tsconfig.json") != null'`
+- [x] V05 HTTP18 初始 `/readyz` 在截止前返回 200。
+- [x] V06 HTTP18 `/health` 在余量内返回 200。
+- [x] V07 HTTP18 最终 `/readyz` 在余量内返回 200。
+- [x] V08 HTTP18 无 `ERR_MODULE_NOT_FOUND` 日志。
 
 `HTTP18` 共用入口
 
@@ -2741,16 +2742,16 @@ if grep -q 'ERR_MODULE_NOT_FOUND' <<<"$LOGS"; then
 fi
 ```
 
-- [ ] V09 TCP18 静默连接：curl 退出 28。
-- [ ] V10 TCP18 静默连接：状态码符合预期。
-- [ ] V11 TCP18 静默连接：耗时不低于 2 秒。
-- [ ] V12 TCP18 静默连接：耗时不超过 10 秒。
-- [ ] V13 TCP18 静默连接：收到 ACCEPTED 标志。
-- [ ] V14 TCP18 只收到 200 响应头：curl 退出 28。
-- [ ] V15 TCP18 只收到 200 响应头：状态码符合预期。
-- [ ] V16 TCP18 只收到 200 响应头：耗时不低于 2 秒。
-- [ ] V17 TCP18 只收到 200 响应头：耗时不超过 10 秒。
-- [ ] V18 TCP18 只收到 200 响应头：收到 ACCEPTED 标志。
+- [x] V09 TCP18 静默连接：curl 退出 28。
+- [x] V10 TCP18 静默连接：状态码符合预期。
+- [x] V11 TCP18 静默连接：耗时不低于 2 秒。
+- [x] V12 TCP18 静默连接：耗时不超过 10 秒。
+- [x] V13 TCP18 静默连接：收到 ACCEPTED 标志。
+- [x] V14 TCP18 只收到 200 响应头：curl 退出 28。
+- [x] V15 TCP18 只收到 200 响应头：状态码符合预期。
+- [x] V16 TCP18 只收到 200 响应头：耗时不低于 2 秒。
+- [x] V17 TCP18 只收到 200 响应头：耗时不超过 10 秒。
+- [x] V18 TCP18 只收到 200 响应头：收到 ACCEPTED 标志。
 
 `TCP18` 共用入口
 
@@ -2813,8 +2814,8 @@ test -f "$ACCEPTED"
 ); done
 ```
 
-- [ ] V19 Redirect18 不跟随重定向，精确返回 302。
-- [ ] V20 Redirect18 服务端产生 SERVED 标志。
+- [x] V19 Redirect18 不跟随重定向，精确返回 302。
+- [x] V20 Redirect18 服务端产生 SERVED 标志。
 
 `Redirect18` 共用入口
 
@@ -2858,10 +2859,10 @@ test -f "$SERVED"
 
 `Offline18` 共用准备命令为 `check_pin KUI18 "$KUI18_TAG" "$KUI18_IMAGE_ID"`，失败立即中止。
 
-- [ ] V21 Offline18 `COREPACK_HOME` 路径正确。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test "$COREPACK_HOME" = /usr/local/share/corepack'`
-- [ ] V22 Offline18 缓存目录可读。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test -r "$COREPACK_HOME"'`
-- [ ] V23 Offline18 缓存目录不可写。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test ! -w "$COREPACK_HOME"'`
-- [ ] V24 Offline18 断网执行 `pnpm --version` 成功。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'pnpm --version'`
+- [x] V21 Offline18 `COREPACK_HOME` 路径正确。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test "$COREPACK_HOME" = /usr/local/share/corepack'`
+- [x] V22 Offline18 缓存目录可读。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test -r "$COREPACK_HOME"'`
+- [x] V23 Offline18 缓存目录不可写。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'test ! -w "$COREPACK_HOME"'`
+- [x] V24 Offline18 断网执行 `pnpm --version` 成功。 `docker run --rm --network none --user 1001:1001 --entrypoint sh "$KUI18_IMAGE_ID" -ec 'pnpm --version'`
 
 **判据规范（非计数正文）:**
 
@@ -12323,6 +12324,12 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 实施证据汇总
 
+KUI-18（2026-12-17 03:41:17 UTC，`CARD_BASE=14aa9fcb0132d9e146befe613cc18e054c2dd38a`）。已核对 KUI-05 父链、签名头与末尾 DCO，回填其 SHA。配对版本均为 0.45.12，账本末项 0038_doc_workspace。EX-02 按原命令逐入口用独立 FD3 写入，排序后与 V01 至 V24 的固定行集逐字节一致，24 项均只出现一次。V01 实建只读记录 KUI18，镜像 sha256:1f69173041aef99a2483dad165ee9c6a778fc7106f071e6859a35722404ace04。每个独立入口先核对固定键、唯一标签和实际 ID，保留给 KUI-20 对照。V02 容器 id 为 1001，V03 User 为 1001:1001，V04 检出指定 TSX_TSCONFIG_PATH，源码两条配置一致。
+
+V05 至 V08 真实进程在 30 秒总预算内通过初始就绪、健康、最终就绪三个精确 200，首次轮询空响应未计成功，日志无模块缺失。V09 至 V18 两个 TCP 服务均实际接收连接，静默与只发 200 头时各 3 秒超时，curl 均返回 28，状态依次 000、200。V19、20 服务端命中且精确 302，未跟随。V21 至 V24 禁网下以 UID/GID 1001 确认全局 Corepack 缓存路径正确、可读不可写，pnpm 版本 10.32.1。额外在禁网容器的协作包目录用 node --import tsx 导入 @megaui/core，输出 MODULE_OK。
+
+HTTP18 复用夹具的准入注入在正式验收前完成。独立 Bash 包装 docker，先建异标签的容器和网络哨兵，每轮预查随机标签为空。实际 create 成功后丢弃 ID 并返回失败、创建后立即向受测 shell 发 TERM、目标容器已创建时令 start 返回失败，命中完整 ID，脚本依次退出 1、130、1。每次按本轮标签复扫均为容器 0、网络 0。全局容器和网络的完整 ID 及卷名清单前后相同，预存哨兵 ID、状态和标签不变，释放哨兵后恢复最初清单。CMD-01、02 各 12/12，CMD-03 为 13/13，六项静态脚本通过，含 247 条链接与 735 个包许可。单独修改协作服务 Dockerfile，未触发全量。直接 Node 入口及信号生命周期由 KUI-20 承接。 本卡 SHA 由后续提交回填。
+
 KUI-05（2026-12-17 03:27:49 UTC，`CARD_BASE=e67264dbc9a45b4e06fcb6f0494390608e5ac891`）。已核对 KUI-04 父链、签名头与末尾 DCO，回填其 SHA。配对版本 0.45.12，数据库账本末项 0038_doc_workspace。将协作服务的 tsx 从开发依赖移入运行依赖，以 pnpm 10.32.1 的 CMD-10 生成根锁文件，完整解析前后内容对照仅该 importer 的分类改变，声明范围 ^4.23.15 与解析版本 4.23.15 均不变。安装仍有既有的间接依赖弃用和 React 19 peer 警告。VER1 冻结安装确认锁文件已同步，VER2 实测生产依赖唯一，VER3 在协作包内通过 tsx 导入 @megaui/core 并输出 OK。协作服务 src 下七个文件 69 项测试通过。
 
 CMD-01、02 各 12/12，CMD-03 为 13/13，八条原有警告位于未修改文件。六项静态检查通过，覆盖 247 条相对链接和 735 个包许可。没有改动 Web 应用依赖或配置。容器复核由 KUI-18 承接。
@@ -12459,8 +12466,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-30` | `in-progress` / `locally-accepted` | `877405c76370797825e50ee0addfc965398abca2` | PASS (exit=0): checks 8/8; KUI30_EXIT_A_OK; KUI30_EXIT_B_OK; KUI30_OOM_A_OK; KUI30_OOM_B_OK; KUI30_MIG_COUNT_OK; KUI30_DISTINCT_CONTAINERS_OK; KUI30_INTERVAL_OVERLAP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:a621b826dd47fa81992e11bb628b0caca1a62a642481f2aeb617884c7ba2099d | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-34` | `in-progress` / `locally-accepted` | `79d56f41290c7ee621ea92f4f22d7d9800b247d6` | PASS (exit=0): checks 8/8; KUI34_WAIT_A_OK; KUI34_WAIT_B_OK; KUI34_PG_TMPFS_OK; KUI34_POST_CLEANUP_PUBLISH_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:cee4aa1966a84afce001f50c77568f1b5dc193756dd1342c700fedcfebc9d0dc | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-04` | `in-progress` / `locally-accepted` | `e67264dbc9a45b4e06fcb6f0494390608e5ac891` | PASS (exit=0): tests 8/8; cases 36/36; checks 7/7; tests 3/3; tests 69/69; READY_LIVE_DRAIN_OK; DOUBLE_STOP_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:5869f77836e03498363b4e0cdca85e72c255d946e1e4d25a80e2215bcf5ea7a0 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-05` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 3/3; tests 69/69; tests 3975/3975; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; IMPORTER_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:9b0059550539963f61731957d899b45884b7267da58a0860dfb18d60b0fa9cf0 | `N/A` | 继承 `../mega2` `KRD-17` |
-| `KUI-18` | `pending` / `空` | 待定 | 待执行 | 待定 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-05` | `in-progress` / `locally-accepted` | `14aa9fcb0132d9e146befe613cc18e054c2dd38a` | PASS (exit=0): checks 3/3; tests 69/69; tests 3975/3975; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; IMPORTER_OK; links 247/247 | PASS (P0=0, P1=0, P2=2): sha256:9b0059550539963f61731957d899b45884b7267da58a0860dfb18d60b0fa9cf0 | `N/A` | 继承 `../mega2` `KRD-17` |
+| `KUI-18` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 24/24; cases 3/3; HTTP18_OK; TCP18_OK; REDIRECT18_OK; OFFLINE18_OK; MODULE_OK; CMD01_OK; CMD02_OK; CMD03_OK; links 247/247 | PASS (P0=0, P1=0, P2=0): sha256:2ada80ffbd52d4c7adb4e39207a5a18c3b6ccf903d5944bb5596d4d464f5c1de | `N/A` | 继承 `../mega2` `KRD-17` |
 | `KUI-20` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-06` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-32` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
