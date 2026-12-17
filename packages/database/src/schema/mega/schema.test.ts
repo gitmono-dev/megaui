@@ -259,3 +259,14 @@ it("KUI-31: requires fingerprint, provider and attempt count for email claims", 
     ["attempt_count", "integer", true, false],
   ]);
 });
+
+it("KUI-26: exports a nullable email lease and a required database timestamp", () => {
+  const { ownerId, leaseExpiresAt, createdAt } = getTableColumns(internalEmailIdempotency);
+  expect([ownerId, leaseExpiresAt, createdAt].map(column =>
+    [column.name, column.getSQLType(), column.notNull, column.hasDefault],
+  )).toEqual([
+    ["owner_id", "text", false, false],
+    ["lease_expires_at", "timestamp with time zone", false, false],
+    ["created_at", "timestamp with time zone", true, true],
+  ]);
+});

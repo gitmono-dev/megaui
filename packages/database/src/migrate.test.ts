@@ -342,6 +342,55 @@ describe.skipIf(!dockerAvailable)(
       });
     }, 120_000);
 
+    it("KUI-26: upgrades 0042 to 0043 without claiming existing mail and timestamps new claims", async () => {
+      await withPriorDatabase("0043_email_lease", "0042_email_attempt", async (ctx) => {
+        const { pool, dir } = ctx;
+        const old = {
+          idempotency_key: "old", state: "succeeded", request_fingerprint: "a".repeat(64), provider: "smtp", attempt_count: 1,
+        };
+        await pool.query("insert into internal_email_idempotency values ($1, $2, $3, $4, $5)", Object.values(old));
+        await migrateAfterInterruption(ctx, async () => {
+          expect((await pool.query("select * from internal_email_idempotency")).rows).toEqual([old]);
+        });
+
+        const prior = JSON.parse(readFileSync(join(dir, "meta/0042_snapshot.json"), "utf8"));
+        const next = JSON.parse(readFileSync(join(dir, "meta/0043_snapshot.json"), "utf8"));
+        expect(next.prevId).toBe(prior.id);
+        const table = "public.internal_email_idempotency";
+        const timestamp = { type: "timestamp with time zone", primaryKey: false };
+        expect(next.tables).toEqual({
+          ...prior.tables,
+          [table]: {
+            ...prior.tables[table],
+            columns: {
+              ...prior.tables[table].columns,
+              owner_id: { name: "owner_id", type: "text", primaryKey: false, notNull: false },
+              lease_expires_at: { ...timestamp, name: "lease_expires_at", notNull: false },
+              created_at: { ...timestamp, name: "created_at", notNull: true, default: "now()" },
+            },
+          },
+        });
+        expect((await pool.query("select * from internal_email_idempotency")).rows).toEqual([
+          { ...old, owner_id: null, lease_expires_at: null, created_at: expect.any(Date) },
+        ]);
+        const columns = await pool.query(`select column_name, data_type, is_nullable, column_default
+          from information_schema.columns where table_schema = 'public' and table_name = 'internal_email_idempotency'
+          and ordinal_position > 5 order by ordinal_position`);
+        expect(columns.rows).toEqual([
+          { column_name: "owner_id", data_type: "text", is_nullable: "YES", column_default: null },
+          { column_name: "lease_expires_at", data_type: "timestamp with time zone", is_nullable: "YES", column_default: null },
+          { column_name: "created_at", data_type: "timestamp with time zone", is_nullable: "NO", column_default: "now()" },
+        ]);
+        const result = await pool.query(`insert into internal_email_idempotency
+          (idempotency_key, state, request_fingerprint, provider, attempt_count, owner_id, lease_expires_at)
+          values ('new', 'in_progress', $1, 'smtp', 1, 'worker', now() + interval '1 minute')
+          returning owner_id, created_at = now() as stamped, lease_expires_at > created_at as active`, ["b".repeat(64)]);
+        expect(result.rows).toEqual([{ owner_id: "worker", stamped: true, active: true }]);
+        await expect(pool.query("update internal_email_idempotency set created_at=null where idempotency_key='new'"))
+          .rejects.toMatchObject({ code: "23502", column: "created_at" });
+      });
+    }, 120_000);
+
     it("creates every table of the explicit manifest", async () => {
       const tables = await readPublicTables(pool);
       expect(missingTables(EXPECTED_PUBLIC_TABLES, tables)).toEqual([]);

@@ -1,4 +1,4 @@
-import { integer, pgTable, text } from "drizzle-orm/pg-core";
+import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const internalEmailIdempotency = pgTable("internal_email_idempotency", {
   idempotencyKey: text("idempotency_key").primaryKey(),
@@ -6,6 +6,9 @@ export const internalEmailIdempotency = pgTable("internal_email_idempotency", {
   requestFingerprint: text("request_fingerprint").notNull(),
   provider: text("provider").notNull(),
   attemptCount: integer("attempt_count").notNull(),
+  ownerId: text("owner_id"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type InternalEmailIdempotency = typeof internalEmailIdempotency.$inferSelect;
