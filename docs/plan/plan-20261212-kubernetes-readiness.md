@@ -6,7 +6,7 @@
 
 ## 文档职责
 
-本文面向 Kubernetes（自托管 K8s 与云托管集群）上线前收敛 `megaui` 的 **P0–P2 容器镜像构建安全与可读性、加锁数据库迁移初始化、无状态健康探针与平滑停机、多副本一致的 PostgreSQL 共享限流与在线状态、以及 `OP-01` 内部产品通知邮件生产化与崩溃栅栏幂等** 全部工程任务（`KUI-01..KUI-37`，共 37 张任务卡），与 `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md` 成对协同并在全部成员卡完工后协调执行一次 `patch` 双仓发布（`v${NEXT_PATCH}`）。
+本文面向 Kubernetes（自托管 K8s 与云托管集群）上线前收敛 `megaui` 的 **P0–P2 容器镜像构建安全与可读性、加锁数据库迁移初始化、无状态健康探针与平滑停机、多副本一致的 PostgreSQL 共享限流与在线状态、以及 `OP-01` 内部产品通知邮件生产化与崩溃栅栏幂等** 全部工程任务（`KUI-01..KUI-38`，共 38 张任务卡），与 `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md` 成对协同并在全部成员卡完工后协调执行一次 `patch` 双仓发布（`v${NEXT_PATCH}`）。
 
 本文只规划任务与验收标准，不宣称任何代码或迁移已实现；每张卡片开工前必须按 `ER-01` 与 `ER-02` 重刷源码锚点与 `_journal.json` 末项，并确保所有前置条件与依赖均已满足。
 
@@ -31,7 +31,7 @@
 - **非 root 且并发安全的数据库初始化**：`packages/database/src/migrate-locked.ts` 先在 maintenance DB 序列化冷库建库，再以单条固定目标库 `pg.Client` 持有 PG Advisory Lock 运行 Drizzle 迁移；两处锁等待均在 DDL 前恢复无限等待语义。`apps/web/Dockerfile` `db-init` 移除在线安装、配置 UID `1001` 可读 `COREPACK_HOME=/usr/local/share/corepack`，两个完整并发进程与两个完整并发容器均从目标库不存在的状态干净退出 `0`。
 - **生产级探针与安全运行时**：`megaui-collab` 在 `NODE_ENV=production` 启动即 fail-closed 拒绝 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1`，暴露 `/readyz` 并响应 PID 1 `SIGINT`/`SIGTERM`；`megaui-collab` 与 `megaui-next` 镜像实测 UID `1001`、`TSX_TSCONFIG_PATH`、`tsx` 依赖保留、`/api/livez`（`200` 无 DB）与 `/api/health`（PG 中断 `503`）分层准确，探针卡不改 `apps/web/instrumentation.ts`，KUI-36 保持角色校验顺序和信号语义。
 - **多副本共享 PG 状态与 `OP-01` 闭环**：前滚迁移 `0039..0044`（`KUI-07` `0039`、`KUI-21` `0040`、`KUI-22` `0041`、`KUI-31` `0042`、`KUI-26` `0043`、`KUI-24` `0044`）在升级、重跑、中断恢复、真实 **DML-only 非 owner 角色 CRUD**（`rate_limit` / `user_presence` / `internal_email_idempotency`）与 `assertRuntimeRoleScope` 全过；`user_presence.user_id` 外键正确指向 `user.id`；Better Auth `1.7.30` PostgreSQL 限流通过跨实例并发竞态 `429` 验证；在线状态由 `KUI-09` 新增 4 枚异步 PG 导出（保留旧同步导出保编译，`U9-P1-1`）、`KUI-27` 切换 `handleUsersGet` 批量 `SELECT` 与 UI 单测同步、`KUI-33` 切换 `handlePresencePost` `heartbeat`/`offline` 异步 `await`、补延迟/拒绝单测并删除旧同步导出；`OP-01` 实现懒加载配置、脱敏 `503`、崩溃栅栏租约认领、严格 `Z` UTC/`5m` 偏斜 `400` 与超龄 `422` 校验、Resend `< 23h` 保守重放边界与 SMTP 投递歧义对账（拆为 `KUI-17` + `KUI-35`）。 `KUI-36` 交付邮件超窗对账的有界后台轮转。
-- **完整门禁与协调发布收口**：37 张卡片全部满足 `G-*` 粒度与 `ER-*` 闭环（零 Python `assert`，零 `AC` 复合谓词超限，容器/日志脚本全 `fail-closed`），33 张实现/迁移卡与 1 张交接卡的本地候选镜像经 `KUI-28 VER4` 与 `DEP-KUI-05` 产出封签 `DEP_KUI_05_HANDOFF_FILE`（绑定 `MEGAUI_PLAN_BASE..KUI-28` 34 笔 `-s -S` + `<KUI-xx>` 主题提交、`handoff_bundle_sha256` 与三镜像 ID）交付 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36`，待 `KRD-36` 完成共存联调并产出封签 `DEP_KRD_05_HANDOFF_FILE` 交付 `DEP-KUI-04` 后，由 `KUI-12`（逐表面多支柱独立项与 `0039..0044`、双向封签交接与 34 笔签名链、前序 34 卡封闭 VER/ER-05/`check_er06_cd_cell`）审计确认适用 `patch`。`KUI-13` 作为协调发布开启阶段单次推送并交付 `DEP-KUI-02`，`../mega2` `KRD-17` 完成 `v${NEXT_PATCH}` 双仓协调发布后，由 `KUI-14` 完成单 `runs` 查询 + immediate attempt jobs、不可变证据与暂存 36 前序非零互异签名 SHA 核对并闭合全部文档索引。
+- **完整门禁与协调发布收口**：38 张卡片全部满足 `G-*` 粒度与 `ER-*` 闭环（零 Python `assert`，零 `AC` 复合谓词超限，容器/日志脚本全 `fail-closed`），33 张实现/迁移卡与 1 张交接卡的本地候选镜像经 `KUI-28 VER4` 与 `DEP-KUI-05` 产出封签 `DEP_KUI_05_HANDOFF_FILE`（绑定 `MEGAUI_PLAN_BASE..KUI-28` 34 笔 `-s -S` + `<KUI-xx>` 主题提交、`handoff_bundle_sha256` 与三镜像 ID）交付 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36`，待 `KRD-36` 完成共存联调并产出封签 `DEP_KRD_05_HANDOFF_FILE` 交付 `DEP-KUI-04` 后，由 `KUI-12`（逐表面多支柱独立项与 `0039..0044`、双向封签交接与 34 笔签名链、前序 34 卡封闭 VER/ER-05/`check_er06_cd_cell`）审计确认适用 `patch`。`KUI-13` 作为协调发布开启阶段单次推送并交付 `DEP-KUI-02`，`../mega2` `KRD-17` 完成 `v${NEXT_PATCH}` 双仓协调发布后，由 `KUI-14` 完成单 `runs` 查询 + immediate attempt jobs、不可变证据与暂存 37 前序非零互异签名 SHA 核对并闭合全部文档索引。
 
 ---
 
@@ -73,8 +73,8 @@
 | 计划 / 文档 | 关系 | 本计划处理 |
 |---|---|---|
 | [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) | 全仓任务卡级执行状况唯一权威视图与索引 | 成稿及 R2 修订后即登记；每张卡在各自精确提交内按 `AGENTS.md`「计划维护」同步推进，并登记 `DEP-KUI-*` / `DEFER-KUI-*` |
-| [`plan-long.md`](plan-long.md) | `OP-01` 长期功能指标所属（L125–L128） | 跟踪行更新为 `KUI-01..KUI-37` / `v0.65`（R65 独立双审门）；完成判据保留至 `KUI-10`/`KUI-11`/`KUI-23`/`KUI-17`/`KUI-35` 实证交付 |
-| `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md` | 配对计划（`KRD-01..KRD-60`） | 通过 `DEP-KUI-02..05` 与对应 `DEP-KRD-*` 形成无环协同；`KRD-29`/`32`/`25`/`43`/`47`/`33`/`53`/`54`/`60`/`27`/`34`/`46`/`50`/`51`/`52`/`59`/`19`/`44`/`28`/`45`/`48`/`35`/`30`/`36`（24 张产方卡）参与 Compose、双语部署文档与跨计划协调，`DEP-KUI-05` ↔ `DEP-KRD-06` 在推送前交付 34 笔签名提交对应的三枚本地候选镜像至 `KRD-28`/`45`/`48`/`35`/`30`/`36`，`KRD-17` 独占版本发布 |
+| [`plan-long.md`](plan-long.md) | `OP-01` 长期功能指标所属（L125–L128） | 跟踪行更新为 `KUI-01..KUI-38` / `v0.73`（R73 独立双审门）；完成判据保留至 `KUI-10`/`KUI-11`/`KUI-23`/`KUI-17`/`KUI-35` 实证交付 |
+| `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md` | 配对计划（`KRD-01..KRD-78`） | 通过 `DEP-KUI-02..05` 与对应 `DEP-KRD-*` 形成无环协同；`KRD-29`/`32`/`25`/`43`/`47`/`33`/`53`/`54`/`60`/`27`/`34`/`46`/`50`/`51`/`52`/`59`/`19`/`44`/`28`/`45`/`48`/`35`/`30`/`36`（24 张产方卡）参与 Compose、双语部署文档与跨计划协调，`DEP-KUI-05` ↔ `DEP-KRD-06` 在推送前交付 34 笔签名提交对应的三枚本地候选镜像至 `KRD-28`/`45`/`48`/`35`/`30`/`36`，`KRD-17` 独占版本发布 |
 | `plan-20261213-pi-agent-service.md` 等并行计划 | 迁移编号与发布窗共享 | `KUI-07` 开工前强制核验 journal 末项为 idx 38、`0038_doc_workspace`，`0039..0044` 均空闲；后续逐卡核对前驱和空槽。若冲突，停止、重排六槽和审计脚本后重走双审，禁止覆盖并行迁移。 |
 | `../mega2/docs/plan/plan-20261212-deploy-local.md` | `../mega2` 同仓并发 Compose/部署计划 | 通过 `../mega2` `DEP-KRD-04` 与 `KRD-19` 协调串行窗口及动态 `v${NEXT_PATCH}`，避免争抢版本槽或 Compose 配置 |
 | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md) | 先行计划参考（`v0.45.10` / `v0.45.5` 前置实践） | 沿用其 `GC-15` 非 owner 角色核对与 `mega2` 联调契约，不重复改动其已收口资产 |
@@ -86,27 +86,36 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**M0 已通过，KUI-28 提交前本地验收通过，待 VER4 交接与 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
+- **当前阶段**：**R73 双审通过，待签名，保留已验收成员，待 KRD-17 发布覆盖**。2026-12-16 19:19:23 UTC 按双仓已发布版本 `v0.45.12` 重新核对。v0.33 的落地提交说明记载 R33 通过，原始报告不在本次工作区，修订后重新冻结和独立双审。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
 | 合理性 | 覆盖 K8s 上线 P0–P2 运行、构建、状态共享与 `OP-01` 缺口 | 维持单副本 collab 与非对象分流边界并清晰登记 `DEFER-KUI-01..03` |
-| 可行性 | 37 卡全 `S/M`（0 张 `L/XL`、3 项已批准的 G-03 `EX-*`） | `KUI-21`/`22`/`31`/`26`/`24` 划分 `0040`..`0044` 迁移；`KUI-25`/`27`/`28`/`29`/`30`/`32`/`33` 各自收敛单一行为轴 |
+| 可行性 | 38 卡全 `S/M`（0 张 `L/XL`、3 项已批准的 G-03 `EX-*`） | `KUI-21`/`22`/`31`/`26`/`24` 划分 `0040`..`0044` 迁移；`KUI-25`/`27`/`28`/`29`/`30`/`32`/`33` 各自收敛单一行为轴 |
 | 任务卡粒度 | R8/R11 严格核对 `KUI-15`/`16`/`22`/`06`/`04`/`30` 原子性/配额问题 | 拆立 `KUI-29..36` 并收纯 `KUI-04`/`KUI-30`/`KUI-34`，交接卡 `9/20 AC, 4/20 VER`，除 `KUI-16` 8/25、`KUI-18` 9/24、`KUI-20` 6/12（AC/VER）外，impl/mig 均为 `AC <= 8`/`VER <= 8`，逐项独立判定 |
-| 依赖与顺序 | 跨仓 108 节点 DAG 与 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36` 无环 | 更新 `DEP-KUI-04` 对齐 `../mega2` `KRD-36`（24 产方卡，含 `DEP_KRD_05_HANDOFF_FILE`）并接入 `KUI-12`/`KUI-13`、`DEP-KUI-05`（`KUI-28 VER4`）涵盖 `34` 张本地候选卡（含 KUI-28）与封签 `DEP_KUI_05_HANDOFF_FILE` |
+| 依赖与顺序 | 跨仓 127 节点 DAG 与 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36` 无环 | 更新 `DEP-KUI-04` 对齐 `../mega2` `KRD-36`（24 产方卡，含 `DEP_KRD_05_HANDOFF_FILE`）并接入 `KUI-12`/`KUI-13`、`DEP-KUI-05`（`KUI-28 VER4`）涵盖 `34` 张本地候选卡（含 KUI-28）与封签 `DEP_KUI_05_HANDOFF_FILE` |
 | 完整性 | `U12-03`/`04` 消除四次分离 SQL 假同时等待与独立拷贝 `VER8` 失灵 | `KUI-30` 与 `KUI-34` 改用单条 `AS MATERIALIZED` 快照 SQL（`distinct_wait_pids >= 2`）；`KUI-34 VER8` 直接驱动计划真实 `VER1` 验证首次 `inspect` 前删序 |
-| 安全性 | `0039..0044` DML `GRANT`；`U13-01..03`、`X13-01..05`、`U14-01..03`、`X14-01..04`、`U15-02..03`、`X15-01..06`、`X15-P2-1..2` 与 `N-1..4` | `KUI-28 VER4` 封签 `DEP_KUI_05_HANDOFF_FILE`、`KUI-12` 去 HTML 注释+首尾 `|` 唯一四子表、无 `VER_TOK_PAT4` 封闭文法+`check_er06_cd_cell`、先 `;` 分项防 `uid=1001;migrations=0049` 吞噬、独立多支柱 `SURFACE_PILLARS` 及双向 `DEP_KUI_05`/`DEP_KRD_05` 封签连续性与 34 笔 `-s -S`+`<KUI-xx>` 签名链核验；`KUI-13 VER3` 含反斜杠反转义+循环 `MD_LINK_RE`+`[]` 剥离/`normalize_report_doc`/`[\s_.\-/]*` 无值唯一计数、`verify_review_log` 去注释与首尾 `|` 全 6 列双检 `R16` 及交接连续性复核；`KUI-14 VER8/9` 校 37 卡头一致性、去注释+首尾 `|` 表、36 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（`remote-pending` 例外）、`PLAN_BASE..MEGAUI_VERIFIED_SHA` 与绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口 |
+| 安全性 | `0039..0044` DML `GRANT`；`U13-01..03`、`X13-01..05`、`U14-01..03`、`X14-01..04`、`U15-02..03`、`X15-01..06`、`X15-P2-1..2` 与 `N-1..4` | `KUI-28 VER4` 封签 `DEP_KUI_05_HANDOFF_FILE`、`KUI-12` 去 HTML 注释+首尾 `\|` 唯一四子表、无 `VER_TOK_PAT4` 封闭文法+`check_er06_cd_cell`、先 `;` 分项防 `uid=1001;migrations=0049` 吞噬、独立多支柱 `SURFACE_PILLARS` 及双向 `DEP_KUI_05`/`DEP_KRD_05` 封签连续性与 34 笔 `-s -S`+`<KUI-xx>` 签名链核验；`KUI-13 VER3` 含反斜杠反转义+循环 `MD_LINK_RE`+`[]` 剥离/`normalize_report_doc`/`[\s_.\-/]*` 无值唯一计数、`verify_review_log` 去注释与首尾 `\|` 全 6 列双检 `R16` 及交接连续性复核；`KUI-14 VER8/9` 校 38 卡头一致性、去注释+首尾 `\|` 表、37 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（`remote-pending` 例外）、`PLAN_BASE..MEGAUI_VERIFIED_SHA` 与绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口 |
 | 功能正确性 | `U9-P1-1` 修复 `KUI-09` 每卡 `tsc` 断编与 `handlePresencePost` 未 `await` 竞态 | `KUI-09` 新增 4 异步导出、`KUI-27` 切换读/`tsx`、`KUI-33` 切换 `await` 写入并清除旧同步导出 |
-| 接口兼容 | `KUI-12` 7 表面审计对齐 AC7–9；`KUI-13` 与 `KRD-17` 双向互证 | `KUI-13` 成员态覆盖 35 卡+CommonMark `0..3` 空格双仓保护投影校验（含 `## 兼容与文档收口` 锁定），`KUI-14` 闭合 37 卡头一致性、36 前序非零互异签名 SHA + 3x2 job 矩阵与绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口 |
+| 接口兼容 | `KUI-12` 7 表面审计对齐 AC7–9；`KUI-13` 与 `KRD-17` 双向互证 | `KUI-13` 成员态覆盖 36 卡+CommonMark `0..3` 空格双仓保护投影校验（含 `## 兼容与文档收口` 锁定），`KUI-14` 闭合 38 卡头一致性、37 前序非零互异签名 SHA + 3x2 job 矩阵与绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口 |
 | 数据流与控制流 | `migrate-locked` 单 pinned PG 会话解锁关闭；`idempotency-store` 租约状态机无永驻死锁 | 通过 isolated-PG 故障注入（杀持锁进程、provider 受理前后崩溃、旧 owner 滞后回写）逐一验证 |
 | 性能与容量 | PG `user_presence` 批量 `SELECT`；`internal_email_idempotency` TTL 清理防无界增长 | 测试断言列表用户走单一 `SELECT` 而非 `O(N)` 查询；清理阈值留痕 |
 | 可靠性与容错 | `KUI-06` 严格 `/api/livez` 路由 + `KUI-32` 先 build 后 standalone 实测 | `ER-14` 统一保障测试容器/子进程/临时目录双路径释放与 `U8-03` precheck |
-| 可维护性 | 严格守卫 `ADR-ARCH-01` 包依赖方向与唯一事实源 | 复用 `resolveAuthMailRuntime` 统一 `OP-01` 与 auth 邮件解析，全表 37 行 `axis` 严格字符对齐 |
+| 可维护性 | 严格守卫 `ADR-ARCH-01` 包依赖方向与唯一事实源 | 复用 `resolveAuthMailRuntime` 统一 `OP-01` 与 auth 邮件解析，全表 38 行 `axis` 严格字符对齐 |
 
 ### 修订历史
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-18 01:18:20 UTC` | R73 独立双审（`v0.73`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 78 + 38 卡不变 | 双仓 M0 和五份账本 |
+| `2026-12-18 00:56:56 UTC` | R72 双审修订（`v0.73`） | 演练脚本独立输入、交接前置核验和运行目录隔离 | KRD-36、71..78、16..18，KUI-38、12..14 | 78 + 38 卡及五账本 |
+| `2026-12-18 00:31:38 UTC` | R71 双审修订（`v0.72`） | 区分写者重核与信号屏障、隔离演练异常处理、交接命令原文提取与终态核验 | KRD-36、71..78、16..18，KUI-38、12..14 | 78 + 38 卡及五账本 |
+| `2026-12-18 00:11:39 UTC` | R70 双审修订（`v0.71`） | 锁内重核阶段登记、隔离副本启动与资源复扫、签名审计在消费者入场执行、冻结 E2E 源树 | KRD-36、71..78、16..18，KUI-38、12..14 | 78 + 38 卡及五账本 |
+| `2026-12-17 23:50:46 UTC` | R69 双审修订（`v0.70`） | 改为登记阶段文件归属、唯一发布路径和精确字节摘要，实测锁内 TERM，按签名绑定审计结论，联调前后分开核验 | KRD-31、61..78、36、16、17，KUI-38、12..14 | 78 + 38 卡及五账本 |
+| `2026-12-17 23:24:41 UTC` | R68 双审修订（`v0.69`） | 分拆行为与兼容清单，核对每个 Python 入口、封签归属、产方独立锚点和两仓冻结链。 | KRD-31 → 68，66 → 69，63 → 70，36 → 71..75，16 → 76..78，KUI-12 → 38 | 78 + 38 卡，序列、依赖、分组、测试、追溯、风险与五账本 |
+| `2026-12-17 22:56:59 UTC` | R67 双审修订（`v0.68`） | KRD-31 拆出 KRD-65 配置校验，KRD-61、62 分别拆出 KRD-66、67 命令行。修正交接与发布复核、测试矩阵、依赖、分组、风险、手册及账本。 | KRD-31 → 65，61 → 66，62 → 67 | 双仓计划与五份账本 |
+| `2026-12-17 22:36:15 UTC` | R66 双审修订（`v0.67`） | KRD-31 分拆为自动登记、显式确认、停机恢复、同代加入、操作手册。KRD-17 校验封签后治理链和真实 KUI-12，三方对照原外部摘要。 | KRD-31 → 61..64 | 两计划与五账本，保留已签名成员 |
+| `2026-12-17 22:16:38 UTC` | KRD-56 后 ER-03 复核修订（`v0.66`） | KRD-31 同一命令的参数与配置传递补入分发文件，核对已封签 KUI-28 之后的纯计划签名续接。 | 60 + 37 卡不变 | 双仓 M0 和五份账本 |
 | `2026-12-17 20:12:23 UTC` | KUI-28 本地验收 | 登记提交前条件，VER4 封签待签名提交后执行。 | KUI-28 | 实施证据、状态与索引 |
 | `2026-12-17 19:22:15 UTC` | KUI-36 本地验收 | 邮件超窗对账的有界轮转。 | KUI-36 | 实施证据、状态与索引 |
 | `2026-12-17 17:40:57 UTC` | KUI-35 本地验收 | Resend `>= 23h` 阻断、`blocked` 零调用、SMTP 对账与 `OP-01` 文档交付。 | KUI-35 | 实施证据、状态与索引 |
@@ -280,10 +289,10 @@
 
 - **GC-KUI-01 禁止未使用导出与残留引用守卫:** 代码与迁移卡不得留存未消费模块/过时测试引用；删除或切换公开边界（如移除默认 `WS` build-arg、删除 `drizzle-kit` runtime 依赖）须使用三分支 `rg` 守卫或包守卫确认零残留（允许已登记测试 fixture/测试开关保留时在卡内写明排除路径）。
 - **GC-KUI-02 镜像实际产物与原生信号验收边界:** 所有 Docker 构建阶段或进程生命周期变更（`KUI-16`、`KUI-30`、`KUI-34`、`KUI-18`、`KUI-20`、`KUI-06`、`KUI-32`）不得仅以宿主源代码单测替代，必须实测构建目标 Docker 镜像（或 clean `.next/standalone` 产物）跑通 UID、模块解析、探针区分与真实 `SIGTERM` 退出。
-- **GC-KUI-03 单卡序列化与 UTC 真实时间:** 按 `G-10` ① 规则，每卡均须在其精确提交内同步更新本计划、`plan-status.md`、`README.md`（及适用时 `plan-long.md`），因此 37 张卡严格线性串行；所有修订时间、快照时间与证据时间采自 `date -u '+%Y-%m-%d %H:%M:%S UTC'` 实测值。
+- **GC-KUI-03 单卡序列化与 UTC 真实时间:** 按 `G-10` ① 规则，每卡均须在其精确提交内同步更新本计划、`plan-status.md`、`README.md`（及适用时 `plan-long.md`），因此 38 张卡严格线性串行；所有修订时间、快照时间与证据时间采自 `date -u '+%Y-%m-%d %H:%M:%S UTC'` 实测值。
 - **GC-KUI-04 独立验证门计数口径（ER-04 / G-03）:** 本仓强制静态与构建门 `pnpm turbo run typecheck`（`CMD-01`）、`pnpm turbo run lint`（`CMD-03`，含 `//#lint:deps`）、`pnpm turbo run build`（`CMD-02`）、全量测试 `CMD-05`（在 `ER-13` 命中或收口时）、CI 静态脚本与 `ER-06` 必需同卡文档同步门，依 `G-03` 与 `plan-template.md:213` **不计入** 任务卡 `Verification` 的计数上限，全部在「实施证据汇总」作为每卡继承基线统一追踪记录。
 
-**共用夹具准入与留证。** 共用候选镜像契约中的故障注入、碰撞、清理及复扫属于每张消费卡继承的执行环境准入门，不另计业务 AC/VER。卡内已逐项列出的判据保留原计数。KUI-01 起由各类首位消费者执行，含 KUI-16 的数据库夹具。KUI-28 签发前汇总逐类核对并加入归档负控，KUI-13 在末次交接后核对回收结果。 缺项或复扫失败即阻断接受、交接或收口。固定在「实施证据汇总」二级标题与其第一个三级标题之间写普通段落，不新增标题、不插入任何表格或分隔线。按卡号记录注入位置、退出状态、前后资源比对和释放复扫结果，不写入评审表。
+**共用夹具准入与留证。** 共用候选镜像契约中的故障注入、碰撞、清理及复扫属于每张消费卡继承的执行环境准入门，不另计业务 AC/VER。卡内已逐项列出的判据保留原计数。KUI-01 起由各类首位消费者执行，含 KUI-16 的数据库夹具。KUI-28 签发前汇总逐类核对并加入归档负控，KUI-13 在提交后推送前完成冻结复验，随后释放归档标签并核对回收结果，仓外记录交由 KUI-14 回填。 缺项或复扫失败即阻断接受、交接或收口。固定在「实施证据汇总」二级标题与其第一个三级标题之间写普通段落，不新增标题、不插入任何表格或分隔线。按卡号记录注入位置、退出状态、前后资源比对和释放复扫结果，不写入评审表。
 
 ---
 
@@ -294,39 +303,76 @@
 1. **ER-01 开工前安全检查:** 在 `megaui` 根目录执行 `libra status --short --branch`，确认 `main` 分支、无意外脏状态；禁止使用 `git`。涉及 Docker 迁移/契约测试或建镜像时，另核对 `docker context inspect --format '{{.Endpoints.docker.Host}}'`（如有 `.env.test` 则仅读取并遵循 `ER-11` 脱敏，严禁入库）。
 2. **ER-02 先核对后实现:** 开工前重刷本卡涉及源码行号、文档行号、测试路径、`packages/database/drizzle/meta/_journal.json` 末项，以及配对 `../mega2` 基线（必要时核对 `DEP-KUI-04` 进展）。
 3. **ER-03 粒度门禁:** 开工前逐条复核 `G-*` 与 `Granularity` 摘要行；发现轴数、AC/VER 或 scope 越界时，先更新计划拆卡再动手改代码。
-4. **ER-04 每卡验收门:** 四组门累加——**A 表面 focused 门**（指定 Vitest `--reporter=verbose`、`CI=true`、构建验证）+ **B 类型门**（`audit`/`release` 对应结构/链接/提交校验）+ **C 发布收口门**（`KUI-01..12, 15..37` 采用 **标准 `G-12` 不推送窗口**：执行本地门、`ER-05` `PASS` 与精确签名本地提交；`KUI-13` 作为 `REL-KUI-01` 协调发布开启阶段执行最终树复核、唯一推送 `megaui` `origin/main` 并等待 `ci.yml`/`quality` `success`；`../mega2` `KRD-17` 执行唯一版本递增、双仓 tag 与人工 Release；`KUI-14` 执行组外独立终态证据收口）+ **D 远端后置门**（`KUI-13` `ci.yml`/`quality` `success`，`megaui` `docker.yml` 8 jobs 与 `mega2` `docker.yml` 4 jobs 全绿；D 门只按 `ER-10` 前滚）。
-5. **ER-05 代码 review 闭环:** 每张卡实现与本地门通过后必须独立 review `PASS`（0 P0 / 0 P1），修订后重跑相关验收门；`KUI-01..37` 中任何卡无 `PASS` 不得提交。
+4. **ER-04 每卡验收门:** 四组门累加——**A 表面 focused 门**（指定 Vitest `--reporter=verbose`、`CI=true`、构建验证）+ **B 类型门**（`audit`/`release` 对应结构/链接/提交校验）+ **C 发布收口门**（`KUI-01..12, 15..38` 采用 **标准 `G-12` 不推送窗口**：执行本地门、`ER-05` `PASS` 与精确签名本地提交；`KUI-13` 作为 `REL-KUI-01` 协调发布开启阶段执行最终树复核、唯一推送 `megaui` `origin/main` 并等待 `ci.yml`/`quality` `success`；`../mega2` `KRD-17` 执行唯一版本递增、双仓 tag 与人工 Release；`KUI-14` 执行组外独立终态证据收口）+ **D 远端后置门**（`KUI-13` `ci.yml`/`quality` `success`，`megaui` `docker.yml` 8 jobs 与 `mega2` `docker.yml` 4 jobs 全绿；D 门只按 `ER-10` 前滚）。
+5. **ER-05 代码 review 闭环:** 每张卡实现与本地门通过后必须独立 review `PASS`（0 P0 / 0 P1），修订后重跑相关验收门；`KUI-01..38` 中任何卡无 `PASS` 不得提交。
 6. **ER-06 文档与兼容同步:** 每卡 `Docs and compatibility impact` 逐文件列出受影响 `docs/implementation/*.md`、`docs/configuration.md`、`env.example`、`.env.test.example`、`README.md` / `README.zh.md`、`catalog/<spec>.md` 与 `TEST-CATALOG.md` 并列入 `Implementation write set`，同卡交付并通过 `bash scripts/check-docs-links.sh`。
 7. **ER-07 提交工作流与提交签名:** 仅使用 `libra add <写集>` → 核对 `libra diff --cached --name-only` 与卡内 `Implementation write set` 一致 → `libra commit -s -m "<type>(<scope>): <summary>"` → 冻结 `COMMIT_SHA=$(libra rev-parse HEAD)` 并双检 `libra log -1 --pretty=raw "$COMMIT_SHA" | rg -q '^gpgsig '` 与 `libra log -1 --only-trailers --trailer Signed-off-by "$COMMIT_SHA" | rg -q '^    Signed-off-by: '`（遵守 `commit.gpgSign` / `vault.signing`，绝不使用 `--no-gpg-sign` 或 `commit -a`）。
 8. **ER-08 版本与发布（双仓同版本发布）:** `megaui` 根 `package.json` 仅为私有工作区描述（`version: "0.1.0"`），唯一产品版本号在 `../mega2/Cargo.toml` `[package].version`（当前 `0.45.12`）。除 `../mega2` `KRD-17` 外本计划各卡均填 `Version increment: N/A`、`Release write set: N/A`；`KUI-13` 只开启协调发布，不递增版本；`KUI-14` 只校验不可变 `MEGA2_RELEASE_SHA` 上的版本号、`megaui` `docker.yml` 8 jobs 与 `mega2` `docker.yml` 4 jobs 全绿。
 9. **ER-09 push 失败策略:** 推送遇非 fast-forward 需整合重验；遇网络/认证/服务端失败记录脱敏状态停止 blind retry。
 10. **ER-10 内部服务错误（有界重试）:** Postgres/Docker/GitHub/provider 确定性失败在卡内修复或立 `FIX-*` 置 `blocked`；瞬时错误最多指数退避 5 次、总计 ≤ 30 分钟；发布动作不自动盲试。
 11. **ER-11 证据卫生:** 计划、账本与证据表严格零凭据、零 API Key、零连接串口令、零真实私有绝对路径或敏感 payload，须通过 `scripts/check-secret-keys.sh` 与 `scripts/check-env-placeholders.sh`。
-12. **ER-12 并发边界与串行发布:** `KUI-01..37` 写集均含 `docs/plan/` 记账文件故全串行；仅允许**单一发布者**依次推进 `KUI-13` 协调发布开启推送、交接 `../mega2` `KRD-17` 发版窗口与 `KUI-14` 终态收口推送，避免远端质量门相互取消。
+12. **ER-12 并发边界与串行发布:** `KUI-01..38` 写集均含 `docs/plan/` 记账文件故全串行；仅允许**单一发布者**依次推进 `KUI-13` 协调发布开启推送、交接 `../mega2` `KRD-17` 发版窗口与 `KUI-14` 终态收口推送，避免远端质量门相互取消。
 13. **ER-13 测试执行分层（严格沿用模板 `T-1..T-6` 原文定义）:**
     - 任何会提交推送的卡恒定必跑静态与构建门：`pnpm turbo run typecheck`（`CMD-01`）、`pnpm turbo run lint`（`CMD-03`，含 `//#lint:deps`）、`pnpm turbo run build`（`CMD-02`）；测试门依下述 **`T-1..T-6` 原文规则** 决定跑 A 组 focused 还是全量 `CMD-05`（`CI=true pnpm vitest run --reporter=verbose`；`createIsolatedPostgres` 自行管理隔离实例并忽略 `DATABASE_URL`）：
       - `T-1` **跨切面表面：** `packages/core/**`、`packages/database/drizzle/**`、`apps/web/lib/env.ts`、`env.example`、`.dependency-cruiser.cjs`、`turbo.json`、`vitest.config.ts`、根 `package.json`、`pnpm-lock.yaml`、`.github/workflows/**`、`scripts/check-*.sh`。
       - `T-2` **发布点与聚合卡：** `Task type = release`，或 `Release boundary` 为 `family release point` / `plan release point`。
       - `T-3` **删除或重命名公开 surface：** 页面路由、BFF 路由、包公开导出或迁移/schema 破坏性变更（含 `Task type = removal` / `migration`）。
       - `T-4` **共享测试基建：** `packages/database/src/test-support/**`、`apps/web/tests/helpers/**`、`apps/web/tests/e2e/helpers/**`、`tests/setup-localstorage.ts` 或 `tests/guards/**`。
-      - `T-5` **显式要求：** 计划正文、任务卡或用户明确要求本卡跑全量（`KUI-37`、`KUI-32`、`KUI-08`、`KUI-10`、`KUI-11`、`KUI-23`、`KUI-12`、`KUI-17`、`KUI-19`、`KUI-35`、`KUI-36`、`KUI-28`）。
+      - `T-5` **显式要求：** 计划正文、任务卡或用户明确要求本卡跑全量（`KUI-37`、`KUI-32`、`KUI-08`、`KUI-10`、`KUI-11`、`KUI-23`、`KUI-38`、`KUI-12`、`KUI-17`、`KUI-19`、`KUI-35`、`KUI-36`、`KUI-28`）。
       - `T-6` **信号不足：** focused 门出现无法归因的失败，或改动影响面无法用 A 组命令圈定。
     - 每张卡在 `Full-suite trigger` 必须如实填写 `none` 或 `T-<n>: <依据>`，客观命中 `T-1..T-4` 却写 `none` 视为验收无效。
-**ER-06 逐卡路径契约。** 本计划非 N/A 卡按实施写集逐项填写文档和配置示例的准确仓内路径。仓外交接与本仓验收使用同一必需表，禁止以共享账本替代实际文档。纯计划交接、审计和开推卡列出本卡所交付的计划文件。终态卡沿用原终态专用证据。每个已核对的条目都须通过正面状态、路径全集及逐项缺失、无关文件、仅 README 的负控。路径声明不代替 ER-05 对提交内容的逐件核实。ER-06 普通行使用 `PASS (exit=0): ` 加完整路径清单，各路径用 `; ` 分隔且不重复，可在单项末尾加 ` 已交付` 或 ` 已更新`。说明、命令和证据细节写在表外。无文档卡仅填 `N/A`，终态卡按本表专用短语填写。KRD-36 快照中 57 行 C/D 均须精确填写本仓继承模板。其余 C/D 如使用继承或交付模板，只接受本卡对应的原文，KRD-17 和两仓终态卡不得使用继承或交付模板。
+**ER-06 逐卡路径契约。** 本计划非 N/A 卡按实施写集逐项填写文档和配置示例的准确仓内路径。仓外交接与本仓验收使用同一必需表，禁止以共享账本替代实际文档。纯计划交接、审计和开推卡列出本卡所交付的计划文件。终态卡沿用原终态专用证据。每个已核对的条目都须通过正面状态、路径全集及逐项缺失、无关文件、仅 README 的负控。路径声明不代替 ER-05 对提交内容的逐件核实。ER-06 普通行使用 `PASS (exit=0): ` 加完整路径清单，各路径用 `; ` 分隔且不重复，可在单项末尾加 ` 已交付` 或 ` 已更新`。说明、命令和证据细节写在表外。无文档卡仅填 `N/A`，终态卡按本表专用短语填写。KRD-36 快照中 67 行 C/D 均须精确填写本仓继承模板。其余 C/D 如使用继承或交付模板，只接受本卡对应的原文，KRD-17 和两仓终态卡不得使用继承或交付模板。
 
 
 14. **ER-14 测试资源清理:** 全部测试/验收创建的一次性 Docker Postgres 容器、临时卷、Docker 镜像测试实例（如 `megaui-db-init`、`megaui-collab` 验证容器）、owned Next / collab 子进程及临时目录必须在成功与失败双路径显式清理释放；禁止盲目执行 `docker volume prune` 误删非本运行创建且无法唯一证明归属的卷。 跨卡使用的镜像在所有者记录中注明消费者，末位消费者完成或本轮中断时核验并释放，自有临时镜像、容器与目录不得遗留。
 
 ---
 
+#### 共用审计入口
+
+在仓根启动专用 Bash 会话，以下围栏在该会话内执行，后续调用留在同一会话，不将提取块作为子进程单独运行。若切换会话则从已核验 HEAD 再次提取并核对摘要。KUI-38 执行 `bash "$KUI_CHECK" admit`，KUI-12 先执行 `bash "$KUI_CHECK" preflight`，联调回填后执行 `bash "$KUI_CHECK"`。各阶段记录来源提交、仓外路径代号与脚本摘要，结束后清理本次创建的临时脚本。
+
+KUI-38、KUI-12 共用下列提取命令，从签名 HEAD 取得冻结脚本，第一种模式只准入，第二种锁定正式联调前后的候选，默认模式才是正式验收。先导入交接字段 `MEGAUI_COMPOSE_BASE_SHA`、`MEGAUI_PULL_POLICY`、`MEGAUI_IMAGE`、`MEGAUI_COLLAB_IMAGE`、`MEGAUI_DB_INIT_IMAGE`、`DEP_KUI_05_BUNDLE_SHA256`，第七字段 `DEP_KRD_05_HANDOFF_SHA256` 取原 `DEP_KRD_05_SHA256`，原 `KRD36_COMMIT_SHA`、`KRD36_RUN_ID`、`KRD32_IMAGE_ID` 同步导入。仓外文件沿用 `DEP_KUI_05_HANDOFF_FILE`、`DEP_KRD_05_HANDOFF_FILE`。全程不得从待核验文件填锚点。
+
+```bash
+set -euo pipefail
+export KUI_CHECK="$(mktemp)"
+python3 - "$KUI_CHECK" <<'EXTRACT'
+import subprocess,sys
+from pathlib import Path
+text=subprocess.check_output(["libra","--no-pager","show","HEAD:docs/plan/plan-20261212-kubernetes-readiness.md"],text=True)
+cmd=text.split("\n### Task "+"KUI-12:",1)[1].split("```bash\n",1)[1].split("\n```",1)[0]
+if 'KUI-38 entry: OK' not in cmd:
+    sys.exit("wrong entry script")
+Path(sys.argv[1]).write_text(cmd+"\n")
+EXTRACT
+bash -n "$KUI_CHECK"
+last=$(tail -n 1 "$KUI_CHECK")
+test "$last" = PY
+```
+
+#### 签名审计原始记录
+
+适用于 KUI-38。每张卡按 AC 顺序取证，逐条在 `## 实施证据汇总` 后的首个三级标题之前写独立普通段落。每条包含实际命令、对照位置、输出与判定理由，同一项再写单独一行 `AUDIT <本卡ID> <两位序号> <来源卡ID> PASS (exit=0) sha256:<64位小写十六进制>`，摘要为逐项原始无敏感输出文件的 `shasum -a 256 "$LOG"` 结果。各卡来源 ID 依次见下列固定序列，缺证或存在未解决的不兼容项时禁止写 PASS。签名提交自身推进证据行 SHA 取 `self`，紧接的一卡回填实际提交。VER 严格为 `PASS (exit=0): checks N/N; AUDIT_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK`，N 为本卡 AC 项数，ER-05 使用 `PASS (P0=0, P1=0, P2=数字): sha256:报告摘要`。文档字段为 `PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md`，C/D 保持原继承值。
+
+- KUI-38 来源依次为 `KUI-03 KUI-03 KUI-16 KUI-03 KUI-04 KUI-06 KUI-20 KUI-24 KUI-08 KUI-33 KUI-19 KUI-11 KUI-23 KUI-23 KUI-35 KUI-35 KUI-35`。
+
+KUI-38 签名时同时填七表面表②至⑤，结论 `PASS`，实测字段依次严格为下列四项。①、⑥、⑦由 KUI-12 填写。KUI-12、KUI-13、KRD-17 均比对签名原文和推进 SHA，缺项、改写结论或来源不匹配即失败。
+
+- `PASS (exit=0): drizzle; KUI-30; db-init; 1001; KUI-03; DEPS_PG_DRIZZLE_ORM_OK`
+- `PASS (exit=0): collab-server; readyz; livez; PID1`
+- `PASS (exit=0): migrations=0039..0044; rate_limit; user_presence; await; DML`
+- `PASS (exit=0): OP-01; EMAIL_DEFAULT_FROM; X-First-Attempt-At; blocked_reconciliation; SMTP; HTTP_409_OK`
+
 ## 实施顺序
 
-### 配对复审与签名链续接（ER-03，v0.65）
+### 配对复审与签名链续接（ER-03，v0.73）
 
-R60、R63 已通过双审并签名落地。R64 双审通过后发现计数与追溯还需修订，未执行签名落地。R65 继续沿用此前的基线，保留此前的分卡、评审与签名链。KUI-08 须补齐飞书请求测试使用真实 PG 所需的测试文件，AC 8、VER 5，不涉及新的生产文件、行为轴或 G-03 例外。两仓分别在 `KRD-08`、`KUI-08` 开工前重开 M0。R65 独立双审、签名与完整回放通过后方可继续。与历史描述冲突时以本节为准。
+R60、R63、R65 已独立双审并签名，R64 只通过双审，R66 至 R72 未放行。KRD-56 后原 KRD-31 按下列逐卡顺序承接。全量门由修改夹具的 KRD-66 和最后实现卡 KRD-70 执行。KRD-36 之后的清理及兼容审计保留全部实测。无新例外。KRD-31 和 KUI-38 前重开 M0，双审签名及完整回放前禁止继续。
 
-- 原 `PLAN_BASE` 与交接 `plan_base` 保持 R60 签名链起点，覆盖全部成员及累计改动。逐笔复核此前 13 + 23 个成员的父链、签名头、末尾 DCO、写集、评审时文件摘要、ER-05 报告与 A/B 证据。保留原验收状态，禁止提前发布。
-- R63 的治理提交仍须位于 `KRD-04` 和 `KUI-06` 之后。R65 在 `KRD-07` 和 `KUI-19` 固定 SHA 后各提交一次 `docs(plan): freeze R65 paired readiness review`，只含本计划、`plan-status.md` 和同目录 `README.md`。megaui 再单独签名提交 `docs(plan): synchronize R65 long plan index`，只含 `docs/plan/plan-long.md`。两棵独立树分别核对链接。至 KRD-36 和 KUI-28 分别是 57 + 2 = 59 笔和 34 + 4 = 38 笔，含两轮治理提交。下文交接区间的 57 笔和 34 笔均指带任务 ID 的成员数，另须独立核验两轮治理提交。治理提交不得替换成员、挪位或省略，原可选 `governance_commit` 为空。
+- 两仓 `PLAN_BASE` 与交接 `plan_base` 保持 R60 起点。逐笔回放已有 23 + 34 个成员的唯一父链、主题、签名头、末尾 DCO、实际写集、评审文件摘要、ER-05 报告与 A/B 证据，保留已验收状态和原顺序。此前 R63、R65 的签名治理提交位置和核验保持不变。
+- mega2 在 `KRD-56`（`a1c69d0e7546e086e050c28ffda2d4537c3ed687`）之后、megaui 在 `KUI-28`（`00834e5a0e6563f31f64247cbf12d400f7b4f482`）之后，各紧接一笔 `docs(plan): freeze R73 paired readiness review`，只改本计划、同目录 `plan-status.md` 和 `README.md` 三份文件。megaui 随即独立签名提交 `docs(plan): synchronize R73 long plan index`，只改 `docs/plan/plan-long.md`。两棵树分别检查链接。治理提交禁止替换成员、挪位或省略，禁止提前推送。
+- 到 KRD-36 的 67 个成员加三个治理提交共 70 笔。到 KUI-28 仍是 34 个成员加四个治理提交共 38 笔，`governance_commit` 为空。R73 两笔纯计划提交在封签之后，不能加入候选区间或重建镜像。KUI-12、KUI-13 与 KRD-17 均先逐笔验证这两笔的父链、签名、DCO、主题和精确写集，再对其余提交执行原有严格验证。禁止额外提交。KRD-17 只以实际 KUI-12 提交核验审计投影。三处都须核对外部原摘要、表格、文件与重算结果，单改环境摘要也须拒绝。已完成 KUI-28 VER4，结果仍由 KUI-12 回填。续接前后均须按原始外部摘要复核签名链、镜像、私有记录及封签，确认 KUI-28 交接脚本字节不变，任一不符即停。 新顺序为 KRD-36 封签后依次 KRD-71..78、KRD-16，只有这些单父签名三文档审计提交可以跟随产方。随后 KUI-38、KUI-12、KUI-13。KUI-38 在两笔 R73 治理提交之后，不进入原 34 个成员的候选链。消费前从独立生产记录导入 `DEP_KRD_05_SHA256`、`KRD36_RUN_ID`、`KRD32_IMAGE_ID`、`KRD36_COMMIT_SHA`，绝不由输入文件或表格反填。
 - 新仓外 `APPROVED_REVIEW_RECEIPT` 两个仓库子记录均必填 `review_base`（本次三文件提交 SHA）、`plan_blob_sha256`（该提交的计划字节摘要），另按活动轮重建双审原文、冻结稿与保护投影摘要。两个发布入口均核对两仓原基线与新签名落地，`PLAN_AMENDMENT_SHA` 必须为空。重锚或变基会使固定父链失效，必须重新双审并完整回放，禁止复用旧交接或只改收据。
 
 
@@ -338,7 +384,7 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
   -> KUI-04 -> KUI-05 -> KUI-18 -> KUI-20 -> KUI-06 -> KUI-37 -> KUI-32
   -> KUI-07 -> KUI-21 -> KUI-22 -> KUI-31 -> KUI-26 -> KUI-24 -> KUI-19 -> KUI-08 -> KUI-09 -> KUI-27 -> KUI-33 -> KUI-10 -> KUI-11 -> KUI-23 -> KUI-17 -> KUI-35 -> KUI-36 -> KUI-28
   -> (-> DEP-KUI-05 [to ../mega2 KRD-28, KRD-45, KRD-48, KRD-35, KRD-30, KRD-36])
-  -> (+ DEP-KUI-04 [from ../mega2 KRD-36]) -> KUI-12 -> KUI-13
+  -> (+ DEP-KUI-04 [from ../mega2 KRD-36 -> KRD-71..78 -> KRD-16]) -> KUI-38 -> KUI-12 -> KUI-13
   -> (-> DEP-KUI-02 -> ../mega2 KRD-17 -> + DEP-KUI-03) -> KUI-14
 ```
 
@@ -346,25 +392,25 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
 
 | ID | direction | 类型 | 对象 | Owner | 产物与可用性判据 | 证据 | 超时与失败策略 |
 |---|---|---|---|---|---|---|---|
-| `DEP-KUI-01` | `incoming` | 内部双审与落地前置 | 配对双计划 R65 独立隔离双审 + 两次独立提交 | 评审双模型 / `megaui` 维护者 | 双计划同获 Claude Code + Codex R65 `PASS`（0 P0 / 0 P1）；Commit 1 精确 3 文件计划落地已进入 `main`，Commit 2 独立 `plan-long.md` 治理提交随后入库；两棵提交树链接检查均为 `0` 断链 | `Review log`、仓外互异全声明报告/完整双仓嵌套收据、两笔提交 SHA、各自链接检查与 `plan-status.md` | 任一 R65 P0/P1 未关闭、写集不精确或中间树断链则暂停后续卡 |
-| `DEP-KUI-02` | `outgoing` | 跨仓交接 | `KUI-12` + `KUI-13` → `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-17`，对应 `DEP-KRD-01`） | `ER-12` 单一发布者 | `KUI-12` 确认 `patch`；`KUI-13` 终止不推送窗口，推送 `megaui` `origin/main` 并在 `MEGAUI_VERIFIED_SHA` 上取得 `ci.yml`/`quality` `success` | 本计划 `KUI-12`/`KUI-13` 与 `plan-status.md` | `ci.yml` 失败则按 `ER-10` 前滚至全绿后再交接 |
-| `DEP-KUI-03` | `incoming` | 跨仓协调发布 | `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-17`，对应 `DEP-KRD-02`） | `../mega2` 发布者 | `KRD-17` 完成唯一 `v${NEXT_PATCH}` 递增、双仓 tag/Release；`megaui` 8 个与 `mega2` 4 个 `docker.yml` jobs 全绿；4 镜像摘要齐备 | `../mega2` `KRD-17` 与 `plan-status.md` | 发布失败按 `ER-10` 重跑或前滚，绝不改写 tag |
-| `DEP-KUI-04` | `incoming` | 跨仓 Compose 前置 | `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-36`，对应 `DEP-KRD-05`） | `../mega2` 协作者 | `KRD-29`/`32`/`25`/`43`/`47`/`33`/`53`/`54`/`60`/`27`/`34`/`46`/`50`/`51`/`52`/`59`/`19`/`44`/`28`/`45`/`48`/`35`/`30`/`36`（24 张产方卡）均 `locally-accepted`；`KRD-36` 启动前即核验 `DEP_KUI_05_HANDOFF_FILE`、`DEP_KUI_05_BUNDLE_SHA256`、`governance_commit` 与同胞 34 笔线性单父有序签名提交链，使用冻结 `MEGAUI_PULL_POLICY=never` 候选镜像在共存栈完成 `VER2..VER5` 容器身份绑定与 `/readyz`/401/200/WS 暂存实测，且全 57 笔 `MEGA2_PLAN_BASE..HEAD` 线性签名提交（`EXPECTED_MEGA2_PREFIX_ORDER` 33 卡 + `EXPECTED_MEGA2_PRODUCER_ORDER` 24 卡，即 `KRD-01..15` 与 `KRD-19..60`，不含下游 `KRD-16/17/18`；`KRD-36 VER2..6` 入口先判安全路径/拒符号链接/输入别名、`lstat`+`O_NONBLOCK|O_NOFOLLOW` 拒 FIFO+单调 `.krd36-run-dir.json` 先持久化失效再吊销旧封签与历史阶段后再校 `KRD36_RUN_ID`、`VER6` 校验 `handoff_revoked is False`，`verify_mega2_producer_history` 先经 `_k36_strip_unfenced_html_comments`［行内首 `--!?>` 与表行 `<!--` 禁令］再全节严限 60 卡唯一可见头与证据行、`KRD-16/17/18` 保持 `pending`、56 前序 `all_commits[cid]`、`KRD-36` 唯一 `self-commit`、禁全类 HTML 标签/PI/声明并对全部 56 前序与 `KRD-36` 执行封闭 `_k36_validate_ver`/`_k36_validate_er05`/`_k36_check_er06_cd`（精确路径+肯定式 C/D）校验）后经 `VER6`（入口先核安路径吊销旧封签再校 `KRD36_RUN_ID`、`type+==` 严格判等）原子产出封签双仓外 `DEP_KRD_05_HANDOFF_FILE`（`dep_krd_05_sha256`，含 `run_id`、`checks` 与 24 笔产方签名提交）供 `KUI-12`/`KUI-13` 核验 | `../mega2` `KRD-36`、双仓外 `DEP_KRD_05_HANDOFF_FILE` 与 `plan-status.md` | 未就绪或缺少封签 `DEP_KRD_05_HANDOFF_FILE` 则暂缓 `KUI-12`/`KUI-13`，禁止使用 registry `latest` 替代候选 ID。实际启动消费方覆盖 `scripts/e2e-live-stack.sh`。 |
+| `DEP-KUI-01` | `incoming` | 内部双审与落地前置 | 配对双计划 R73 独立隔离双审 + 两次独立提交 | 评审双模型 / `megaui` 维护者 | 双计划同获 Claude Code + Codex R73 `PASS`（0 P0 / 0 P1）；Commit 1 精确 3 文件计划落地须进入 `main`，Commit 2 独立 `plan-long.md` 治理提交随后入库；两棵提交树链接检查均为 `0` 断链 | `Review log`、仓外互异全声明报告/完整双仓嵌套收据、两笔提交 SHA、各自链接检查与 `plan-status.md` | 任一 R73 P0/P1 未关闭、写集不精确或中间树断链则暂停后续卡 |
+| `DEP-KUI-02` | `outgoing` | 跨仓交接 | `KUI-12` + `KUI-13` → `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-17`，对应 `DEP-KRD-01`） | `ER-12` 单一发布者 | `KUI-12` 确认 `patch`；`KUI-13` 终止不推送窗口，推送 `megaui` `origin/main` 并在 `MEGAUI_VERIFIED_SHA` 上取得 `ci.yml`/`quality` `success`  KRD-17 核验封签后两笔治理提交、KUI-38、KUI-12、KUI-13。 | 本计划 `KUI-12`/`KUI-13` 与 `plan-status.md` | `ci.yml` 失败则按 `ER-10` 前滚至全绿后再交接 |
+| `DEP-KUI-03` | `incoming` | 跨仓协调发布 | `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-17`，对应 `DEP-KRD-02`） | `../mega2` 发布者 | `KRD-17` 完成唯一 `v${NEXT_PATCH}` 递增、双仓 tag/Release；`megaui` 8 个与 `mega2` 4 个 `docker.yml` jobs 全绿；4 镜像摘要齐备  KRD-17 核验封签后两笔治理提交、KUI-38、KUI-12、KUI-13。 | `../mega2` `KRD-17` 与 `plan-status.md` | 发布失败按 `ER-10` 重跑或前滚，绝不改写 tag |
+| `DEP-KUI-04` | `incoming` | 跨仓 Compose 前置 | `../mega2/docs/plan/plan-20261212-kubernetes-readiness.md`（`KRD-36`，对应 `DEP-KRD-05`） | `../mega2` 协作者 | `KRD-29`/`32`/`25`/`43`/`47`/`33`/`53`/`54`/`60`/`27`/`34`/`46`/`50`/`51`/`52`/`59`/`19`/`44`/`28`/`45`/`48`/`35`/`30`/`36`（24 张产方卡）均 `locally-accepted`；`KRD-36` 启动前即核验 `DEP_KUI_05_HANDOFF_FILE`、`DEP_KUI_05_BUNDLE_SHA256`、`governance_commit` 与同胞 34 笔线性单父有序签名提交链，使用冻结 `MEGAUI_PULL_POLICY=never` 候选镜像在共存栈完成 `VER2..VER5` 容器身份绑定与 `/readyz`/401/200/WS 暂存实测，且全 67 个成员加三笔治理提交共 70 笔 `MEGA2_PLAN_BASE..KRD-36` 线性签名提交（`EXPECTED_MEGA2_PREFIX_ORDER` 43 卡 + `EXPECTED_MEGA2_PRODUCER_ORDER` 24 卡，即 `KRD-01..15` 与 `KRD-19..70`，不含下游 `KRD-71..78、KRD-16/17/18`；`KRD-36 VER2..6` 入口先判安全路径/拒符号链接/输入别名、`lstat`+`O_NONBLOCK\|O_NOFOLLOW` 拒 FIFO+单调 `.krd36-run-dir.json` 先持久化失效再吊销旧封签与历史阶段后再校 `KRD36_RUN_ID`、`VER6` 校验 `handoff_revoked is False`，`verify_mega2_producer_history` 先经 `_k36_strip_unfenced_html_comments`［行内首 `--!?>` 与表行 `<!--` 禁令］再全节严限 78 卡唯一可见头与证据行、`KRD-71..78、KRD-16/17/18` 保持 `pending`、66 前序 `all_commits[cid]`、`KRD-36` 唯一 `self-commit`、禁全类 HTML 标签/PI/声明并对全部 66 前序与 `KRD-36` 执行封闭 `_k36_validate_ver`/`_k36_validate_er05`/`_k36_check_er06_cd`（精确路径+肯定式 C/D）校验）后经 `VER6`（入口先核安路径吊销旧封签再校 `KRD36_RUN_ID`、`type+==` 严格判等）原子产出封签双仓外 `DEP_KRD_05_HANDOFF_FILE`（`dep_krd_05_sha256`，含 `run_id`、`checks` 与 24 笔产方签名提交）供 `KUI-38`/`KUI-12`/`KUI-13` 核验 | `../mega2` `KRD-36`、双仓外 `DEP_KRD_05_HANDOFF_FILE` 与 `plan-status.md`。交付分两步。KRD-36 VER6 只产出原始封签，KRD-71..78、KRD-16 全部本地验收且依次签名提交、mega2 干净 HEAD 为 KRD-16 才解除 KUI-38、KUI-12、KUI-13 的阻塞。KRD-16 之前严禁消费。 | 未就绪或缺少封签 `DEP_KRD_05_HANDOFF_FILE` 则暂缓 `KUI-38`/`KUI-12`/`KUI-13`，禁止使用 registry `latest` 替代候选 ID。实际启动消费方覆盖 `scripts/e2e-live-stack.sh`。 |
 | `DEP-KUI-05` | `outgoing` | 跨仓本地候选镜像交接 | 全部 33 张实现/迁移卡与 1 张交接卡 `KUI-01..11,15..37` → `../mega2` `KRD-28`、`KRD-45`、`KRD-48`、`KRD-35`、`KRD-30`、`KRD-36`（镜像为 `DEP-KRD-06`） | `megaui` 执行者 | 全部 33 张实现/迁移卡与 1 张交接卡均 `locally-accepted` 后，由 `KUI-28 VER4` 按 `EXPECTED_KUI_PREREQ_ORDER` 线性单父逐笔校验 `MEGAUI_PLAN_BASE..KUI-28` 34 笔有序签名提交（含可选单独绑定仅改 `plan-long.md` 的 `governance_commit`）并冻结为 `MEGAUI_COMPOSE_BASE_SHA`，构建三个互异不可变 image ID（带 `org.opencontainers.image.revision=${MEGAUI_COMPOSE_BASE_SHA}` 与角色对应 `ai.gitmega.image.role`）、`MEGAUI_PULL_POLICY=never` 并原子产出封签双仓外 `DEP_KUI_05_HANDOFF_FILE` JSON（含 `megaui_plan_base`、`governance_commit`、`handoff_bundle_sha256`、`DEP_KUI_05_BUNDLE_SHA256`、34 笔前置提交与三镜像 ID），供 `KRD-28`/`45`/`48`/`35`/`30`/`36` 强绑定消费 | `KUI-28 VER4` 本地 34 笔有序签名提交、三个不同 image ID、OCI role/revision、`KUI-12` 交接表与封签 `DEP_KUI_05_HANDOFF_FILE` | 缺字段、签名/主题不符、标签错配、复用 ID、祖先断链或摘要漂移均不交付；重建后须刷新全部值并重跑 `KRD-36` |
 
 ### 发布分组与并发窗口
 
-> **说明：** `KUI-01..12,15..37`（35 张）属于标准 `G-12` 不推送窗口。`KUI-13` 不属于该子集，而是 `REL-KUI-01` 的协调发布开启阶段，由 `ER-12` 单一发布者终止不推送窗口；唯一版本递增点仍为 `../mega2` `KRD-17`。
+> **说明：** `KUI-01..12,15..38`（36 张）属于标准 `G-12` 不推送窗口。`KUI-13` 不属于该子集，而是 `REL-KUI-01` 的协调发布开启阶段，由 `ER-12` 单一发布者终止不推送窗口；唯一版本递增点仍为 `../mega2` `KRD-17`。
 
 | ID | 成员 | 唯一发布点 | 窗口规则 | 失败回滚顺序 | 理由 |
 |---|---|---|---|---|---|
-| `REL-KUI-01` | 不推送成员：`KUI-01..12,15..37`（35 卡）；协调发布开启：`KUI-13`（`Task type: release`）；版本发布：`../mega2` `KRD-17`；组外终态：`KUI-14` | `../mega2` `KRD-17` | ① R65 `PASS` 后，Commit 1 提交精确 3 文件计划落地，Commit 2 独立提交 `plan-long.md`，两棵独立树均通过链接检查；② 不推送成员逐卡本地验收、签名提交；③ `KUI-28 VER4` 后交付封签 `DEP-KUI-05`（34 张候选卡），经 `../mega2` `KRD-36` 完成联调交付 `DEP-KUI-04`（含 `DEP_KRD_05_HANDOFF_FILE`）后再执行 `KUI-12` 审计；④ `KUI-13` 将 `KUI-01..12,15..37`（35 张）记为 `in-progress / locally-accepted` 并复核双交接连续性，最终树复核后推送 `origin/main` 并取得 `quality` `success`；⑤ `KRD-17` 独占版本发布；⑥ `KUI-14` 终态收口（闭合 36 张前序卡，第 37 张卡观察 `quality = success` 后闭合） | 推送前按拓扑逆序本地 `revert`；进入远端发布阶段后一律 `ER-10` 前滚 | 用户 `2026-12-12 06:31:47 UTC` 授权计划级单次双仓协调发布 用户于 2026-12-15 指定「请完成 mega2 下的 plan-20261212-kubernetes-readiness.md 和 plan-20261212-kubernetes-readiness.md 两个计划，直到计划完成，进行双门发布，版本为 0.45.13」。配对范围为 mega2 与 megaui 的同名计划。冻结时须满足 `NEXT_PATCH=0.45.13`，如有冲突先停止发布。 |
+| `REL-KUI-01` | 不推送成员：`KUI-01..12,15..38`（36 卡）；协调发布开启：`KUI-13`（`Task type: release`）；版本发布：`../mega2` `KRD-17`；组外终态：`KUI-14` | `../mega2` `KRD-17` | ① R73 `PASS` 后，Commit 1 提交精确 3 文件计划落地，Commit 2 独立提交 `plan-long.md`，两棵独立树均通过链接检查；② 不推送成员逐卡本地验收、签名提交；③ `KUI-28 VER4` 后交付封签 `DEP-KUI-05`（34 张候选卡），经 `../mega2` `KRD-36` 完成联调且 `KRD-71..78`、`KRD-16` 全部依次验收签名，干净 HEAD 为 KRD-16 后交付 `DEP-KUI-04`（含 `DEP_KRD_05_HANDOFF_FILE`）后再执行 `KUI-38`、`KUI-12` 审计；④ `KUI-13` 将 `KUI-01..12,15..38`（36 张）记为 `in-progress / locally-accepted` 并复核双交接连续性，最终树复核后推送 `origin/main` 并取得 `quality` `success`；⑤ `KRD-17` 独占版本发布；⑥ `KUI-14` 终态收口（闭合 37 张前序卡，第 38 张卡观察 `quality = success` 后闭合） | 推送前按拓扑逆序本地 `revert`；进入远端发布阶段后一律 `ER-10` 前滚 | 用户 `2026-12-12 06:31:47 UTC` 授权计划级单次双仓协调发布 用户于 2026-12-15 指定「请完成 mega2 下的 plan-20261212-kubernetes-readiness.md 和 plan-20261212-kubernetes-readiness.md 两个计划，直到计划完成，进行双门发布，版本为 0.45.13」。配对范围为 mega2 与 megaui 的同名计划。冻结时须满足 `NEXT_PATCH=0.45.13`，如有冲突先停止发布。 |
 
 本组恢复规则优先于一般前滚说明。仅允许从 `0.45.12` 到 `0.45.13`，任何需要新版本的情形立即停止本轮并另取书面授权。仅非代码故障允许原 SHA 重跑。发布链若需要增加修复提交，停止使用原收据与候选，按 ER-03/10 登记修复提交与原发布卡关系、修订精确链并重做双审、重建候选与交接、重验全部适用门，禁强推和移动 tag。
 
-- **并发声明:** `KUI-01..37` 均修改计划记账文件，按 DAG 严格串行。
+- **并发声明:** `KUI-01..38` 均修改计划记账文件，按 DAG 严格串行。
 - **发布者:** `ER-12` 单一发布者独占 `KUI-13` 开启推送、`KRD-17` 协调与 `KUI-14` 终态收口。
-- **发布窗口顺序:** `Commit 1 exact 3-file plan landing -> Commit 2 standalone plan-long.md governance -> [KUI-01..11,15..37 through KUI-28, 34 cards] -> DEP-KUI-05 -> DEP-KUI-04 -> KUI-12 -> KUI-13 coordinated release opening -> DEP-KUI-02 -> ../mega2 KRD-17 -> DEP-KUI-03 -> KUI-14`。
+- **发布窗口顺序:** `R60 Commit 1 exact 3-file plan landing -> R60 Commit 2 standalone plan-long.md governance -> [34 members through KUI-28 plus 4 R63/R65 governance commits] -> DEP-KUI-05 -> R73 three-file landing -> R73 standalone plan-long.md -> ../mega2 KRD-36 -> KRD-71..78 -> KRD-16 -> DEP-KUI-04 -> KUI-38 -> KUI-12 -> KUI-13 coordinated release opening -> DEP-KUI-02 -> ../mega2 KRD-17 -> DEP-KUI-03 -> KUI-14`。
 
 ### Phase 0: 构建隔离、CI 摘要对齐与并发加锁 `db-init`（`KUI-01, KUI-02, KUI-15, KUI-29, KUI-25, KUI-03, KUI-16, KUI-30, KUI-34`）
 
@@ -409,11 +455,11 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
 - `KUI-36`：Web 启动时挂接 PG 对账扫描并验证公平推进。
 - `KUI-28`（handoff）：独立交接三枚本地候选与签名链。
 
-### Phase 3: 发版前兼容审计、协调发布开启与终态证据闭合（`KUI-12..KUI-14`）
+### Phase 3: 发版前兼容审计、协调发布开启与终态证据闭合（`KUI-38`、`KUI-12..KUI-14`）
 
 - `KUI-12`：发版前 `no-code` 7 表面兼容审计，直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`（`U13-01`），以 CommonMark `0..3` 空格围栏感知唯一四子表解析（`U14-01`）校验封闭结构化 `;` 分隔 VER/ER-05/7 表面（无 `VER_TOK_PAT4`，含 `ER-06`/`C/D` 非空无冲突与 `error-free` 掩码，`U13-02`/`N-C`/`U14-02`/`N-2`）、Surface `④` 防 `run=0039` 注入的完整 `0039..0044` 覆盖（`U13-03`/`U14-03`）、`KUI-28 == MEGAUI_COMPOSE_BASE_SHA`、34 笔祖先可达链及双仓外 `DEP_KUI_05_HANDOFF_FILE`（`X14-04`）并确认 `RELEASE_INCREMENT=patch`（零 Python `assert`）。
-- `KUI-13`：作为 `REL-KUI-01` 协调发布开启阶段，将 35 张不推送成员（`KUI-01..12,15..37`）记为 `in-progress / locally-accepted`，推动 CommonMark `0..3` 空格围栏与列表边界长度定界六段保护投影（`X12-03`/`X13-03`/`X12-P2-1`）/绝对路径+防旁路覆盖/`verify_review_log` `--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 文档级围栏感知唯一非围栏 6 列表、活动轮全 6 列锁定 `Scope == frozen v0.65`、合计 `P2` 与 `<owner>` ASCII 约束封闭强类型文法与扩 `REV_CONFLICT_RE`、`ACTIVE_REVIEW_ROUND="R65"`（`X13-02`..`X18-02`/`X17-P2-1`/`N-2`）/单遍 `render_md_visible`（容器感知 `collect_ref_defs` 区分列表/引用/续行与 4 空格缩进/围栏、HTML5 `--!?>` 与短注释、§6.6 标签、实体不再二次剥除、代码段与 `\<!--` 及 GFM 跨 `|` 表格注释保护、平衡深层括号与跨行链接、`CONFUSABLES` 前移至 `NFKC` 之前与扩充字符/`_JOIN`）+ `normalize_report_lines`/`normalize_report_doc`（`_norm_literal_code` 保留 `~~~`/缩进代码块可见，`X13-01`..`X18-02`/`N-1`）后推送 `origin/main`，冻结质量绿灯 SHA 并交付 `DEP-KUI-02`。
-- `KUI-14`：组外终态收口，对每仓执行**单次** `runs` 查询并在同一 `RUN_ATTEMPT` 下核验 `8`/`4` jobs（含 3x2 build job 矩阵）、metadata-bound digest artifacts 与暂存 `37` 卡头 `Lifecycle / Acceptance` 一致性、36 前序封闭结构化 VER/ER-05 与后两列无冲突（`X14-03`）+ `36` 个 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链内非零互异签名与末尾 `Signed-off-by` 提交 SHA（`VER8`/`X13-05`），并在收口提交内绑定 `MEGAUI_VERIFIED_SHA` 勾选 `## 兼容与文档收口` 前 3 项（`VER9`/`X13-04` 校验，零 Python `assert`）；闭合 `36` 个前序卡，第 `37` 张卡自身等待后续 CI 观察。
+- `KUI-13`：作为 `REL-KUI-01` 协调发布开启阶段，将 36 张不推送成员（`KUI-01..12,15..38`）记为 `in-progress / locally-accepted`，推动 CommonMark `0..3` 空格围栏与列表边界长度定界六段保护投影（`X12-03`/`X13-03`/`X12-P2-1`）/绝对路径+防旁路覆盖/`verify_review_log` `--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 文档级围栏感知唯一非围栏 6 列表、活动轮全 6 列锁定 `Scope == frozen v0.73`、合计 `P2` 与 `<owner>` ASCII 约束封闭强类型文法与扩 `REV_CONFLICT_RE`、`ACTIVE_REVIEW_ROUND="R73"`（`X13-02`..`X18-02`/`X17-P2-1`/`N-2`）/单遍 `render_md_visible`（容器感知 `collect_ref_defs` 区分列表/引用/续行与 4 空格缩进/围栏、HTML5 `--!?>` 与短注释、§6.6 标签、实体不再二次剥除、代码段与 `\<!--` 及 GFM 跨 `|` 表格注释保护、平衡深层括号与跨行链接、`CONFUSABLES` 前移至 `NFKC` 之前与扩充字符/`_JOIN`）+ `normalize_report_lines`/`normalize_report_doc`（`_norm_literal_code` 保留 `~~~`/缩进代码块可见，`X13-01`..`X18-02`/`N-1`）后推送 `origin/main`，冻结质量绿灯 SHA 并交付 `DEP-KUI-02`。
+- `KUI-14`：组外终态收口，对每仓执行**单次** `runs` 查询并在同一 `RUN_ATTEMPT` 下核验 `8`/`4` jobs（含 3x2 build job 矩阵）、metadata-bound digest artifacts 与暂存 `38` 卡头 `Lifecycle / Acceptance` 一致性、37 前序封闭结构化 VER/ER-05 与后两列无冲突（`X14-03`）+ `37` 个 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链内非零互异签名与末尾 `Signed-off-by` 提交 SHA（`VER8`/`X13-05`），并在收口提交内绑定 `MEGAUI_VERIFIED_SHA` 勾选 `## 兼容与文档收口` 前 3 项（`VER9`/`X13-04` 校验，零 Python `assert`）；闭合 `37` 个前序卡，第 `38` 张卡自身等待后续 CI 观察。
 
 ---
 
@@ -421,10 +467,10 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
 
 ### 任务卡粒度规则（强制）
 
-1. 每卡严格单行为轴（`G-01`），全部 37 张卡 `Estimated scope` 为 `S` 或 `M`（0 张 `L`/`XL`、3 项 `EX-*` 已获具名批准）。
+1. 每卡严格单行为轴（`G-01`），全部 38 张卡 `Estimated scope` 为 `S` 或 `M`（0 张 `L`/`XL`、3 项 `EX-*` 已获具名批准）。
 2. `landing` 仅计承载行为变更的生产子目录，`prod-files` 仅计生产修改文件（不含测试文件、`docs/`、`plan-*` 记账文件）；按 `G-03` 上限：`implementation`/`migration` `AC <= 8, VER <= 8`；`audit` `AC <= 20, VER <= 20`；`release` `AC <= 12, VER <= 12`。 `G-03` 超限逐项见本仓门族型验收例外登记，原上限不变。
 3. **原子单谓词铁律**：每条 `- [ ]` 仅检验 1 个独立谓词或执行 1 条独立命令（`AC` 不得用「并/且/并且/以及/同时/；」串联双断言，`VER` 不得用 `&&` 串联双独立验收门；环境准备前缀如 `CI=true pnpm vitest run ...` 计 1 门）。`ER-04` 全局继承门与 `ER-06` 同卡必需文档同步门 **不计入** `VER` 上限。
-4. 全部 37 张卡初始状态统一为 `pending / 空`。
+4. 全部 38 张卡初始状态统一为 `pending / 空`。
 
 ### 字段全局默认与例外
 
@@ -443,9 +489,9 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
 
 | 例外 ID | 任务 | 豁免项 | 理由与补偿措施 | Approver | Review round | 证据 | 有效期 |
 |---|---|---|---|---|---|---|---|
-| EX-01 | `KUI-16` | G-03 条目上限（门族型验收） | 同一 db-init 镜像的重跑与失败对照需连续采集同一目标库的连接记录。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R65 | KUI-16 判据规范，AC `8/8`、VER `25/8@EX-01` | 仅本计划内 |
-| EX-02 | `KUI-18` | G-03 条目上限（门族型验收） | 协作镜像的离线启动与就绪正负控需共用同一构建及限时协议。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R65 | KUI-18 判据规范，AC `9/8@EX-02`、VER `24/8@EX-02` | 仅本计划内 |
-| EX-03 | `KUI-20` | G-03 条目上限（门族型验收） | 同一直接入口镜像的信号正负控需共用启动约束，每次退出只有一组状态与计时样本。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R65 | KUI-20 判据规范，AC `6/8`、VER `12/8@EX-03` | 仅本计划内 |
+| EX-01 | `KUI-16` | G-03 条目上限（门族型验收） | 同一 db-init 镜像的重跑与失败对照需连续采集同一目标库的连接记录。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R73 | KUI-16 判据规范，AC `8/8`、VER `25/8@EX-01` | 仅本计划内 |
+| EX-02 | `KUI-18` | G-03 条目上限（门族型验收） | 协作镜像的离线启动与就绪正负控需共用同一构建及限时协议。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R73 | KUI-18 判据规范，AC `9/8@EX-02`、VER `24/8@EX-02` | 仅本计划内 |
+| EX-03 | `KUI-20` | G-03 条目上限（门族型验收） | 同一直接入口镜像的信号正负控需共用启动约束，每次退出只有一组状态与计时样本。按门拆分使验收脱离同一恢复轴，违反 G-01/G-02。逐项保留结果，任一失败即整卡失败。 | 本次计划请求者（用户，2026-12-15 22:35:29 UTC 登记，会话明确批准 G-03 检查数量例外） | R73 | KUI-20 判据规范，AC `6/8`、VER `12/8@EX-03` | 仅本计划内 |
 
 #### 任务卡粒度审计表
 
@@ -485,7 +531,8 @@ DEP-KUI-01 (R60 dual review PASS + Commit 1 exact 3-file plan landing + Commit 2
 | `KUI-35` | `implementation` | Resend >=23h 阻断、blocked 零调用、SMTP 对账与 OP-01 文档交付 | `revert` | yes | yes | `7/8` | `4/8` | `3/4` | `M` | `KUI-17` | 序列化于 KUI-17 | `REL-KUI-01 plan child` | `KUI-17` | `N/A` |
 | `KUI-36` | `implementation` | 邮件超窗对账的有界轮转 | `revert` | yes | yes | `8/8` | `5/8` | `2/2` | `M` | `KUI-35` | 序列化于 KUI-35 | `REL-KUI-01 plan child` | `KUI-35` | `N/A` |
 | `KUI-28` | `handoff` | 候选镜像签名链与跨仓封签交付 | `revert` | yes | yes | `9/20` | `4/20` | `0/0` | `S` | `KUI-36` | 序列化于 KUI-36 | `no-release` | `KUI-17` | `N/A` |
-| `KUI-12` | `audit` | 发版前 no-code 7 表面兼容审计与 patch 判定 | `revert` | yes | yes | `12/20` | `5/20` | `0/0` | `S` | `KUI-28,DEP-KUI-05,DEP-KUI-04` | 序列化于 KUI-28 | `no-release` | `N/A` | `N/A` |
+| `KUI-38` | `audit` | 迁移、运行期状态与产品邮件兼容审计 | `revert` | yes | yes | `17/20` | `17/20` | `0/0` | `S` | `KUI-28,DEP-KUI-05,DEP-KUI-04` | 序列化于 KUI-28 | `no-release` | `KUI-12` | `N/A` |
+| `KUI-12` | `audit` | 发布前七表面合并与 patch 判定 | `revert` | yes | yes | `19/20` | `5/20` | `0/0` | `S` | `KUI-38,DEP-KUI-05,DEP-KUI-04` | 序列化于 KUI-38 | `no-release` | `N/A` | `N/A` |
 | `KUI-13` | `release` | 协调发布开启推送、双仓收据互证与 ci.yml 冻结 | `forward-only` | yes | yes | `8/12` | `3/12` | `0/0` | `S` | `KUI-12,DEP-KUI-04` | 序列化于 KUI-12 | `coordinated release opening phase of REL-KUI-01 (paired with ../mega2 KRD-17)` | `N/A` | `N/A` |
 | `KUI-14` | `release` | 组外终态仅证据收口、镜像核验与状态闭合 | `forward-only` | yes | yes | `12/12` | `11/12` | `0/0` | `S` | `KUI-13,DEP-KUI-03` | 序列化于 KUI-13 | `independent` | `N/A` | `N/A` |
 
@@ -696,7 +743,7 @@ pin_controls() (
 )
 ```
 
-`KUI01` 是临时探针，检查后释放。`KUI16` 的镜像记录在 `KUI-30` 和 `KUI-34` 两次并发验证完成后才可释放。`KUI18` 用于初次探针，`KUI-20` 改变入口点，必须以 `KUI20` 另建并冻结新镜像，重验基线后释放两者。KUI-28 从签名提交重新构建最终交接物，每次在 `$PIN_ROOT` 下新建私有子目录。构建前核验本轮随机临时标签为空并逐角色预登记。保留原始 iidfile、标签、随机值、签名 SHA 及目录路径至 KUI-13 及全部消费者核验结束。交接时在外层独占窗口的 EXIT/中断收尾登记 `archive_tags abort "$KUI28_RECORDS" "$KUI28_NONCE" "$MEGAUI_COMPOSE_BASE_SHA"`，失去现场则以同一组记录恢复。末次消费后先以相同参数执行 `archive_tags verify`，再执行 `archive_tags release` 并记录复扫结果，成功后撤销收尾。中断时仅对已预登记、随机所有权标签和 revision、role 全部相符的对象按标签释放，即使构建未返回 iidfile 也须核验归属。测试第二角色失败、缓存复用、标签漂移和中断，未知对象原样保留并报错。其余带标签构建各自最后一次消费后执行 `drop_pin KEY` 并记录结果。 在实施证据汇总末次消费者说明中记录释放与复扫，归档镜像记入 KUI-13 的本地收尾证据，须先确认跨仓验收完毕。
+`KUI01` 是临时探针，检查后释放。`KUI16` 的镜像记录在 `KUI-30` 和 `KUI-34` 两次并发验证完成后才可释放。`KUI18` 用于初次探针，`KUI-20` 改变入口点，必须以 `KUI20` 另建并冻结新镜像，重验基线后释放两者。KUI-28 从签名提交重新构建最终交接物，每次在 `$PIN_ROOT` 下新建私有子目录。构建前核验本轮随机临时标签为空并逐角色预登记。保留原始 iidfile、标签、随机值、签名 SHA 及目录路径至 KUI-13 及全部消费者核验结束。交接时在外层独占窗口的 EXIT/中断收尾登记 `archive_tags abort "$KUI28_RECORDS" "$KUI28_NONCE" "$MEGAUI_COMPOSE_BASE_SHA"`，失去现场则以同一组记录恢复。末次消费后先以相同参数执行 `archive_tags verify`，再执行 `archive_tags release` 并记录复扫结果，成功后撤销收尾。中断时仅对已预登记、随机所有权标签和 revision、role 全部相符的对象按标签释放，即使构建未返回 iidfile 也须核验归属。测试第二角色失败、缓存复用、标签漂移和中断，未知对象原样保留并报错。其余带标签构建各自最后一次消费后执行 `drop_pin KEY` 并记录结果。 在实施证据汇总末次消费者说明中记录释放与复扫，归档镜像在 KUI-13 提交后的 VER3 末次身份复核完成后、推送前执行释放与独立复扫。此时本地镜像消费者已全部完成，KRD-17 只核验原始签名与回执。以仓外只读记录保存标签、ID、核验结论、释放结果与复扫结果，KUI-14 同次回填。不得修改冻结树。
 
 ### Task KUI-01: `.dockerignore` 递归 `.env*` 排除与构建上下文保密守卫
 
@@ -5044,13 +5091,107 @@ PY
 
 ---
 
-### Task KUI-12: 发版前 `no-code` 7 表面兼容审计与 `patch` 判定
+### Task KUI-38: 迁移、运行期状态与产品邮件兼容审计
 
 **Task type:** `audit`
 
 **Lifecycle / Acceptance:** `pending` / `空`
 
-**Description:** 在 33 张实现/迁移卡与 1 张交接卡（`KUI-01..11,15..37`）本地验收完成并经 `KUI-28 VER4` 交付 `DEP-KUI-05` 且 `../mega2` `KRD-36` 完成联调交付 `DEP-KUI-04`（含 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后，直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`（`U13-01`），先经反引号+HTML5 `--!?>`/`<!-->` / `<!--->`+表行 `<!--` 禁令 `strip_unfenced_html_comments`（`X16-06`/`X17-02`/`X18-02`）后以 CommonMark `0..3` 空格围栏感知唯一四子表解析（`U14-01`/`X15-06`）执行严格 `no-code / no-config` 的 7 表面兼容审计（`U15-02`/`U16-02`：对解析后证据尾强制归一化唯一去重，并将 `SURFACE_PILLARS["⑥"]` 锚定为完整命令/脚本标识防单文件名多匹配）：① Docker；② `migrate-locked.ts`/冷库/UID `1001`/`KUI-03`；③ `collab-server`/探针/`SIGTERM`；④ `0039..0044`（`U15-03`/`U16-04`/`N-7`：semver 掩码前先严检原始 `.sql` 与 `migrations=` 赋值，捕获 `0049.0.0.sql` / `migrations=0049.0.0`，清理 `④`/`META_ITEM_RE` 死分支）、`rate_limit`/PG `user_presence`/DML `GRANT`；⑤ `OP-01`；⑥ `typecheck`/`lint`/`build`/`vitest`/`check-secret-keys`/`check-env-*`；⑦ 文档与交接。以无 catch-all 的封闭 `;` 结构化令牌文法及 `check_er06_cd_cell`（`X16-03`..`X18-04`/`X18-P2-1`/`N-4`：入口先做 `NFKC`+全角/分数斜杠归约、阻断全角/不适用/无别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与先剥 `PASS (exit=0):`，放行 16 项含 `KUI-27`/`33` 无文档 `N/A`）校验 34 前序与 7 表面；核验 7 行交接记录、`PLAN_BASE..KUI-28` 34 笔有序线性签名链（含可选 `governance_commit`）、`KUI-28..HEAD`（空或单笔精确 3 文件 `set(ptouched)==docs_set` 的 `KUI-12` 计划提交，`U17-01`），并调用统一 `load_and_verify_dep_krd_05_handoff` 与先去注释 `verify_mega2_producer_history`（`X17-03`/`06`/`X18-03`：禁非代码容器标签、严核全节唯一 `### 任务卡推进证据表` 7 列表头与唯一反引号 ID、无 `FAIL` 前序行与 `KRD-36` 肯定式四列一致）校验 `DEP_KRD_05_HANDOFF_FILE` 全字段、`checks`、`krd36_locally_accepted` 与同胞 `../mega2` 57 笔（`KRD-01..15,19..60`）线性提交链，并在 `### 发布版本增量判定` 中明确 `RELEASE_INCREMENT = patch`。严格零 `assert`。 交接负控须仅将 `KRD-39` 的 ER-06 单元改成 `N/A` 并确认拒绝（对端仅允许 11 张无文档卡，`KRD-12` 与 `KRD-39` 均要求文档。还须用无关文档替代 `KRD-39` 的必需路径做拒绝负控）。
+**Description:** 自 `KUI-12` 拆出。在 R73 两笔提交后，以 `docs(plan): KUI-38 audit storage and mail compatibility` 为唯一提交主题。对照 KUI-03/16/30/34 冷库并发证据与迁移入口、KUI-09/27/33 异步 presence、KUI-07/21/22/31/26/24 迁移和 KUI-10/11/23/17/35/36 邮件测试，核验七表面中②到⑤。逐项核对源文件与真实命令输出，登记到实施证据汇总，KUI-12 原样引用审计结论。运行 KUI-12 所列全部继承检查及 T-5。禁止修改交接表、版本或产品。此卡不参与 KUI-28 封签。
+
+**Out of scope:** Inherited；严禁改动任何源码、配置、Dockerfile、workflow 或 Drizzle schema；不执行 `origin/main` 推送或建 tag。
+
+入场先从两份独立产方回执加载七字段和四项锚点，`PLAN_BASE` 使用 megaui 既定基线。执行全局审计入口 `bash "$KUI_CHECK" admit`，唯一成功输出结尾必须为 `KUI-38 entry: OK`。此时两仓干净，KUI-38 还未落地，七表面与增量均待填，直接按两份交接、KUI-28 原候选、两笔治理和 KRD-36 至 KRD-16 的签名树核验。失败即 DEP-KUI-04 未解除。随后按全局签名审计原始记录生成 17 项和七表面中②至⑤的实测结论。
+
+**Current evidence:**
+
+| 事实 | 证据 |
+|---|---|
+| 入场候选的 34 个成员已封签 | 本计划 KUI-28 VER4、`packages/database/src/migrate-locked.ts`、`packages/database/package.json` |
+
+**Acceptance criteria:**
+
+- [ ] 冷库创建在维护锁内串行
+- [ ] 迁移在目标库锁内执行
+- [ ] db-init 以 UID 1001 执行既有迁移入口
+- [ ] migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm
+- [ ] collab 的 /readyz 不允许开发旁路
+- [ ] Web 无库 /api/livez 为 200
+- [ ] PID 1 响应停机信号
+- [ ] 迁移 0039..0044 连号无缺
+- [ ] 跨实例共享限流达到 429
+- [ ] PG presence 写入被 await
+- [ ] 非 owner 三表 DML 成功
+- [ ] OP-01 重试不重复提交
+- [ ] 首次尝试时间无效时拒绝
+- [ ] 过期行清理有界
+- [ ] Resend 超过 23h 不重放
+- [ ] 阻断后 HTTP 409
+- [ ] 响应体 code=blocked_reconciliation
+
+**Verification:**
+
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“冷库创建在维护锁内串行”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移在目标库锁内执行”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-16"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“db-init 以 UID 1001 执行既有迁移入口”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-04"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“collab 的 /readyz 不允许开发旁路”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-06"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Web 无库 /api/livez 为 200”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-20"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PID 1 响应停机信号”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-24"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移 0039..0044 连号无缺”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-08"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“跨实例共享限流达到 429”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-33"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PG presence 写入被 await”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-19"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“非 owner 三表 DML 成功”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-11"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“OP-01 重试不重复提交”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“首次尝试时间无效时拒绝”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“过期行清理有界”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Resend 超过 23h 不重放”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“阻断后 HTTP 409”。
+- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“响应体 code=blocked_reconciliation”。
+
+逐项在来源卡的推进证据行和带 CARD_BASE 的实测记录核对精确退出码与判据，再从该行提取实际提交号置为 S，执行 `libra log -1 --pretty=raw "$S"` 核验签名与 DCO，`libra diff --name-only "$S" HEAD` 复核后续改动，若影响判据必须在当前候选重跑原命令。日志缺失、结论不符或无依据即失败。
+
+**Dependencies:** `KUI-28`、`DEP-KUI-05`、`DEP-KUI-04`
+
+**Deliverables:** `docs/plan/plan-20261212-kubernetes-readiness.md`、`docs/plan/README.md`、`docs/plan/plan-status.md`。本卡在实施证据汇总逐项记录迁移、运行期状态与产品邮件兼容审计。
+
+**Implementation write set:** `docs/plan/plan-20261212-kubernetes-readiness.md`、`docs/plan/README.md`、`docs/plan/plan-status.md`
+
+**Release write set:** Inherited
+
+**Files likely touched:** docs/plan/plan-20261212-kubernetes-readiness.md, docs/plan/README.md, docs/plan/plan-status.md
+
+**Docs and compatibility impact:** `docs/plan/plan-20261212-kubernetes-readiness.md`、`docs/plan/README.md`、`docs/plan/plan-status.md` 逐文件验收并记录迁移、运行期状态与产品邮件兼容审计。只交付计划审计证据，禁止产品修改。
+
+**Rollback mode:** `revert`
+
+**Migration and rollback:** Inherited
+
+**Security and privacy:** 只登记脱敏证据、命令结果和摘要，禁止记录凭据。
+
+**Performance budget:** `N/A`（审计）
+
+**Estimated scope:** `S`（3 份交付文件）
+
+**Version increment:** `N/A`
+
+**Release boundary:** `no-release`
+
+**Full-suite trigger:** `T-5: 发布前数据库与邮件审计显式执行全量 CMD-05`
+
+**C/D coverage from:** `../mega2` `KRD-17`
+
+**Granularity:** `type=audit; axis=迁移、运行期状态与产品邮件兼容审计; recovery=revert; complete=yes; self-contained=yes; AC=17/20; VER=17/20; landing=0; prod-files=0; scope=S; deps=KUI-28,DEP-KUI-05,DEP-KUI-04; writeset=序列化于 KUI-28; release=no-release; split-from=KUI-12; exception=N/A`
+
+---
+
+### Task KUI-12: 发布前七表面合并与 patch 判定
+
+**Task type:** `audit`
+
+**Lifecycle / Acceptance:** `pending` / `空`
+
+**Description:** 在 33 张实现/迁移卡与 1 张交接卡（`KUI-01..11,15..37`）本地验收完成并经 `KUI-28 VER4` 交付 `DEP-KUI-05` 且 `../mega2` `KRD-36` 完成联调且 `KRD-71..78`、`KRD-16` 全部依次验收签名，干净 HEAD 为 KRD-16 后交付 `DEP-KUI-04`（含 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后，直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`（`U13-01`），先经反引号+HTML5 `--!?>`/`<!-->` / `<!--->`+表行 `<!--` 禁令 `strip_unfenced_html_comments`（`X16-06`/`X17-02`/`X18-02`）后以 CommonMark `0..3` 空格围栏感知唯一四子表解析（`U14-01`/`X15-06`）执行严格 `no-code / no-config` 的 7 表面兼容审计（`U15-02`/`U16-02`：对解析后证据尾强制归一化唯一去重，并将 `SURFACE_PILLARS["⑥"]` 锚定为完整命令/脚本标识防单文件名多匹配）：① Docker；② `migrate-locked.ts`/冷库/UID `1001`/`KUI-03`；③ `collab-server`/探针/`SIGTERM`；④ `0039..0044`（`U15-03`/`U16-04`/`N-7`：semver 掩码前先严检原始 `.sql` 与 `migrations=` 赋值，捕获 `0049.0.0.sql` / `migrations=0049.0.0`，清理 `④`/`META_ITEM_RE` 死分支）、`rate_limit`/PG `user_presence`/DML `GRANT`；⑤ `OP-01`；⑥ `typecheck`/`lint`/`build`/`vitest`/`check-secret-keys`/`check-env-*`；⑦ 文档与交接。以无 catch-all 的封闭 `;` 结构化令牌文法及 `check_er06_cd_cell`（`X16-03`..`X18-04`/`X18-P2-1`/`N-4`：入口先做 `NFKC`+全角/分数斜杠归约、阻断全角/不适用/无别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与先剥 `PASS (exit=0):`，放行 16 项含 `KUI-27`/`33` 无文档 `N/A`）校验 34 前序与 7 表面；核验 7 行交接记录、`PLAN_BASE..KUI-28` 34 笔有序线性签名链（含可选 `governance_commit`）、`KUI-28..HEAD`（先验 R73 两笔精确治理提交和 KUI-38 签名审计提交，余下为空或单笔精确 3 文件 `set(ptouched)==docs_set` 的 `KUI-12` 计划提交，`U17-01`），并调用统一 `load_and_verify_dep_krd_05_handoff` 与先去注释 `verify_mega2_producer_history`（`X17-03`/`06`/`X18-03`：禁非代码容器标签、严核全节唯一 `### 任务卡推进证据表` 7 列表头与唯一反引号 ID、无 `FAIL` 前序行与 `KRD-36` 肯定式四列一致）校验 `DEP_KRD_05_HANDOFF_FILE` 全字段、`checks`、`krd36_locally_accepted` 与同胞 `../mega2` 67 个成员加 3 笔治理提交（成员 `KRD-01..15,19..70`）线性提交链，并在 `### 发布版本增量判定` 中明确 `RELEASE_INCREMENT = patch`。严格零 `assert`。 交接负控须仅将 `KRD-39` 的 ER-06 单元改成 `N/A` 并确认拒绝（对端仅允许 11 张无文档卡，`KRD-12` 与 `KRD-39` 均要求文档。还须用无关文档替代 `KRD-39` 的必需路径做拒绝负控）。 拆出 `KUI-38` 交付②至⑤，复核其唯一签名与结论后填齐七行审计表。①另列独立条目 `E2E_LIVE_OK`、`E2E_CLEAN_OK`、`UI_<KUI-28 大写 SHA>_OK`、`ENGINE_<KRD-36 大写 SHA>_OK`，②另列 `DEPS_PG_DRIZZLE_ORM_OK`，⑤另列 `HTTP_409_OK` 与 `blocked_reconciliation`。
 
 **Out of scope:** Inherited；严禁改动任何源码、配置、Dockerfile、workflow 或 Drizzle schema；不执行 `origin/main` 推送或建 tag。
 
@@ -5062,20 +5203,29 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] 表面 ① 审计记录容器上下文、镜像摘要与 Compose 地址兼容结论，含正式 E2E 入口的真实启动记录。
-- [ ] 表面 ② 审计记录冷库建库锁、目标库迁移锁与 `db-init` 兼容结论
-- [ ] 表面 ② `migrate-locked.ts` 的外部运行时依赖仅有既有生产依赖 `pg` 与 `drizzle-orm`。
-- [ ] 表面 ③ 审计记录 collab/Next 探针与生命周期兼容结论
-- [ ] 表面 ④ 审计记录 `0039..0044`、共享限流、PG presence（含异步写入）与 DML 授权兼容结论
-- [ ] 表面 ⑤ 审计记录 `OP-01` 核心状态机、header/TTL 校验与 provider 重放边界兼容结论
-- [ ] 表面 ⑤ 已阻断同指纹重放的 HTTP 状态码为 `409`。
-- [ ] 表面 ⑤ 已阻断同指纹重放响应体的 `code` 为 `blocked_reconciliation`。
-- [ ] 表面 ⑥ 审计记录合并后最终树的静态、测试与安全门结论
-- [ ] 表面 ⑦ 审计记录中文文档、`check-docs-links.sh`、`plan-long.md` 与 `DEP-KUI-01..05` 对齐结论
-- [ ] `### 发布版本增量判定` 登记唯一键 `RELEASE_INCREMENT = patch` 并关联全部 34 张前置实现/迁移卡（`PASS (exit=0)`、`PASS (P0=0, P1=0)` 与非零互异提交 SHA）及七表面审计结论 版本表保留原有行与反引号，值替换为 `patch`，七表面保留固定表头与 ① 至 ⑦ 顺序。
-- [ ] 暂存区精确包含本卡三份 `docs/plan/` 记账文档
+- [ ] ① 容器上下文
+- [ ] ① 镜像摘要
+- [ ] ① Compose 地址
+- [ ] ① 正式冷启动 E2E 用例通过
+- [ ] ① 清理后无残留
+- [ ] ②至⑤与签名 KUI-38 结论一致
+- [ ] ⑥ 静态门
+- [ ] ⑥ 全量测试
+- [ ] ⑥ 安全门
+- [ ] ⑦ 中文文档
+- [ ] ⑦ 链接
+- [ ] ⑦ 长期计划对齐
+- [ ] ⑦ 依赖登记对齐
+- [ ] 全部前置卡签名与实证有效
+- [ ] 原始产方回执与回传文件一致
+- [ ] 对仓代码冻结至联调版本
+- [ ] 七表面行顺序完整
+- [ ] 唯一 RELEASE_INCREMENT=patch
+- [ ] 暂存区精确三文件
 
 **Verification:**
+
+VER1 与联调共用同一脚本。`admit` 只在 KUI-38 入场执行，不能作本卡预检或正式结果。按“共用审计入口”的提取命令从签名 HEAD 将本卡第一段 Bash 围栏内容原样保存至仓外 `$KUI_CHECK`。首次仅回填候选交接、KUI-28 结果（勾选 VER4 与九条 AC，推进记录 `checks 3/3; ` 变为 `checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; `，逐项记录原始封签与四组负控实测）、KUI-38 实际 SHA，在两份配套账本同步登记入场时间，保留签名②至⑤，①⑥⑦及增量保留原待填状态，精确暂存计划三文件。三个文件均须显示为已暂存修改。在 megaui 根定义 `snapshot() { libra rev-parse HEAD && libra write-tree && (cd ../mega2 && libra rev-parse HEAD && libra write-tree); }`。执行 `frozen=$(snapshot) && bash "$KUI_CHECK" preflight`，只有这一交接检查通过才执行本卡正式 E2E。实测及清场成功后立即执行 `bash "$KUI_CHECK" preflight && test "$(snapshot)" = "$frozen"`，再填写①⑥⑦、patch 和最终结论，重新精确暂存，执行 `bash "$KUI_CHECK"`。仅最终无参数模式的成功计作 VER1。失败禁止填写成功标记。
 
 
 
@@ -5083,7 +5233,7 @@ PY
 
 ```bash
 set -euo pipefail
-python3 - <<'PY'
+python3 - "$@" <<'PY'
 import hashlib
 import json
 import os
@@ -5518,7 +5668,8 @@ def check_er06_cd_cell(cv_raw, label, *, allow_remote_pending=False, allow_na=Tr
             "KUI-35": ('docs/configuration.md', 'docs/plan/plan-long.md'),
             "KUI-36": ('docs/configuration.md',),
             "KUI-28": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
-            "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
+            "KUI-38": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
             "KUI-13": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
         }
         evidence_id = card_id
@@ -5682,6 +5833,51 @@ def compute_dep_kui_05_bundle_sha(plan_base, bsha, imgs, pcommits, gov_sha=""):
     }
     return hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
+def exact_handoff(raw, digest_key):
+    def pairs(items):
+        if len(items) != len(dict(items)):
+            sys.exit("duplicate handoff field")
+        return dict(items)
+    data = json.loads(raw, object_pairs_hook=pairs)
+    candidate = digest_key == "handoff_bundle_sha256"
+    fields = {"handoff_id", "megaui_plan_base", "megaui_compose_base_sha", "images", digest_key}
+    if candidate:
+        fields.update({"governance_commit", "megaui_pull_policy", "prereq_commits"})
+    else:
+        fields.update({"dep_kui_05_bundle_sha256", "krd36_commit_sha", "mega2_plan_base", "mega2_producer_commits",
+                       "mega2_image_id", "run_id", "krd36_locally_accepted", "checks"})
+    if type(data) is not dict or set(data) != fields:
+        sys.exit("unexpected handoff fields")
+    commits = "prereq_commits" if candidate else "mega2_producer_commits"
+    for key in fields - {"images", commits, "checks", "krd36_locally_accepted"}:
+        if type(data[key]) is not str or data[key] != data[key].strip():
+            sys.exit("invalid handoff string: " + key)
+    for key in ("megaui_plan_base", "megaui_compose_base_sha"):
+        if not re.fullmatch(r"[0-9a-f]{40}", data[key]):
+            sys.exit("invalid handoff commit")
+    images = data["images"]
+    if type(images) is not dict or set(images) != {"megaui", "megaui-collab", "megaui-db-init"} or any(
+            type(v) is not str or not re.fullmatch(r"sha256:[0-9a-f]{64}", v) for v in images.values()) or len(set(images.values())) != 3:
+        sys.exit("invalid handoff images")
+    entries = data[commits]
+    if type(entries) is not dict or len(entries) != (34 if candidate else 24) or any(
+            type(v) is not str or not re.fullmatch(r"[0-9a-f]{40}", v) for v in entries.values()) or len(set(entries.values())) != len(entries):
+        sys.exit("invalid handoff commits")
+    if candidate:
+        if data["governance_commit"] != "" or data["megaui_pull_policy"] != "never" or data["handoff_id"] != "DEP-KUI-05":
+            sys.exit("invalid sealed candidate")
+    else:
+        keys = {"ver2_stack_and_env_ok", "ver3_authz_401_ok", "ver4_authz_deny_200_ok", "ver5_ws_reject_ok"}
+        checks = data["checks"]
+        if data["handoff_id"] != "DEP-KRD-05" or data["krd36_locally_accepted"] is not True or type(checks) is not dict or set(checks) != keys or any(v is not True for v in checks.values()):
+            sys.exit("invalid integration checks")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{8,128}", data["run_id"]) or not re.fullmatch(r"sha256:[0-9a-f]{64}", data["mega2_image_id"]):
+            sys.exit("invalid integration run")
+    body = {k: v for k, v in data.items() if k != digest_key}
+    if data[digest_key] != hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest():
+        sys.exit("handoff checksum mismatch")
+    return data
+
 def load_and_verify_dep_kui_05_handoff(root):
     if os.environ.get("MEGAUI_PULL_POLICY", "").strip() != "never":
         sys.exit("MEGAUI_PULL_POLICY must equal never")
@@ -5689,7 +5885,7 @@ def load_and_verify_dep_kui_05_handoff(root):
     if re.fullmatch(r"[0-9a-f]{64}", env_bsha) is None:
         sys.exit(f"DEP_KUI_05_BUNDLE_SHA256 missing or invalid 64-hex: {env_bsha!r}")
     hp = outside_file_raw(os.environ.get("DEP_KUI_05_HANDOFF_FILE", ""), "DEP_KUI_05_HANDOFF_FILE", root)
-    data = json.loads(hp.read_text(encoding="utf-8"))
+    data = exact_handoff(hp.read_bytes(), "handoff_bundle_sha256")
     if data.get("handoff_id") != "DEP-KUI-05":
         sys.exit("handoff_id must equal DEP-KUI-05")
     if data.get("megaui_pull_policy") != "never":
@@ -6087,12 +6283,122 @@ def validate_migration_refs(tail_parts, surface_id):
         if not valid_refs or covered_ids != {39, 40, 41, 42, 43, 44}:
             fail(f"surface ④ must cover complete migration set 0039..0044 (got {sorted(covered_ids)}): {'; '.join(tail_parts)}")
 
+def require_surface_receipt(sid, parts):
+    sha = os.environ.get("KRD36_COMMIT_SHA", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0"*40:
+        sys.exit("missing frozen KRD-36 revision")
+    groups = {
+        "①": ("E2E_LIVE_OK", "E2E_CLEAN_OK", "UI_00834E5A0E6563F31F64247CBF12D400F7B4F482_OK", "ENGINE_"+sha.upper()+"_OK"),
+        "②": ("DEPS_PG_DRIZZLE_ORM_OK",),
+        "⑤": ("HTTP_409_OK", "blocked_reconciliation"),
+    }
+    for token in groups.get(sid, ()):
+        if parts.count(token) != 1:
+            sys.exit("missing or duplicate release evidence: " + token)
+    for prefix in ("ENGINE_", "UI_", "DEPS_", "HTTP_"):
+        selected = [p for p in parts if p.startswith(prefix)]
+        if selected and selected != [p for p in groups.get(sid, ()) if p.startswith(prefix)]:
+            sys.exit("inconsistent release evidence: " + prefix)
+
+def audit_evidence(approved, proposed, key, commit, sources):
+    import hashlib
+    def extract(text):
+        summary = text.split("\n## 实施证据汇总\n")
+        if len(summary)!=2:
+            sys.exit("missing audit evidence")
+        intro = summary[1].split("\n### ",1)[0]
+        receipts = [v for v in intro.splitlines() if v.startswith("AUDIT "+key+" ")]
+        if len(receipts)!=len(sources):
+            sys.exit("missing audit item: "+key)
+        for i,(src,entry) in enumerate(zip(sources,receipts,strict=True),1):
+            if not re.fullmatch(rf"AUDIT {key} {i:02} {src} PASS \(exit=0\) sha256:[0-9a-f]{{64}}",entry) or entry.endswith("0"*64):
+                sys.exit("invalid audit item: "+entry)
+        header = text.split("\n### Task "+key+":")
+        if len(header)!=2:
+            sys.exit("missing audit task")
+        body=header[1].split("\n### Task ",1)[0]
+        if body.count("**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`")!=1 or "- [ ]" in body:
+            sys.exit("audit task not locally accepted")
+        rows = [a for a in summary[1].split("\n## Review log\n",1)[0].splitlines() if a.startswith("| `"+key+"` |")]
+        if len(rows)!=1:
+            sys.exit("audit row count")
+        cols=[p.strip() for p in rows[0].split("|")]
+        if len(cols)!=9 or cols[0] or cols[-1] or cols[2]!="`in-progress` / `locally-accepted`":
+            sys.exit("audit state mismatch")
+        n=len(sources)
+        ver=f"PASS (exit=0): checks {n}/{n}; AUDIT_OK"
+        if key=="KUI-38":
+            ver+="; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK"
+        if cols[4]!=ver or not re.fullmatch(r"PASS \(P0=0, P1=0, P2=\d+\): sha256:[a-f0-9]{64}",cols[5]) or cols[5].endswith("0"*64):
+            sys.exit("missing verification or review")
+        docs="PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md"
+        cd="继承 `../mega2` `KRD-17`" if key=="KUI-38" else "继承 `KRD-17`"
+        if cols[6:8]!=[docs,cd]:
+            sys.exit("missing document or release evidence")
+        return cols[3],cols[4:8],receipts
+    actual=extract(approved)
+    staged=extract(proposed)
+    if actual[0]!="`self`" or staged[0]!="`"+commit+"`" or actual[1:]!=staged[1:]:
+        sys.exit("signed audit row or source changed: "+key)
+    return hashlib.sha256(("\n".join(actual[2])+"\n").encode()).hexdigest()
+
+
+UI_AUDIT_SOURCES = ['KUI-03', 'KUI-03', 'KUI-16', 'KUI-03', 'KUI-04', 'KUI-06', 'KUI-20', 'KUI-24', 'KUI-08', 'KUI-33', 'KUI-19', 'KUI-11', 'KUI-23', 'KUI-23', 'KUI-35', 'KUI-35', 'KUI-35']
+UI_AUDIT_TAILS = ['drizzle; KUI-30; db-init; 1001; KUI-03; DEPS_PG_DRIZZLE_ORM_OK', 'collab-server; readyz; livez; PID1', 'migrations=0039..0044; rate_limit; user_presence; await; DML', 'OP-01; EMAIL_DEFAULT_FROM; X-First-Attempt-At; blocked_reconciliation; SMTP; HTTP_409_OK']
+def bind_storage_audit(origin, proposed, commit):
+    audit_evidence(origin, proposed, "KUI-38", commit, UI_AUDIT_SOURCES)
+    for sid,tail in zip("②③④⑤", UI_AUDIT_TAILS, strict=True):
+        def row(text):
+            lines=[s for s in text.splitlines() if s.startswith("| "+sid+" ")]
+            if len(lines)!=1 or not lines[0].endswith(" | PASS | PASS (exit=0): "+tail+" |"):
+                sys.exit("unsigned storage audit: "+sid)
+            return lines[0]
+        if row(origin)!=row(proposed):
+            sys.exit("KUI-38 audit changed: "+sid)
+
+
+admit=sys.argv[1:]==["admit"]
+if sys.argv[1:] not in ([],["preflight"],["admit"]):
+    fail("expected preflight or no argument")
+def require_candidate_acceptance(text):
+    parts=text.split("\n### Task KUI-28:")
+    if len(parts)!=2:
+        sys.exit("missing KUI-28 body")
+    body=parts[1].split("\n### Task ",1)[0]
+    if "- [ ]" in body or body.count("- [x]")!=13:
+        sys.exit("KUI-28 VER4 or acceptance not checked")
+    selected=[l for l in text.splitlines() if l.startswith("| `KUI-28` | `in-progress` / `locally-accepted` |")]
+    if len(selected)!=1:
+        sys.exit("expected signed candidate row")
+    row=selected[0].split("|")
+    if row[3].strip()!="`00834e5a0e6563f31f64247cbf12d400f7b4f482`" or not row[4].strip().startswith("PASS (exit=0): checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; "):
+        sys.exit("missing KUI-28 signed evidence")
+
+
+before_e2e = bool(sys.argv[1:])
+if not admit:
+    require_candidate_acceptance("\n".join(raw_lines))
+if not admit:
+    allowed = {"docs/plan/README.md","docs/plan/plan-status.md","docs/plan/plan-20261212-kubernetes-readiness.md"}
+    lines=subprocess.check_output(["libra","--no-pager","status","--porcelain"],text=True).splitlines()
+    if (len(lines)!=3 or any(not ln.startswith("M  ") for ln in lines)
+            or {ln[3:] for ln in lines}!=allowed
+            or subprocess.check_output(["libra","--no-pager","diff","--name-only"]).strip()):
+        fail("expected exclusively the three staged plan files")
+    for path in allowed:
+        if Path(path).read_bytes()!=subprocess.check_output(["libra","--no-pager","show",":"+path]):
+            fail("staged plan differs from working file")
+
 seen_surfaces = {}
 for row, cells in audit_rows:
     sid = cells[0][0]
     if sid in seen_surfaces:
         fail(f"duplicate audit surface {sid}: {row}")
     seen_surfaces[sid] = cells
+    if admit or (before_e2e and sid in "①⑥⑦"):
+        if cells[1:] != ["待 `KUI-12` 实测填写","待定"]:
+            fail("preflight requires unfilled final surfaces")
+        continue
     for cell in cells:
         if (not cell) or re.search(r"待定|待执行|pending|TODO|TBD|待 `KUI-12`", cell, re.I):
             fail(f"pending audit cell: {row}")
@@ -6108,6 +6414,7 @@ for row, cells in audit_rows:
     tail_items = [p.strip() for p in m_ev_cell.group(1).split(";")]
     validate_structured_tail(m_ev_cell.group(1), label=f"surface {sid} evidence", allow_patch_kv=True)
     validate_migration_refs(tail_items, sid)
+    require_surface_receipt(sid, tail_items)
     if not check_surface_pillars(tail_items, SURFACE_PILLARS[sid]):
         fail(f"surface {sid} evidence lacks required distinct multi-pillar proof: {row}")
 
@@ -6122,12 +6429,12 @@ for ln, ecells in ev_parsed:
     ev_rows[cid] = ecells
 
 prereq_ids = [f"KUI-{i:02d}" for i in list(range(1, 12)) + list(range(15, 38))]
-all_kui_ids = {f"KUI-{i:02d}" for i in range(1, 38)}
+all_kui_ids = {f"KUI-{i:02d}" for i in range(1, 39)}
 if set(ev_rows) != all_kui_ids:
     fail(f"prerequisite evidence table row set mismatch: {sorted(ev_rows)}")
 
 seen_ev_shas = {}
-for pid in prereq_ids:
+for pid in prereq_ids + ([] if admit else ["KUI-38"]):
     _, lc, sha, ver, er05, er06_cell, cd_cell = ev_rows[pid]
     lc_norm = " ".join(lc.replace("`", "").split())
     if lc_norm != "in-progress / locally-accepted":
@@ -6160,7 +6467,7 @@ for line, rcells in rel_parsed:
     if k in release_values:
         fail(f"duplicate release increment key: {k}")
     release_values[k] = v
-if len(rel_parsed) != 1 or set(release_values) != {"RELEASE_INCREMENT"} or release_values.get("RELEASE_INCREMENT") != "patch":
+if len(rel_parsed) != 1 or set(release_values) != {"RELEASE_INCREMENT"} or release_values.get("RELEASE_INCREMENT") != ("待定" if before_e2e else "patch"):
     fail(f"RELEASE_INCREMENT section invalid: rows={len(rel_parsed)} keys={sorted(release_values)}")
 
 handoff_parsed = parse_single_table(sub_lines["### DEP-KUI-05 候选镜像交接记录"], 2, "### DEP-KUI-05 候选镜像交接记录")
@@ -6184,6 +6491,13 @@ if re.fullmatch(r"[0-9a-f]{40}", plan_base) is None or plan_base == "0" * 40:
 if subprocess.run(["libra", "rev-parse", "--no-pager", "--verify", f"{plan_base}^{{commit}}"], capture_output=True, text=True).returncode != 0:
     fail(f"PLAN_BASE does not resolve: {plan_base}")
 
+if admit:
+    if subprocess.check_output(["libra","--no-pager","status","--short"]).strip():
+        fail("expected clean KUI-38 entry")
+    if any(value!="待定" for value in values.values()):
+        fail("handoff fields filled before KUI-12")
+    values={k:os.environ[k] for k in expected if k!="DEP_KRD_05_HANDOFF_SHA256"}
+    values["DEP_KRD_05_HANDOFF_SHA256"]=os.environ["DEP_KRD_05_SHA256"]
 sha = values["MEGAUI_COMPOSE_BASE_SHA"]
 if re.fullmatch(r"[0-9a-f]{40}", sha) is None or sha == "0" * 40 or sha == plan_base:
     fail("invalid compose base SHA")
@@ -6208,12 +6522,13 @@ for k_hex in ("DEP_KUI_05_BUNDLE_SHA256", "DEP_KRD_05_HANDOFF_SHA256"):
         fail(f"invalid 64-hex handoff table field {k_hex}: {values[k_hex]!r}")
 
 repo_root = Path.cwd().resolve()
-os.environ["DEP_KUI_05_BUNDLE_SHA256"] = values["DEP_KUI_05_BUNDLE_SHA256"]
+if not (os.environ.get("DEP_KUI_05_BUNDLE_SHA256") == values["DEP_KUI_05_BUNDLE_SHA256"] == "72350dbd1e60b880035284cbe56320524cc24a30abf5b3b4671e1b3cd7c08175"):
+    sys.exit("original KUI-28 external digest does not match the frozen handoff")
 os.environ["MEGAUI_PULL_POLICY"] = "never"
 EXPECTED_MEGA2_PREFIX_ORDER = (
     "KRD-01", "KRD-02", "KRD-37", "KRD-03", "KRD-04", "KRD-38", "KRD-20", "KRD-05",
     "KRD-39", "KRD-23", "KRD-06", "KRD-40", "KRD-07", "KRD-08", "KRD-09", "KRD-10",
-    "KRD-55", "KRD-21", "KRD-22", "KRD-24", "KRD-42", "KRD-26", "KRD-56", "KRD-31", "KRD-11", "KRD-12",
+    "KRD-55", "KRD-21", "KRD-22", "KRD-24", "KRD-42", "KRD-26", "KRD-56", "KRD-31", "KRD-68", "KRD-65", "KRD-61", "KRD-66", "KRD-69", "KRD-62", "KRD-67", "KRD-63", "KRD-70", "KRD-64", "KRD-11", "KRD-12",
     "KRD-13", "KRD-14", "KRD-49", "KRD-15", "KRD-41", "KRD-57", "KRD-58",
 )
 EXPECTED_MEGA2_PRODUCER_ORDER = (
@@ -6442,8 +6757,8 @@ _K36_NA_ALLOWED_ER06_IDS = {
     "KRD-47", "KRD-46", "KRD-50", "KRD-51",
     "KRD-48",
 }
-_K36_DOWNSTREAM_IDS = {"KRD-16", "KRD-17", "KRD-18"}
-_K36_ALL_60_IDS = {f"KRD-{i:02d}" for i in range(1, 61)}
+_K36_DOWNSTREAM_IDS = {"KRD-16", "KRD-17", "KRD-18"} | {f"KRD-{n}" for n in range(71, 79)}
+_K36_ALL_78_IDS = {f"KRD-{i:02d}" for i in range(1, 79)}
 
 def _k36_norm_cell(raw_s, *, strip_md=True):
     s = "".join(ch for ch in raw_s if unicodedata.category(ch) not in ("Cf", "Mn") and ch not in _K36_EXTRA_INVIS)
@@ -6666,7 +6981,17 @@ def _k36_check_er06_cd(cv_raw, label, *, allow_na=True, require_doc_evidence=Fal
             "KRD-42": ('docs/refactoring/integration.md',),
             "KRD-26": ('docs/refactoring/integration.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/configuration.md', 'docs/configuration.zh.md', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md', 'config/config.toml'),
             "KRD-56": ('docs/refactoring/integration.md', 'docs/user-guide.zh.md', 'docs/user-guide.md'),
-            "KRD-31": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-31": ('docs/refactoring/integration.md',),
+            "KRD-68": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-65": ('docs/configuration.md', 'docs/configuration.zh.md'),
+            "KRD-61": ('docs/refactoring/integration.md',),
+            "KRD-66": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-69": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-62": ('docs/refactoring/integration.md',),
+            "KRD-67": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-63": ('docs/refactoring/integration.md',),
+            "KRD-70": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-64": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
             "KRD-11": ('docs/deployment.md', 'docs/deployment.zh.md', 'docs/configuration.md', 'docs/configuration.zh.md'),
             "KRD-12": ('docs/configuration.md', 'docs/configuration.zh.md'),
             "KRD-14": ('config/config.toml', 'config/config-review.toml', 'docs/refactoring/integration.md', 'docs/configuration.md', 'docs/configuration.zh.md'),
@@ -6693,7 +7018,15 @@ def _k36_check_er06_cd(cv_raw, label, *, allow_na=True, require_doc_evidence=Fal
             "KRD-35": ('docs/deployment.md', 'docs/deployment.zh.md'),
             "KRD-30": ('docs/deployment.md', 'docs/deployment.zh.md'),
             "KRD-36": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
-            "KRD-16": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
+            "KRD-71": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-72": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-73": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-74": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-75": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-76": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-77": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-78": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-16": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
             "KRD-17": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
         }
         evidence_id = card_id
@@ -6769,8 +7102,8 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
     if subprocess.check_output(["libra", "merge-base", "--no-pager", m2_plan_base, krd36_sha], cwd=str(mega2_repo), text=True).strip() != m2_plan_base:
         sys.exit("mega2_plan_base is not an ancestor of krd36_commit_sha")
     revs = [ln.strip() for ln in subprocess.check_output(["libra", "rev-list", "--no-pager", "--reverse", f"{m2_plan_base}..{krd36_sha}"], cwd=str(mega2_repo), text=True).splitlines() if ln.strip()]
-    if len(revs) != len(EXPECTED_MEGA2_FULL_ORDER) + 2 or revs[-1] != krd36_sha:
-        sys.exit(f"mega2 {m2_plan_base}..{krd36_sha} commit count/tail mismatch: count={len(revs)} expected={len(EXPECTED_MEGA2_FULL_ORDER) + 2}")
+    if len(revs) != len(EXPECTED_MEGA2_FULL_ORDER) + 3 or revs[-1] != krd36_sha:
+        sys.exit(f"mega2 {m2_plan_base}..{krd36_sha} commit count/tail mismatch: count={len(revs)} expected={len(EXPECTED_MEGA2_FULL_ORDER) + 3}")
     all_commits = {}
     found = {}
     for idx, csha in enumerate(revs):
@@ -6806,7 +7139,16 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
             if len(touched) != 3 or set(touched) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}:
                 sys.exit("mega2 R65 paired review landing write set mismatch")
             continue
-        want_pid = EXPECTED_MEGA2_FULL_ORDER[offset if offset < latest else offset - 1]
+        member = offset if offset < latest else offset - 1
+        continuation = EXPECTED_MEGA2_FULL_ORDER.index("KRD-56") + 1
+        if member == continuation:
+            if want_parent != "a1c69d0e7546e086e050c28ffda2d4537c3ed687" or subj != "docs(plan): freeze R73 paired readiness review":
+                sys.exit("unexpected R73 paired review landing")
+            touched = subprocess.check_output(["libra", "diff", "--no-pager", "--name-only", want_parent, csha], cwd=str(mega2_repo), text=True).splitlines()
+            if len(touched) != 3 or set(touched) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}:
+                sys.exit("mega2 R73 paired review landing write set mismatch")
+            continue
+        want_pid = EXPECTED_MEGA2_FULL_ORDER[member if member < continuation else member - 1]
         if hits != [want_pid]:
             sys.exit(f"mega2 commit {csha} order/subject mismatch: want={[want_pid]} found={hits} ({subj!r})")
         if want_pid == "KRD-36":
@@ -6892,9 +7234,9 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
             ev_sub_lines.append((False, ln))
     if h2_task_cnt != 1 or h2_ev_cnt != 1 or ev_sub_cnt != 1:
         sys.exit(f"KRD-36 section/heading uniqueness failed: task_h2={h2_task_cnt} ev_h2={h2_ev_cnt} ev_sub={ev_sub_cnt}")
-    if set(card_lcs.keys()) != _K36_ALL_60_IDS:
-        sys.exit(f"mega2 card heading set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_60_IDS - set(card_lcs))} extra={sorted(set(card_lcs) - _K36_ALL_60_IDS)}")
-    for cid_chk in sorted(_K36_ALL_60_IDS):
+    if set(card_lcs.keys()) != _K36_ALL_78_IDS:
+        sys.exit(f"mega2 card heading set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_78_IDS - set(card_lcs))} extra={sorted(set(card_lcs) - _K36_ALL_78_IDS)}")
+    for cid_chk in sorted(_K36_ALL_78_IDS):
         if len(card_lcs[cid_chk]) != 1:
             sys.exit(f"card {cid_chk} must declare exact 1 visible Lifecycle / Acceptance line at {krd36_sha}, found {len(card_lcs[cid_chk])}")
     ev_tbls = []
@@ -6937,8 +7279,8 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
         if cid_norm in seen_rows:
             sys.exit(f"duplicate task row {cid_norm} in evidence table at {krd36_sha}")
         seen_rows[cid_norm] = cells
-    if set(seen_rows.keys()) != _K36_ALL_60_IDS:
-        sys.exit(f"evidence table row set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_60_IDS - set(seen_rows))} extra={sorted(set(seen_rows) - _K36_ALL_60_IDS)}")
+    if set(seen_rows.keys()) != _K36_ALL_78_IDS:
+        sys.exit(f"evidence table row set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_78_IDS - set(seen_rows))} extra={sorted(set(seen_rows) - _K36_ALL_78_IDS)}")
     for dcid in sorted(_K36_DOWNSTREAM_IDS):
         want_dl = card_lcs[dcid][0]
         got_dl = " ".join(seen_rows[dcid][1].replace("`", "").split())
@@ -6991,9 +7333,107 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
         )
     return found
 
+AUDIT_SOURCES = {'KRD-71': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-72': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-73': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-74': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-75': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-32', 'KRD-32', 'KRD-36', 'KRD-36'], 'KRD-76': ['KRD-03', 'KRD-14', 'KRD-05', 'KRD-09', 'KRD-10', 'KRD-10', 'KRD-67', 'KRD-11', 'KRD-62', 'KRD-01', 'KRD-01', 'KRD-40', 'KRD-07', 'KRD-01', 'KRD-06', 'KRD-11', 'KRD-06', 'KRD-04', 'KRD-20', 'KRD-08'], 'KRD-77': ['KRD-11', 'KRD-29', 'KRD-32', 'KRD-25', 'KRD-33', 'KRD-43', 'KRD-47', 'KRD-54', 'KRD-57', 'KRD-53', 'KRD-58', 'KRD-27', 'KRD-34', 'KRD-46', 'KRD-19', 'KRD-28', 'KRD-35', 'KRD-30', 'KRD-36', 'KRD-57'], 'KRD-78': ['KRD-13', 'KRD-12', 'KRD-22', 'KRD-26', 'KRD-67', 'KRD-55', 'KRD-70', 'KRD-64', 'KRD-20', 'KRD-06', 'KRD-11', 'KRD-54', 'KRD-10'], 'KRD-16': ['KRD-76', 'KRD-77', 'KRD-78', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-32', 'KRD-32']}
+def verify_handoff_row(tested, signed, *later):
+    def fields(text):
+        summary=text.split("\n## 实施证据汇总\n")
+        if len(summary)!=2:
+            sys.exit("ambiguous producer evidence")
+        rows=[l for l in summary[1].split("\n## Review log\n",1)[0].splitlines() if l.startswith("| `KRD-36` |")]
+        if len(rows)!=1:
+            sys.exit("wrong producer row count")
+        cols=[c.strip() for c in rows[0].split("|")]
+        if len(cols)!=9 or cols[0] or cols[-1] or cols[2]!="`in-progress` / `locally-accepted`":
+            sys.exit("wrong producer row state")
+        return cols
+    original=fields(signed)
+    if original[3:5]!=["`self-commit`","PASS (exit=0): checks 5/5"]:
+        sys.exit("wrong pre-publication handoff")
+    expected=original.copy()
+    expected[3:5]=["`"+tested+"`","PASS (exit=0): checks 6/6; AC_OK"]
+    for text in later:
+        card=text.split("\n### Task "+"KRD-36:")
+        if len(card)!=2 or fields(text)!=expected:
+            sys.exit("missing or changed KRD-36 handoff evidence")
+        body=card[1].split("\n### Task ",1)[0]
+        if len(re.findall(r"^- \[[xX]\] ",body,re.M))!=26 or "- [ ]" in body:
+            sys.exit("incomplete KRD-36 after handoff")
+
+
+def verify_signed_audits(workspace,tested,tip):
+    def read(*args):
+        return subprocess.check_output(["libra","--no-pager",*args],cwd=workspace,text=True)
+    p="docs/plan/plan-20261212-kubernetes-readiness.md"
+    final=read("show",tip+":"+p)
+    sealed={}
+    commits=read("rev-list","--reverse",tested+".."+tip).splitlines()
+    if len(commits)!=len(AUDIT_SOURCES) or commits[-1]!=tip:
+        sys.exit("wrong audit count")
+    verify_handoff_row(tested,read("show",tested+":"+p),read("show",commits[0]+":"+p),final)
+    for key,revision in zip(AUDIT_SOURCES,commits,strict=True):
+        proposed=final
+        if key=="KRD-16":
+            field="| `KRD-16` | `in-progress` / `locally-accepted` | `self` |"
+            if revision!=tip or final.count(field)!=1:
+                sys.exit("missing terminal self reference")
+            proposed=final.replace(field,field.replace("`self`","`"+tip+"`"))
+        sealed[key]=audit_evidence(read("show",revision+":"+p),proposed,key,revision,AUDIT_SOURCES[key])
+    mark="\n### `KRD-16` 7 表面发版前书面兼容审计表\n"
+    if final.count(mark)!=1:
+        sys.exit("expected one release audit")
+    rows=final.split(mark)[1].split("\n## Review log\n")[0].strip().removesuffix("\n\n---").splitlines()
+    if len(rows)!=9 or rows[:2]!=["| 兼容表面 | 核查结论 | 实测证据 |","|---|---|---|"]:
+        sys.exit("invalid KRD-16 header")
+    for sid,key,row in zip("①②③④⑤⑥⑦",["KRD-76"]*4+["KRD-77","KRD-78","KRD-16"],rows[2:],strict=True):
+        count=len(AUDIT_SOURCES[key])
+        tail=f" | PASS | PASS (exit=0): {key}; checks {count}/{count}; sha256:{sealed[key]} |"
+        if not row.endswith(tail) or not re.fullmatch(r"\| "+sid+r" [^|]+",row[:-len(tail)]):
+            sys.exit("wrong release surface or digest: "+sid)
+    if read("status","--short").strip() or read("rev-parse","HEAD").strip()!=tip:
+        sys.exit("producer snapshot changed")
+
+
+def verified_producer_tip(root, tested, *, staged_release=False):
+    def vcs(*args):
+        return subprocess.check_output(["libra", "--no-pager", *args], cwd=root, text=True)
+    tip = vcs("rev-parse", "HEAD").strip()
+    if not staged_release and vcs("status", "--short").strip():
+        sys.exit("mega2 worktree must be clean for paired validation")
+    chain = vcs("rev-list", "--reverse", tested + ".." + tip).splitlines()
+    expected = [f"KRD-{n}" for n in range(71, 79)] + ["KRD-16"]
+    if len(chain) != len(expected) or chain[-1] != tip:
+        sys.exit("only approved audits may follow KRD-36")
+    parent = tested
+    for current, label in zip(chain, expected, strict=True):
+        head, sep, body = vcs("log", "-n", "1", "--pretty=raw", current).partition("\n\n")
+        if not sep or re.findall(r"(?m)^parent (\S+)$", head) != [parent]:
+            sys.exit("invalid audit parent")
+        if not re.search(r"(?m)^gpgsig \S", head) or not has_valid_final_sob(body):
+            sys.exit("missing audit signature or DCO")
+        if not body.strip() or re.findall(r"(?<![A-Z0-9-])KRD-\d{2}(?![A-Z0-9-])", body.strip().splitlines()[0]) != [label]:
+            sys.exit("invalid audit subject")
+        files = vcs("diff", "--name-only", parent, current).splitlines()
+        if len(files) != 3 or set(files) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/README.md", "docs/plan/plan-status.md"}:
+            sys.exit("audit must change exactly three plan documents")
+        parent = current
+    if vcs("rev-parse", "HEAD").strip() != tip:
+        sys.exit("mega2 HEAD changed")
+    return tip
+
+def producer_anchor(integration, digest):
+    if os.environ.get("KRD36_COMMIT_SHA") != integration["krd36_commit_sha"]:
+        sys.exit("producer revision mismatch")
+    expected = os.environ.get("DEP_KRD_05_SHA256")
+    if not expected or expected != digest:
+        sys.exit("producer receipt digest mismatch")
+    if integration["run_id"] != os.environ.get("KRD36_RUN_ID"):
+        sys.exit("producer run mismatch")
+    if integration["mega2_image_id"] != os.environ.get("KRD32_IMAGE_ID"):
+        sys.exit("producer image mismatch")
+
 def load_and_verify_dep_krd_05_handoff(root, exp_bundle_sha, exp_pbase, exp_cbase, exp_imgs, exp_krd05_sha):
     krd05_p = outside_file_raw(os.environ.get("DEP_KRD_05_HANDOFF_FILE", ""), "DEP_KRD_05_HANDOFF_FILE", root)
-    data = json.loads(krd05_p.read_text(encoding="utf-8"))
+    data = exact_handoff(krd05_p.read_bytes(), "dep_krd_05_sha256")
     if not isinstance(data, dict) or data.get("handoff_id") != "DEP-KRD-05":
         sys.exit("DEP_KRD_05_HANDOFF_FILE handoff_id mismatch")
     run_id = data.get("run_id")
@@ -7051,8 +7491,13 @@ def load_and_verify_dep_krd_05_handoff(root, exp_bundle_sha, exp_pbase, exp_cbas
         sys.exit("DEP_KRD_05_HANDOFF_FILE dep_krd_05_sha256 digest invalid")
     if want_krd05_sha != exp_krd05_sha:
         sys.exit("DEP_KRD_05_HANDOFF_SHA256 mismatch vs staged handoff table")
+    producer_anchor(data, exp_krd05_sha)
     mega2_repo = Path(os.environ.get("MEGA2_REPO_DIR", str(root.parent / "mega2"))).resolve()
     verify_mega2_producer_history(mega2_repo, m2_pb, k36_sha, pcommits_file)
+    if mega2_repo != (root.parent / "mega2").resolve():
+        sys.exit("handoff and E2E must use the same sibling mega2")
+    paired_tip = verified_producer_tip(mega2_repo, k36_sha)
+    verify_signed_audits(mega2_repo,k36_sha,paired_tip)
     return data
 
 handoff_data, pbase, h_bsha, h_imgs, h_pcommits, bundle_sha = load_and_verify_dep_kui_05_handoff(repo_root)
@@ -7072,19 +7517,80 @@ if h_pcommits != expected_prereq_commits:
     fail("DEP_KUI_05_HANDOFF_FILE prereq_commits mismatch vs evidence table")
 verify_megaui_prereq_history(repo_root, plan_base, sha, expected_prereq_commits, str(handoff_data.get("governance_commit", "")).strip())
 head_sha = subprocess.check_output(["libra", "rev-parse", "--no-pager", "--verify", "HEAD^{commit}"], cwd=str(repo_root), text=True).strip()
+def verified_review_tail(workspace, candidate, chain):
+    if candidate != "00834e5a0e6563f31f64247cbf12d400f7b4f482" or len(chain) < 3:
+        sys.exit("missing signed R73 continuation of the sealed KUI-28 candidate")
+    def read(*args):
+        return subprocess.check_output(["libra", "--no-pager", *args], cwd=str(workspace), text=True)
+    parent = candidate
+    documents = {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}
+    for revision, subject, files in (
+        (chain[0], "docs(plan): freeze R73 paired readiness review", documents),
+        (chain[1], "docs(plan): synchronize R73 long plan index", {"docs/plan/plan-long.md"}),
+        (chain[2], "docs(plan): KUI-38 audit storage and mail compatibility", documents),
+    ):
+        raw = read("log", "-n", "1", "--pretty=raw", revision)
+        header, separator, body = raw.partition("\n\n")
+        if not separator or re.findall(r"(?m)^parent (\S+)$", header) != [parent]:
+            sys.exit("invalid R73 post-compose parent")
+        if not re.search(r"(?m)^gpgsig \S", header) or not has_valid_final_sob(body):
+            sys.exit("invalid R73 post-compose signature or DCO")
+        if not body.strip() or body.strip().splitlines()[0] != subject:
+            sys.exit("invalid R73 post-compose subject")
+        changed = read("diff", "--name-only", parent, revision).splitlines()
+        if len(changed) != len(files) or set(changed) != files:
+            sys.exit("invalid R73 post-compose write set")
+        parent = revision
+    return parent, chain[3:]
+
 post_revs = [ln.strip() for ln in subprocess.check_output(["libra", "rev-list", "--no-pager", "--reverse", f"{sha}..HEAD"], cwd=str(repo_root), text=True).splitlines() if ln.strip()]
-if head_sha == sha:
+def verify_entry_commits(workspace, candidate, chain):
+    if candidate != "00834e5a0e6563f31f64247cbf12d400f7b4f482" or len(chain) < 2:
+        sys.exit("missing signed R73 continuation of the sealed KUI-28 candidate")
+    def read(*args):
+        return subprocess.check_output(["libra", "--no-pager", *args], cwd=str(workspace), text=True)
+    parent = candidate
+    documents = {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}
+    for revision, subject, files in (
+        (chain[0], "docs(plan): freeze R73 paired readiness review", documents),
+        (chain[1], "docs(plan): synchronize R73 long plan index", {"docs/plan/plan-long.md"}),
+    ):
+        raw = read("log", "-n", "1", "--pretty=raw", revision)
+        header, separator, body = raw.partition("\n\n")
+        if not separator or re.findall(r"(?m)^parent (\S+)$", header) != [parent]:
+            sys.exit("invalid R73 post-compose parent")
+        if not re.search(r"(?m)^gpgsig \S", header) or not has_valid_final_sob(body):
+            sys.exit("invalid R73 post-compose signature or DCO")
+        if not body.strip() or body.strip().splitlines()[0] != subject:
+            sys.exit("invalid R73 post-compose subject")
+        changed = read("diff", "--name-only", parent, revision).splitlines()
+        if len(changed) != len(files) or set(changed) != files:
+            sys.exit("invalid R73 post-compose write set")
+        parent = revision
+    return parent, chain[2:]
+
+if admit:
+    last,remaining=verify_entry_commits(repo_root,sha,post_revs)
+    if last!=head_sha or remaining:
+        fail("admission requires both governance commits only")
+    load_and_verify_dep_krd_05_handoff(repo_root,bundle_sha,plan_base,sha,expected_images,values["DEP_KRD_05_HANDOFF_SHA256"])
+    print("KUI-38 entry: OK")
+    sys.exit(0)
+review_tip, post_revs = verified_review_tail(repo_root, sha, post_revs)
+if ev_rows["KUI-38"][2].strip("`").strip() != review_tip:
+    sys.exit("KUI-38 commit mismatch")
+if head_sha == review_tip:
     if post_revs:
-        fail(f"unexpected commits between {sha} and HEAD: {post_revs}")
+        fail(f"unexpected commits between {review_tip} and HEAD: {post_revs}")
 else:
     if len(post_revs) != 1 or post_revs[0] != head_sha:
-        fail(f"KUI-12 post-compose history {sha}..HEAD must have exact 1 commit or empty: {post_revs}")
+        fail(f"KUI-12 post-review history {review_tip}..HEAD must have exact 1 commit or empty: {post_revs}")
     raw_p = subprocess.check_output(["libra", "log", "-n", "1", "--no-pager", "--pretty=raw", post_revs[0]], cwd=str(repo_root), text=True)
     if "\n\n" not in raw_p:
         fail("KUI-12 post-compose commit missing body")
     phdr, pbody = raw_p.split("\n\n", 1)
     pparents = [ln.split()[1] for ln in phdr.splitlines() if ln.startswith("parent ") and len(ln.split()) == 2]
-    if pparents != [sha] or (not re.search(r"(?m)^gpgsig \S", phdr)) or (not has_valid_final_sob(pbody)):
+    if pparents != [review_tip] or (not re.search(r"(?m)^gpgsig \S", phdr)) or (not has_valid_final_sob(pbody)):
         fail(f"KUI-12 post-compose commit {post_revs[0]} failed linear/signature check")
     pbl = [ln[4:] if ln.startswith("    ") else "" for ln in pbody.splitlines()] if pbody.splitlines() and all(ln == "" or ln.startswith("    ") for ln in pbody.splitlines()) else pbody.splitlines()
     psubj = next((ln.strip() for ln in pbl if ln.strip()), "")
@@ -7092,17 +7598,21 @@ else:
     if phits != ["KUI-12"]:
         fail(f"KUI-12 post-compose commit subject mismatch: {psubj!r}")
     docs_set = {"docs/plan/README.md", "docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md"}
-    ptouched = [n.strip() for n in subprocess.check_output(["libra", "diff", "--no-pager", "--name-only", sha, post_revs[0]], cwd=str(repo_root), text=True).splitlines() if n.strip()]
+    ptouched = [n.strip() for n in subprocess.check_output(["libra", "diff", "--no-pager", "--name-only", review_tip, post_revs[0]], cwd=str(repo_root), text=True).splitlines() if n.strip()]
     if set(ptouched) != docs_set:
         fail(f"KUI-12 post-compose commit must touch exact 3 plan docs: {ptouched}")
 load_and_verify_dep_krd_05_handoff(repo_root, bundle_sha, plan_base, sha, expected_images, values["DEP_KRD_05_HANDOFF_SHA256"])
 
-print("KUI-12 evidence: OK")
+origin38=subprocess.check_output(["libra","--no-pager","show",review_tip+":docs/plan/plan-20261212-kubernetes-readiness.md"],text=True)
+bind_storage_audit(origin38,"\n".join(raw_lines),review_tip)
+if before_e2e and head_sha != review_tip:
+    fail("preflight must immediately follow KUI-38")
+print("KUI-12 preflight: OK" if before_e2e else "KUI-12 evidence: OK")
 PY
 ```
 - [ ] `test "$(libra diff --no-pager --cached --name-only | sort | tr '\n' ' ' | sed 's/ $//')" = "docs/plan/README.md docs/plan/plan-20261212-kubernetes-readiness.md docs/plan/plan-status.md"`
 
-- [ ] 在专属冷 Docker 上下文中确认无 `mega2:local`，从 megaui 根执行 `RN45_UP_TIMEOUT=5400 bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`，须真实构建并启动四个服务且用例通过，核对脚本退出后无自有残留。禁止使用桩命令。
+- [ ] 在下述 preflight 通过后独占两仓，固定 `../mega2` 为已核验的干净 KRD-16。E2E 前后以 preflight 比对两仓 HEAD 及 index tree 一致。联调前后均要求 megaui 工作树恰好只有三份计划修改且全已暂存，mega2 干净。独占两仓，联调中禁止切换版本、编辑源文件或用缓存镜像替代。确认专属冷 Docker 上下文中无 `mega2:local`，从 megaui 根执行 `RN45_UP_TIMEOUT=5400 bash scripts/e2e-live-stack.sh apps/web/tests/e2e/workspace-docs-inline-format.spec.ts`，须真实构建并启动四个服务且用例通过，核对脚本退出后无自有残留。禁止使用桩命令。
 
 - [ ] 表面 ② 对 `packages/database/src/migrate-locked.ts` 及本地传递导入逐项查阅实际运行时导入（含动态导入），与 `packages/database/package.json` 的 dependencies 对照登记，仅 `pg` 与 `drizzle-orm` 及其子路径可作为外部运行时直接依赖，排除 Node 内置模块与纯类型导入。
 - [ ] 表面 ⑤ `CI=true pnpm vitest run apps/web/tests/contract/notifications-email-pg.spec.ts --reporter=verbose`，从 KUI-35 已落地的同指纹阻断合约中分别核对 HTTP 状态码和 JSON code 断言，缺用例或跳过即失败。
@@ -7119,7 +7629,7 @@ PY
 - `bash scripts/check-env-placeholders.sh env.example .env.test.example`
 - `bash scripts/check-secret-keys.sh`（默认 surfaces）
 
-**Dependencies:** `KUI-28`、`DEP-KUI-05`、`DEP-KUI-04`
+**Dependencies:** `KUI-38`、`DEP-KUI-05`、`DEP-KUI-04`
 
 **Deliverables:** `docs/plan/plan-20261212-kubernetes-readiness.md`（7 表面审计结论与 `patch` 判定）、`docs/plan/plan-status.md`、`docs/plan/README.md`
 
@@ -7149,7 +7659,7 @@ PY
 
 **C/D coverage from:** `../mega2` `KRD-17`
 
-**Granularity:** `type=audit; axis=发版前 no-code 7 表面兼容审计与 patch 判定; recovery=revert; complete=yes; self-contained=yes; AC=12/20; VER=5/20; landing=0; prod-files=0; scope=S; deps=KUI-28,DEP-KUI-05,DEP-KUI-04; writeset=序列化于 KUI-28; release=no-release; split-from=N/A; exception=N/A`
+**Granularity:** `type=audit; axis=发布前七表面合并与 patch 判定; recovery=revert; complete=yes; self-contained=yes; AC=19/20; VER=5/20; landing=0; prod-files=0; scope=S; deps=KUI-38,DEP-KUI-05,DEP-KUI-04; writeset=序列化于 KUI-38; release=no-release; split-from=N/A; exception=N/A`
 
 ---
 
@@ -7159,7 +7669,7 @@ PY
 
 **Lifecycle / Acceptance:** `pending` / `空`
 
-**Description:** 由 `ER-12` 单一发布者在 `KUI-12` 与 `DEP-KUI-04` 就绪后开启 `REL-KUI-01` 协调发布阶段，与 `../mega2` `KRD-17` 配对。本卡终止 35 张不推送窗口成员（`KUI-01..12,15..37`）的不推送状态，在最终树完成继承门复核后，将这些成员记为 `in-progress / locally-accepted`，保留 `KUI-14` 为 `pending / 空`。完成精确签名提交后推送 `megaui` `origin/main`，按 exact repo/workflow/event/branch/SHA/run/attempt/job 取得 `ci.yml`/`quality` `success`，冻结 `MEGAUI_VERIFIED_SHA` 并交付 `DEP-KUI-02` 给 `../mega2` `KRD-17`。版本号、tag、Release 与镜像发布仍由 `KRD-17` 独占。 交接负控须仅将 `KRD-39` 的 ER-06 单元改成 `N/A` 并确认拒绝（对端仅允许 11 张无文档卡，`KRD-12` 与 `KRD-39` 均要求文档。还须用无关文档替代 `KRD-39` 的必需路径做拒绝负控）。 本卡头与证据记录均为 `in-progress / remote-pending`，推送前对已签名提交设置 `MEGAUI_PRE_PUSH=1` 重跑暂存守卫，核对完整证据、所有卡头以及两笔提交。复验负控含缺行、提前完成、VER/评审/文档或覆盖记录无效、卡头不一致、未签名以及未提交终版。 提交前和推送前均须核对四张证据子表，发布版本增量判定表只接受原表头及 `RELEASE_INCREMENT = patch` 的原有行格式，七表面固定原表头与顺序，审计数据须与 KUI-12 已验收签名提交完全一致。
+**Description:** 由 `ER-12` 单一发布者在 `KUI-12` 与 `DEP-KUI-04` 就绪后开启 `REL-KUI-01` 协调发布阶段，与 `../mega2` `KRD-17` 配对。本卡终止 36 张不推送窗口成员（`KUI-01..12,15..38`）的不推送状态，在最终树完成继承门复核后，将这些成员记为 `in-progress / locally-accepted`，保留 `KUI-14` 为 `pending / 空`。完成精确签名提交后推送 `megaui` `origin/main`，按 exact repo/workflow/event/branch/SHA/run/attempt/job 取得 `ci.yml`/`quality` `success`，冻结 `MEGAUI_VERIFIED_SHA` 并交付 `DEP-KUI-02` 给 `../mega2` `KRD-17`。版本号、tag、Release 与镜像发布仍由 `KRD-17` 独占。 交接负控须仅将 `KRD-39` 的 ER-06 单元改成 `N/A` 并确认拒绝（对端仅允许 11 张无文档卡，`KRD-12` 与 `KRD-39` 均要求文档。还须用无关文档替代 `KRD-39` 的必需路径做拒绝负控）。 本卡头与证据记录均为 `in-progress / remote-pending`，推送前对已签名提交设置 `MEGAUI_PRE_PUSH=1` 重跑暂存守卫，核对完整证据、所有卡头以及两笔提交。复验负控含缺行、提前完成、VER/评审/文档或覆盖记录无效、卡头不一致、未签名以及未提交终版。 提交前和推送前均须核对四张证据子表，发布版本增量判定表只接受原表头及 `RELEASE_INCREMENT = patch` 的原有行格式，七表面固定原表头与顺序，审计数据须与 KUI-12 已验收签名提交完全一致。
 
 **Out of scope:** Inherited；**绝不修改 `../mega2/Cargo.toml` 版本、不建任何 Git tag、不建 GitHub Release、不推 Docker 镜像**；不修改生产业务逻辑（若最终树检查暴露缺陷须先停表并立 `FIX-*` 置于前序）。
 
@@ -7172,13 +7682,13 @@ PY
 **Acceptance criteria:**
 
 - [ ] `KUI-12` 已完成 `patch` 兼容审计
-- [ ] `DEP-KUI-04` 已提供 `../mega2` `KRD-36`（含 `KRD-28`/`45`/`48`/`35`/`30`/`36`）的 `locally-accepted` 凭据
-- [ ] `KUI-01..12,15..37`（共 35 张成员卡）在本卡记账中为 `in-progress / locally-accepted`
+- [ ] `DEP-KUI-04` 已提供 `../mega2` `KRD-36`（含 `KRD-28`/`45`/`48`/`35`/`30`/`36`）的 `locally-accepted` 凭据，并通过以签名 KRD-16 为 HEAD 的九卡审计连续性核验
+- [ ] `KUI-01..12,15..38`（共 36 张成员卡）在本卡记账中为 `in-progress / locally-accepted`
 - [ ] 本卡精确签名提交通过 `ER-07` 双检
 - [ ] 单一发布者执行一次 `libra push origin main` 终止不推送窗口
 - [ ] exact `MEGAUI_VERIFIED_SHA` 的 `ci.yml`/`quality` 在固定 run/attempt 上为 `success`
 - [ ] `DEP-KUI-02` 交接记录包含冻结 SHA、run ID 与 attempt
-- [ ] 仓外嵌套完整 `APPROVED_REVIEW_RECEIPT`（`outside_file` 在 `.resolve()` 前强制 `is_absolute()` 且经 `bind_receipt_and_override` 禁止旁路覆盖，`X10-03`/`X11-02`）、互异全声明双审报告（单遍 `render_md_visible` 结合容器感知 `collect_ref_defs` 区分列表/引用/续行与 4 空格缩进/围栏及已/未定义引用、HTML5 `--!?>` / `<!-->` / `<!--->`、§6.6 标签与不二次剥实体、代码段/`\<!--`/GFM 跨 `|` 表格注释保护/平衡深层括号与跨行链接/`CONFUSABLES`+`_JOIN` 及 `normalize_report_lines`/`normalize_report_doc` 无值门控 5 项唯一声明 + `--!?>` 与表行 `<!--` 禁令 `strip_unfenced_html_comments` 与 `verify_review_log` 唯一非围栏六列表格活动轮锁定 `Scope == frozen v0.65`、报告合计 `P2`、`<owner>` ASCII 及 `ACTIVE_REVIEW_ROUND="R65"` 校验，`X11-03`..`X18-02`/`X17-P2-1`/`N-1`..`N-3`）与六段单射 `canonicalize_protected_plan`（CommonMark `0..3` 空格围栏与列表边界、`CHECKBOX_RE` 长度定界，卡片/完成判据内支持 `0..3` 空格缩进与大写 `X` 并锁定 `## 兼容与文档收口` 直至 `KUI-14`，`X11-01`/`X12-03`/`X13-03`/`X12-P2-1`）互证通过
+- [ ] 仓外嵌套完整 `APPROVED_REVIEW_RECEIPT`（`outside_file` 在 `.resolve()` 前强制 `is_absolute()` 且经 `bind_receipt_and_override` 禁止旁路覆盖，`X10-03`/`X11-02`）、互异全声明双审报告（单遍 `render_md_visible` 结合容器感知 `collect_ref_defs` 区分列表/引用/续行与 4 空格缩进/围栏及已/未定义引用、HTML5 `--!?>` / `<!-->` / `<!--->`、§6.6 标签与不二次剥实体、代码段/`\<!--`/GFM 跨 `|` 表格注释保护/平衡深层括号与跨行链接/`CONFUSABLES`+`_JOIN` 及 `normalize_report_lines`/`normalize_report_doc` 无值门控 5 项唯一声明 + `--!?>` 与表行 `<!--` 禁令 `strip_unfenced_html_comments` 与 `verify_review_log` 唯一非围栏六列表格活动轮锁定 `Scope == frozen v0.73`、报告合计 `P2`、`<owner>` ASCII 及 `ACTIVE_REVIEW_ROUND="R73"` 校验，`X11-03`..`X18-02`/`X17-P2-1`/`N-1`..`N-3`）与六段单射 `canonicalize_protected_plan`（CommonMark `0..3` 空格围栏与列表边界、`CHECKBOX_RE` 长度定界，卡片/完成判据内支持 `0..3` 空格缩进与大写 `X` 并锁定 `## 兼容与文档收口` 直至 `KUI-14`，`X11-01`/`X12-03`/`X13-03`/`X12-P2-1`）互证通过
 
 **Verification:**
 
@@ -7194,7 +7704,7 @@ PY
   RUN_ATTEMPT=$(jq -r --argjson id "$RUN_ID" '.workflow_runs[] | select(.id==$id) | .run_attempt' <<<"$RUNS")
   gh api "repos/gitmono-dev/megaui/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs" --jq '[.jobs[] | select(.name=="quality")] | if length==1 and .[0].conclusion=="success" then "quality success" else error("quality not successful") end'
 ```
-- [ ] 核验 `PLAN_BASE`、前置完整双仓嵌套 `APPROVED_REVIEW_RECEIPT`（`outside_file` pre-resolve `is_absolute()` + `bind_receipt_and_override`，`X10-03`/`X11-02`）、互异全报告容器感知 `collect_ref_defs` + HTML5 `--!?>`/GFM 跨 `|` 保护 + 单遍 `render_md_visible` + `normalize_report_lines`/`normalize_report_doc`（保留 `~~~`/缩进代码块可见）全归一化无值门控 5 项唯一声明与结构化 `verify_review_log`（唯一非围栏 6 列表/全列名/锁定 `Scope == frozen v0.65`、合计 `P2`、`<owner>` ASCII/`ACTIVE_REVIEW_ROUND="R65"` 与扩 `REV_CONFLICT_RE`，`X11-03`..`X18-02`/`X17-P2-1`/`N-1`..`N-3`）及六段单射 `canonicalize_protected_plan`（CommonMark `0..3` 空格围栏/`CHECKBOX_RE` 长度定界，`X11-01`/`X12-03`/`X13-03`，零 `assert`）：
+- [ ] 核验 `PLAN_BASE`、前置完整双仓嵌套 `APPROVED_REVIEW_RECEIPT`（`outside_file` pre-resolve `is_absolute()` + `bind_receipt_and_override`，`X10-03`/`X11-02`）、互异全报告容器感知 `collect_ref_defs` + HTML5 `--!?>`/GFM 跨 `|` 保护 + 单遍 `render_md_visible` + `normalize_report_lines`/`normalize_report_doc`（保留 `~~~`/缩进代码块可见）全归一化无值门控 5 项唯一声明与结构化 `verify_review_log`（唯一非围栏 6 列表/全列名/锁定 `Scope == frozen v0.73`、合计 `P2`、`<owner>` ASCII/`ACTIVE_REVIEW_ROUND="R73"` 与扩 `REV_CONFLICT_RE`，`X11-03`..`X18-02`/`X17-P2-1`/`N-1`..`N-3`）及六段单射 `canonicalize_protected_plan`（CommonMark `0..3` 空格围栏/`CHECKBOX_RE` 长度定界，`X11-01`/`X12-03`/`X13-03`，零 `assert`）：
 ```bash
 set -euo pipefail
 python3 - <<'PY'
@@ -7210,8 +7720,8 @@ from pathlib import Path
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-ACTIVE_REVIEW_ROUND = "R65"
-ACTIVE_PLAN_VERSION = "v0.65"
+ACTIVE_REVIEW_ROUND = "R73"
+ACTIVE_PLAN_VERSION = "v0.73"
 DOCS = {
     "docs/plan/plan-20261212-kubernetes-readiness.md",
     "docs/plan/plan-status.md",
@@ -9279,7 +9789,7 @@ def verify_review_base(name, record, chain_base, chain_digest, predecessor):
     header, sep, body = vcs("log", "-n", "1", "--pretty=raw", reviewed).decode().partition("\n\n")
     if not sep or re.findall(r"(?m)^parent (\S+)$", header) != [predecessor] or not re.search(r"(?m)^gpgsig \S", header):
         sys.exit(name + " review signature or predecessor mismatch")
-    if body.strip().splitlines()[0] != "docs(plan): freeze R65 paired readiness review" or not re.search(r"(?m)^\s*Signed-off-by: [^\n]+ <[^>\n]+>\s*\Z", body):
+    if body.strip().splitlines()[0] != "docs(plan): freeze R73 paired readiness review" or not re.search(r"(?m)^\s*Signed-off-by: [^\n]+ <[^>\n]+>\s*\Z", body):
         sys.exit(name + " review subject or DCO mismatch")
     changed = vcs("diff", "--name-only", predecessor, reviewed).decode().splitlines()
     if len(changed) != 3 or set(changed) != DOCS:
@@ -9288,8 +9798,17 @@ def verify_review_base(name, record, chain_base, chain_digest, predecessor):
         sys.exit(name + " signed review plan bytes changed")
     return reviewed
 
-verify_review_base("mega2", m2_rec, "6b3311a2d4fa228f77c051e2dcbefe2f788cbb57", "2bbdbf7b02a9f3e316a6d2edb02078d49f859f6de2df3012c51ee3fdf3c9d4a1", "5037dfe9ac7d026abd8f6ea3a69fa79dff47f3a4")
-auth_sha = verify_review_base("megaui", mu_rec, "c554ad5f0580013973133568e9c1f1170f444a34", "3a77e460d0ea563d9f3f101e5a806b2bb0af727e3cd76657b04e04f5afa2f854", "19c317eb9774114fda9281011f3479b6acd0622e")
+verify_review_base("mega2", m2_rec, "6b3311a2d4fa228f77c051e2dcbefe2f788cbb57", "2bbdbf7b02a9f3e316a6d2edb02078d49f859f6de2df3012c51ee3fdf3c9d4a1", "a1c69d0e7546e086e050c28ffda2d4537c3ed687")
+auth_sha = verify_review_base("megaui", mu_rec, "c554ad5f0580013973133568e9c1f1170f444a34", "3a77e460d0ea563d9f3f101e5a806b2bb0af727e3cd76657b04e04f5afa2f854", "00834e5a0e6563f31f64247cbf12d400f7b4f482")
+
+def verify_partner_plan(revision):
+    peer_bytes = subprocess.check_output(["libra", "--no-pager", "show", revision + ":docs/plan/plan-20261212-kubernetes-readiness.md"], cwd=repo_root.parent / "mega2")
+    peer_text = peer_bytes.decode("utf-8")
+    if hashlib.sha256(canonicalize_protected_plan(peer_text).encode()).hexdigest() != m2_reviewed_canon_sha:
+        sys.exit("partner protected projection changed")
+    verify_review_log(peer_text, "partner mega2 plan", review_round, mega2_reviewed_expected, reviewed_expected, c_sha, x_sha, ACTIVE_PLAN_VERSION, c_p2_total, x_p2_total)
+
+verify_partner_plan(m2_rec["review_base"])
 
 plan_bytes = libra_bytes(
     "show", "--no-pager",
@@ -9423,6 +9942,51 @@ def compute_dep_kui_05_bundle_sha(plan_base, bsha, imgs, pcommits, gov_sha=""):
     }
     return hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
+def exact_handoff(raw, digest_key):
+    def pairs(items):
+        if len(items) != len(dict(items)):
+            sys.exit("duplicate handoff field")
+        return dict(items)
+    data = json.loads(raw, object_pairs_hook=pairs)
+    candidate = digest_key == "handoff_bundle_sha256"
+    fields = {"handoff_id", "megaui_plan_base", "megaui_compose_base_sha", "images", digest_key}
+    if candidate:
+        fields.update({"governance_commit", "megaui_pull_policy", "prereq_commits"})
+    else:
+        fields.update({"dep_kui_05_bundle_sha256", "krd36_commit_sha", "mega2_plan_base", "mega2_producer_commits",
+                       "mega2_image_id", "run_id", "krd36_locally_accepted", "checks"})
+    if type(data) is not dict or set(data) != fields:
+        sys.exit("unexpected handoff fields")
+    commits = "prereq_commits" if candidate else "mega2_producer_commits"
+    for key in fields - {"images", commits, "checks", "krd36_locally_accepted"}:
+        if type(data[key]) is not str or data[key] != data[key].strip():
+            sys.exit("invalid handoff string: " + key)
+    for key in ("megaui_plan_base", "megaui_compose_base_sha"):
+        if not re.fullmatch(r"[0-9a-f]{40}", data[key]):
+            sys.exit("invalid handoff commit")
+    images = data["images"]
+    if type(images) is not dict or set(images) != {"megaui", "megaui-collab", "megaui-db-init"} or any(
+            type(v) is not str or not re.fullmatch(r"sha256:[0-9a-f]{64}", v) for v in images.values()) or len(set(images.values())) != 3:
+        sys.exit("invalid handoff images")
+    entries = data[commits]
+    if type(entries) is not dict or len(entries) != (34 if candidate else 24) or any(
+            type(v) is not str or not re.fullmatch(r"[0-9a-f]{40}", v) for v in entries.values()) or len(set(entries.values())) != len(entries):
+        sys.exit("invalid handoff commits")
+    if candidate:
+        if data["governance_commit"] != "" or data["megaui_pull_policy"] != "never" or data["handoff_id"] != "DEP-KUI-05":
+            sys.exit("invalid sealed candidate")
+    else:
+        keys = {"ver2_stack_and_env_ok", "ver3_authz_401_ok", "ver4_authz_deny_200_ok", "ver5_ws_reject_ok"}
+        checks = data["checks"]
+        if data["handoff_id"] != "DEP-KRD-05" or data["krd36_locally_accepted"] is not True or type(checks) is not dict or set(checks) != keys or any(v is not True for v in checks.values()):
+            sys.exit("invalid integration checks")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{8,128}", data["run_id"]) or not re.fullmatch(r"sha256:[0-9a-f]{64}", data["mega2_image_id"]):
+            sys.exit("invalid integration run")
+    body = {k: v for k, v in data.items() if k != digest_key}
+    if data[digest_key] != hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest():
+        sys.exit("handoff checksum mismatch")
+    return data
+
 def load_and_verify_dep_kui_05_handoff(root):
     if os.environ.get("MEGAUI_PULL_POLICY", "").strip() != "never":
         sys.exit("MEGAUI_PULL_POLICY must equal never")
@@ -9430,7 +9994,7 @@ def load_and_verify_dep_kui_05_handoff(root):
     if re.fullmatch(r"[0-9a-f]{64}", env_bsha) is None:
         sys.exit(f"DEP_KUI_05_BUNDLE_SHA256 missing or invalid 64-hex: {env_bsha!r}")
     hp = outside_file_raw(os.environ.get("DEP_KUI_05_HANDOFF_FILE", ""), "DEP_KUI_05_HANDOFF_FILE", root)
-    data = json.loads(hp.read_text(encoding="utf-8"))
+    data = exact_handoff(hp.read_bytes(), "handoff_bundle_sha256")
     if data.get("handoff_id") != "DEP-KUI-05":
         sys.exit("handoff_id must equal DEP-KUI-05")
     if data.get("megaui_pull_policy") != "never":
@@ -9579,7 +10143,7 @@ def inspect_megaui_image_identity(env_key, role, imgs, bsha):
 EXPECTED_MEGA2_PREFIX_ORDER = (
     "KRD-01", "KRD-02", "KRD-37", "KRD-03", "KRD-04", "KRD-38", "KRD-20", "KRD-05",
     "KRD-39", "KRD-23", "KRD-06", "KRD-40", "KRD-07", "KRD-08", "KRD-09", "KRD-10",
-    "KRD-55", "KRD-21", "KRD-22", "KRD-24", "KRD-42", "KRD-26", "KRD-56", "KRD-31", "KRD-11", "KRD-12",
+    "KRD-55", "KRD-21", "KRD-22", "KRD-24", "KRD-42", "KRD-26", "KRD-56", "KRD-31", "KRD-68", "KRD-65", "KRD-61", "KRD-66", "KRD-69", "KRD-62", "KRD-67", "KRD-63", "KRD-70", "KRD-64", "KRD-11", "KRD-12",
     "KRD-13", "KRD-14", "KRD-49", "KRD-15", "KRD-41", "KRD-57", "KRD-58",
 )
 EXPECTED_MEGA2_PRODUCER_ORDER = (
@@ -9808,8 +10372,8 @@ _K36_NA_ALLOWED_ER06_IDS = {
     "KRD-47", "KRD-46", "KRD-50", "KRD-51",
     "KRD-48",
 }
-_K36_DOWNSTREAM_IDS = {"KRD-16", "KRD-17", "KRD-18"}
-_K36_ALL_60_IDS = {f"KRD-{i:02d}" for i in range(1, 61)}
+_K36_DOWNSTREAM_IDS = {"KRD-16", "KRD-17", "KRD-18"} | {f"KRD-{n}" for n in range(71, 79)}
+_K36_ALL_78_IDS = {f"KRD-{i:02d}" for i in range(1, 79)}
 
 def _k36_norm_cell(raw_s, *, strip_md=True):
     s = "".join(ch for ch in raw_s if unicodedata.category(ch) not in ("Cf", "Mn") and ch not in _K36_EXTRA_INVIS)
@@ -10032,7 +10596,17 @@ def _k36_check_er06_cd(cv_raw, label, *, allow_na=True, require_doc_evidence=Fal
             "KRD-42": ('docs/refactoring/integration.md',),
             "KRD-26": ('docs/refactoring/integration.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/configuration.md', 'docs/configuration.zh.md', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md', 'config/config.toml'),
             "KRD-56": ('docs/refactoring/integration.md', 'docs/user-guide.zh.md', 'docs/user-guide.md'),
-            "KRD-31": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-31": ('docs/refactoring/integration.md',),
+            "KRD-68": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-65": ('docs/configuration.md', 'docs/configuration.zh.md'),
+            "KRD-61": ('docs/refactoring/integration.md',),
+            "KRD-66": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-69": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-62": ('docs/refactoring/integration.md',),
+            "KRD-67": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-63": ('docs/refactoring/integration.md',),
+            "KRD-70": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/refactoring/integration.md', 'config/config.toml', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
+            "KRD-64": ('docs/configuration.md', 'docs/configuration.zh.md', 'docs/deployment.md', 'docs/deployment.zh.md', 'docs/user-guide.md', 'docs/user-guide.zh.md', 'docs/manual/monorepo-init.md', 'docs/manual/monorepo-init.zh.md'),
             "KRD-11": ('docs/deployment.md', 'docs/deployment.zh.md', 'docs/configuration.md', 'docs/configuration.zh.md'),
             "KRD-12": ('docs/configuration.md', 'docs/configuration.zh.md'),
             "KRD-14": ('config/config.toml', 'config/config-review.toml', 'docs/refactoring/integration.md', 'docs/configuration.md', 'docs/configuration.zh.md'),
@@ -10059,7 +10633,15 @@ def _k36_check_er06_cd(cv_raw, label, *, allow_na=True, require_doc_evidence=Fal
             "KRD-35": ('docs/deployment.md', 'docs/deployment.zh.md'),
             "KRD-30": ('docs/deployment.md', 'docs/deployment.zh.md'),
             "KRD-36": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
-            "KRD-16": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
+            "KRD-71": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-72": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-73": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-74": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-75": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-76": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-77": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-78": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KRD-16": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
             "KRD-17": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
         }
         evidence_id = card_id
@@ -10135,8 +10717,8 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
     if subprocess.check_output(["libra", "merge-base", "--no-pager", m2_plan_base, krd36_sha], cwd=str(mega2_repo), text=True).strip() != m2_plan_base:
         sys.exit("mega2_plan_base is not an ancestor of krd36_commit_sha")
     revs = [ln.strip() for ln in subprocess.check_output(["libra", "rev-list", "--no-pager", "--reverse", f"{m2_plan_base}..{krd36_sha}"], cwd=str(mega2_repo), text=True).splitlines() if ln.strip()]
-    if len(revs) != len(EXPECTED_MEGA2_FULL_ORDER) + 2 or revs[-1] != krd36_sha:
-        sys.exit(f"mega2 {m2_plan_base}..{krd36_sha} commit count/tail mismatch: count={len(revs)} expected={len(EXPECTED_MEGA2_FULL_ORDER) + 2}")
+    if len(revs) != len(EXPECTED_MEGA2_FULL_ORDER) + 3 or revs[-1] != krd36_sha:
+        sys.exit(f"mega2 {m2_plan_base}..{krd36_sha} commit count/tail mismatch: count={len(revs)} expected={len(EXPECTED_MEGA2_FULL_ORDER) + 3}")
     all_commits = {}
     found = {}
     for idx, csha in enumerate(revs):
@@ -10172,7 +10754,16 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
             if len(touched) != 3 or set(touched) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}:
                 sys.exit("mega2 R65 paired review landing write set mismatch")
             continue
-        want_pid = EXPECTED_MEGA2_FULL_ORDER[offset if offset < latest else offset - 1]
+        member = offset if offset < latest else offset - 1
+        continuation = EXPECTED_MEGA2_FULL_ORDER.index("KRD-56") + 1
+        if member == continuation:
+            if want_parent != "a1c69d0e7546e086e050c28ffda2d4537c3ed687" or subj != "docs(plan): freeze R73 paired readiness review":
+                sys.exit("unexpected R73 paired review landing")
+            touched = subprocess.check_output(["libra", "diff", "--no-pager", "--name-only", want_parent, csha], cwd=str(mega2_repo), text=True).splitlines()
+            if len(touched) != 3 or set(touched) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}:
+                sys.exit("mega2 R73 paired review landing write set mismatch")
+            continue
+        want_pid = EXPECTED_MEGA2_FULL_ORDER[member if member < continuation else member - 1]
         if hits != [want_pid]:
             sys.exit(f"mega2 commit {csha} order/subject mismatch: want={[want_pid]} found={hits} ({subj!r})")
         if want_pid == "KRD-36":
@@ -10258,9 +10849,9 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
             ev_sub_lines.append((False, ln))
     if h2_task_cnt != 1 or h2_ev_cnt != 1 or ev_sub_cnt != 1:
         sys.exit(f"KRD-36 section/heading uniqueness failed: task_h2={h2_task_cnt} ev_h2={h2_ev_cnt} ev_sub={ev_sub_cnt}")
-    if set(card_lcs.keys()) != _K36_ALL_60_IDS:
-        sys.exit(f"mega2 card heading set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_60_IDS - set(card_lcs))} extra={sorted(set(card_lcs) - _K36_ALL_60_IDS)}")
-    for cid_chk in sorted(_K36_ALL_60_IDS):
+    if set(card_lcs.keys()) != _K36_ALL_78_IDS:
+        sys.exit(f"mega2 card heading set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_78_IDS - set(card_lcs))} extra={sorted(set(card_lcs) - _K36_ALL_78_IDS)}")
+    for cid_chk in sorted(_K36_ALL_78_IDS):
         if len(card_lcs[cid_chk]) != 1:
             sys.exit(f"card {cid_chk} must declare exact 1 visible Lifecycle / Acceptance line at {krd36_sha}, found {len(card_lcs[cid_chk])}")
     ev_tbls = []
@@ -10303,8 +10894,8 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
         if cid_norm in seen_rows:
             sys.exit(f"duplicate task row {cid_norm} in evidence table at {krd36_sha}")
         seen_rows[cid_norm] = cells
-    if set(seen_rows.keys()) != _K36_ALL_60_IDS:
-        sys.exit(f"evidence table row set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_60_IDS - set(seen_rows))} extra={sorted(set(seen_rows) - _K36_ALL_60_IDS)}")
+    if set(seen_rows.keys()) != _K36_ALL_78_IDS:
+        sys.exit(f"evidence table row set mismatch at {krd36_sha}: missing={sorted(_K36_ALL_78_IDS - set(seen_rows))} extra={sorted(set(seen_rows) - _K36_ALL_78_IDS)}")
     for dcid in sorted(_K36_DOWNSTREAM_IDS):
         want_dl = card_lcs[dcid][0]
         got_dl = " ".join(seen_rows[dcid][1].replace("`", "").split())
@@ -10357,9 +10948,107 @@ def verify_mega2_producer_history(mega2_repo, m2_plan_base, krd36_sha, exp_pcomm
         )
     return found
 
+AUDIT_SOURCES = {'KRD-71': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-72': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-73': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-74': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36'], 'KRD-75': ['KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-36', 'KRD-32', 'KRD-32', 'KRD-36', 'KRD-36'], 'KRD-76': ['KRD-03', 'KRD-14', 'KRD-05', 'KRD-09', 'KRD-10', 'KRD-10', 'KRD-67', 'KRD-11', 'KRD-62', 'KRD-01', 'KRD-01', 'KRD-40', 'KRD-07', 'KRD-01', 'KRD-06', 'KRD-11', 'KRD-06', 'KRD-04', 'KRD-20', 'KRD-08'], 'KRD-77': ['KRD-11', 'KRD-29', 'KRD-32', 'KRD-25', 'KRD-33', 'KRD-43', 'KRD-47', 'KRD-54', 'KRD-57', 'KRD-53', 'KRD-58', 'KRD-27', 'KRD-34', 'KRD-46', 'KRD-19', 'KRD-28', 'KRD-35', 'KRD-30', 'KRD-36', 'KRD-57'], 'KRD-78': ['KRD-13', 'KRD-12', 'KRD-22', 'KRD-26', 'KRD-67', 'KRD-55', 'KRD-70', 'KRD-64', 'KRD-20', 'KRD-06', 'KRD-11', 'KRD-54', 'KRD-10'], 'KRD-16': ['KRD-76', 'KRD-77', 'KRD-78', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-16', 'KRD-32', 'KRD-32']}
+def verify_handoff_row(tested, signed, *later):
+    def fields(text):
+        summary=text.split("\n## 实施证据汇总\n")
+        if len(summary)!=2:
+            sys.exit("ambiguous producer evidence")
+        rows=[l for l in summary[1].split("\n## Review log\n",1)[0].splitlines() if l.startswith("| `KRD-36` |")]
+        if len(rows)!=1:
+            sys.exit("wrong producer row count")
+        cols=[c.strip() for c in rows[0].split("|")]
+        if len(cols)!=9 or cols[0] or cols[-1] or cols[2]!="`in-progress` / `locally-accepted`":
+            sys.exit("wrong producer row state")
+        return cols
+    original=fields(signed)
+    if original[3:5]!=["`self-commit`","PASS (exit=0): checks 5/5"]:
+        sys.exit("wrong pre-publication handoff")
+    expected=original.copy()
+    expected[3:5]=["`"+tested+"`","PASS (exit=0): checks 6/6; AC_OK"]
+    for text in later:
+        card=text.split("\n### Task "+"KRD-36:")
+        if len(card)!=2 or fields(text)!=expected:
+            sys.exit("missing or changed KRD-36 handoff evidence")
+        body=card[1].split("\n### Task ",1)[0]
+        if len(re.findall(r"^- \[[xX]\] ",body,re.M))!=26 or "- [ ]" in body:
+            sys.exit("incomplete KRD-36 after handoff")
+
+
+def verify_signed_audits(workspace,tested,tip):
+    def read(*args):
+        return subprocess.check_output(["libra","--no-pager",*args],cwd=workspace,text=True)
+    p="docs/plan/plan-20261212-kubernetes-readiness.md"
+    final=read("show",tip+":"+p)
+    sealed={}
+    commits=read("rev-list","--reverse",tested+".."+tip).splitlines()
+    if len(commits)!=len(AUDIT_SOURCES) or commits[-1]!=tip:
+        sys.exit("wrong audit count")
+    verify_handoff_row(tested,read("show",tested+":"+p),read("show",commits[0]+":"+p),final)
+    for key,revision in zip(AUDIT_SOURCES,commits,strict=True):
+        proposed=final
+        if key=="KRD-16":
+            field="| `KRD-16` | `in-progress` / `locally-accepted` | `self` |"
+            if revision!=tip or final.count(field)!=1:
+                sys.exit("missing terminal self reference")
+            proposed=final.replace(field,field.replace("`self`","`"+tip+"`"))
+        sealed[key]=audit_evidence(read("show",revision+":"+p),proposed,key,revision,AUDIT_SOURCES[key])
+    mark="\n### `KRD-16` 7 表面发版前书面兼容审计表\n"
+    if final.count(mark)!=1:
+        sys.exit("expected one release audit")
+    rows=final.split(mark)[1].split("\n## Review log\n")[0].strip().removesuffix("\n\n---").splitlines()
+    if len(rows)!=9 or rows[:2]!=["| 兼容表面 | 核查结论 | 实测证据 |","|---|---|---|"]:
+        sys.exit("invalid KRD-16 header")
+    for sid,key,row in zip("①②③④⑤⑥⑦",["KRD-76"]*4+["KRD-77","KRD-78","KRD-16"],rows[2:],strict=True):
+        count=len(AUDIT_SOURCES[key])
+        tail=f" | PASS | PASS (exit=0): {key}; checks {count}/{count}; sha256:{sealed[key]} |"
+        if not row.endswith(tail) or not re.fullmatch(r"\| "+sid+r" [^|]+",row[:-len(tail)]):
+            sys.exit("wrong release surface or digest: "+sid)
+    if read("status","--short").strip() or read("rev-parse","HEAD").strip()!=tip:
+        sys.exit("producer snapshot changed")
+
+
+def verified_producer_tip(root, tested, *, staged_release=False):
+    def vcs(*args):
+        return subprocess.check_output(["libra", "--no-pager", *args], cwd=root, text=True)
+    tip = vcs("rev-parse", "HEAD").strip()
+    if not staged_release and vcs("status", "--short").strip():
+        sys.exit("mega2 worktree must be clean for paired validation")
+    chain = vcs("rev-list", "--reverse", tested + ".." + tip).splitlines()
+    expected = [f"KRD-{n}" for n in range(71, 79)] + ["KRD-16"]
+    if len(chain) != len(expected) or chain[-1] != tip:
+        sys.exit("only approved audits may follow KRD-36")
+    parent = tested
+    for current, label in zip(chain, expected, strict=True):
+        head, sep, body = vcs("log", "-n", "1", "--pretty=raw", current).partition("\n\n")
+        if not sep or re.findall(r"(?m)^parent (\S+)$", head) != [parent]:
+            sys.exit("invalid audit parent")
+        if not re.search(r"(?m)^gpgsig \S", head) or not has_valid_final_sob(body):
+            sys.exit("missing audit signature or DCO")
+        if not body.strip() or re.findall(r"(?<![A-Z0-9-])KRD-\d{2}(?![A-Z0-9-])", body.strip().splitlines()[0]) != [label]:
+            sys.exit("invalid audit subject")
+        files = vcs("diff", "--name-only", parent, current).splitlines()
+        if len(files) != 3 or set(files) != {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/README.md", "docs/plan/plan-status.md"}:
+            sys.exit("audit must change exactly three plan documents")
+        parent = current
+    if vcs("rev-parse", "HEAD").strip() != tip:
+        sys.exit("mega2 HEAD changed")
+    return tip
+
+def producer_anchor(integration, digest):
+    if os.environ.get("KRD36_COMMIT_SHA") != integration["krd36_commit_sha"]:
+        sys.exit("producer revision mismatch")
+    expected = os.environ.get("DEP_KRD_05_SHA256")
+    if not expected or expected != digest:
+        sys.exit("producer receipt digest mismatch")
+    if integration["run_id"] != os.environ.get("KRD36_RUN_ID"):
+        sys.exit("producer run mismatch")
+    if integration["mega2_image_id"] != os.environ.get("KRD32_IMAGE_ID"):
+        sys.exit("producer image mismatch")
+
 def load_and_verify_dep_krd_05_handoff(root, exp_bundle_sha, exp_pbase, exp_cbase, exp_imgs, exp_krd05_sha):
     krd05_p = outside_file_raw(os.environ.get("DEP_KRD_05_HANDOFF_FILE", ""), "DEP_KRD_05_HANDOFF_FILE", root)
-    data = json.loads(krd05_p.read_text(encoding="utf-8"))
+    data = exact_handoff(krd05_p.read_bytes(), "dep_krd_05_sha256")
     if not isinstance(data, dict) or data.get("handoff_id") != "DEP-KRD-05":
         sys.exit("DEP_KRD_05_HANDOFF_FILE handoff_id mismatch")
     run_id = data.get("run_id")
@@ -10417,6 +11106,7 @@ def load_and_verify_dep_krd_05_handoff(root, exp_bundle_sha, exp_pbase, exp_cbas
         sys.exit("DEP_KRD_05_HANDOFF_FILE dep_krd_05_sha256 digest invalid")
     if want_krd05_sha != exp_krd05_sha:
         sys.exit("DEP_KRD_05_HANDOFF_SHA256 mismatch vs staged handoff table")
+    producer_anchor(data, exp_krd05_sha)
     mega2_repo = Path(os.environ.get("MEGA2_REPO_DIR", str(root.parent / "mega2"))).resolve()
     if mega2_repo != (root.parent / "mega2").resolve() or m2_pb != m2_rec["plan_base"] or exp_pbase != mu_rec["plan_base"]:
         sys.exit("handoff history differs from approved paired bases")
@@ -10424,7 +11114,85 @@ def load_and_verify_dep_krd_05_handoff(root, exp_bundle_sha, exp_pbase, exp_cbas
     if ancestor != k36_sha:
         sys.exit("KRD-36 must be an ancestor of current mega2 HEAD")
     verify_mega2_producer_history(mega2_repo, m2_pb, k36_sha, pcommits_file)
+    if mega2_repo != (root.parent / "mega2").resolve():
+        sys.exit("handoff and E2E must use the same sibling mega2")
+    paired_tip = verified_producer_tip(mega2_repo, k36_sha)
+    verify_signed_audits(mega2_repo,k36_sha,paired_tip)
+    verify_partner_plan(k36_sha)
+    verify_partner_plan(paired_tip)
     return data
+
+def audit_evidence(approved, proposed, key, commit, sources):
+    import hashlib
+    def extract(text):
+        summary = text.split("\n## 实施证据汇总\n")
+        if len(summary)!=2:
+            sys.exit("missing audit evidence")
+        intro = summary[1].split("\n### ",1)[0]
+        receipts = [v for v in intro.splitlines() if v.startswith("AUDIT "+key+" ")]
+        if len(receipts)!=len(sources):
+            sys.exit("missing audit item: "+key)
+        for i,(src,entry) in enumerate(zip(sources,receipts,strict=True),1):
+            if not re.fullmatch(rf"AUDIT {key} {i:02} {src} PASS \(exit=0\) sha256:[0-9a-f]{{64}}",entry) or entry.endswith("0"*64):
+                sys.exit("invalid audit item: "+entry)
+        header = text.split("\n### Task "+key+":")
+        if len(header)!=2:
+            sys.exit("missing audit task")
+        body=header[1].split("\n### Task ",1)[0]
+        if body.count("**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`")!=1 or "- [ ]" in body:
+            sys.exit("audit task not locally accepted")
+        rows = [a for a in summary[1].split("\n## Review log\n",1)[0].splitlines() if a.startswith("| `"+key+"` |")]
+        if len(rows)!=1:
+            sys.exit("audit row count")
+        cols=[p.strip() for p in rows[0].split("|")]
+        if len(cols)!=9 or cols[0] or cols[-1] or cols[2]!="`in-progress` / `locally-accepted`":
+            sys.exit("audit state mismatch")
+        n=len(sources)
+        ver=f"PASS (exit=0): checks {n}/{n}; AUDIT_OK"
+        if key=="KUI-38":
+            ver+="; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK"
+        if cols[4]!=ver or not re.fullmatch(r"PASS \(P0=0, P1=0, P2=\d+\): sha256:[a-f0-9]{64}",cols[5]) or cols[5].endswith("0"*64):
+            sys.exit("missing verification or review")
+        docs="PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md"
+        cd="继承 `../mega2` `KRD-17`" if key=="KUI-38" else "继承 `KRD-17`"
+        if cols[6:8]!=[docs,cd]:
+            sys.exit("missing document or release evidence")
+        return cols[3],cols[4:8],receipts
+    actual=extract(approved)
+    staged=extract(proposed)
+    if actual[0]!="`self`" or staged[0]!="`"+commit+"`" or actual[1:]!=staged[1:]:
+        sys.exit("signed audit row or source changed: "+key)
+    return hashlib.sha256(("\n".join(actual[2])+"\n").encode()).hexdigest()
+
+
+UI_AUDIT_SOURCES = ['KUI-03', 'KUI-03', 'KUI-16', 'KUI-03', 'KUI-04', 'KUI-06', 'KUI-20', 'KUI-24', 'KUI-08', 'KUI-33', 'KUI-19', 'KUI-11', 'KUI-23', 'KUI-23', 'KUI-35', 'KUI-35', 'KUI-35']
+UI_AUDIT_TAILS = ['drizzle; KUI-30; db-init; 1001; KUI-03; DEPS_PG_DRIZZLE_ORM_OK', 'collab-server; readyz; livez; PID1', 'migrations=0039..0044; rate_limit; user_presence; await; DML', 'OP-01; EMAIL_DEFAULT_FROM; X-First-Attempt-At; blocked_reconciliation; SMTP; HTTP_409_OK']
+def bind_storage_audit(origin, proposed, commit):
+    audit_evidence(origin, proposed, "KUI-38", commit, UI_AUDIT_SOURCES)
+    for sid,tail in zip("②③④⑤", UI_AUDIT_TAILS, strict=True):
+        def row(text):
+            lines=[s for s in text.splitlines() if s.startswith("| "+sid+" ")]
+            if len(lines)!=1 or not lines[0].endswith(" | PASS | PASS (exit=0): "+tail+" |"):
+                sys.exit("unsigned storage audit: "+sid)
+            return lines[0]
+        if row(origin)!=row(proposed):
+            sys.exit("KUI-38 audit changed: "+sid)
+
+
+def require_candidate_acceptance(text):
+    parts=text.split("\n### Task KUI-28:")
+    if len(parts)!=2:
+        sys.exit("missing KUI-28 body")
+    body=parts[1].split("\n### Task ",1)[0]
+    if "- [ ]" in body or body.count("- [x]")!=13:
+        sys.exit("KUI-28 VER4 or acceptance not checked")
+    selected=[l for l in text.splitlines() if l.startswith("| `KUI-28` | `in-progress` / `locally-accepted` |")]
+    if len(selected)!=1:
+        sys.exit("expected signed candidate row")
+    row=selected[0].split("|")
+    if row[3].strip()!="`00834e5a0e6563f31f64247cbf12d400f7b4f482`" or not row[4].strip().startswith("PASS (exit=0): checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; "):
+        sys.exit("missing KUI-28 signed evidence")
+
 
 def verify_member_evidence(clean_lines, ev_rows):
     import unicodedata
@@ -10853,7 +11621,8 @@ def verify_member_evidence(clean_lines, ev_rows):
                 "KUI-35": ('docs/configuration.md', 'docs/plan/plan-long.md'),
                 "KUI-36": ('docs/configuration.md',),
                 "KUI-28": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
-                "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
+                "KUI-38": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+                "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
                 "KUI-13": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
             }
             evidence_id = card_id
@@ -10943,7 +11712,7 @@ def verify_member_evidence(clean_lines, ev_rows):
                     continue
                 sys.exit(f"unrecognized ER-05 note token {tok!r}: {er05_raw}")
 
-    members = set(EXPECTED_KUI_PREREQS) | {"KUI-12"}
+    members = set(EXPECTED_KUI_PREREQS) | {"KUI-38", "KUI-12"}
     expected = members | {"KUI-13", "KUI-14"}
     if set(ev_rows) != expected:
         fail("expected the complete KUI evidence table before push")
@@ -11025,6 +11794,23 @@ def verify_member_evidence(clean_lines, ev_rows):
             continue
         fail(f"KUI-13 invalid column accepted: {column}")
 
+def require_surface_receipt(sid, parts):
+    sha = os.environ.get("KRD36_COMMIT_SHA", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0"*40:
+        sys.exit("missing frozen KRD-36 revision")
+    groups = {
+        "①": ("E2E_LIVE_OK", "E2E_CLEAN_OK", "UI_00834E5A0E6563F31F64247CBF12D400F7B4F482_OK", "ENGINE_"+sha.upper()+"_OK"),
+        "②": ("DEPS_PG_DRIZZLE_ORM_OK",),
+        "⑤": ("HTTP_409_OK", "blocked_reconciliation"),
+    }
+    for token in groups.get(sid, ()):
+        if parts.count(token) != 1:
+            sys.exit("missing or duplicate release evidence: " + token)
+    for prefix in ("ENGINE_", "UI_", "DEPS_", "HTTP_"):
+        selected = [p for p in parts if p.startswith(prefix)]
+        if selected and selected != [p for p in groups.get(sid, ()) if p.startswith(prefix)]:
+            sys.exit("inconsistent release evidence: " + prefix)
+
 def release_audit_projection(text):
     h = ("## 实施证据汇总", "### 任务卡推进与继承门证据表", "### DEP-KUI-05 候选镜像交接记录",
          "### 发布版本增量判定", "### 七表面兼容审计表", "## Review log")
@@ -11074,6 +11860,7 @@ def release_audit_projection(text):
         conclusion, proof = (" ".join(re.sub(r"[`*]", "", c).split()) for c in parts[2:4])
         if conclusion not in ("PASS", "兼容") or not re.fullmatch(r"PASS\s*\(\s*exit=0\s*\)\s*[:：]\s*\S.*", proof):
             sys.exit("signed release surface not verified")
+        require_surface_receipt(prefix, [s.strip() for s in re.split(r"[:：]", proof, maxsplit=1)[1].split(";")])
     return tuple(handoff + inc + rows)
 
 def bind_release_audit(previous, proposed):
@@ -11198,12 +11985,15 @@ def verify_dep_handoff_continuity(plan_src, p_base, root):
         sys.exit(f"staged MEGAUI_PULL_POLICY must equal never: {h_vals['MEGAUI_PULL_POLICY']!r}")
     if libra_text("merge-base", "--no-pager", c_base, "HEAD").strip() != c_base:
         sys.exit("staged MEGAUI_COMPOSE_BASE_SHA not ancestor of HEAD")
-    os.environ["DEP_KUI_05_BUNDLE_SHA256"] = h_vals["DEP_KUI_05_BUNDLE_SHA256"]
+    if not (os.environ.get("DEP_KUI_05_BUNDLE_SHA256") == h_vals["DEP_KUI_05_BUNDLE_SHA256"] == "72350dbd1e60b880035284cbe56320524cc24a30abf5b3b4671e1b3cd7c08175"):
+        sys.exit("original KUI-28 external digest does not match the frozen handoff")
     os.environ["MEGAUI_PULL_POLICY"] = h_vals["MEGAUI_PULL_POLICY"]
     kui05_data, hpbase, hbsha, himgs, hpcommits, bundle_sha = load_and_verify_dep_kui_05_handoff(root)
     if hpbase != p_base or hbsha != c_base:
         sys.exit("DEP_KUI_05_HANDOFF_FILE base/compose commit continuity broken")
     exp_imgs = {"megaui": h_vals["MEGAUI_IMAGE"], "megaui-collab": h_vals["MEGAUI_COLLAB_IMAGE"], "megaui-db-init": h_vals["MEGAUI_DB_INIT_IMAGE"]}
+    for env_key, role in (("MEGAUI_IMAGE","megaui"),("MEGAUI_COLLAB_IMAGE","megaui-collab"),("MEGAUI_DB_INIT_IMAGE","megaui-db-init")):
+        inspect_megaui_image_identity(env_key,role,exp_imgs,c_base)
     if himgs != exp_imgs:
         sys.exit("DEP_KUI_05_HANDOFF_FILE images continuity broken")
     exp_pc = {pid: ev_rows[pid][2].strip("`").strip() for pid in EXPECTED_KUI_PREREQS}
@@ -11211,11 +12001,41 @@ def verify_dep_handoff_continuity(plan_src, p_base, root):
         sys.exit("DEP_KUI_05_HANDOFF_FILE prereq_commits continuity broken")
     verify_megaui_prereq_history(root, p_base, c_base, exp_pc, str(kui05_data.get("governance_commit", "")).strip())
     cur_head = libra_text("rev-parse", "--no-pager", "--verify", "HEAD^{commit}").strip()
+
+    def verified_review_tail(workspace, candidate, chain):
+        if candidate != "00834e5a0e6563f31f64247cbf12d400f7b4f482" or len(chain) < 3:
+            sys.exit("missing signed R73 continuation of the sealed KUI-28 candidate")
+        def read(*args):
+            return subprocess.check_output(["libra", "--no-pager", *args], cwd=str(workspace), text=True)
+        parent = candidate
+        documents = {"docs/plan/plan-20261212-kubernetes-readiness.md", "docs/plan/plan-status.md", "docs/plan/README.md"}
+        for revision, subject, files in (
+            (chain[0], "docs(plan): freeze R73 paired readiness review", documents),
+            (chain[1], "docs(plan): synchronize R73 long plan index", {"docs/plan/plan-long.md"}),
+            (chain[2], "docs(plan): KUI-38 audit storage and mail compatibility", documents),
+        ):
+            raw = read("log", "-n", "1", "--pretty=raw", revision)
+            header, separator, body = raw.partition("\n\n")
+            if not separator or re.findall(r"(?m)^parent (\S+)$", header) != [parent]:
+                sys.exit("invalid R73 post-compose parent")
+            if not re.search(r"(?m)^gpgsig \S", header) or not has_valid_final_sob(body):
+                sys.exit("invalid R73 post-compose signature or DCO")
+            if not body.strip() or body.strip().splitlines()[0] != subject:
+                sys.exit("invalid R73 post-compose subject")
+            changed = read("diff", "--name-only", parent, revision).splitlines()
+            if len(changed) != len(files) or set(changed) != files:
+                sys.exit("invalid R73 post-compose write set")
+            parent = revision
+        return parent, chain[3:]
+
     post_revs = [ln.strip() for ln in libra_text("rev-list", "--no-pager", "--reverse", f"{c_base}..HEAD").splitlines() if ln.strip()]
+    review_tip, post_revs = verified_review_tail(root, c_base, post_revs)
+    if ev_rows["KUI-38"][2].strip("`").strip() != review_tip:
+        sys.exit("KUI-38 commit mismatch")
     if len(post_revs) not in (1, 2) or post_revs[-1] != cur_head:
-        sys.exit(f"KUI-13 {c_base}..HEAD must have exact 1 (KUI-12) or 2 (KUI-12, KUI-13) commits: {post_revs}")
+        sys.exit(f"KUI-13 {review_tip}..HEAD must have exact 1 (KUI-12) or 2 (KUI-12, KUI-13) commits: {post_revs}")
     if post_revs[0] != ev_rows.get("KUI-12", ["", "", ""])[2].strip("`").strip():
-        sys.exit("KUI-12 staged SHA != first commit after MEGAUI_COMPOSE_BASE_SHA")
+        sys.exit("KUI-12 staged SHA != first member after KUI-38")
     if phase == "0" and len(post_revs) != 1:
         sys.exit("pre-commit HEAD must be KUI-12")
     if os.environ.get("MEGAUI_PRE_PUSH") == "1":
@@ -11226,7 +12046,7 @@ def verify_dep_handoff_continuity(plan_src, p_base, root):
         if "\n\n" not in raw_pl:
             sys.exit(f"megaui post-compose commit {p_sha} missing body")
         p_hdr, p_body = raw_pl.split("\n\n", 1)
-        want_par = c_base if p_idx == 0 else post_revs[p_idx - 1]
+        want_par = review_tip if p_idx == 0 else post_revs[p_idx - 1]
         p_pars = [ln.split()[1] for ln in p_hdr.splitlines() if ln.startswith("parent ") and len(ln.split()) == 2]
         if p_pars != [want_par] or (not re.search(r"(?m)^gpgsig \S", p_hdr)) or (not has_valid_final_sob(p_body)):
             sys.exit(f"megaui post-compose commit {p_sha} failed linear/signature check")
@@ -11240,6 +12060,11 @@ def verify_dep_handoff_continuity(plan_src, p_base, root):
         if set(p_touched) != DOCS:
             sys.exit(f"megaui post-compose commit {p_sha} must touch exact 3 plan docs: {p_touched}")
     signed12 = libra_text("show", "--no-pager", post_revs[0]+":docs/plan/plan-20261212-kubernetes-readiness.md")
+    signed38 = libra_text("show", "--no-pager", review_tip+":docs/plan/plan-20261212-kubernetes-readiness.md")
+    require_candidate_acceptance(signed12)
+    require_candidate_acceptance(plan_src)
+    bind_storage_audit(signed38,signed12,review_tip)
+    bind_storage_audit(signed38,plan_src,review_tip)
     bind_release_audit(signed12, plan_src)
     for changed in (
         plan_src.replace("\n### 七表面兼容审计表\n", "\n", 1),
@@ -11313,7 +12138,7 @@ PY
 
 **Lifecycle / Acceptance:** `pending` / `空`
 
-**Description:** 在 `DEP-KUI-03` 就绪后执行组外终态仅证据收口。使用 `libra -C ../mega2 show --no-pager "${MEGA2_RELEASE_SHA}:Cargo.toml"` 读取不可变版本。按 `X6-01` 约束对 `megaui` 与 `mega2` 各自仅执行**一次** `runs` API 查询，锁定唯一 completed `RUN_ID` / `RUN_ATTEMPT` 后即时校验同一 `attempts/${RUN_ATTEMPT}/jobs` 下全部 `8` 个 / `4` 个预期 jobs 成功并下载对应 `attempt-${RUN_ATTEMPT}` digest 制品，以 Python 条件判断（全程零 `assert`，`X6-02`）与 `docker buildx imagetools inspect` 核验全部 4 枚双架构镜像。closing commit 记录全部 **36** 个前序卡非零互异签名 SHA（`KUI-01..13,KUI-15..37`，`VER8` 先经 `--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`，仅接受精确一张 7 列表且严格强制首尾 `|` 拒无前导 `|` 行与 4 空格假表及重复键，核验全部 37 张 `### Task KUI-xx:` 卡片头 `Lifecycle / Acceptance` 与证据表完全一致、36 前序与终态 `KUI-14` 行全过封闭结构化 `PASS (exit=0): <item; ...>` / `PASS (P0=0, P1=0)` 与 `check_er06_cd_cell`［`X14-03`..`X18-04`/`X18-P2-1`/`N-4`：入口先做 `NFKC`/全角斜杠归约、拒全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及非豁免卡 `N/A`，终态 `KUI-14` 第 4 列记 `PASS (exit=0): ...`、第 5 列记 `PASS (P0=0, P1=0[, P2=...])`、第 6 列记 `终态 4 文件` 或 `PASS (exit=0): ...`、第 7 列保留 `self`（按终止链例外记 `remote-pending`）］、36 个前序落在 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链［`KUI-13 == MEGAUI_VERIFIED_SHA <= HEAD`］、`ER-07` `gpgsig`/最终 trailer 段 `Signed-off-by:` 与提交卡号），将这些前序卡闭合为 `done / complete`；同时在 closing commit 内由 `VER9` 绑定 `MEGAUI_VERIFIED_SHA` 校验 `## 兼容与文档收口` 原文及顺序并仅将前 3 项由 `[ ]` 勾选为 `[x]`，保持第 4 项及 `## 完成判据` 为 `[ ]`（`KUI-13` 发布前全部 4 项保持 `[ ]`）；第 `37` 张卡 `KUI-14` 自身保持 `in-progress / remote-pending`，其 closing commit SHA 与 `ci.yml`/`quality` 结果不在本提交内预写。推送后至迟下一工作日例行同步观察并记录实际状态；只有观察到 `quality = success` 才将第 `37` 张卡 `KUI-14` 改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与最终完成门，排队或运行中继续保持 `remote-pending`。 入口继承两仓质量门记录和完整发布记录，含 36 笔互异非零签名 SHA、run/attempt、Release URL 与四个绑定 namespace/attempt 的摘要，closing commit 必须保留原始证据。后置流程在观察到 quality success 后一个工作日内更新兼容与文档收口第 4 项及最终完成门。
+**Description:** 在 `DEP-KUI-03` 就绪后执行组外终态仅证据收口。使用 `libra -C ../mega2 show --no-pager "${MEGA2_RELEASE_SHA}:Cargo.toml"` 读取不可变版本。按 `X6-01` 约束对 `megaui` 与 `mega2` 各自仅执行**一次** `runs` API 查询，锁定唯一 completed `RUN_ID` / `RUN_ATTEMPT` 后即时校验同一 `attempts/${RUN_ATTEMPT}/jobs` 下全部 `8` 个 / `4` 个预期 jobs 成功并下载对应 `attempt-${RUN_ATTEMPT}` digest 制品，以 Python 条件判断（全程零 `assert`，`X6-02`）与 `docker buildx imagetools inspect` 核验全部 4 枚双架构镜像。closing commit 记录全部 **37** 个前序卡非零互异签名 SHA（`KUI-01..13,KUI-15..38`，`VER8` 先经 `--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`，仅接受精确一张 7 列表且严格强制首尾 `|` 拒无前导 `|` 行与 4 空格假表及重复键，核验全部 38 张 `### Task KUI-xx:` 卡片头 `Lifecycle / Acceptance` 与证据表完全一致、37 前序与终态 `KUI-14` 行全过封闭结构化 `PASS (exit=0): <item; ...>` / `PASS (P0=0, P1=0)` 与 `check_er06_cd_cell`［`X14-03`..`X18-04`/`X18-P2-1`/`N-4`：入口先做 `NFKC`/全角斜杠归约、拒全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及非豁免卡 `N/A`，终态 `KUI-14` 第 4 列记 `PASS (exit=0): ...`、第 5 列记 `PASS (P0=0, P1=0[, P2=...])`、第 6 列记 `终态 4 文件` 或 `PASS (exit=0): ...`、第 7 列保留 `self`（按终止链例外记 `remote-pending`）］、37 个前序落在 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链［`KUI-13 == MEGAUI_VERIFIED_SHA <= HEAD`］、`ER-07` `gpgsig`/最终 trailer 段 `Signed-off-by:` 与提交卡号），将这些前序卡闭合为 `done / complete`；同时在 closing commit 内由 `VER9` 绑定 `MEGAUI_VERIFIED_SHA` 校验 `## 兼容与文档收口` 原文及顺序并仅将前 3 项由 `[ ]` 勾选为 `[x]`，保持第 4 项及 `## 完成判据` 为 `[ ]`（`KUI-13` 发布前全部 4 项保持 `[ ]`）；第 `38` 张卡 `KUI-14` 自身保持 `in-progress / remote-pending`，其 closing commit SHA 与 `ci.yml`/`quality` 结果不在本提交内预写。推送后至迟下一工作日例行同步观察并记录实际状态；只有观察到 `quality = success` 才将第 `38` 张卡 `KUI-14` 改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与最终完成门，排队或运行中继续保持 `remote-pending`。 入口继承两仓质量门记录和完整发布记录，含 37 笔互异非零签名 SHA、run/attempt、Release URL 与四个绑定 namespace/attempt 的摘要，closing commit 必须保留原始证据。后置流程在观察到 quality success 后一个工作日内更新兼容与文档收口第 4 项及最终完成门。
 
 **Out of scope:** Inherited；**严禁改动任何源码/测试/配置/容器文件或重新递增版本**；严禁以 `../mega2` 本地工作区是否干净作为阻塞条件。
 
@@ -11333,7 +12158,7 @@ PY
 - [ ] 来自已核验 `mega2` attempt run 的 `mega2-manifest-digest` 精确包含 1 枚镜像摘要
 - [ ] 4 个不可变镜像的 `imagetools inspect` 均覆盖 `linux/amd64` 与 `linux/arm64`
 - [ ] mega2 远端同名标注 tag 解引用为质量门核验的 `MEGA2_RELEASE_SHA`
-- [ ] 36 个前序卡 `KUI-01..13,KUI-15..37` 在 closing commit 中为 `done / complete`
+- [ ] 37 个前序卡 `KUI-01..13,KUI-15..38` 在 closing commit 中为 `done / complete`
 - [ ] `KUI-14` 在 closing commit 中保持 `in-progress / remote-pending`
 - [ ] scoped ER-11 扫描覆盖四份 `docs/plan/` 文档的 PEM、API key、DSN、token 与指定密钥 surfaces
 - [ ] `KUI-14` 仅在收口提交的 `quality = success` 证据齐备后转为 `done / complete`。
@@ -11519,7 +12344,7 @@ PY
 ```
 - [ ] `MEGAUI_SECRET_KEY_SURFACES="docs/plan/plan-20261212-kubernetes-readiness.md docs/plan/plan-status.md docs/plan/README.md docs/plan/plan-long.md" bash scripts/check-secret-keys.sh`
 - [ ] `test "$(libra diff --no-pager --cached --name-only | sort | tr '\n' ' ' | sed 's/ $//')" = "docs/plan/README.md docs/plan/plan-20261212-kubernetes-readiness.md docs/plan/plan-long.md docs/plan/plan-status.md"`
-- [ ] 直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md` 同步核验全部 37 张任务卡头 `Lifecycle / Acceptance` 与 `### 任务卡推进与继承门证据表` 一致、36 前序封闭结构化 `PASS (exit=0): <item; ...>`/`PASS (P0=0, P1=0)` 与后两列非空无冲突（`X14-03`），并解析全部 37 张卡（`36` 张前序卡为 `done / complete` + 互异非零 40-hex 提交 SHA，严格落在 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链［`KUI-13 == MEGAUI_VERIFIED_SHA <= HEAD`］且均携带 `ER-07` `gpgsig` + 末尾 trailer `Signed-off-by` + 对应卡号；第 37 张卡 `KUI-14` 为 `in-progress / remote-pending`）：
+- [ ] 直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md` 同步核验全部 38 张任务卡头 `Lifecycle / Acceptance` 与 `### 任务卡推进与继承门证据表` 一致、37 前序封闭结构化 `PASS (exit=0): <item; ...>`/`PASS (P0=0, P1=0)` 与后两列非空无冲突（`X14-03`），并解析全部 38 张卡（`37` 张前序卡为 `done / complete` + 互异非零 40-hex 提交 SHA，严格落在 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链［`KUI-13 == MEGAUI_VERIFIED_SHA <= HEAD`］且均携带 `ER-07` `gpgsig` + 末尾 trailer `Signed-off-by` + 对应卡号；第 38 张卡 `KUI-14` 为 `in-progress / remote-pending`）：
 
 ```bash
 set -euo pipefail
@@ -11952,7 +12777,8 @@ def check_er06_cd_cell(cv_raw, label, *, allow_remote_pending=False, allow_na=Tr
             "KUI-35": ('docs/configuration.md', 'docs/plan/plan-long.md'),
             "KUI-36": ('docs/configuration.md',),
             "KUI-28": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
-            "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
+            "KUI-38": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
+            "KUI-12": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/README.md', 'docs/plan/plan-status.md'),
             "KUI-13": ('docs/plan/plan-20261212-kubernetes-readiness.md', 'docs/plan/plan-status.md', 'docs/plan/README.md'),
         }
         evidence_id = card_id
@@ -12194,7 +13020,7 @@ for ln in tbl_blocks[0][2:]:
         sys.exit(f"duplicate evidence row: {cid}")
     seen[cid] = cells
 
-expected_preds = {f"KUI-{i:02d}" for i in list(range(1, 14)) + list(range(15, 38))}
+expected_preds = {f"KUI-{i:02d}" for i in list(range(1, 14)) + list(range(15, 39))}
 expected_all = expected_preds | {"KUI-14"}
 if set(seen.keys()) != expected_all:
     sys.exit(f"evidence row set mismatch: missing={sorted(expected_all - set(seen))} extra={sorted(set(seen) - expected_all)}")
@@ -12288,6 +13114,73 @@ for cid in sorted(expected_all):
     ev_st = " ".join(seen[cid][1].replace("`", "").split())
     if lcs[0] != ev_st:
         sys.exit(f"staged card {cid} header status {lcs[0]!r} != evidence table status {ev_st!r}")
+def signed_handoff_rows(text):
+    h = ("## 实施证据汇总", "### 任务卡推进与继承门证据表", "### DEP-KUI-05 候选镜像交接记录",
+         "### 发布版本增量判定", "### 七表面兼容审计表", "## Review log")
+    lines = text.splitlines()
+    positions = []
+    for name in h:
+        hits = [i for i,line in enumerate(lines) if line.strip().rstrip("#").rstrip() == name]
+        if len(hits) != 1 or lines[hits[0]] != name:
+            sys.exit("missing or duplicate release heading: " + name)
+        positions.append(hits[0])
+    if sorted(positions) != positions:
+        sys.exit("release heading order mismatch")
+    evidence = lines[positions[0]+1:positions[5]]
+    if any(line.lstrip().startswith(("```", "~~~")) or "<!--" in line for line in lines[positions[1]+1:positions[5]]):
+        sys.exit("hidden or fenced release evidence")
+    if [l for l in evidence if re.match(r"^\s*#{1,6}\s", l)] != list(h[1:5]):
+        sys.exit("unexpected release evidence block")
+    def exact_rows(which, labels, total):
+        section = lines[positions[which]+1:positions[which+1]]
+        block = "\n".join(section).strip().removesuffix("\n\n---").splitlines()
+        if len(block) != total + 2 or block[:2] != labels:
+            sys.exit("release audit table structure changed")
+        return block[2:]
+    handoff = exact_rows(2, ["| 字段 | 值 |", "|---|---|"], 7)
+    fields = (
+        ("MEGAUI_COMPOSE_BASE_SHA", r"[0-9a-f]{40}"),
+        ("MEGAUI_PULL_POLICY", "never"),
+        ("MEGAUI_IMAGE", r"sha256:[0-9a-f]{64}"),
+        ("MEGAUI_COLLAB_IMAGE", r"sha256:[0-9a-f]{64}"),
+        ("MEGAUI_DB_INIT_IMAGE", r"sha256:[0-9a-f]{64}"),
+        ("DEP_KUI_05_BUNDLE_SHA256", r"[0-9a-f]{64}"),
+        ("DEP_KRD_05_HANDOFF_SHA256", r"[0-9a-f]{64}"),
+    )
+    for row, (key, pattern) in zip(handoff, fields, strict=True):
+        if not re.fullmatch(r"\| `" + key + r"` \| `" + pattern + r"` \|", row):
+            sys.exit("invalid signed handoff field or order: " + key)
+    if len({row.split("`")[3] for row in handoff[2:5]}) != 3:
+        sys.exit("duplicate signed candidate image")
+    return tuple(handoff)
+
+def retain_signed_audits(release, final, reviewed):
+    def records(text):
+        parts=text.split("\n## 实施证据汇总\n")
+        if len(parts)!=2:
+            sys.exit("missing audit section")
+        lines=parts[1].split("\n## Review log\n")[0].splitlines()
+        receipt=[l for l in lines if l.startswith("AUDIT ")]
+        surfaces=[l for l in lines if re.match(r"^\| (?:[①②③④⑤⑥⑦] |`RELEASE_INCREMENT` )",l)]
+        if not receipt or len(surfaces)<7:
+            sys.exit("incomplete signed audit")
+        result=[]
+        for cid in reviewed:
+            matches=[l for l in lines if l.startswith("| `"+cid+"` |")]
+            if len(matches)!=1:
+                sys.exit("ambiguous audit row "+cid)
+            cols=matches[0].split("|")
+            if len(cols)!=9:
+                sys.exit("wrong audit columns")
+            result.append([c.strip().strip("`") for c in cols[3:7]])
+        return result,receipt,surfaces,signed_handoff_rows(text)
+    if records(release)!=records(final):
+        sys.exit("audit changed after release")
+
+
+audit_doc=":docs/plan/plan-20261212-kubernetes-readiness.md"
+retain_signed_audits(libra_text("show","--no-pager",verified_sha+audit_doc),
+                     libra_text("show","--no-pager",audit_doc),['KUI-28', 'KUI-38', 'KUI-12'])
 print("KUI14_EVIDENCE_OK")
 PY
 ```
@@ -12444,6 +13337,8 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 测试矩阵
 
+KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留逐项证据。KUI-12 核验真实 E2E 和最终版本，KUI-13 复核完整签名。
+
 > 强制执行规范：全部 Vitest 验收命令均须带 `--reporter=verbose` 且多目标运行时确认全部列出测试文件均真实执行（`0 failed, 0 skipped`）；涉及 Docker PG / 迁移 / BFF 契约测试必须前置 `CI=true`，禁止因缺失 `DATABASE_URL` 或 Docker daemon 静默跳过（`vitest.config.ts` 已强制 `passWithNoTests=false`）。
 
 | 类别 | 覆盖目标与关键场景 | 精确测试命令（实操可直接执行） |
@@ -12494,26 +13389,27 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 | `KUI-35` | `GAP-KUI-11` | `idempotency-store.ts`、`notifications-email.ts`、`packages/email/src/types.ts`、`packages/email/src/providers/smtp.ts` | `docs/configuration.md`、`plan-long.md` | 23h、SMTP 与重放边界 |
 | `KUI-36` | `GAP-KUI-11` | `apps/web/instrumentation.ts`、`apps/web/lib/internal/idempotency-store.ts`、`apps/web/tests/contract/notifications-email-pg.spec.ts`、`apps/web/tests/unit/notifications-email.test.ts` | `docs/configuration.md` | 邮件超窗对账的有界轮转 |
 | `KUI-28` | `DEP-KUI-05` | `docs/plan/*` | 三份计划账本 | 候选交接封签 |
-| `KUI-12` | `发版前兼容审计 + DEP-KUI-05 + DEP-KUI-04` | `docs/plan/plan-20261212-kubernetes-readiness.md`（零代码） | `plan-status.md`, `README.md` | 直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments`+首尾 `|` 唯一四子表（`X16-06`..`X18-02`）、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`（入口先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A、`<100%` 百分比、`0 tests run` 与词数/链式比率、`X18-04`/`X18-P2-1`/`N-4`）、semver 掩码前先检原始 `.sql`/`migrations=` 与清理死分支、证据尾唯一性+锚定 `SURFACE_PILLARS["⑥"]`、34 笔线性链+精确 3 文件后置提交 `set(ptouched)==docs_set`（`U17-01`）+统一 `load_and_verify_dep_krd_05_handoff`（禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据、`X18-03`）、`RELEASE_INCREMENT=patch`（零 `assert`） |
-| `KUI-13` | `DEP-KUI-02` 协调发布开启 | `docs/plan/{plan-20261212-kubernetes-readiness,plan-status,README}.md` | `plan-status.md`, `README.md` | 35 张成员标 `locally-accepted`、六段单射投影/`bind_receipt_and_override`/容器感知 `collect_ref_defs`（列表/引用/续行与 4 空格缩进/围栏隔离）+HTML5 `--!?>`/跨 `|` 表与 `~~~`/缩进代码块保留+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc`+`verify_review_log` 锁定 `Scope == frozen v0.65`+合计 `P2`+`<owner>` ASCII+`ACTIVE_REVIEW_ROUND="R65"`+扩 `REV_CONFLICT_RE`（`X17-01`..`X18-02`/`X17-P2-1`/`N-1`..`N-2`）、`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`（`U17-01`）+升级 `verify_mega2_producer_history`（`X18-03`）、唯一 run/attempt `quality success` |
-| `KUI-14` | `REL-KUI-01` 终态收口 | `docs/plan/{plan-20261212-kubernetes-readiness,plan-status,README,plan-long}.md` | 全计划与账本闭环 | 不可变版本、单次 `runs`+8/4 jobs（3x2）、artifacts、暂存 37 卡头一致+`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments`+首尾 `|` 单 7 列表+36 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外、`X18-02`/`04`/`X18-P2-1`/`N-4`）+`PLAN_BASE..MEGAUI_VERIFIED_SHA` 非零互异签名与末尾 `Signed-off-by`（`VER8`）、绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口（`VER9`）、第 37 卡观察、scoped ER-11（零 `assert`） |
+| `KUI-38` | 迁移、运行期状态与产品邮件兼容审计 | 计划与文档 | `docs/plan/plan-20261212-kubernetes-readiness.md`、`docs/plan/README.md`、`docs/plan/plan-status.md` | 迁移、运行期状态与产品邮件兼容审计，见卡内逐项证据 |
+| `KUI-12` | `发版前兼容审计 + DEP-KUI-05 + DEP-KUI-04` | `docs/plan/plan-20261212-kubernetes-readiness.md`（零代码） | `plan-status.md`, `README.md` | 直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments`+首尾 `\|` 唯一四子表（`X16-06`..`X18-02`）、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`（入口先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A、`<100%` 百分比、`0 tests run` 与词数/链式比率、`X18-04`/`X18-P2-1`/`N-4`）、semver 掩码前先检原始 `.sql`/`migrations=` 与清理死分支、证据尾唯一性+锚定 `SURFACE_PILLARS["⑥"]`、34 笔线性链+精确 3 文件后置提交 `set(ptouched)==docs_set`（`U17-01`）+统一 `load_and_verify_dep_krd_05_handoff`（禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据、`X18-03`）、`RELEASE_INCREMENT=patch`（零 `assert`） |
+| `KUI-13` | `DEP-KUI-02` 协调发布开启 | `docs/plan/{plan-20261212-kubernetes-readiness,plan-status,README}.md` | `plan-status.md`, `README.md` | 36 张成员标 `locally-accepted`、六段单射投影/`bind_receipt_and_override`/容器感知 `collect_ref_defs`（列表/引用/续行与 4 空格缩进/围栏隔离）+HTML5 `--!?>`/跨 `\|` 表与 `~~~`/缩进代码块保留+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc`+`verify_review_log` 锁定 `Scope == frozen v0.73`+合计 `P2`+`<owner>` ASCII+`ACTIVE_REVIEW_ROUND="R73"`+扩 `REV_CONFLICT_RE`（`X17-01`..`X18-02`/`X17-P2-1`/`N-1`..`N-2`）、`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`（`U17-01`）+升级 `verify_mega2_producer_history`（`X18-03`）、唯一 run/attempt `quality success` |
+| `KUI-14` | `REL-KUI-01` 终态收口 | `docs/plan/{plan-20261212-kubernetes-readiness,plan-status,README,plan-long}.md` | 全计划与账本闭环 | 不可变版本、单次 `runs`+8/4 jobs（3x2）、artifacts、暂存 38 卡头一致+`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments`+首尾 `\|` 单 7 列表+37 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外、`X18-02`/`04`/`X18-P2-1`/`N-4`）+`PLAN_BASE..MEGAUI_VERIFIED_SHA` 非零互异签名与末尾 `Signed-off-by`（`VER8`）、绑定 `MEGAUI_VERIFIED_SHA` 兼容条款收口（`VER9`）、第 38 卡观察、scoped ER-11（零 `assert`） |
 ---
 
 ## 里程碑验收与回滚
 
 | 里程碑 | 完成判定条件 | 证据记录 | 回滚 / 前滚策略 |
 |---|---|---|---|
-| `M0`（R65 双审与两次独立落地） | R65 双审 `PASS`（0 P0 / 0 P1，按 `## Review log` 引言活动轮模板精确记录 `frozen v0.65 (mega2 + megaui + 5 ledgers)`、report 合计 `P2` 与三条 64-hex SHA，并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、六段单射 `canonicalize_protected_plan` 与仓外完整双仓嵌套收据/全声明互异双报告）；Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均入库，两棵树链接检查全绿 | `Review log`、仓外全声明互异报告/完整收据、两笔提交 SHA、各自链接结果 | 按审稿意见修订文档 |
+| `M0`（R73 双审与两次独立落地） | R73 双审 `PASS`（0 P0 / 0 P1，按 `## Review log` 引言活动轮模板精确记录 `frozen v0.73 (mega2 + megaui + 5 ledgers)`、report 合计 `P2` 与三条 64-hex SHA，并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、六段单射 `canonicalize_protected_plan` 与仓外完整双仓嵌套收据/全声明互异双报告）；Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均入库，两棵树链接检查全绿 | `Review log`、仓外全声明互异报告/完整收据、两笔提交 SHA、各自链接结果 | 按审稿意见修订文档 |
 | `M1`（容器/构建/探针代码就绪） | `KUI-01,02,15,29,25,03,16,30,34,04,05,18,20,06,37,32` 在不推送窗口完成本地验收，覆盖隔离 context、artifact 上传、双并发冷库+身份归属、严格 HTTP、standalone 与真实 PID 1 退出 | 16 笔局部提交 SHA 与容器日志 | 推送前按依赖逆序本地 `revert` |
 | `M2`（共享 PG 状态与 `OP-01` 闭环） | `KUI-07,KUI-21,KUI-22,KUI-31,KUI-26,KUI-24,KUI-19,KUI-08,KUI-09,KUI-27,KUI-33,KUI-10,KUI-11,KUI-23,KUI-17,KUI-35,KUI-36,KUI-28` 完成隔离 PG 验证；`DEP-KUI-05` 提供冻结 SHA 与三个 OCI 标签候选 image ID | 18 笔局部提交 SHA、DML/异步写库/重放边界证据、34 卡候选交接记录 | 本地 fixture 可重建；入 `main` 后只前滚 |
-| `M3`（审计与协调发布开启） | `DEP-KUI-04`（`KRD-36` + `DEP_KRD_05_HANDOFF_FILE`）就绪；`KUI-12` 确认 `patch`（无重复键且续验 `DEP-KUI-05`/`DEP-KRD-05`）；`KUI-13` 记 35 张成员 `locally-accepted` 复核双交接连续性并推送取得 `quality success` | `MEGAUI_VERIFIED_SHA`、run ID/attempt、7 表面表、`DEP_KRD_05_HANDOFF_SHA256` | `ci.yml` 失败按 `ER-10` 前滚 |
-| `M4`（跨仓发布核验与终态闭合） | `KRD-17` 完成发布；`KUI-14` 单 `runs` 查询核验 8/4 jobs（3x2）、attempt/metadata artifacts、36 前序非零互异签名 SHA 并闭合前序卡，第 37 张卡在下一工作日观察后闭合 | `MEGA2_RELEASE_SHA`、双仓 Release、run/attempt、4 digests、自身 quality 观察 | 版本不可变；文档笔误 `forward-only` |
+| `M3`（审计与协调发布开启） | `DEP-KUI-04`（`KRD-36` + `DEP_KRD_05_HANDOFF_FILE`）就绪；`KUI-38` 核验②至⑤，`KUI-12` 确认 `patch`（无重复键且续验 `DEP-KUI-05`/`DEP-KRD-05`）；`KUI-13` 记 36 张成员 `locally-accepted` 复核双交接连续性并推送取得 `quality success` | `MEGAUI_VERIFIED_SHA`、run ID/attempt、7 表面表、`DEP_KRD_05_HANDOFF_SHA256` | `ci.yml` 失败按 `ER-10` 前滚 |
+| `M4`（跨仓发布核验与终态闭合） | `KRD-17` 完成发布；`KUI-14` 单 `runs` 查询核验 8/4 jobs（3x2）、attempt/metadata artifacts、37 前序非零互异签名 SHA 并闭合前序卡，第 38 张卡在下一工作日观察后闭合 | `MEGA2_RELEASE_SHA`、双仓 Release、run/attempt、4 digests、自身 quality 观察 | 版本不可变；文档笔误 `forward-only` |
 
 ### 故障恢复矩阵
 
 | 故障点 | 允许保留状态 | 恢复动作 | 禁止操作 |
 |---|---|---|---|
-| `KUI-01..12,15..37` 本地卡验证或 review 失败 | 仅在本地仓未推 `origin/main` 的提交 | 修正或单提交 `revert` 后重跑全部适用门 | 跳测、放宽 `CI=true`、提前 `libra push` |
+| `KUI-01..12,15..38` 本地卡（含 KUI-38）验证或 review 失败 | 仅在本地仓未推 `origin/main` 的提交 | 修正或单提交 `revert` 后重跑全部适用门 | 跳测、放宽 `CI=true`、提前 `libra push` |
 | `KUI-13` 推送后 `ci.yml` / `quality` 失败 | 提交已留在 `origin/main` | 仅同 SHA 的环境故障可重跑；需追加代码时中止本组，按 ER-03/10 重新登记修复与原卡关系，重审新链、重建候选镜像、重做联调和验收 | `--force` 强推或绕过绿灯交接 `../mega2` `KRD-17` |
 | `../mega2` `KRD-17` 推 tag 期间 120s 对端延迟失败 | 另一仓绿灯 HEAD tag 已存在 | 补推对端同指向 tag 并 rerun 失败 `docker.yml` `release-gate` | 移动、删除、重写历史 tag |
 | `docker.yml` 揭露已发 `v${NEXT_PATCH}` 存在真实故障 | `v${NEXT_PATCH}` tag 保持不可变事实 | 本次授权终止。须另获书面授权、重审新修复链、重建候选和联调证据后按 ER-10 前滚新版本 | 将失败或跳过标为 `EX-*` D 延期（唯一版 tag 禁延期） |
@@ -12548,16 +13444,34 @@ test "$sha" = "${MEGAUI_VERIFIED_SHA:?}"
 
 ## 兼容与文档收口
 
-> **勾选时机（`X12-P2-1`）：** 本节位于 `KUI-13` 保护投影 `NORMATIVE_POST_CARDS` 内，`KUI-13` 发布门放行前以下 4 项必须全部保持 `[ ]` 未勾选；各文档更新随对应前序卡落地，本节前 3 项在 `KUI-14` 终态收口提交（`KUI-13` 之后）中勾选，第 4 项于下一工作日确认 `quality = success` 闭合第 37 张卡时随 `## 完成判据` 一并勾选。
+> **勾选时机（`X12-P2-1`）：** 本节位于 `KUI-13` 保护投影 `NORMATIVE_POST_CARDS` 内，`KUI-13` 发布门放行前以下 4 项必须全部保持 `[ ]` 未勾选；各文档更新随对应前序卡落地，本节前 3 项在 `KUI-14` 终态收口提交（`KUI-13` 之后）中勾选，第 4 项于下一工作日确认 `quality = success` 闭合第 38 张卡时随 `## 完成判据` 一并勾选。
 
 - [ ] [`docs/configuration.md`](../configuration.md) 已同步更新：生产 `MEGA_COLLAB_BROWSER_URL`、@sha256 digest 推荐、`db-init` UID `1001`、Collab 生产鉴权边界与 `/readyz`、Web `/api/livez`、`0039..0044` DML 角色最小授权指引、`rateLimit` PG 模式、`OP-01` 懒加载 `EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM` 与 Resend/SMTP 幂等说明。
 - [ ] [`docs/implementation/feishu-login.md`](../implementation/feishu-login.md) 已补充 `0039..0044` 新增三张表非 owner 运行角色 `GC-15` 权限核对条目。
 - [ ] [`packages/auth/README.md`](../../packages/auth/README.md) 已更新共享数据库限流说明；[`plan-long.md`](plan-long.md) `OP-01` 生产邮件切片随 `KUI-14` 闭合（保留 L125–L128 完成判据核验一致）。
-- [ ] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已闭合 36 个前序卡并保持 `KUI-14` `in-progress / remote-pending`，快照与 `DEP-KUI-01..05`、`DEFER-KUI-01..03` 已同步；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后闭合第 37 张卡，`bash scripts/check-docs-links.sh` 严格退出码 `0`。
+- [ ] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已闭合 37 个前序卡并保持 `KUI-14` `in-progress / remote-pending`，快照与 `DEP-KUI-01..05`、`DEFER-KUI-01..03` 已同步；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后闭合第 38 张卡，`bash scripts/check-docs-links.sh` 严格退出码 `0`。
 
 ---
 
 ## 实施证据汇总
+
+R73 双审（2026-12-18 01:18:20 UTC）。两份报告均 PASS，P0/P1 均为 0。接受 Claude Code 六项及 Codex 五项 P2，保留受审原文，以执行时附加取证处理。Claude Code M1..M4 在 KRD-71..75 逐次从签名计划提取驱动并逐字比较，保存整轮私有原始日志与按模式、卡号和条次定位的无敏感输出及摘要，公开记录只用路径代号。复用同一私有副本，逐次复核原签名 HEAD 与干净状态，丢失即停止并按同一签名来源重建重验，无法重建则重开 ER-03。U1..U2 在专用 Bash 会话内按阶段分别检查退出状态，KUI-28 回填统一小写 x。Codex M1..M4 在 KRD-71..75 逐模式核对明确拒绝原因，排除无关退出 1，补记异路径竞争的原文、包装及执行摘要与 PID、状态、代际。KRD-71 至 KRD-16 逐笔对照相邻签名快照的前卡 SHA 回填和既有证据原文，两仓消费及发布前复核。KRD32 释放复扫分开记录查询与匹配状态，只接受查询成功且匹配退出 1。U1 以签名 KUI-28 证据行为原件，KUI-12、KUI-13、KRD-17 逐字核对仅规定前缀、勾选及已签名 SHA 回填变化。受审版已验证 116 卡、签名历史回放、交接提取、标准输入隔离、锁内身份及信号负控、同路径竞争和回填漂移拒绝。隔离夹具不替代后续逐卡联调实测。
+
+R73 复审前核验（2026-12-18 00:56:56 UTC）。R72 未放行。独立脚本执行并禁用交互输入，记录原始与执行摘要，补强交接回填、前端准入和崩溃现场隔离。保留原两仓签名成员、KUI-28 封签及原 34 成员链。
+
+R72 复审前核验（2026-12-18 00:31:38 UTC）。R71 未放行。修正写者负控时点与前端提取命令，补全终态交接连续性、临时文件保留及演练异常处置。保留原两仓签名成员、KUI-28 封签及原 34 成员链。
+
+R71 复审前核验（2026-12-18 00:11:39 UTC）。R70 未放行。补齐隔离驱动的前置与清场审计，写者和最终发布者在锁内重验文件身份、原始摘要、代际和阶段登记。消费者入场核验产方九份完整签名审计，联调限制为已冻结两仓。保留原两仓签名成员、KUI-28 封签及原 34 成员链。
+
+R70 复审前核验（2026-12-17 23:50:46 UTC）。R69 未放行。外部复核发现回执仅从 LF 改为 CRLF 时，文本模式会折叠换行，导致撤销时摘要误判。五处撤销均改为禁止换行转换后按原始字节比对。保留原两仓签名成员、KUI-28 封签及原 34 成员链。
+
+R69 复审前核验（2026-12-17 23:24:41 UTC）。R68 未放行。保留前 23 + 34 个签名成员与六笔治理提交，KUI-28 原封签及 34 成员序列不动。KRD-36 后审计清单与 KUI-38 只修改计划三文件，严禁并入原产物链或替换已签名候选。产方保留独立的 `KRD36_COMMIT_SHA`、运行号、镜像 ID 与原摘要。KUI-38 只交付审计清单，KUI-12 按原约定回填 KUI-28 与交接表。
+
+R68 复审前核验（2026-12-17 22:56:59 UTC）。R67 Claude Code 通过、Codex 未通过。修正对仓签名稿与发布时正文的互证，严格限定 KRD-36 后续提交和交接字段。重算 G-03，KRD-31 新库与已有域分别验收，KRD-61 健康重入优先，KRD-62 两时钟和全部槽单列。复核 23 + 34 个已签名成员和 6 笔治理提交、原 KUI-28 脚本和交接。新一轮不得凭旧结论放行。
+
+R67 复审前核验（2026-12-17 22:36:15 UTC）。R66 两份报告未联合通过（Claude Code 单仓 megaui PASS），分别修正发布和签名续接、原摘要核验、KRD-31 写集和逐项拆分、配置锚点、KRD-28 第八门、邮件进度与修订时间。保留 R66 前 57 个成员的历史证据和 R65 交接，禁止以待审状态继续消费。
+
+R66 复审前核验（2026-12-17 22:16:38 UTC）。已从各自 R60 起点逐笔核验 23 + 34 个成员和中间六笔 R63、R65 治理提交。KUI-23 实际修改清单排除了无需修改的聚合契约，仍核对原文件审阅摘要与测试。KUI-28 以已提交三个计划文件逆向去除 ER-05 填写和评审明确提出的待办、措辞修正，三份均与送审字节相符。已复核 KUI-28 签名、三镜像记录、交接原始摘要及脚本字节，不提前勾选 KUI-12 负责回填的条件。本轮只修正 KRD-31 传参写集及相应续接门，不改授权、签发行为、测试数量或发布边界。
 
 KUI-28（2026-12-17 20:12:23 UTC，`CARD_BASE=99c8581ffd802667e404fbc9d08ec653492b12af`）。已核对 KUI-36 父链、签名头与末尾 DCO，回填其 SHA。交接卡仅登记提交前条件，本地验收只覆盖 A/B 与 VER1–3。VER4 必须引用本卡签名提交，九条实际交接条件及 VER4 暂不勾选，结果由下一卡 KUI-12 回填。封签与实机核验之前 DEP-KUI-05 不交付，禁止推进任何消费者。只在已冻结工作树以本卡提交执行 VER4，不推远端。按独立评审两项 P2 同步交接待办和状态。签发前还须完成归档构建第二角色失败、缓存复用、标签漂移及中断负控，核对每轮退出码和资源复扫结果，随实际 VER4 由 KUI-12 回填。
 共用夹具按类复核已提交的注入记录。KUI-01 的 pin_controls 预占、构建失败、记录与标签漂移等拒绝测试通过，探针按标签释放并复扫为空。KUI-16 的 DB16 网络、PG、初始化器创建结果丢失分别退出 47、47、1，三处 TERM 均为 130，启动失败为 1，七轮自有资源清零且哨兵不变，KUI-30、34 完成后按键释放，含卷复扫一致。KUI-18 和 KUI-20 各自的创建结果丢失、TERM、启动失败分别退出 1、130、1，容器及网络归零，卷清单与哨兵不变，两个标签已在 KUI-20 后释放并复扫为空。重新核对 R60 基线 `c554ad5f0580013973133568e9c1f1170f444a34` 和空 governance_commit，使用同一历史核验逻辑截至 KUI-36，33 笔实施与迁移及四笔配对修订均符合有序单父、签名头、末尾 DCO 和主题要求。已核对当前 Docker 守护进程与原专用记录一致，原 0700 目录函数与计划一致，buildx v0.37.2、Linux 引擎、候选脚本语法通过。
@@ -12855,9 +13769,9 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 
 > 全部提交 SHA、`PLAN_BASE`/`CARD_BASE`、预批注 `REVIEWED_PLAN_BLOB_SHA256`、`NORMATIVE_SLICE_SHA256`、仓外独立双审报告与 `approved-review-receipt.json`、`scripts/check-*.sh`、继承门（`CMD-01..03` / `CMD-05` / `ER-06`）、`KUI-12` 7 表面审核、`ci.yml`/`docker.yml` run ID 与 4 镜像双架构 digests 均直接写入本节；严禁在仓内新建外部证据文件或目录（`ER-11`）。
 > - `PLAN_BASE`：`c554ad5f0580013973133568e9c1f1170f444a34`。R60 原始签名链起点，续接见实施顺序。
-> - `REVIEWED_PLAN_BLOB_SHA256` / `MEGA2_REVIEWED_PLAN_BLOB_SHA256`：`b78b4e9dcf72407aee5f2b8022cf27895cc0d0f5d413b1dcf30ab640078eb5bb` / `8385fc0fd42c8e392e8cacc5283ff6020d4ec94a8be59c1b36a6942b4624cd53`（双 64-hex，预批注冻结双仓 `v0.65` 字节，由互异的 R65 `CLAUDE_REVIEW_REPORT` 与 `CODEX_REVIEW_REPORT` 在逐行与全文折叠后均精确唯一声明一次并经 `KUI-13` `VER3` 与 `../mega2` `KRD-17` 共同校验）。
-> - `NORMATIVE_SLICE_SHA256`：`6b9116f8e5849cebf2235194a639914e3ca15314b7305796898ca30aa8956cb3`（64-hex，六段单射标签化保护投影 `canonicalize_protected_plan` 摘要：带 `TEXT:`/`CHECKBOX:`/`LIFECYCLE:` 行标记与字节长度定界，锁定第 0 字节起到 `## 评审结论与修订记录`、`## 已决议设计决策..## 任务卡`、`## 测试矩阵..## 实施证据汇总`［含 `## 兼容与文档收口`］及 `## 非目标与延后项..## 完成判据` 逐字节不变；仅卡片区与 `## 完成判据..EOF` 非代码块内按 CommonMark `0..3` 空格规则放行 `[ ]`/`[x]`/`[X]` 复选框（`-` 后至少一个空白并以 `CHECKBOX:<len>:<prefix>\x00<suffix>` 长度定界），`## 兼容与文档收口` 锁定至 `KUI-13` 后于 `KUI-14` 绑定 `MEGAUI_VERIFIED_SHA` 勾选，卡片区另放行 8 组文档化合法状态对）。
-> - **证据列格式与双向交接约定（`U11-01`..`U17-01`/`U16-P2-1`..`N-7`/`X16-03`..`X18-04`）：** `### 任务卡推进与继承门证据表` 与其余三张子表经反引号隔离/HTML5 `--!?>`/`<!-->` / `<!--->` /表行 `<!--` 禁令 `strip_unfenced_html_comments` 后每行须首尾严格带 `|`；填入本表及七表面审计表时，`卡内 VER` 列（含前序 36 卡与 `KUI-14` 终态行）须采用封闭 `;` 分隔结构化格式 `PASS (exit=0): <结构化项; ...>`，`ER-05 Review` 列须采用 `PASS (P0=0, P1=0[, P2=<n>])[: <结构化项; ...>]`，`ER-06`（仅指定 16 项含 `KUI-27`/`33` 无文档卡放行 `N/A`；`KUI-14` 记 `终态 4 文件` 或 `PASS (exit=0): ...`）与 `C/D` 列须由 `check_er06_cd_cell` 通过（入口先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及先剥 `PASS (exit=0):`；仅 `KUI-14` 终态行第 7 列放行 `` `self`（按终止链例外记 `remote-pending`） ``）；`七表面兼容审计表` 须为精确 `PASS`/`兼容` + `PASS (exit=0): <结构化项; ...>` 且证据尾归一化去重，匹配锚定 `SURFACE_PILLARS["⑥"]` 与在 semver 掩码前先检原始 `.sql`/`migrations=` 赋值的完整 `0039..0044` 检查；`KUI-28 VER4` 提交后校验 34 笔线性有序签名链（含可选 `governance_commit`）并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`，`../mega2` `KRD-36` `VER2..5` 入口先判安全路径与拒符号链接/输入别名并吊销旧封签与历史阶段后再校 `KRD36_RUN_ID`，待全 57 笔（33 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58` + 24 产方 `KRD-19,25,27..30,32..36,43..48,50..54,59..60`）提交并唯一可见 `KRD-36` `locally-accepted` 后由 `VER6`（先核安路径吊销旧封签并校 `KRD36_RUN_ID`、`type+==` 判等）原子产出封签 `DEP_KRD_05_HANDOFF_FILE`，由 `### DEP-KUI-05 候选镜像交接记录` 及 `KUI-12`/`KUI-13`（Compose 后置提交须精确触及 3 份计划文档）共用 `load_and_verify_dep_krd_05_handoff` 与升级 `verify_mega2_producer_history`（禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据）全程验真。
+> - `REVIEWED_PLAN_BLOB_SHA256` / `MEGA2_REVIEWED_PLAN_BLOB_SHA256`：`3a1377a9e30a74d4fce2e41467e35fadfdee59dbc4f7959fb980cb7c9882209f` / `06782606311d58d85e4786c721ac791e9f5a667769dd5ccb0cf2d3e90e055741`（双 64-hex，预批注冻结双仓 `v0.73` 字节，由互异的 R73 `CLAUDE_REVIEW_REPORT` 与 `CODEX_REVIEW_REPORT` 在逐行与全文折叠后均精确唯一声明一次并经 `KUI-13` `VER3` 与 `../mega2` `KRD-17` 共同校验）。
+> - `NORMATIVE_SLICE_SHA256`：`bfa756bfec9118635dd3641e502820cca73fc11eee62a725faf023c761342071`（64-hex，六段单射标签化保护投影 `canonicalize_protected_plan` 摘要：带 `TEXT:`/`CHECKBOX:`/`LIFECYCLE:` 行标记与字节长度定界，锁定第 0 字节起到 `## 评审结论与修订记录`、`## 已决议设计决策..## 任务卡`、`## 测试矩阵..## 实施证据汇总`［含 `## 兼容与文档收口`］及 `## 非目标与延后项..## 完成判据` 逐字节不变；仅卡片区与 `## 完成判据..EOF` 非代码块内按 CommonMark `0..3` 空格规则放行 `[ ]`/`[x]`/`[X]` 复选框（`-` 后至少一个空白并以 `CHECKBOX:<len>:<prefix>\x00<suffix>` 长度定界），`## 兼容与文档收口` 锁定至 `KUI-13` 后于 `KUI-14` 绑定 `MEGAUI_VERIFIED_SHA` 勾选，卡片区另放行 8 组文档化合法状态对）。
+> - **证据列格式与双向交接约定（`U11-01`..`U17-01`/`U16-P2-1`..`N-7`/`X16-03`..`X18-04`）：** `### 任务卡推进与继承门证据表` 与其余三张子表经反引号隔离/HTML5 `--!?>`/`<!-->` / `<!--->` /表行 `<!--` 禁令 `strip_unfenced_html_comments` 后每行须首尾严格带 `|`；填入本表及七表面审计表时，`卡内 VER` 列（含前序 36 卡与 `KUI-14` 终态行）须采用封闭 `;` 分隔结构化格式 `PASS (exit=0): <结构化项; ...>`，`ER-05 Review` 列须采用 `PASS (P0=0, P1=0[, P2=<n>])[: <结构化项; ...>]`，`ER-06`（仅指定 16 项含 `KUI-27`/`33` 无文档卡放行 `N/A`；`KUI-14` 记 `终态 4 文件` 或 `PASS (exit=0): ...`）与 `C/D` 列须由 `check_er06_cd_cell` 通过（入口先 `NFKC`/全角斜杠归一化、阻全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及先剥 `PASS (exit=0):`；仅 `KUI-14` 终态行第 7 列放行 `` `self`（按终止链例外记 `remote-pending`） ``）；`七表面兼容审计表` 须为精确 `PASS`/`兼容` + `PASS (exit=0): <结构化项; ...>` 且证据尾归一化去重，匹配锚定 `SURFACE_PILLARS["⑥"]` 与在 semver 掩码前先检原始 `.sql`/`migrations=` 赋值的完整 `0039..0044` 检查；`KUI-28 VER4` 提交后校验 34 笔线性有序签名链（含可选 `governance_commit`）并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`，`../mega2` `KRD-36` `VER2..5` 入口先判安全路径与拒符号链接/输入别名并吊销旧封签与历史阶段后再校 `KRD36_RUN_ID`，待全 67 个成员（另有三笔治理提交，43 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58,61..70` + 24 产方 `KRD-19,25,27..30,32..36,43..48,50..54,59..60`）提交并唯一可见 `KRD-36` `locally-accepted` 后由 `VER6`（先核安路径吊销旧封签并校 `KRD36_RUN_ID`、`type+==` 判等）原子产出封签 `DEP_KRD_05_HANDOFF_FILE`，由 `### DEP-KUI-05 候选镜像交接记录` 及 `KUI-12`/`KUI-13`（Compose 后置提交须精确触及 3 份计划文档）共用 `load_and_verify_dep_krd_05_handoff` 与升级 `verify_mega2_producer_history`（禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据）全程验真。
 
 ### 任务卡推进与继承门证据表
 
@@ -12896,7 +13810,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-17` | `in-progress` / `locally-accepted` | `1da3dc8493cd478e3de48d312556dbec7fcc4260` | PASS (exit=0): tests 6/6; tests 10/10; tests 7/7; tests 27/27; tests 27/27; tests 31/31; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 247/247 | PASS (P0=0, P1=0, P2=1): sha256:026dadca3ef858faa9f0983a03d98c6367aa71fd3269e9b9ada91f5d67c57f83 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-35` | `in-progress` / `locally-accepted` | `82a230783d308fbaaf7537f3a271929bfca6d40a` | PASS (exit=0): tests 51/51; tests 32/32; tests 8/8; tests 38/38; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:d87c88d12f204e25f2c1e2e8803e63d7982051e2457b9f8932a4e8119ffb3796 | PASS (exit=0): docs/configuration.md; docs/plan/plan-long.md | 继承 `../mega2` `KRD-17` |
 | `KUI-36` | `in-progress` / `locally-accepted` | `99c8581ffd802667e404fbc9d08ec653492b12af` | PASS (exit=0): tests 55/55; tests 41/41; tests 1/1; tests 2/2; tests 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=3): sha256:40a5268716353d6a69c597e91fcef25366486d0c186a92166921a76b60ce32e9 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-28` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 3/3; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=2): sha256:6b27f435b725a51bdf876bf8f8a7b4f6b2071b5edfc75621ff83248a351094fe | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
+| `KUI-28` | `in-progress` / `locally-accepted` | `00834e5a0e6563f31f64247cbf12d400f7b4f482` | PASS (exit=0): checks 3/3; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=2): sha256:6b27f435b725a51bdf876bf8f8a7b4f6b2071b5edfc75621ff83248a351094fe | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
+| `KUI-38` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-13` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
 | `KUI-14` | `pending` / `空` | 待定 | 待执行 | 待定 | 终态 4 文件 | `self`（按终止链例外记 `remote-pending`） |
@@ -12937,7 +13852,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 
 Result 只允许 `PASS` 或 `FAIL`。`FAIL` 必须列出 P0/P1 条目并在下一轮复审关闭；P2 可由具名责任人书面接受，但不改变本轮 `FAIL` 记录（`ER-05`）。
 
-活动轮强类型行格式（固定 6 列，无额外自由文本；`P2` 计数取该评审报告 L1+L2 之和，为 0 写 `P2=0`，非零写 `P2=<n> (accepted by <owner>)`，动词限 `accepted`/`closed`/`fixed` 且 `<owner>` 限 `[A-Za-z0-9_.-]+`）：Round 为 `R65（Claude Code）` 或 `R65（Codex）`，Scope 为 `frozen v0.65 (mega2 + megaui + 5 ledgers)`，Result 为 `PASS`，P0/P1 为 `P0=0, P1=0`，P2 处置按前述格式，Evidence 为 `mega2_sha=<64-hex>; megaui_sha=<64-hex>; report_sha=<64-hex>`。
+活动轮强类型行格式（固定 6 列，无额外自由文本；`P2` 计数取该评审报告 L1+L2 之和，为 0 写 `P2=0`，非零写 `P2=<n> (accepted by <owner>)`，动词限 `accepted`/`closed`/`fixed` 且 `<owner>` 限 `[A-Za-z0-9_.-]+`）：Round 为 `R73（Claude Code）` 或 `R73（Codex）`，Scope 为 `frozen v0.73 (mega2 + megaui + 5 ledgers)`，Result 为 `PASS`，P0/P1 为 `P0=0, P1=0`，P2 处置按前述格式，Evidence 为 `mega2_sha=<64-hex>; megaui_sha=<64-hex>; report_sha=<64-hex>`。
 
 | Round | Scope | Result | P0/P1 | P2 处置 | Evidence |
 |---|---|---|---|---|---|
@@ -13068,8 +13983,24 @@ Result 只允许 `PASS` 或 `FAIL`。`FAIL` 必须列出 P0/P1 条目并在下�
 | R64（Codex） | frozen v0.64 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=3 (accepted by Codex) | mega2_sha=0c4db7ccf2d2080207f577df7737e942b7e9a6b685165ef55439300ccb16c9aa; megaui_sha=73e079723377043a3a669dba1658cd4041600cf3e91e809104f7d5d9258983c5; report_sha=8a23af75e0a44c3382e7b041278317edb5fb1a2324d0ece7eb8e3ecc51519d4f |
 | R65（Claude Code） | frozen v0.65 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=5 (accepted by Codex) | mega2_sha=8385fc0fd42c8e392e8cacc5283ff6020d4ec94a8be59c1b36a6942b4624cd53; megaui_sha=b78b4e9dcf72407aee5f2b8022cf27895cc0d0f5d413b1dcf30ab640078eb5bb; report_sha=5785a68f3b49b63f6f31014dbdd29c65182ee7cbc90ee98df38ed7ce7f3b11f9 |
 | R65（Codex） | frozen v0.65 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=3 (accepted by Codex) | mega2_sha=8385fc0fd42c8e392e8cacc5283ff6020d4ec94a8be59c1b36a6942b4624cd53; megaui_sha=b78b4e9dcf72407aee5f2b8022cf27895cc0d0f5d413b1dcf30ab640078eb5bb; report_sha=abacf43fb50b601238fcfd3d13207d8edd98971d54cc2b084d606fdeca32f8c3 |
+| R66（Claude Code） | frozen v0.66 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=2 | P2=6 | mega2_sha=710cbb2547b1fd3b92dab6353a193d57f208b25f51e453f89c65b1bbcab22fbd; megaui_sha=781dc8e3288aa0b25e24a69b5d943f21f4b9dde6b955f02f9f42dca3c9764b55; report_sha=d76d4348c82d0b3ae704a4937095c8c0261c05df4918d3af314ae83a6ef08a03 |
+| R66（Codex） | frozen v0.66 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=3 | P2=3 | mega2_sha=710cbb2547b1fd3b92dab6353a193d57f208b25f51e453f89c65b1bbcab22fbd; megaui_sha=781dc8e3288aa0b25e24a69b5d943f21f4b9dde6b955f02f9f42dca3c9764b55; report_sha=228f33bd3f412e469932c6d372dc8d3ac15e41fcb8d6b61c281a4cdd1e9d3e8c |
+| R67（Claude Code） | frozen v0.67 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=5 | mega2_sha=2b1d0af5ac92348b214237efcde608d30eed7af2d745bf6e2825afb143560a5d; megaui_sha=b243ce3a7ae1772447848c84a9a22167e4b85d8f8b0a5dd4a3ddcebd5c60f379; report_sha=9cbe73c18808ce502f9360e931fb578cce30727327347d448f8c664f24c47b92 |
+| R67（Codex） | frozen v0.67 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=4 | P2=5 | mega2_sha=2b1d0af5ac92348b214237efcde608d30eed7af2d745bf6e2825afb143560a5d; megaui_sha=b243ce3a7ae1772447848c84a9a22167e4b85d8f8b0a5dd4a3ddcebd5c60f379; report_sha=77dc35086783be7a214ccc3ff667366363500cec474ea1f67ac053c95b7dffad |
+| R68（Claude Code） | frozen v0.68 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=1 | P2=6 | mega2_sha=e54736e13217d0ebfcfb46773bdfc67e56f2fde682f5287aeca72e4376ae8a50; megaui_sha=f4a318628254fc4912ef6821ea247f4678eb881522ec006680f0b874c99bcde2; report_sha=e479d73d905669d797f1001cf69d4a39de9c7f03781f3274ab07d9bffc454fca |
+| R68（Codex） | frozen v0.68 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=6 | P2=5 | mega2_sha=e54736e13217d0ebfcfb46773bdfc67e56f2fde682f5287aeca72e4376ae8a50; megaui_sha=f4a318628254fc4912ef6821ea247f4678eb881522ec006680f0b874c99bcde2; report_sha=1350ef1ad71e2891bdcdae658183bb29df2d658290a91a5dcb98267b5453c218 |
+| R69（Claude Code） | frozen v0.69 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=3 | P2=7 | mega2_sha=c36e9f51e95e911002560ee44f84d516d995b7f69442e80f11eec437288ce3a8; megaui_sha=e106a013a94d980580da642b14901433856332f94920a1ebccb25ceda811bbfe; report_sha=369bc1c06864ff3505d6558dc436ae25cfa66bcd406c8fd9c61dd46b43ecb600 |
+| R69（Codex） | frozen v0.69 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=8 | P2=4 | mega2_sha=c36e9f51e95e911002560ee44f84d516d995b7f69442e80f11eec437288ce3a8; megaui_sha=e106a013a94d980580da642b14901433856332f94920a1ebccb25ceda811bbfe; report_sha=1c54fb86880d97373d84d062f347059e80a5e49b5beb9644b6092eb21730d2f6 |
+| R70（Claude Code） | frozen v0.70 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=1 | P2=7 | mega2_sha=c8eb051afebf859980414bc008b2de431a07b801d93892d7f146b67887896300; megaui_sha=32ef3c4ba6b125e5c53ba5f1bee5385efd91c12e5e86b848d13f50579f628749; report_sha=3832310a3a624626df9e64e1f85db0b39a52d3512570c0069397563adf640509 |
+| R70（Codex） | frozen v0.70 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=5 | P2=8 | mega2_sha=c8eb051afebf859980414bc008b2de431a07b801d93892d7f146b67887896300; megaui_sha=32ef3c4ba6b125e5c53ba5f1bee5385efd91c12e5e86b848d13f50579f628749; report_sha=3f74f1cc630b608f07755b8bf4de39ea87234a4e8aa8078a67996244c4831522 |
+| R71（Claude Code） | frozen v0.71 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=2 | P2=4 | mega2_sha=143870d17e9956d2f4150cb12a9e347a59fa547a02fc13e02039ad2db79b27f5; megaui_sha=fb628f36fbb23ad2dcffbc70b8299f7277b38007da9b0e6d3d1af28ee0db8cd6; report_sha=b6fea2b850ab4a0266d87168bf6eb5f7428d7c5432b0196dd6d6eff19819fda3 |
+| R71（Codex） | frozen v0.71 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=2 | P2=4 | mega2_sha=143870d17e9956d2f4150cb12a9e347a59fa547a02fc13e02039ad2db79b27f5; megaui_sha=fb628f36fbb23ad2dcffbc70b8299f7277b38007da9b0e6d3d1af28ee0db8cd6; report_sha=06ab1d869f1447be6d6fc7f70b533551b2d98399ca548b2d74af1c547cd39701 |
+| R72（Claude Code） | frozen v0.72 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=1 | P2=10 | mega2_sha=331d803e4b542e845df428931fbfeab00241bf03558160f8ac63a4bfe2cb595c; megaui_sha=cd73fba6d5a10d7924078ffd00d5fd93cf361263d525a24ad4c1bef9ca987290; report_sha=b323292c8a2aa9ae065614bb53712edb7783a3b86b438abd516f654c4ead6b7b |
+| R72（Codex） | frozen v0.72 (mega2 + megaui + 5 ledgers) | FAIL | P0=0, P1=1 | P2=7 | mega2_sha=331d803e4b542e845df428931fbfeab00241bf03558160f8ac63a4bfe2cb595c; megaui_sha=cd73fba6d5a10d7924078ffd00d5fd93cf361263d525a24ad4c1bef9ca987290; report_sha=5a3b8cdfefe80de24dae9a0fd32969e5072afc245c746cb3b7a31e8b13251ec0 |
+| R73（Claude Code） | frozen v0.73 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=6 (accepted by Codex) | mega2_sha=06782606311d58d85e4786c721ac791e9f5a667769dd5ccb0cf2d3e90e055741; megaui_sha=3a1377a9e30a74d4fce2e41467e35fadfdee59dbc4f7959fb980cb7c9882209f; report_sha=7396200c87aaee95bc0aea3f5e82cc81e390a1522075ec5f328346d7752cde66 |
+| R73（Codex） | frozen v0.73 (mega2 + megaui + 5 ledgers) | PASS | P0=0, P1=0 | P2=5 (accepted by Codex) | mega2_sha=06782606311d58d85e4786c721ac791e9f5a667769dd5ccb0cf2d3e90e055741; megaui_sha=3a1377a9e30a74d4fce2e41467e35fadfdee59dbc4f7959fb980cb7c9882209f; report_sha=2c0ec0ee6b9efd582ae15e7802e45662606dc088c800e6a98d68d325a7d9c766 |
 
-v0.7 修订记录于 `2026-12-12 19:18:41 UTC`，v0.8 修订记录于 `2026-12-12 20:35:22 UTC`，v0.9 修订记录于 `2026-12-12 21:44:14 UTC`，v0.10 修订记录于 `2026-12-12 22:24:00 UTC`，v0.11 修订记录于 `2026-12-12 23:13:26 UTC`，v0.12 修订记录于 `2026-12-12 23:45:07 UTC`，v0.13 修订记录于 `2026-12-13 01:02:11 UTC`，v0.14 修订记录于 `2026-12-13 02:23:56 UTC`，v0.15 修订记录于 `2026-12-13 03:28:35 UTC`，v0.16 修订记录于 `2026-12-13 04:56:17 UTC`，v0.17 修订记录于 `2026-12-13 07:04:01 UTC`，v0.18 修订记录于 `2026-12-13 09:23:53 UTC`，v0.19 修订记录于 `2026-12-13 12:59:32 UTC`，v0.20 修订记录于 `2026-12-13 16:19:03 UTC`，v0.21 修订记录于 `2026-12-13 18:47:15 UTC`。各轮修订时间见前文，v0.34 于 `2026-12-15 14:42:17 UTC` 校正基线，v0.35 于 `2026-12-15 14:59:28 UTC` 修订，v0.36 于 `2026-12-15 15:17:17 UTC` 修订，v0.37 于 `2026-12-15 15:33:41 UTC` 修订，v0.38 于 `2026-12-15 15:56:30 UTC` 修订，v0.39 于 `2026-12-15 16:22:07 UTC` 修订，v0.40 于 `2026-12-15 16:42:03 UTC` 修订，v0.41 于 `2026-12-15 17:01:41 UTC` 修订，v0.42 于 `2026-12-15 17:19:42 UTC` 修订，v0.43 于 `2026-12-15 17:40:25 UTC` 修订，v0.44 于 `2026-12-15 18:00:03 UTC` 修订，v0.45 于 `2026-12-15 18:30:40 UTC` 修订，v0.46 于 `2026-12-15 18:53:00 UTC` 修订，v0.47 于 `2026-12-15 19:08:42 UTC` 修订，v0.48 于 `2026-12-15 19:29:11 UTC` 修订，v0.49 于 `2026-12-15 19:47:59 UTC` 修订，v0.50 于 `2026-12-15 22:36:02 UTC` 修订，v0.51 于 `2026-12-15 22:54:31 UTC` 修订，v0.52 于 `2026-12-15 23:09:36 UTC` 修订，v0.53 于 `2026-12-15 23:22:47 UTC` 修订，v0.54 于 `2026-12-15 23:36:00 UTC` 修订，v0.55 于 `2026-12-15 23:44:13 UTC` 修订，v0.56 于 `2026-12-15 23:56:33 UTC` 修订。v0.57 于 `2026-12-16 14:53:18 UTC` 修订，v0.58 于 `2026-12-16 15:07:34 UTC` 修订。R58 于 `2026-12-16 15:19:21 UTC` 登记独立双审。v0.59 于 `2026-12-16 15:55:45 UTC` 修订。R59 于 `2026-12-16 16:05:44 UTC` 登记独立双审。v0.60 于 `2026-12-16 19:19:23 UTC` 修订。R60 于 `2026-12-16 19:29:22 UTC` 登记独立双审。v0.61 于 `2026-12-17 04:06:50 UTC` 修订。R61 未通过。v0.62 于 `2026-12-17 04:21:27 UTC` 修订。R62 未通过。v0.63 于 `2026-12-17 04:33:47 UTC` 修订。R63 于 `2026-12-17 04:42:36 UTC` 登记独立双审。v0.64 于 `2026-12-17 11:04:18 UTC` 修订。R64 于 `2026-12-17 11:15:02 UTC` 登记双审通过，未签名落地。v0.65 于 `2026-12-17 11:15:02 UTC` 修订。R65 于 `2026-12-17 11:28:06 UTC` 登记独立双审。
+v0.7 修订记录于 `2026-12-12 19:18:41 UTC`，v0.8 修订记录于 `2026-12-12 20:35:22 UTC`，v0.9 修订记录于 `2026-12-12 21:44:14 UTC`，v0.10 修订记录于 `2026-12-12 22:24:00 UTC`，v0.11 修订记录于 `2026-12-12 23:13:26 UTC`，v0.12 修订记录于 `2026-12-12 23:45:07 UTC`，v0.13 修订记录于 `2026-12-13 01:02:11 UTC`，v0.14 修订记录于 `2026-12-13 02:23:56 UTC`，v0.15 修订记录于 `2026-12-13 03:28:35 UTC`，v0.16 修订记录于 `2026-12-13 04:56:17 UTC`，v0.17 修订记录于 `2026-12-13 07:04:01 UTC`，v0.18 修订记录于 `2026-12-13 09:23:53 UTC`，v0.19 修订记录于 `2026-12-13 12:59:32 UTC`，v0.20 修订记录于 `2026-12-13 16:19:03 UTC`，v0.21 修订记录于 `2026-12-13 18:47:15 UTC`。各轮修订时间见前文，v0.34 于 `2026-12-15 14:42:17 UTC` 校正基线，v0.35 于 `2026-12-15 14:59:28 UTC` 修订，v0.36 于 `2026-12-15 15:17:17 UTC` 修订，v0.37 于 `2026-12-15 15:33:41 UTC` 修订，v0.38 于 `2026-12-15 15:56:30 UTC` 修订，v0.39 于 `2026-12-15 16:22:07 UTC` 修订，v0.40 于 `2026-12-15 16:42:03 UTC` 修订，v0.41 于 `2026-12-15 17:01:41 UTC` 修订，v0.42 于 `2026-12-15 17:19:42 UTC` 修订，v0.43 于 `2026-12-15 17:40:25 UTC` 修订，v0.44 于 `2026-12-15 18:00:03 UTC` 修订，v0.45 于 `2026-12-15 18:30:40 UTC` 修订，v0.46 于 `2026-12-15 18:53:00 UTC` 修订，v0.47 于 `2026-12-15 19:08:42 UTC` 修订，v0.48 于 `2026-12-15 19:29:11 UTC` 修订，v0.49 于 `2026-12-15 19:47:59 UTC` 修订，v0.50 于 `2026-12-15 22:36:02 UTC` 修订，v0.51 于 `2026-12-15 22:54:31 UTC` 修订，v0.52 于 `2026-12-15 23:09:36 UTC` 修订，v0.53 于 `2026-12-15 23:22:47 UTC` 修订，v0.54 于 `2026-12-15 23:36:00 UTC` 修订，v0.55 于 `2026-12-15 23:44:13 UTC` 修订，v0.56 于 `2026-12-15 23:56:33 UTC` 修订。v0.57 于 `2026-12-16 14:53:18 UTC` 修订，v0.58 于 `2026-12-16 15:07:34 UTC` 修订。R58 于 `2026-12-16 15:19:21 UTC` 登记独立双审。v0.59 于 `2026-12-16 15:55:45 UTC` 修订。R59 于 `2026-12-16 16:05:44 UTC` 登记独立双审。v0.60 于 `2026-12-16 19:19:23 UTC` 修订。R60 于 `2026-12-16 19:29:22 UTC` 登记独立双审。v0.61 于 `2026-12-17 04:06:50 UTC` 修订。R61 未通过。v0.62 于 `2026-12-17 04:21:27 UTC` 修订。R62 未通过。v0.63 于 `2026-12-17 04:33:47 UTC` 修订。R63 于 `2026-12-17 04:42:36 UTC` 登记独立双审。v0.64 于 `2026-12-17 11:04:18 UTC` 修订。R64 于 `2026-12-17 11:15:02 UTC` 登记双审通过，未签名落地。v0.65 于 `2026-12-17 11:15:02 UTC` 修订。R65 于 `2026-12-17 11:28:06 UTC` 登记独立双审。v0.66 于 `2026-12-17 22:16:38 UTC` 修订，R66 未通过。v0.67 于 `2026-12-17 22:36:15 UTC` 修订。R67 联合未通过。v0.68 于 `2026-12-17 22:56:59 UTC` 修订。R68 联合未通过。v0.69 于 `2026-12-17 23:24:41 UTC` 修订。R69 未放行。v0.70 于 `2026-12-17 23:50:46 UTC` 修订。R70 未放行。v0.71 于 `2026-12-18 00:11:39 UTC` 修订。R71 未放行。v0.72 于 `2026-12-18 00:31:38 UTC` 修订。R72 未放行。v0.73 于 `2026-12-18 00:56:56 UTC` 修订。R73 于 `2026-12-18 01:18:20 UTC` 登记独立双审。
 
 ---
 
@@ -13085,11 +14016,11 @@ v0.7 修订记录于 `2026-12-12 19:18:41 UTC`，v0.8 修订记录于 `2026-12-1
 
 ## 完成判据
 
-- [ ] 全部 37 张任务卡满足 `G-*`，15 列审计表与各卡 `Granularity`、勾选框严格一致（零 Python `assert`，零复合 AC 超限）。
-- [ ] `DEP-KUI-01` 的 R65 双审（按 `## Review log` 引言单行模板记录 `frozen v0.65 (mega2 + megaui + 5 ledgers)`、合计 `P2` 与 `<owner>` ASCII 约束并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、CommonMark `0..3` 空格动态围栏+长度定界六段单射 `canonicalize_protected_plan`、Setext+HTML T1–T6+GFM `_gfm_split_cells` `_iter_block_lines`+容器感知 `collect_ref_defs`+块 `--!?>`/行内 `-->`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 无值唯一声明/表行 `<!--` 禁令 `:?-+:?` `Review log` 唯一非围栏 6 列表活动轮锁定 `Scope`/`P2`/raw `_`→空格双检/扩 `REV_CONFLICT_RE`/全容器 HTML 禁令强类型文法及仓外完整双仓嵌套收据/互异双报告）、Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均完成，两棵独立树链接检查全绿。
+- [ ] 全部 38 张任务卡满足 `G-*`，15 列审计表与各卡 `Granularity`、勾选框严格一致（零 Python `assert`，零复合 AC 超限）。
+- [ ] `DEP-KUI-01` 的 R73 双审（按 `## Review log` 引言单行模板记录 `frozen v0.73 (mega2 + megaui + 5 ledgers)`、合计 `P2` 与 `<owner>` ASCII 约束并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、CommonMark `0..3` 空格动态围栏+长度定界六段单射 `canonicalize_protected_plan`、Setext+HTML T1–T6+GFM `_gfm_split_cells` `_iter_block_lines`+容器感知 `collect_ref_defs`+块 `--!?>`/行内 `-->`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 无值唯一声明/表行 `<!--` 禁令 `:?-+:?` `Review log` 唯一非围栏 6 列表活动轮锁定 `Scope`/`P2`/raw `_`→空格双检/扩 `REV_CONFLICT_RE`/全容器 HTML 禁令强类型文法及仓外完整双仓嵌套收据/互异双报告）、Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均完成，两棵独立树链接检查全绿。
 - [ ] 隔离 Docker context 不触碰 checkout，`KUI-03` 双进程（含参数化与 `escapeIdentifier` 引号夹具）与 `KUI-30`/`KUI-34` 双并发冷库实测（单条 `AS MATERIALIZED` PG 快照 `distinct_wait_pids >= 2`、退出码/OOM/迁移计数/互异容器/时间重叠 + 互异 `application_name` 与 `pg_blocking_pids` 双初始化器同时阻塞归属、PG17 tmpfs 零卷、直驱 `VER1` 的入口预删 `VER8` 负控与清理后原子发布）全部通过。
 - [ ] 严格 HTTP 探针（含 `test "$CODE" = "200"`、先完整捕获 `$LOGS`）与同步 listener/302 负控制均在预算内完成；`KUI-20` 的 `SIGTERM` 状态、退出码、OOM、耗时独立通过，`SIGKILL` 负控制失败；`KUI-06`/`32` 验证无库 `/api/livez`、`instrumentation.ts` 零变动与 clean standalone 停机。
 - [ ] `0039..0044`、角色授权、`user.id` FK PG presence（含双 provider 共享/单解绑保留/删用户级联、批量 `SELECT` 与 `KUI-33` `handlePresencePost` `await upsertUserPresence`/`deleteUserPresence` 延迟/拒绝单测并清除旧同步导出）及邮件策略通过适用测试；无效 header 返回 `400`，超龄 header 返回 `422`，pre-dispatch `failed` 有非 NULL expiry 并被清理，blocked 行在 TTL 后仍零 provider 调用。
-- [ ] `KUI-28 VER4` 与 `DEP-KUI-05` 线性有序核验 34 笔签名提交链（含可选 `governance_commit`）及三镜像 OCI role/revision 并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`（`DEP_KUI_05_BUNDLE_SHA256`），经 `DEP-KUI-04`（`../mega2` `KRD-36` 全 57 笔提交［33 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58` + 24 产方］与 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后由 `KUI-12`（直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 与首尾 `|` 唯一四子表、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`［入口先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与 16 项无文档 `N/A`］、证据尾去重与锚定 `SURFACE_PILLARS["⑥"]`、semver 掩码前先检原始 `.sql`/`migrations=`、精确 3 文件后置提交 `set(ptouched)==docs_set` 及统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`［禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据］）完成 `patch` 审计，`RELEASE_INCREMENT = patch`。
-- [ ] `KUI-13` 复核 `DEP_KUI_05`/`DEP_KRD_05` 全字段连续性（`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`+统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`）与 `R65`（Setext+HTML T1–T7+GFM `_gfm_split_cells` `_iter_block_lines`+独立 `render_html_visible` 态+行内首 `--!?>`/PI 首 `>`+容器感知 `collect_ref_defs`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 唯一全归一化声明/全计划非围栏 HTML 标签禁令 `:?-+:?` `verify_review_log` 锁定 `Scope == frozen v0.65`、合计 `P2`、`<owner>` ASCII、raw `_`→空格双检、全容器 HTML 禁令与扩 `REV_CONFLICT_RE` 强类型表格）后开启协调发布绿灯，`KRD-17` 完成发布，`KUI-14` 以每仓单 `runs` 查询核验 8/4 jobs（3x2 矩阵）、attempt/metadata-bound artifacts、`--!?>`/表行 `<!--` 禁令去注释与首尾 `|` 表与暂存 37 卡头一致 + 36 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外）+ `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链非零互异签名与末尾 `Signed-off-by` 提交 SHA（零 `assert`）及绑定 `MEGAUI_VERIFIED_SHA` 原文顺序勾选 `## 兼容与文档收口` 前 3 项。
-- [ ] 36 个前序卡已 `done / complete`，第 37 张卡 `KUI-14` 保持 `in-progress / remote-pending`；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后将第 37 张卡改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与本完成门。
+- [ ] `KUI-28 VER4` 与 `DEP-KUI-05` 线性有序核验 34 笔签名提交链（含可选 `governance_commit`）及三镜像 OCI role/revision 并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`（`DEP_KUI_05_BUNDLE_SHA256`），经 `DEP-KUI-04`（`../mega2` `KRD-36` 全 67 个成员［另有三笔治理提交，43 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58,61..70` + 24 产方］与 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后由 `KUI-12`（直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 与首尾 `|` 唯一四子表、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`［入口先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与 16 项无文档 `N/A`］、证据尾去重与锚定 `SURFACE_PILLARS["⑥"]`、semver 掩码前先检原始 `.sql`/`migrations=`、精确 3 文件后置提交 `set(ptouched)==docs_set` 及统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`［禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据］）完成 `patch` 审计，`RELEASE_INCREMENT = patch`。
+- [ ] `KUI-13` 复核 `DEP_KUI_05`/`DEP_KRD_05` 全字段连续性（`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`+统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`）与 `R73`（Setext+HTML T1–T7+GFM `_gfm_split_cells` `_iter_block_lines`+独立 `render_html_visible` 态+行内首 `--!?>`/PI 首 `>`+容器感知 `collect_ref_defs`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 唯一全归一化声明/全计划非围栏 HTML 标签禁令 `:?-+:?` `verify_review_log` 锁定 `Scope == frozen v0.73`、合计 `P2`、`<owner>` ASCII、raw `_`→空格双检、全容器 HTML 禁令与扩 `REV_CONFLICT_RE` 强类型表格）后开启协调发布绿灯，`KRD-17` 完成发布，`KUI-14` 以每仓单 `runs` 查询核验 8/4 jobs（3x2 矩阵）、attempt/metadata-bound artifacts、`--!?>`/表行 `<!--` 禁令去注释与首尾 `|` 表与暂存 38 卡头一致 + 37 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外）+ `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链非零互异签名与末尾 `Signed-off-by` 提交 SHA（零 `assert`）及绑定 `MEGAUI_VERIFIED_SHA` 原文顺序勾选 `## 兼容与文档收口` 前 3 项。
+- [ ] 37 个前序卡已 `done / complete`，第 38 张卡 `KUI-14` 保持 `in-progress / remote-pending`；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后将第 38 张卡改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与本完成门。
