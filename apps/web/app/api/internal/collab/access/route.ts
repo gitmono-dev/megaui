@@ -1,4 +1,4 @@
-import { verifyInternalBridgeToken } from "@megaui/engine";
+import { type CollabDocAccessResult, MegaNotFoundError, verifyInternalBridgeToken } from "@megaui/engine";
 import { z } from "zod";
 
 import { getCollabDomain } from "@/lib/engine";
@@ -14,6 +14,13 @@ export async function POST(request: Request) {
   }
   const body = requestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return new Response(null, { status: 400 });
-  const access = await getCollabDomain().authz.resolveDocAccess(body.data.docId, body.data.userId);
+  const { authz } = getCollabDomain();
+  let access: CollabDocAccessResult;
+  try {
+    access = await authz.resolveDocAccess(body.data.docId, body.data.userId);
+  } catch (error) {
+    if (!(error instanceof MegaNotFoundError)) throw error;
+    access = { allow: false, readOnly: true, role: "none", reason: "no_access" };
+  }
   return Response.json(access);
 }

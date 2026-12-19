@@ -264,6 +264,8 @@ CI=true pnpm vitest run apps/web/tests/contract/feishu-login-shutdown.spec.ts --
 
 ## 协作服务启动与停机
 
+协作服务调用 `POST /api/internal/collab/access` 时，内部凭据无效返回 401，请求体无效返回 400。通过认证和请求校验后，文档不存在时返回 HTTP 200 和 `{"allow":false,"readOnly":true,"role":"none","reason":"no_access"}`。调用方应根据 `allow` 判断是否允许访问。数据库故障仍按服务错误处理。
+
 `NODE_ENV=production` 与 `MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED=1` 同时设置时，协作服务以 `COLLAB_DEV_AUTH_FORBIDDEN_IN_PRODUCTION` 拒绝启动。生产环境请移除开发开关，使用 `MEGA_COLLAB_AUTHZ_URL` 和配对的内部令牌接入 Web 文档授权。旧版 Compose 须先完成 mega2 的 KRD-19、KRD-30 调整和 KRD-36 联调，再执行 KUI-13。
 
 协作服务镜像以 UID/GID `1001:1001` 在 `/app/apps/collab-server` 运行。默认命令 `node --import tsx src/index.ts` 让 Node 作为 PID 1 直接接收终止信号。保留镜像的工作目录与 `TSX_TSCONFIG_PATH`。存活探针请求 `/health`，就绪探针请求 `/readyz`，两者都应设置请求超时并检查 HTTP 200。停止容器时先发送 SIGTERM，等待清理完成。SIGKILL 会中断清理，非零退出应按异常处理。

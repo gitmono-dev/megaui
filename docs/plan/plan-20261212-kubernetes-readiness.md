@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**R75 修复窗口双审通过，待签名，KRD-36 阻塞**。仅在同稿双审、签名与既有成员复核后执行 KUI-39 和 KUI-40。
+- **当前阶段**：**R75 已验签，KUI-39 本地验收通过，KRD-36 待新候选**。五卡新候选重放前不放行 KRD-36。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-19 16:52:58 UTC` | KUI-39 本地验收 | 验证文档缺失拒绝响应与异常边界，复核 R75 三笔签名。 | KUI-39 | 实施证据与状态索引 |
 | `2026-12-19 16:04:51 UTC` | R75 独立双审（`v0.75`） | 修复窗口双审均通过，已复核原 100 个成员与 9 笔治理提交。 | 78 + 40 卡 | 配对计划及五账本 |
 | `2026-12-19 15:50:23 UTC` | R75 修复窗口（`v0.75`） | 记录缺失文档 500 的阻塞、修复和新候选约束 | KRD-36、KUI-39、KUI-40 | 78 + 40 卡与五账本 |
 | `2026-12-18 01:18:20 UTC` | R73 独立双审（`v0.73`） | 两份报告均通过，绑定双仓冻结字节、报告摘要与处置记录，准备签名落地。 | 78 + 38 卡不变 | 双仓 M0 和五份账本 |
@@ -5118,7 +5119,7 @@ PY
 
 **Task type:** `implementation`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** `FIX-KUI-01`（ER-10 的唯一任务 ID 为 `KUI-39`）。仅在内部协作权限路由把查找不到所请求文档的类型化异常映射为现有的拒绝响应。使用引擎公开错误类型与协作结果契约。沿用请求鉴权和校验顺序，保持已存在文档的权限结果与其余失败语义。
 
@@ -5132,24 +5133,24 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] AC1 未认证请求返回 401。
-- [ ] AC2 未认证请求不调用 ACL。
-- [ ] AC3 已认证但结构无效的请求返回 400。
-- [ ] AC4 无效请求不调用 ACL。
-- [ ] AC5 已知文档的有效请求返回 200。
-- [ ] AC6 已知文档的权限响应体保持原值。
-- [ ] AC7 缺失文档 A 返回 200。
-- [ ] AC8 缺失文档 A 的响应体精确等于 `{allow:false, readOnly:true, role:"none", reason:"no_access"}`。
-- [ ] AC9 缺失文档 B 返回 200。
-- [ ] AC10 缺失文档 B 的响应体精确等于 `{allow:false, readOnly:true, role:"none", reason:"no_access"}`。
-- [ ] AC11 仅带相同错误码的非实例异常原样抛出。
-- [ ] AC12 数据库故障原样抛出。
+- [x] AC1 未认证请求返回 401。
+- [x] AC2 未认证请求不调用 ACL。
+- [x] AC3 已认证但结构无效的请求返回 400。
+- [x] AC4 无效请求不调用 ACL。
+- [x] AC5 已知文档的有效请求返回 200。
+- [x] AC6 已知文档的权限响应体保持原值。
+- [x] AC7 缺失文档 A 返回 200。
+- [x] AC8 缺失文档 A 的响应体精确等于 `{allow:false, readOnly:true, role:"none", reason:"no_access"}`。
+- [x] AC9 缺失文档 B 返回 200。
+- [x] AC10 缺失文档 B 的响应体精确等于 `{allow:false, readOnly:true, role:"none", reason:"no_access"}`。
+- [x] AC11 仅带相同错误码的非实例异常原样抛出。
+- [x] AC12 数据库故障原样抛出。
 
 **Verification:**
 
-- [ ] VER1 仅添加回归测试后执行 `CI=true pnpm vitest run apps/web/tests/unit/collab-internal-access.test.ts --reporter=verbose`，确认因缺失文档的类型化异常而失败。
-- [ ] VER2 路由修复后再执行 `CI=true pnpm vitest run apps/web/tests/unit/collab-internal-access.test.ts --reporter=verbose`，覆盖 AC1..12，A、B 为两个不同文档 ID。
-- [ ] VER3 `CI=true pnpm vitest run packages/engine/src/services/collab/authz.test.ts --reporter=verbose` 验证授权服务契约。
+- [x] VER1 仅添加回归测试后执行 `CI=true pnpm vitest run apps/web/tests/unit/collab-internal-access.test.ts --reporter=verbose`，确认因缺失文档的类型化异常而失败。
+- [x] VER2 路由修复后再执行 `CI=true pnpm vitest run apps/web/tests/unit/collab-internal-access.test.ts --reporter=verbose`，覆盖 AC1..12，A、B 为两个不同文档 ID。
+- [x] VER3 `CI=true pnpm vitest run packages/engine/src/services/collab/authz.test.ts --reporter=verbose` 验证授权服务契约。
 
 另执行继承的 CMD-01、CMD-02、CMD-03、CMD-05 和 `bash scripts/check-docs-links.sh`，逐门记录，不计入本卡 VER 数。以上命令失败即整卡不通过。拒绝体不携带输入或错误详情。
 
@@ -14248,6 +14249,12 @@ KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留�
 
 ## 实施证据汇总
 
+KUI-39（2026-12-19 16:52:58 UTC，`CARD_BASE=0135c2d0b542ed35bdddbaec5ddb4ea511297904`）。ER-01 原始索引与 R75 收据复核通过。VER1 只加用例即复现两条不同文档 ID 的 MegaNotFoundError，2 条失败、5 条通过。VER2 修改路由后 7/7，AC1..4 的 401、400 与两项零调用均通过，AC5..6 原授权 200 和响应体不变，AC7..10 两组缺失 ID 均为 200 与完全相同的 no_access 拒绝体，AC11..12 同码异类和数据库异常分别按原实例抛出。VER3 授权服务 10/10。无额外数据库查询。配置指南已说明认证、结构、文档缺失和服务故障。使用独立项目、网络、三枚新标签执行 reload-megaui-next，容器镜像对应新构建，健康端点可用，未认证 POST 为 401。项目、临时标签及卷已清理。首轮未提供测试库且使用严格 umask，数据库套件与文件权限对照失败。按 CI 提供独立 PostgreSQL 16 并在私有临时目录使用 umask 022，文件契约 11/11、CJK 搜索 16/16。并发全量中邮件对账首次扫描不可用（4138 通过、1 失败、6 原有跳过），按 CI 设置 VITEST_MAX_WORKERS=1 后独立复跑生产启动 1/1，未修改超时、断言或跳过项。CMD-01 类型、CMD-03 lint 和依赖方向、CMD-02 构建、按 CI 单工作进程执行 CMD-05（CI=true pnpm vitest run --reporter=verbose）全量 Vitest 均通过。Test Files  468 passed | 4 skipped (472)；Tests  4139 passed | 6 skipped (4145)。相对链接 249/249，密钥检查通过。验收前后无新增遗留测试容器、网络或卷。
+
+ER-05 由 Claude Code 独立只读复核，三档问题均为零。审查者静态核对改动与测试证据，执行结果由实施者独立留存。ER-06 用本卡文档路径在三个独立校验点核对，拒绝 12 个错误样本。全量复测含邮件启动用例通过，未能从首轮日志确定并发失败的具体原因。
+
+R75 落地复核（2026-12-19 16:52:58 UTC）。原签名父 `24268b9462359b23b54ffcad8f73385c24f1b487`、`31af420169305f20d1da57c9bf3b904d70974baa` 后，mega2 `d966006ba2c304617a1274a524e526138a6d4485`、megaui `fa237825bfc2bcc14bcae17243098267d12fde92` 各精确写本计划、plan-status.md 和 README.md，再由 `0135c2d0b542ed35bdddbaec5ddb4ea511297904` 仅写前端 plan-long.md。逐笔签名头、末尾 DCO、父树与写集核对通过。两次独立归档均通过 249 条链接。两仓投影及报告复验通过，各拒绝六项错误记录，独立收据 SHA-256 `3c3ac91a842d7e5f367d7e6f129c25d009ab576349fdeb5cd8c5efa71a7a35e9`。原始审核与收据检查器摘要已单独保存，未推送。
+
 R75 双审（2026-12-19 16:04:51 UTC）。两仓同稿 Claude Code 和 Codex 均通过，P0、P1 为零。接受 Claude Code 七项及 Codex 四项 P2。原五张消费卡的历史验收不作新凭证，下一轮配对复审逐卡标记重放、以 DEP-KRD-06 收敛重复依赖，修正历史段落、38/40 成员口径、五项例外和旧交付名称。KUI-39、KUI-40 固定主题为 `fix(web): KUI-39 deny collaboration access for missing documents`、`docs(plan): KUI-40 seal rebuilt readiness candidates`。新候选签发前独立锁定收据及检查器摘要，复用签名计划函数复核。按 VER 序号保存检查结果和实际运行证据，分开记录候选生成与 VER78..81 的复读、摘要比对、无旧消费者、验属释放及复扫。旧进程已退出，已从原只读根重验原 34 成员、三镜像、守护进程和摘要并恢复原根进程。若只释放部分角色，先按原记录逐角色核实剩余归属并完成复扫，再复验新候选。环境失败用原签名 SHA 和新随机标签重跑，需变更签名链时停止并重新配对复审。新交接不替代 KRD-36 对实际打包行为的验证。
 
 核对 R73 收据、原始报告、冻结与已签名计划字节，逐笔重放 66 + 34 个成员及 3 + 6 笔治理提交，逐笔核对父链、签名头、末尾 DCO、主题、写集及证据行，未发现越界。100 行通过计划证据校验。KUI-40 从当前 40 笔真实前序加四笔模拟后继验证脚本语法及顺序、签名头、DCO、父链和文件集 20 项拒绝对照。模拟仅作审前检查，实签核验仍由 VER4..81 独立完成。KRD-36 保持阻塞。
@@ -14614,7 +14621,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-35` | `in-progress` / `locally-accepted` | `82a230783d308fbaaf7537f3a271929bfca6d40a` | PASS (exit=0): tests 51/51; tests 32/32; tests 8/8; tests 38/38; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:d87c88d12f204e25f2c1e2e8803e63d7982051e2457b9f8932a4e8119ffb3796 | PASS (exit=0): docs/configuration.md; docs/plan/plan-long.md | 继承 `../mega2` `KRD-17` |
 | `KUI-36` | `in-progress` / `locally-accepted` | `99c8581ffd802667e404fbc9d08ec653492b12af` | PASS (exit=0): tests 55/55; tests 41/41; tests 1/1; tests 2/2; tests 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=3): sha256:40a5268716353d6a69c597e91fcef25366486d0c186a92166921a76b60ce32e9 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-28` | `in-progress` / `locally-accepted` | `00834e5a0e6563f31f64247cbf12d400f7b4f482` | PASS (exit=0): checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=2): sha256:6b27f435b725a51bdf876bf8f8a7b4f6b2071b5edfc75621ff83248a351094fe | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-39` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-39` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 7/7; tests 10/10; checks 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=0): sha256:2fa31cacdc4836101a29b5093bb77459bb1b26a52894c431215e0ee49b3fcb24 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-40` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-38` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
