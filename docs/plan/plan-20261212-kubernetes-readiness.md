@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**R75 已验签，KUI-39 本地验收通过，KRD-36 待新候选**。五卡新候选重放前不放行 KRD-36。
+- **当前阶段**：**R75 已验签，KUI-40 提交前验证通过，待签名后 VER4..81 与再审**。五卡新候选重放前不放行 KRD-36。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-19 17:15:12 UTC` | KUI-40 本地验收 | 仅记录提交前 VER1..3。签名后再核对候选及交接。 | KUI-40 | 实施证据与状态索引 |
 | `2026-12-19 16:52:58 UTC` | KUI-39 本地验收 | 验证文档缺失拒绝响应与异常边界，复核 R75 三笔签名。 | KUI-39 | 实施证据与状态索引 |
 | `2026-12-19 16:04:51 UTC` | R75 独立双审（`v0.75`） | 修复窗口双审均通过，已复核原 100 个成员与 9 笔治理提交。 | 78 + 40 卡 | 配对计划及五账本 |
 | `2026-12-19 15:50:23 UTC` | R75 修复窗口（`v0.75`） | 记录缺失文档 500 的阻塞、修复和新候选约束 | KRD-36、KUI-39、KUI-40 | 78 + 40 卡与五账本 |
@@ -5193,7 +5194,7 @@ PY
 
 **Task type:** `handoff`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 沿用原归档函数接口的 KUI28 名称，使用全新私有 PIN_ROOT 与新交接输出路径，旧候选及记录隔离。复核 36 个成员、8 个治理提交和 KUI-39 六文件边界。完成 KUI-39 后，在本卡仅复核交付前状态与候选构建条件，提交三个账本文件，在同一签名提交上构建并执行 VER4..81。这些检查为不可自指的提交后交接门，未经核验不得推进任何消费者或报告交接完成。 仅以本次 `libra archive` 导出的 KUI-40 树作为三个上下文源，拒绝继承外部候选 ID。其中包括 HEAD 超前、脏文件、空 gpgsig 和错误源镜像负控，分别要求在构建或封签前失败。 封签与每处消费者核验 KUI-40 对 KUI-39 的精确三文档差异；验证有效签名与主题但夹入白名单产品文件时也拒绝。 私有工作根保持 `0700`，只在归档解包的子进程中恢复常规读和目录执行权限。封签前以三个最终镜像的默认用户复核工作目录、入口和运行文件，执行最小启动检查并确认收尾。
 
@@ -5232,9 +5233,9 @@ PY
 
 **Verification:**
 
-- [ ] VER1 `docker buildx version` 核实候选构建器。
-- [ ] VER2 `docker info --format "{{.OSType}}"` 要求 Linux。
-- [ ] VER3 `libra diff --no-pager --cached --name-only` 暂存仅限指定三文件。
+- [x] VER1 `docker buildx version` 核实候选构建器。
+- [x] VER2 `docker info --format "{{.OSType}}"` 要求 Linux。
+- [x] VER3 `libra diff --no-pager --cached --name-only` 暂存仅限指定三文件。
 - [ ] VER4 构建前引擎 ID 匹配。
 - [ ] VER5 构建前双仓收据检查通过。
 - [ ] VER6 输出前引擎 ID 匹配。
@@ -14249,6 +14250,11 @@ KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留�
 
 ## 实施证据汇总
 
+KUI-40（2026-12-19 17:15:12 UTC，`CARD_BASE=4593dac9b57a2c1fc70908cca25bf6625fd85005`）。已核对 KUI-39 单父、六文件、签名头和 DCO。当前仅登记签名前门，VER1 Buildx 可用，VER2 引擎 Linux，VER3 暂存集限制为本计划、plan-status.md 和 README.md。VER4..81 及 AC1..22 依赖本次提交，留待实际签名后逐项核验及后续配对双审回填。禁止提前交付。CMD-01 类型、CMD-03 lint 和依赖方向、CMD-02 构建、按 CI 单工作进程执行 CMD-05（CI=true pnpm vitest run --reporter=verbose）全量 Vitest 均通过。Test Files  468 passed | 4 skipped (472)；Tests  4139 passed | 6 skipped (4145)。相对链接 249/249，密钥检查通过。验收前后无新增遗留测试容器、网络或卷。
+
+ER-05 接受 Claude Code 的 P2-1，补充本卡和上次复测的可复现条件。按 .github/workflows/ci.yml 在独立 PostgreSQL 16、私有 TMPDIR 与 umask 022 下先导出 VITEST_MAX_WORKERS=1，完整等价命令为 `CI=true VITEST_MAX_WORKERS=1 pnpm vitest run --reporter=verbose`。ER-06 三个独立校验点核对精确三文档，拒绝 18 个错误样本。
+
+
 KUI-39（2026-12-19 16:52:58 UTC，`CARD_BASE=0135c2d0b542ed35bdddbaec5ddb4ea511297904`）。ER-01 原始索引与 R75 收据复核通过。VER1 只加用例即复现两条不同文档 ID 的 MegaNotFoundError，2 条失败、5 条通过。VER2 修改路由后 7/7，AC1..4 的 401、400 与两项零调用均通过，AC5..6 原授权 200 和响应体不变，AC7..10 两组缺失 ID 均为 200 与完全相同的 no_access 拒绝体，AC11..12 同码异类和数据库异常分别按原实例抛出。VER3 授权服务 10/10。无额外数据库查询。配置指南已说明认证、结构、文档缺失和服务故障。使用独立项目、网络、三枚新标签执行 reload-megaui-next，容器镜像对应新构建，健康端点可用，未认证 POST 为 401。项目、临时标签及卷已清理。首轮未提供测试库且使用严格 umask，数据库套件与文件权限对照失败。按 CI 提供独立 PostgreSQL 16 并在私有临时目录使用 umask 022，文件契约 11/11、CJK 搜索 16/16。并发全量中邮件对账首次扫描不可用（4138 通过、1 失败、6 原有跳过），按 CI 设置 VITEST_MAX_WORKERS=1 后独立复跑生产启动 1/1，未修改超时、断言或跳过项。CMD-01 类型、CMD-03 lint 和依赖方向、CMD-02 构建、按 CI 单工作进程执行 CMD-05（CI=true pnpm vitest run --reporter=verbose）全量 Vitest 均通过。Test Files  468 passed | 4 skipped (472)；Tests  4139 passed | 6 skipped (4145)。相对链接 249/249，密钥检查通过。验收前后无新增遗留测试容器、网络或卷。
 
 ER-05 由 Claude Code 独立只读复核，三档问题均为零。审查者静态核对改动与测试证据，执行结果由实施者独立留存。ER-06 用本卡文档路径在三个独立校验点核对，拒绝 12 个错误样本。全量复测含邮件启动用例通过，未能从首轮日志确定并发失败的具体原因。
@@ -14621,8 +14627,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-35` | `in-progress` / `locally-accepted` | `82a230783d308fbaaf7537f3a271929bfca6d40a` | PASS (exit=0): tests 51/51; tests 32/32; tests 8/8; tests 38/38; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:d87c88d12f204e25f2c1e2e8803e63d7982051e2457b9f8932a4e8119ffb3796 | PASS (exit=0): docs/configuration.md; docs/plan/plan-long.md | 继承 `../mega2` `KRD-17` |
 | `KUI-36` | `in-progress` / `locally-accepted` | `99c8581ffd802667e404fbc9d08ec653492b12af` | PASS (exit=0): tests 55/55; tests 41/41; tests 1/1; tests 2/2; tests 15/15; checks 8/8; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=3): sha256:40a5268716353d6a69c597e91fcef25366486d0c186a92166921a76b60ce32e9 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-28` | `in-progress` / `locally-accepted` | `00834e5a0e6563f31f64247cbf12d400f7b4f482` | PASS (exit=0): checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=2): sha256:6b27f435b725a51bdf876bf8f8a7b4f6b2071b5edfc75621ff83248a351094fe | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-39` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): tests 7/7; tests 10/10; checks 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=0): sha256:2fa31cacdc4836101a29b5093bb77459bb1b26a52894c431215e0ee49b3fcb24 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
-| `KUI-40` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-39` | `in-progress` / `locally-accepted` | `4593dac9b57a2c1fc70908cca25bf6625fd85005` | PASS (exit=0): tests 7/7; tests 10/10; checks 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=0): sha256:2fa31cacdc4836101a29b5093bb77459bb1b26a52894c431215e0ee49b3fcb24 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
+| `KUI-40` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 3/3; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:16cae7474a6afc14cac703f5851cfbffe2b3f10a2ea84a9395dfbc89aba57d2f | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-38` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-13` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
