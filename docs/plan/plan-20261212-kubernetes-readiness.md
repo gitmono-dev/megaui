@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**KUI-12 已本地验收，待 KUI-13 协调推送**。
+- **当前阶段**：**KUI-13 协调发布开启，等待 MegaUI 主分支质量门**。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-20 05:21:25 UTC` | KUI-13 协调发布开启 | 复核 38 张成员卡和 KUI-12 交接，远端结果由 KUI-14 回填。 | KUI-13 | 实施证据与状态索引 |
 | `2026-12-20 05:02:56 UTC` | KUI-12 本地验收 | 七表面核验、冷构建联调与清场通过，判定 patch。 | KUI-12 | 实施证据、交接、增量判定与状态索引 |
 | `2026-12-20 04:09:29 UTC` | KUI-38 本地验收 | 核实双仓原始回执与 KRD-16 签名，完成②至⑤的 17 项核验。 | KUI-38 | 实施证据、兼容审计表与状态索引 |
 | `2026-12-19 17:15:12 UTC` | KUI-40 本地验收 | 仅记录提交前 VER1..3。签名后再核对候选及交接。 | KUI-40 | 实施证据与状态索引 |
@@ -8539,7 +8540,7 @@ PY
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `remote-pending`
 
 **Description:** 由 `ER-12` 单一发布者在 `KUI-12` 与 `DEP-KUI-04` 就绪后开启 `REL-KUI-01` 协调发布阶段，与 `../mega2` `KRD-17` 配对。本卡终止 38 张不推送窗口成员（`KUI-01..12,15..40`）的不推送状态，在最终树完成继承门复核后，将这些成员记为 `in-progress / locally-accepted`，保留 `KUI-14` 为 `pending / 空`。完成精确签名提交后推送 `megaui` `origin/main`，按 exact repo/workflow/event/branch/SHA/run/attempt/job 取得 `ci.yml`/`quality` `success`，冻结 `MEGAUI_VERIFIED_SHA` 并交付 `DEP-KUI-02` 给 `../mega2` `KRD-17`。版本号、tag、Release 与镜像发布仍由 `KRD-17` 独占。 交接负控须仅将 `KRD-39` 的 ER-06 单元改成 `N/A` 并确认拒绝（对端仅允许 11 张无文档卡，`KRD-12` 与 `KRD-39` 均要求文档。还须用无关文档替代 `KRD-39` 的必需路径做拒绝负控）。 本卡头与证据记录均为 `in-progress / remote-pending`，推送前对已签名提交设置 `MEGAUI_PRE_PUSH=1` 重跑暂存守卫，核对完整证据、所有卡头以及两笔提交。复验负控含缺行、提前完成、VER/评审/文档或覆盖记录无效、卡头不一致、未签名以及未提交终版。 提交前和推送前均须核对四张证据子表，发布版本增量判定表只接受原表头及 `RELEASE_INCREMENT = patch` 的原有行格式，七表面固定原表头与顺序，审计数据须与 KUI-12 已验收签名提交完全一致。
 
@@ -8553,9 +8554,9 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] `KUI-12` 已完成 `patch` 兼容审计
-- [ ] `DEP-KUI-04` 已提供 `../mega2` `KRD-36`（含 `KRD-28`/`45`/`48`/`35`/`30`/`36`）的 `locally-accepted` 凭据，并通过以签名 KRD-16 为 HEAD 的九卡审计连续性核验
-- [ ] `KUI-01..12,15..40`（共 38 张成员卡）在本卡记账中为 `in-progress / locally-accepted`
+- [x] `KUI-12` 已完成 `patch` 兼容审计
+- [x] `DEP-KUI-04` 已提供 `../mega2` `KRD-36`（含 `KRD-28`/`45`/`48`/`35`/`30`/`36`）的 `locally-accepted` 凭据，并通过以签名 KRD-16 为 HEAD 的九卡审计连续性核验
+- [x] `KUI-01..12,15..40`（共 38 张成员卡）在本卡记账中为 `in-progress / locally-accepted`
 - [ ] 本卡精确签名提交通过 `ER-07` 双检
 - [ ] 单一发布者执行一次 `libra push origin main` 终止不推送窗口
 - [ ] exact `MEGAUI_VERIFIED_SHA` 的 `ci.yml`/`quality` 在固定 run/attempt 上为 `success`
@@ -8566,7 +8567,7 @@ PY
 
 本卡暂存和签名快照的 SHA 单元均为 `self`（含反引号）。精确三文件与本地静态、构建、测试、文档门通过后，VER 只记 `PASS (exit=0): KUI13_WRITESET_OK; KUI13_LOCAL_GATES_OK`，本地输出写入实施证据汇总。ER-05 用实际评审结论，ER-06 列出三份计划文档，C/D 沿用交付模板。VER3 在提交前和推送前分别运行，结果另行留证。提交后将 `self` 绑定到已签名的 HEAD 和冻结树，远端成功后在 KUI-14 回填真实 SHA 与 VER2 远端结果。
 
-- [ ] `libra diff --no-pager --cached --name-only`（确认精确仅含 3 份 `docs/plan/` 文件） 在提交前的同一个发布 shell 设置 `export MEGAUI_PRE_PUSH=0 MEGAUI_FROZEN_TREE="$(libra write-tree --no-pager)"`。将树 ID 写入仓外本轮只读记录，VER3 通过后再签名。提交后不得以新索引重算冻结值。设置 `export MEGAUI_PRE_PUSH=1` 复用同一值重跑 VER3，核对 HEAD 与索引，验证干净提交后通过、额外暂存或更换提交树拒绝。VER2 的远端检查在推送后执行。
+- [x] `libra diff --no-pager --cached --name-only`（确认精确仅含 3 份 `docs/plan/` 文件） 在提交前的同一个发布 shell 设置 `export MEGAUI_PRE_PUSH=0 MEGAUI_FROZEN_TREE="$(libra write-tree --no-pager)"`。将树 ID 写入仓外本轮只读记录，VER3 通过后再签名。提交后不得以新索引重算冻结值。设置 `export MEGAUI_PRE_PUSH=1` 复用同一值重跑 VER3，核对 HEAD 与索引，验证干净提交后通过、额外暂存或更换提交树拒绝。VER2 的远端检查在推送后执行。
 - [ ] 固定最新 main/push run 与 attempt，并验证当前 main、workflow 与唯一 `quality` job：
 ```bash
   set -euo pipefail
@@ -14403,6 +14404,14 @@ KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留�
 
 ## 实施证据汇总
 
+KUI-13（2026-12-20 05:21:25 UTC，`CARD_BASE=f09f2e561a2463e83367951f8c5a368f6e04baab`）。本次为单一发布者操作。复核 KUI-12 实签 `f09f2e561a2463e83367951f8c5a368f6e04baab` 的父提交、签名头、DCO、三份计划文档并回填 SHA。38 张成员保持本地验收，KUI-14 待执行，本卡按规定保留 remote-pending。七表面、增量与交接原文沿用 KUI-12。复核 `libra diff --no-pager --cached --name-only` 仅有计划、plan-status 与 README，退出 0。逐字复核 KUI-28 原签名推进行仅回填前缀及 SHA，卡体只勾选规定的十项。KRD-36 至 KRD-16 相邻签名证据与首验摘要一致，生产文件均未改变。复跑 `release_audit_projection` 和 `bind_release_audit`，七字段与另 45 个变体全部拒绝。保留原审查回执与双仓交接回执。
+
+T-2 继承门均退出 0。`pnpm turbo run typecheck` 通过 12/12，缓存命中 12。`pnpm turbo run lint` 通过 13/13，缓存命中 0。`pnpm turbo run build` 通过 12/12，缓存命中 12。`CI=true pnpm vitest run --reporter=verbose` 使用独立 PostgreSQL 16、单 worker，468 个文件 4139 项通过，原有 4 个文件 6 项跳过，失败 0，完整输出摘要 `08cb962354c005e540bc02156f422f2d353bd9c305c3f010df99a064a513f00a`。测试容器已移除，复扫无新增容器、网络或卷。`bash scripts/check-docs-links.sh`、`bash scripts/check-env-comments.sh`、`bash scripts/check-public-assets.sh`、`bash scripts/check-brand-residue.sh`、`bash scripts/check-env-placeholders.sh env.example .env.test.example`、`bash scripts/check-secret-keys.sh` 默认范围通过。
+
+本地结果仅覆盖精确三文件及继承门。VER3 和签名相关项需 ER-05 结论、冻结树与实签 HEAD，远端项需推送及实际 CI。本次提交不预填这些结果。签名前与推送前分别运行原审计脚本，记录冻结树、实签和单项拒绝结果。末次本地消费者通过后、推送前核验与释放归档标签，独立复扫，仓外保留只读证据。由 KUI-14 回填真实 SHA、固定 run 和 attempt、标签释放与交付结果。
+
+KUI-13 ER-05。Codex 接受 Claude Code 两项 P2。前述十项勾选专指 KUI-28 卡体。本卡仅勾选 AC1–3 与 VER1，VER1 的勾选仅表示本地三文件写集已逐项核对。冻结树、提交前与推送前两次 VER3 的结果均须另在仓外留证，由 KUI-14 回填。
+
 KUI-12（2026-12-20 05:02:56 UTC，`CARD_BASE=9827499dbc6ac3687cdb6cbc723bc20752a76304`）。`2026-12-20 04:23:01 UTC` 入场。以 Libra 0.30.808 复核 KUI-38 实签 `9827499dbc6ac3687cdb6cbc723bc20752a76304` 的单父、签名头、DCO 与三文件，回填其推进 SHA。按 KUI-40 和 KRD-36 各自原始回执与独立摘要核对七字段及四锚点，镜像三 ID 互异，拉取策略 never。`libra diff --no-pager --name-only` 分别从 KUI-40 `082bcf77e34a6ff4aa4125bdc03ff3d3a975a49e` 和 KRD-36 `8d46f8729973c80931b0f5568eee4a48a63f4565` 对照至两仓当前 HEAD，仅含计划目录四份和三份文档。`bash "$KUI_CHECK" preflight` 联调前后均退出 0，末行为 `KUI-12 preflight: OK`。`libra rev-parse HEAD` 与 `libra write-tree` 两次相等。MegaUI 树 `e657f97adb68d5d3cf5ca89d96bab3493f49406f`，mega2 HEAD `9e72abd036aff9eeb9731491c2401d44c59a604b`、树 `1f26500e5bdaed13df0b435e86d0c1148a68b31e`。无其他暂存或未暂存变更。
 
 首轮 ER-05 报告摘要 `f0e304abdc00a0595f39d9d7c7090cd21ef6b4c5d0559e8ca10836acb9dd22a9`，P1 为评审侧只读命令不可用，暂存差异未能独立核实。已备妥原始 Libra 只读输出与逐文件差异送审。Codex 接受两项 P2。补记 `bash scripts/check-docs-links.sh` 在入场、全量门和暂存三次均为 249/249、退出 0。首轮按 ER-10 归类为隔离环境确定性挂载故障，未进入产品用例，未对故障配置原样重试。改用 fuse-overlayfs 并单独验证后，在正式引擎 `c576d012-784d-4ac7-a4b9-e487676759e3` 起跑前重新执行 preflight，再次通过后才联调。
@@ -14886,8 +14895,8 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-39` | `in-progress` / `locally-accepted` | `4593dac9b57a2c1fc70908cca25bf6625fd85005` | PASS (exit=0): tests 7/7; tests 10/10; checks 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=0): sha256:2fa31cacdc4836101a29b5093bb77459bb1b26a52894c431215e0ee49b3fcb24 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-40` | `in-progress` / `locally-accepted` | `082bcf77e34a6ff4aa4125bdc03ff3d3a975a49e` | PASS (exit=0): checks 81/81; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:16cae7474a6afc14cac703f5851cfbffe2b3f10a2ea84a9395dfbc89aba57d2f | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-38` | `in-progress` / `locally-accepted` | `9827499dbc6ac3687cdb6cbc723bc20752a76304` | PASS (exit=0): checks 17/17; AUDIT_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=4): sha256:02bb34590fb5c27f07eb47c183943bc8a4a1ae781bcaa763ed6e3df3aa8ddf76 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
-| `KUI-12` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 5/5; tests 9/9; tests 55/55; AUDIT_OK; E2E_LIVE_OK; E2E_CLEAN_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=2): sha256:f52355d78b9697e38b6d668c488d49a7fb6eea61b2ddb5755eb6f8e1749cfe83 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
-| `KUI-13` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
+| `KUI-12` | `in-progress` / `locally-accepted` | `f09f2e561a2463e83367951f8c5a368f6e04baab` | PASS (exit=0): checks 5/5; tests 9/9; tests 55/55; AUDIT_OK; E2E_LIVE_OK; E2E_CLEAN_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=2): sha256:f52355d78b9697e38b6d668c488d49a7fb6eea61b2ddb5755eb6f8e1749cfe83 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
+| `KUI-13` | `in-progress` / `remote-pending` | `self` | PASS (exit=0): KUI13_WRITESET_OK; KUI13_LOCAL_GATES_OK | PASS (P0=0, P1=0, P2=2): sha256:d9c1ab1546299a8500059e2f4ffe9538a6ac89a596c0cbb75dc4a4984dbdd33c | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
 | `KUI-14` | `pending` / `空` | 待定 | 待执行 | 待定 | 终态 4 文件 | `self`（按终止链例外记 `remote-pending`） |
 
 ### DEP-KUI-05 候选镜像交接记录
