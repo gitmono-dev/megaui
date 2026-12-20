@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**R77 双审通过，待签名后五卡重放**。重放与签名均通过后允许 KRD-36 从 VER1 开始重新验收。
+- **当前阶段**：**KUI-38 已本地验收，待 KUI-12 审计**。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-20 04:09:29 UTC` | KUI-38 本地验收 | 核实双仓原始回执与 KRD-16 签名，完成②至⑤的 17 项核验。 | KUI-38 | 实施证据、兼容审计表与状态索引 |
 | `2026-12-19 17:15:12 UTC` | KUI-40 本地验收 | 仅记录提交前 VER1..3。签名后再核对候选及交接。 | KUI-40 | 实施证据与状态索引 |
 | `2026-12-19 16:52:58 UTC` | KUI-39 本地验收 | 验证文档缺失拒绝响应与异常边界，复核 R75 三笔签名。 | KUI-39 | 实施证据与状态索引 |
 | `2026-12-19 17:59:12 UTC` | R77 独立双审（`v0.77`） | 新候选双审均通过，已复核 102 个成员与 12 笔治理提交。 | 78 + 40 卡 | 配对计划及五账本 |
@@ -5894,7 +5895,7 @@ PY
 
 **Task type:** `audit`
 
-**Lifecycle / Acceptance:** `pending` / `空`
+**Lifecycle / Acceptance:** `in-progress` / `locally-accepted`
 
 **Description:** 自 `KUI-12` 拆出。在 R77 两笔提交后，以 `docs(plan): KUI-38 audit storage and mail compatibility` 为唯一提交主题。对照 KUI-03/16/30/34 冷库并发证据与迁移入口、KUI-09/27/33 异步 presence、KUI-07/21/22/31/26/24 迁移和 KUI-10/11/23/17/35/36 邮件测试，核验七表面中②到⑤。逐项核对源文件与真实命令输出，登记到实施证据汇总，KUI-12 原样引用审计结论。运行 KUI-12 所列全部继承检查及 T-5。禁止修改交接表、版本或产品。此卡不参与 KUI-28 封签。
 
@@ -5910,43 +5911,43 @@ PY
 
 **Acceptance criteria:**
 
-- [ ] 冷库创建在维护锁内串行
-- [ ] 迁移在目标库锁内执行
-- [ ] db-init 以 UID 1001 执行既有迁移入口
-- [ ] migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm
-- [ ] collab 的 /readyz 不允许开发旁路
-- [ ] Web 无库 /api/livez 为 200
-- [ ] PID 1 响应停机信号
-- [ ] 迁移 0039..0044 连号无缺
-- [ ] 跨实例共享限流达到 429
-- [ ] PG presence 写入被 await
-- [ ] 非 owner 三表 DML 成功
-- [ ] OP-01 重试不重复提交
-- [ ] 首次尝试时间无效时拒绝
-- [ ] 过期行清理有界
-- [ ] Resend 超过 23h 不重放
-- [ ] 阻断后 HTTP 409
-- [ ] 响应体 code=blocked_reconciliation
+- [x] 冷库创建在维护锁内串行
+- [x] 迁移在目标库锁内执行
+- [x] db-init 以 UID 1001 执行既有迁移入口
+- [x] migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm
+- [x] collab 的 /readyz 不允许开发旁路
+- [x] Web 无库 /api/livez 为 200
+- [x] PID 1 响应停机信号
+- [x] 迁移 0039..0044 连号无缺
+- [x] 跨实例共享限流达到 429
+- [x] PG presence 写入被 await
+- [x] 非 owner 三表 DML 成功
+- [x] OP-01 重试不重复提交
+- [x] 首次尝试时间无效时拒绝
+- [x] 过期行清理有界
+- [x] Resend 超过 23h 不重放
+- [x] 阻断后 HTTP 409
+- [x] 响应体 code=blocked_reconciliation
 
 **Verification:**
 
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“冷库创建在维护锁内串行”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移在目标库锁内执行”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-16"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“db-init 以 UID 1001 执行既有迁移入口”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-04"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“collab 的 /readyz 不允许开发旁路”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-06"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Web 无库 /api/livez 为 200”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-20"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PID 1 响应停机信号”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-24"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移 0039..0044 连号无缺”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-08"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“跨实例共享限流达到 429”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-33"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PG presence 写入被 await”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-19"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“非 owner 三表 DML 成功”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-11"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“OP-01 重试不重复提交”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“首次尝试时间无效时拒绝”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“过期行清理有界”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Resend 超过 23h 不重放”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“阻断后 HTTP 409”。
-- [ ] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“响应体 code=blocked_reconciliation”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“冷库创建在维护锁内串行”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移在目标库锁内执行”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-16"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“db-init 以 UID 1001 执行既有迁移入口”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“migrate-locked.ts 外部运行依赖精确为 pg 和 drizzle-orm”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-04"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“collab 的 /readyz 不允许开发旁路”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-06"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Web 无库 /api/livez 为 200”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-20"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PID 1 响应停机信号”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-24"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“迁移 0039..0044 连号无缺”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-08"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“跨实例共享限流达到 429”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-33"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“PG presence 写入被 await”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-19"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“非 owner 三表 DML 成功”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-11"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“OP-01 重试不重复提交”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“首次尝试时间无效时拒绝”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“过期行清理有界”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“Resend 超过 23h 不重放”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“阻断后 HTTP 409”。
+- [x] `libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`（仅定位来源，命中不算通过）。逐项核对签名来源的原始实测与候选，缺证或不符即失败，须满足“响应体 code=blocked_reconciliation”。
 
 逐项在来源卡的推进证据行和带 CARD_BASE 的实测记录核对精确退出码与判据，再从该行提取实际提交号置为 S，执行 `libra log -1 --pretty=raw "$S"` 核验签名与 DCO，`libra diff --name-only "$S" HEAD` 复核后续改动，若影响判据必须在当前候选重跑原命令。日志缺失、结论不符或无依据即失败。
 
@@ -14401,6 +14402,82 @@ KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留�
 
 ## 实施证据汇总
 
+KUI-38（2026-12-20 04:09:29 UTC，`CARD_BASE=2f64a8943cf96d12950d2ca87d1d92df5f7adc53`）。以 Libra 0.30.808 在两仓干净树上从两份原始回执分别加载七字段与四锚点，核对 R77 两笔签名 `d008438fbd33c56f345ec718132cc1425a3c5677`、`2f64a8943cf96d12950d2ca87d1d92df5f7adc53`。执行 `bash "$KUI_CHECK" admit` 退出 0，末行为 `KUI-38 entry: OK`。验证 KUI-40 的 36 个成员及三镜像交接摘要 `f50f38a7ad6d4fcb0533c117050bca8d860590b8c16210f4321b562950380466`、KRD-36 新封签及后续签名到 KRD-16 `9e72abd036aff9eeb9731491c2401d44c59a604b`。本卡不改变封签、交接表或版本。按 `PLAN_BASE=c554ad5f0580013973133568e9c1f1170f444a34`、来源签名 S、当前 HEAD 三点核对。逐来源执行 `libra log -1 --pretty=raw "$S"` 检查单父与原 CARD_BASE、签名头、末尾 DCO，`libra diff --name-only "$S" HEAD` 和 `libra show --no-pager "$S:<文件>"` 对照后续变化、原实测和推进行，均退出 0。17 份独立记录逐份执行 `shasum -a 256 "$LOG"`。下列定位命令与实测判定分开记录，重复覆盖的测试不累加为独立用例。
+
+KUI-30、34 的 PostgreSQL 17 冷启动各八项通过。两次均在同一快照见单持锁者、两个等待进程且目标库不存在，两个初始化器退出均为 0，无 OOM，实际与日志均 45 条。KUI-20 已就绪 200 后 TERM 退出 0，用时 1 秒，KILL 对照退出 137。专用容器、网络及本次两枚临时镜像标签已回收。对照 KUI-37 的实际查询与 KUI-32 独立构建记录，区分就绪探测和无库存活。KUI-09 新增数据库函数，KUI-27 批量查询，KUI-33 等待写入，旧内存路径已移除。核对 KUI-10 在认领前按需加载发件配置，缺配置返回脱敏 503，KUI-17 透传 Resend 幂等键，KUI-36 接入对账启动。结合下列 KUI-11、23、35 的真实 PostgreSQL 和供应商测试，SMTP 投递未决时禁止自动重发。
+
+KUI-38 第 01 项（KUI-03）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`。对照 `packages/database/src/migrate-locked.ts:87`、`packages/database/src/migrate-locked.ts:91`（S=`a870900a88b241ec27ec4396f47d8fae4c743a13`）。当前候选重跑 KUI-03 VER1，通过 11 项测试，所列命令均退出 0。维护连接持锁检查库并按需创建。KUI-30/34 本轮各重跑八项，确认为空库，两个初始化器同屏等待，串行完成。
+
+AUDIT KUI-38 01 KUI-03 PASS (exit=0) sha256:31aeb338550e3fbe6715709c934514fdc35d4faa70930e110ad790b517128806
+
+KUI-38 第 02 项（KUI-03）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`。对照 `packages/database/src/migrate-locked.ts:135`、`packages/database/src/migrate-locked.ts:136`（S=`a870900a88b241ec27ec4396f47d8fae4c743a13`）。当前候选重跑 KUI-03 VER1,2，通过 50 项测试，所列命令均退出 0。目标库同一连接持锁执行迁移。PG17 双初始化器均正常退出，账本条数与实际迁移相等，未重复应用。
+
+AUDIT KUI-38 02 KUI-03 PASS (exit=0) sha256:6d37e6af2b5e3f991470a252f8580d2b18bd05c44f84ad4473328da0f11dbdc1
+
+KUI-38 第 03 项（KUI-16）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-16"`。对照 `apps/web/Dockerfile:63`、`apps/web/Dockerfile:66`、`apps/web/Dockerfile:67`（S=`2827d55d03831589711e6187e11e68d88ba392b6`）。新建临时候选重跑 KUI-16 全部 25 项，固定镜像 ID、验证标签后回收。确认 UID 1001、镜像命令、两次正常迁移、不可达管理地址拒绝和旧版 db:migrate 工具可用。
+
+AUDIT KUI-38 03 KUI-16 PASS (exit=0) sha256:b64fb12dd26b985368d58d362c63c40c5d2da4ebc52c99e2b273d9952c73deac
+
+KUI-38 第 04 项（KUI-03）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-03"`。对照 `packages/database/src/migrate-locked.ts:3`、`packages/database/src/migrate-locked.ts:5`、`packages/database/package.json:22`（S=`a870900a88b241ec27ec4396f47d8fae4c743a13`）。当前候选重跑 KUI-03 VER3,4，通过 14 项测试，所列命令均退出 0。直接导入 node:url、pg、drizzle-orm 两个子路径，无本地传递导入和动态加载。外部直接运行依赖仅 pg、drizzle-orm，均已声明。旧脚本和锁定脚本并存。
+
+AUDIT KUI-38 04 KUI-03 PASS (exit=0) sha256:0ec5cb97bc7404505d993c913598e14b0fa32e6e5a42c19c9169e7e67914c675
+
+KUI-38 第 05 项（KUI-04）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-04"`。对照 `apps/collab-server/src/server.ts:94`、`apps/collab-server/src/internal-api.ts:103`（S=`e67264dbc9a45b4e06fcb6f0494390608e5ac891`）。当前候选重跑 KUI-04 VER1,2,3,4，通过 54 项测试，所列命令均退出 0。生产开启开发旁路时拒绝创建服务器，无法借此通过就绪检查。正常监听和排空分别按 200、503 返回。
+
+AUDIT KUI-38 05 KUI-04 PASS (exit=0) sha256:cb52e5e410e2fb836934661d8b0b8680123629f72983b8db1d5df4e24fbfb1a5
+
+KUI-38 第 06 项（KUI-06）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-06"`。对照 `apps/web/app/api/livez/route.ts:6`（S=`50044fe90b17638a758e099af3c691e5c3a85657`）。当前候选重跑 KUI-06 VER1,2,3,4，通过 21 项测试，所列命令均退出 0。GET 与 HEAD 无数据库探测，公开存活路径返回 200。另验静态依赖与当前审计卡 instrumentation.ts 零修改。KUI-36 的对账启动接线按该卡独立核验。
+
+AUDIT KUI-38 06 KUI-06 PASS (exit=0) sha256:fd5c9faf38852f4ae17536fdf09ee4d96aef88798f38df1d3506fa354e099833
+
+KUI-38 第 07 项（KUI-20）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-20"`。对照 `apps/collab-server/Dockerfile:52`、`apps/collab-server/src/index.ts:40`（S=`8176add6aa821e77a186ce9f814a010a49712d92`）。新建临时候选重跑 KUI-20 全部 12 项，固定镜像 ID、验证标签后回收。容器直接启动 Node。TERM 在已就绪后触发销毁，非 OOM、10 秒内正常退出，KILL 对照非零。
+
+AUDIT KUI-38 07 KUI-20 PASS (exit=0) sha256:7a6798aecac1c959868cc74cb631557e15c46aa8079728d00802fc7aef6b2c74
+
+KUI-38 第 08 项（KUI-24）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-24"`。对照 `packages/database/drizzle/meta/_journal.json:282`、`packages/database/drizzle/meta/_journal.json:317`（S=`79dc4339d7b7623c07748ac6f0195f06e0183fb2`）。当前候选重跑 KUI-24 VER1,2,3,4，通过 72 项测试，所列命令均退出 0。从 0038_doc_workspace 基线核对连续六次增量、升级和中断恢复。按 KUI-07、21、22、31、26、24 对照各表与日志。
+
+AUDIT KUI-38 08 KUI-24 PASS (exit=0) sha256:369ae6d0018fc43cecd609240c709909ec33e107b6e79b8fe81fee805de561b0
+
+KUI-38 第 09 项（KUI-08）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-08"`。对照 `packages/auth/src/create-auth.rate-limit.integration.test.ts:165`（S=`d52f77ecd787a620e4047578a13b2491697a4eb6`）。当前候选重跑 KUI-08 VER1,2,3,4,5，通过 93 项测试，所列命令均退出 0。Better Auth 共享 PostgreSQL，第二实例复用限流状态，超过配额的请求返回 429。
+
+AUDIT KUI-38 09 KUI-08 PASS (exit=0) sha256:0da9dc71a0d6d20a4e6e61be17922fad33a9aeb0a85bc3209518744e20ae2de5
+
+KUI-38 第 10 项（KUI-33）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-33"`。对照 `apps/web/lib/adapter/handlers/users.ts:49`、`apps/web/lib/adapter/handlers/users.ts:53`、`apps/web/lib/presence/store.ts:10`（S=`c7c938b96e76de3f3ab9a8760c9900e4419344e7`）。当前候选重跑 KUI-33 VER1,2,3，通过 12 项测试，所列命令均退出 0。先等待 PostgreSQL 在线与离线写入再返回，跨实例读取和用户外键删除通过，旧内存标记未残留。
+
+AUDIT KUI-38 10 KUI-33 PASS (exit=0) sha256:656539bf9c567decd719103e56a5107413ea5ea46b027ea92ce6f4cfac609391
+
+KUI-38 第 11 项（KUI-19）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-19"`。对照 `packages/database/src/migrate.test.ts:448`、`packages/database/src/role-scope.test.ts:298`（S=`19c317eb9774114fda9281011f3479b6acd0622e`）。当前候选重跑 KUI-19 VER1,2,3，通过 116 项测试，所列命令均退出 0。非属主账号能在限流、在线状态、内部邮件三表执行行级读写，额外权限拒绝，另核对授权文档。
+
+AUDIT KUI-38 11 KUI-19 PASS (exit=0) sha256:acffb24a00e723e45e13e4b6853732b6a68e1e5f0dcae99728b80714538258ae
+
+KUI-38 第 12 项（KUI-11）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-11"`。对照 `apps/web/tests/contract/notifications-email-pg.spec.ts:156`、`apps/web/lib/internal/idempotency-store.ts:108`（S=`6f5c40428f71cc601cd020984a4593d7b4f76bec`）。当前候选重跑 KUI-11 VER1,2,3,4，通过 135 项测试，所列命令均退出 0。同指纹成功结果可跨副本与重启复用，活跃租约返回 425，竞争与迟到写入按 owner 判定。
+
+AUDIT KUI-38 12 KUI-11 PASS (exit=0) sha256:0aaa84e170699f4b0ced696c26e18e4e6ac1b02857bb277dda72e920f12aa2d5
+
+KUI-38 第 13 项（KUI-23）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`。对照 `apps/web/lib/internal/notifications-email.ts:291`、`apps/web/lib/internal/notifications-email.ts:179`（S=`5a2def8850c7a8878a72627e9304b90330b5fa72`）。当前候选重跑 KUI-23 VER1,2，通过 87 项测试，所列命令均退出 0。携带的首次尝试时间解析失败或过度超前返回 400，超出重试期拒绝，时间基于数据库。
+
+AUDIT KUI-38 13 KUI-23 PASS (exit=0) sha256:ba608f0d7d2f25d6e8f1d841adcfca17e6267136455ebf07f91f072e94fc2f23
+
+KUI-38 第 14 项（KUI-23）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-23"`。对照 `apps/web/lib/internal/idempotency-store.ts:92`（S=`5a2def8850c7a8878a72627e9304b90330b5fa72`）。当前候选重跑 KUI-23 VER1,3,4，通过 103 项测试，所列命令均退出 0。清理按到期时间有界处理，每批最多 32 行，不误删已提交但结果未决的记录。
+
+AUDIT KUI-38 14 KUI-23 PASS (exit=0) sha256:dcbd8ee881002b32398dd270dc4a7bedca35618a5b26387043d7bb7100f0d71d
+
+KUI-38 第 15 项（KUI-35）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`。对照 `apps/web/lib/internal/idempotency-store.ts:80`、`apps/web/tests/contract/notifications-email-pg.spec.ts:504`（S=`82a230783d308fbaaf7537f3a271929bfca6d40a`）。当前候选重跑 KUI-35 VER1,3，通过 63 项测试，所列命令均退出 0。Resend 首次提交达到 23 小时边界时停止自动重放，含正负一毫秒。另核 SMTP 明确拒绝与无法确定投递结果的分支。
+
+AUDIT KUI-38 15 KUI-35 PASS (exit=0) sha256:ad7fdfe01ece4a5855c545ebfcb4cb394d5021fd08380e66e62fae8616afab48
+
+KUI-38 第 16 项（KUI-35）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`。对照 `apps/web/lib/internal/notifications-email.ts:139`、`apps/web/tests/contract/notifications-email-pg.spec.ts:513`（S=`82a230783d308fbaaf7537f3a271929bfca6d40a`）。当前候选重跑 KUI-35 VER1,2，通过 87 项测试，所列命令均退出 0。同指纹阻断后分别核实 HTTP 409 和不重复发送。
+
+AUDIT KUI-38 16 KUI-35 PASS (exit=0) sha256:b52b433fae682089ca19348ed297a0fcd9777e2855104736e1da302f0b105a78
+
+KUI-38 第 17 项（KUI-35）。`libra show --no-pager HEAD:docs/plan/plan-20261212-kubernetes-readiness.md | rg -F "KUI-35"`。对照 `apps/web/tests/contract/notifications-email-pg.spec.ts:223`、`apps/web/lib/internal/idempotency-store.ts:65`（S=`82a230783d308fbaaf7537f3a271929bfca6d40a`）。当前候选重跑 KUI-35 VER1,4，通过 96 项测试，所列命令均退出 0。响应体错误码为 blocked_reconciliation，同指纹后续请求仍阻断。核对默认发件人、懒加载、脱敏失败与重试合约。
+
+AUDIT KUI-38 17 KUI-35 PASS (exit=0) sha256:0b4a86de27231a94f1d50b17f76b5d34918924920a80aac258d0f49c0ccce81e
+
+T-5 继承门均退出 0。`pnpm turbo run typecheck` 通过 12/12，缓存命中 12。`pnpm turbo run lint` 通过 13/13，缓存命中 0。`pnpm turbo run build` 通过 12/12，缓存命中 12。`CI=true pnpm vitest run --reporter=verbose` 使用独立 PostgreSQL 16、单 worker，468 个文件 4139 项通过，原有 4 个文件 6 项跳过，失败 0，完整输出摘要 `b67dcff02f7b1ba864c8ed1f642711e3fd1f8fe2b41c7465e8237be83f048277`。测试容器已移除，复扫无新增容器、网络或卷。`bash scripts/check-docs-links.sh`、`bash scripts/check-env-comments.sh`、`bash scripts/check-public-assets.sh`、`bash scripts/check-brand-residue.sh`、`bash scripts/check-env-placeholders.sh env.example .env.test.example`、`bash scripts/check-secret-keys.sh` 默认范围通过。
+
+KUI-38 ER-05。Codex 接受 Claude Code 的四项 P2。DEP-KUI-05 已交付，保留 open 至 KUI-12 七字段和续验通过。复核 R77 两笔治理的独立树，`bash scripts/check-docs-links.sh` 分别通过 249/249、249/249，均退出 0。KRD-36 签名为 `8d46f8729973c80931b0f5568eee4a48a63f4565`。回收临时标签后重新校验 KUI-40 的原始摘要、36 笔签名和三枚候选，`docker image inspect` 退出 0，Web、协作、初始化镜像 ID 前缀依次为 `3e50e58372f3`、`986e4065dc92`、`bb867fba1749`，标签、角色与修订均未漂移。已将本卡记录移至本地验收记录首行。
+
 R77 双审（2026-12-19 17:59:12 UTC）。两仓同稿 Claude Code 和 Codex 均通过，P0、P1 为零。Codex 接受 Claude Code 五项与 Codex 两项 P2。DEP-KRD-03 和 DEP-KUI-01 均按当时签名轮次滚动生效，KRD-01 与 KUI-01 对应 R60，KUI-39 对应 R75。本轮 R77 约束重放和后续成员，保留历史卡原准入。KRD-71 入场独立程序按序校验 31 行编号、批次、退出码和两份摘要并留证，终态关联五批原始记录。KRD-77 核对 docker/README.md 遗留的 MEGA_COLLAB_DEV_ALLOW_AUTHENTICATED，KRD-17 在 0.45.13 发行说明明确披露其已移除。KRD-17 额外复验候选权限、规范字节及权限与换行负控，KUI-12 另核对七表面完整顺序并交换两行作负控。前端按 38 个不推送成员、40 卡、五例外执行，EX-04 为 12/3，EX-05 为 22/81，KUI-38 不进入 KUI-40 封签。KUI-13 数量在后续账本同步。保护区残留历史称谓留待下次计划修订，实际审查锁定 R77。
 
 核对 R75 收据、原始报告、冻结与已签名计划字节，逐笔重放 66 + 36 个成员及 4 + 8 笔治理提交，逐笔核对父链、签名头、末尾 DCO、主题、写集及证据行，未发现越界。102 行通过计划证据校验。新候选消费函数 30 份完全一致，均绑定 KUI-40。两仓复读原始外部候选，在 44 笔实签历史上核对并拒绝 20 个单项变更对照及五项交接文件负控。五卡须待本轮签名落地核验后按序重放，KRD-36 待重放通过后方可重试。
@@ -14791,7 +14868,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-28` | `in-progress` / `locally-accepted` | `00834e5a0e6563f31f64247cbf12d400f7b4f482` | PASS (exit=0): checks 4/4; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=2): sha256:6b27f435b725a51bdf876bf8f8a7b4f6b2071b5edfc75621ff83248a351094fe | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
 | `KUI-39` | `in-progress` / `locally-accepted` | `4593dac9b57a2c1fc70908cca25bf6625fd85005` | PASS (exit=0): tests 7/7; tests 10/10; checks 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; RELOAD_OK; links 249/249 | PASS (P0=0, P1=0, P2=0): sha256:2fa31cacdc4836101a29b5093bb77459bb1b26a52894c431215e0ee49b3fcb24 | PASS (exit=0): docs/configuration.md | 继承 `../mega2` `KRD-17` |
 | `KUI-40` | `in-progress` / `locally-accepted` | `082bcf77e34a6ff4aa4125bdc03ff3d3a975a49e` | PASS (exit=0): checks 81/81; AC_OK; SECOND_OK; INTERRUPT_OK; DRIFT_OK; CACHE_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; links 249/249 | PASS (P0=0, P1=0, P2=1): sha256:16cae7474a6afc14cac703f5851cfbffe2b3f10a2ea84a9395dfbc89aba57d2f | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 继承 `../mega2` `KRD-17` |
-| `KUI-38` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
+| `KUI-38` | `in-progress` / `locally-accepted` | `self` | PASS (exit=0): checks 17/17; AUDIT_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=4): sha256:02bb34590fb5c27f07eb47c183943bc8a4a1ae781bcaa763ed6e3df3aa8ddf76 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 继承 `../mega2` `KRD-17` |
 | `KUI-13` | `pending` / `空` | 待定 | 待执行 | 待定 | 待定 | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
 | `KUI-14` | `pending` / `空` | 待定 | 待执行 | 待定 | 终态 4 文件 | `self`（按终止链例外记 `remote-pending`） |
@@ -14819,10 +14896,10 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | 兼容表面 | 核查结论 | 实测证据 |
 |---|---|---|
 | ① 容器上下文、无环回默认构建参数与 Compose `MEGA_COLLAB_BROWSER_URL` 兼容 | 待 `KUI-12` 实测填写 | 待定 |
-| ② `migrate-locked.ts`、`db-init` UID `1001` 与既有 `db:migrate` 兼容 | 待 `KUI-12` 实测填写 | 待定 |
-| ③ `collab-server` 生产守卫、`/readyz`、`tsx` 依赖与 `megaui-next` `/api/livez`（`KUI-06`、`KUI-37` 与 `KUI-32` 不改 `instrumentation.ts`，`KUI-36` 仅挂接对账启动，保留信号与角色校验语义，`KUI-32` standalone）及 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36` Compose 兼容 | 待 `KUI-12` 实测填写 | 待定 |
-| ④ 迁移 `0039..0044` 升级、Better Auth `1.7.30` 限流、`user.id` FK PG `user_presence`（含 `KUI-33` 异步 `await`）与非 owner DML 授权实证兼容 | 待 `KUI-12` 实测填写 | 待定 |
-| ⑤ `OP-01` 懒加载、`EMAIL_DEFAULT_FROM`、脱敏 `503`、`X-First-Attempt-At` 校验、bounded TTL 与 `PostgresIdempotencyStore` 租约/供应商策略完整兼容 | 待 `KUI-12` 实测填写 | 待定 |
+| ② `migrate-locked.ts`、`db-init` UID `1001` 与既有 `db:migrate` 兼容 | PASS | PASS (exit=0): drizzle; KUI-30; db-init; 1001; KUI-03; DEPS_PG_DRIZZLE_ORM_OK |
+| ③ `collab-server` 生产守卫、`/readyz`、`tsx` 依赖与 `megaui-next` `/api/livez`（`KUI-06`、`KUI-37` 与 `KUI-32` 不改 `instrumentation.ts`，`KUI-36` 仅挂接对账启动，保留信号与角色校验语义，`KUI-32` standalone）及 `../mega2` `KRD-28`/`45`/`48`/`35`/`30`/`36` Compose 兼容 | PASS | PASS (exit=0): collab-server; readyz; livez; PID1 |
+| ④ 迁移 `0039..0044` 升级、Better Auth `1.7.30` 限流、`user.id` FK PG `user_presence`（含 `KUI-33` 异步 `await`）与非 owner DML 授权实证兼容 | PASS | PASS (exit=0): migrations=0039..0044; rate_limit; user_presence; await; DML |
+| ⑤ `OP-01` 懒加载、`EMAIL_DEFAULT_FROM`、脱敏 `503`、`X-First-Attempt-At` 校验、bounded TTL 与 `PostgresIdempotencyStore` 租约/供应商策略完整兼容 | PASS | PASS (exit=0): OP-01; EMAIL_DEFAULT_FROM; X-First-Attempt-At; blocked_reconciliation; SMTP; HTTP_409_OK |
 | ⑥ `CMD-01..03`、`CMD-05` 及全套环境/密钥守卫 | 待 `KUI-12` 实测填写 | 待定 |
 | ⑦ 中文单语文档、`check-docs-links.sh`、`plan-long.md` 及 `DEP-KUI-01..05` 对齐确认 | 待 `KUI-12` 实测填写 | 待定 |
 
