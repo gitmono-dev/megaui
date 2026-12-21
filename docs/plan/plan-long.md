@@ -8,7 +8,7 @@
 - **[`plan-status.md`](plan-status.md)**：全仓日期计划的单任务卡级执行状况总表（`pending` / `in-progress` / `done`、`DEFER-*`、`DEP-*`）。
 - **日期计划（`plan-YYYYMMDD[-<words>].md`）**：具体设计、接口 pin、迁移、测试、发布与回滚，统一按 [`plan-template.md`](plan-template.md)（现 `v1.0`）落盘，并在 [`README.md`](README.md) 登记。
 
-**首次建立与重建说明：** 原文首建于 `2026-09-12`（承接早期 Workspace 第一版延后项，并曾确立 `WF-01..05` 与 `OP-01..07`）；`2026-11` 仓库基线重置后一度仅保留 [`plan-status.md`](plan-status.md)；**`2026-12-09` 依全栈五服务竞品审计（`GM-X-01` / `GM-X-02` 等）与兄弟仓路线图对齐重建本文**，完整保留既有 12 个编号（编号一经引用绝不重排）并按当前 checkout（`v0.45.8`、`8a04080`）校准状态与证据。
+**首次建立与重建说明：** 原文首建于 `2026-09-12`（承接早期 Workspace 第一版延后项，并曾确立 `WF-01..05` 与 `OP-01..07`）；`2026-11` 仓库基线重置后一度仅保留 [`plan-status.md`](plan-status.md)；**`2026-12-09` 依全栈五服务竞品审计（`GM-X-01` / `GM-X-02` 等）与兄弟仓路线图对齐重建本文**，完整保留既有 12 个编号（编号一经引用绝不重排）并按当前 checkout（`v0.45.13`、`7ab482b`）校准状态与证据。
 
 状态定义：
 
@@ -48,7 +48,7 @@
 
 ## 当前能力快照（2026-12-09）
 
-核对基线：`megaui` `main` @ `8a0408046f71807f416328ef21867bc6b216d8b0`（最新双仓稳定发布 `v0.45.8`）。相较 `2026-09-12` 初版，已通过 [`plan-20261118.md`](plan-20261118.md)（`v0.44.0`）、[`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（`v0.45.1`）、[`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（`v0.45.1`）、[`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（`v0.45.2`）、[`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（`v0.45.5`）及跨仓 `../orion2/docs/plan/plan-20261124-cl-build-pipeline.md` 完成大量主干交付，但仍存在以下经过实证的长期缺口：
+核对基线：`megaui` `main` @ `7ab482b709df95f352166f73f04d68181253418c`（最新双仓稳定发布 `v0.45.13`）。相较 `2026-09-12` 初版，已通过 [`plan-20261118.md`](plan-20261118.md)（`v0.44.0`）、[`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)（`v0.45.1`）、[`plan-20261128-system-admin.md`](plan-20261128-system-admin.md)（`v0.45.1`）、[`plan-20261201-human-session-guard.md`](plan-20261201-human-session-guard.md)（`v0.45.2`）、[`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md)（`v0.45.5`）及跨仓 `../orion2/docs/plan/plan-20261124-cl-build-pipeline.md` 完成大量主干交付，但仍存在以下经过实证的长期缺口：
 
 | 能力域 | 当前已交付基础（2026-12-09 实证） | 剩余长期缺口 | 源码/文档证据 |
 |---|---|---|---|
@@ -59,6 +59,8 @@
 | Chat & Notifications | Channels/DM实时提示房、`BOT-12/24/39` Bot 发言与双主体归因、内部通知邮件幂等/防重保护 | 内部邮件已有管理端 SMTP 覆盖及环境回退，当时缺少持久幂等与错误脱敏（已随 `v0.45.13` 关闭，见 `OP-01`）；消息删除延后 | [`../implementation/chat-collab-protocol.md`](../implementation/chat-collab-protocol.md)、`apps/web/lib/internal/notifications-email.ts:55-60` |
 | CL / Code Review & Admin / Bot | 系统管理员后台（users/groups/audit/issues/notifications/code-admins，`v0.45.1`）、`/workspace/admin/bots` 与动态 Grant/Bot API（`v0.45.5`，关闭 `DEFER-ADM-02`）、CL 列表/详情/Checks/MergeBox UI | Bot 暂仅支持 CL `comment` 与状态变更（`DEFER-BOT-04`）；独立 Webhook/外部通知管理后台仍缺 | [`../implementation/bot-delegated-api.md`](../implementation/bot-delegated-api.md)、[`../implementation/system-admin.md`](../implementation/system-admin.md) |
 | 构建（Orion2）与制品 / Git 写入 | 8 个 `/api/mega/orion/*` BFF、60s HS256 JWT、PG+Cedar `orion-authz` 复核（<=18s 收口）与 CL Checks/Builds SSE 日志已落地 | 仍缺独立全局 `/workspace/builds`（`DEFER-CLB-03`）、`home.ts:149` 将 `mainCI` 硬编码 `"unavailable"`、`admin/orion/page.tsx:26` 为原始 `<pre>` JSON；缺 `DEFER-ADM-01/03` 管理页、LFS/OCI Web UI 与受控 Git 写工作流 | `apps/web/lib/adapter/home.ts:149`、`apps/web/app/[lang]/workspace/admin/orion/page.tsx:26`、`apps/web/lib/adapter/handlers/code.ts` |
+
+**2026-12-21 全栈竞品审计增补判据（每编号 ≤2）：** `WF-03` 先冻结并消费 Mega2 `/api/v1/traces` 9 路由（当前 checkout 仅 `/api/v1/agent-capture`），下线 `sess_demo` 并上线只读 `/workspace/traces`，逐用户授权验证撤权/跨用户/未知与无权 404 不可区分；`OP-05` 落地全局 `/workspace/builds` 与真实 `mainCI` 状态，`admin/orion` 改为结构化详情/空态/失败态/双语；`OP-07` 承接 `DEFER-ADM-01/03` 的 Orion 队列/取消/Worker/Image/Presign/VM/Terminal 管理面，并保持 `503`（上游不可用）与 `403/404`（权限/隐藏）分层。竞品参照：deepseek-harness（plugin/connectors/workspace header/session fork）、mainline（Hub 架构/决策/审查记录）、entireio/cli（trail list/permissions）、letta-code（MCP/terminal/workflow）。
 
 ---
 
@@ -99,7 +101,7 @@
 ### `WF-03`：持久化 Sessions、Agent Traces 展示与对象图（状态：已验证 | 优先级：P0 | **2026-12-09 全栈审计 `GM-X-02` Top-3**）
 
 - **用户问题与全栈断点实证：**
-  - 上游存储与采集链路已贯通：`mega2`（`v0.43.0`）已上线 `/api/v1/traces/**` 9 条只读路由，`libra` 已交付 `libra agent push --mega2` 写入 `refs/libra/traces`。
+  - 上游存储与采集链路：`libra` 已交付 `libra agent push --mega2` 写入 `refs/libra/traces`；`mega2` 计划/文档定义 `/api/v1/traces/**` 9 条只读路由，但当前 checkout 仅见 `/api/v1/agent-capture` 路由，`/api/v1/traces` 需在 Mega2 落地后联调。
   - 但消费端在 `megaui` 最后一公里完全断裂：`apps/web/lib/adapter/handlers/sessions.ts:9-42` 仍硬编码并返回静态 `sess_demo` fixture（`"Investigate flaky CI"`、`usage: { totalTokens: 1680 }` 等假字段）；工作区尚无任何面向人类用户的 Traces 列表/详情页面（`BOT-09` 仅服务机器 Bot `/api/mega/bot/v1/traces/**`）；且需收口 `DEP-05` 关于历史 `/{lang}/workspace/agent` 路径在 `home.ts` 引用的兼容决策。
 - **最小切入点与设计参考：** 以 [`../implementation/traces-ui-design.md`](../implementation/traces-ui-design.md)（2026-11-29 草案）为设计起点，**首版先接入人类只读 Traces 浏览竖切**（`GET /api/mega/traces/{capabilities, targets/resolve, targets/{id}/streams, streams/{id}/sessions...}` + `/workspace/traces` UI），彻底下线 `sess_demo` 对真实工作区入口的冒充；后续再结合持久化 Session/Object Graph 需求补齐对象时间线。
 - **完成判据（纳入 2026-12-09 审计要求）：**
@@ -200,6 +202,7 @@
 
 | 日期 | 范围与基线 | 结果摘要 |
 |---|---|---|
+| 2026-12-21 | 首次中央全栈竞品审计（五服务对齐；`megaui` @ `7ab482b`，`v0.45.13`；42 Git 仓 + 4 网页；22 ff / 17 up-to-date / 3 blocked-diverged） | 核对 `WF-03`/`OP-05`/`OP-07` 缺口仍成立；修正 Mega2 `/api/v1/traces` 上游“已就绪”表述为当前 checkout 仅 `/api/v1/agent-capture`；增补 `WF-03`/`OP-05`/`OP-07` 判据；中央报告登记 `GM-X-01/02`。 |
 | 2026-12-09 | 第二轮全栈竞品审计（五服务对齐；`megaui` @ `8a04080`，`v0.45.8`；36 归一化产品） | **重建 `megaui/docs/plan/plan-long.md`**，保留 `WF-01..05` 与 `OP-01..07` 编号并依据实证刷新状态；写入 `GM-X-02`（`WF-03` 下线 `sess_demo` 与 Traces UI）、`GM-X-01`（`OP-05/07` `/workspace/builds`、`mainCI`、`admin/orion` 与 `DEFER-ADM-01/03`）、`503`/`403` 错误分层与 TS `Object.hasOwn`/`Map` 护栏。 |
 | 2026-11-02 | 首轮全栈竞品审计（旧基线 `b31bc97f`） | 增补 `OP-07`（Orion 接管）并更正 `mega2` Bellatrix 已删除事实。 |
 | 2026-09-12 | 首次建立 `plan-long.md` | 确立 `WF-01..05`（`WF-05` 随后增补）与 `OP-01..06` 长期框架。 |

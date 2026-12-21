@@ -64,6 +64,10 @@ export {
 } from "./client";
 export { languageFromPath, toRootEntries, toSourceFile, toTreeNodes, toWorkspace } from "./mappers";
 export {
+  fetchMega2TraceSession,
+  type Mega2TraceSession,
+} from "./traces-backend";
+export {
   blobWireSchema,
   clCommitWireSchema,
   clCommitsWireSchema,
