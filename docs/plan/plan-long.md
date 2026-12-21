@@ -195,7 +195,7 @@
 | 历史前期计划（基线重置前归档，不作当前文件链接）：`plan-20260902.md` 至 `plan-20260918.md` | `WF-04`、`WF-05` 等首版基础 | 历史已实现并归入基线 | 对应 Workspace 首版、Roam 读写页与 Chat 提示房已并入当前代码基线 |
 | （待建）Agent Traces 人类只读界面与持久化 Sessions 计划 | `WF-03`（`GM-X-02` Top-3） | 待立项（设计草案见 [`../implementation/traces-ui-design.md`](../implementation/traces-ui-design.md)） | 先完成逐用户 Traces 授权验通，下线 `sess_demo`，落地 `/workspace/traces` 与行归因展示 |
 | （待建）Orion 全局构建与管理面收口计划 | `OP-05`、`OP-07`（`GM-X-01` Top-5） | 待立项（部分依赖 `orion2:PT-06/07/08`） | 落地 `/workspace/builds`（`DEFER-CLB-03`）、真实 `mainCI`、`admin/orion` 结构化与 `DEFER-ADM-01/03` |
-| [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) | `OP-01`（内部产品通知邮件生产化与 PG 幂等，`KUI-35` → `KUI-36` 后台轮转 → `KUI-28` 交接）及 K8s 部署 P0–P2 切片 | 实施中 | `2026-12-21 13:30:42 UTC` `v0.77` 双仓 `v0.45.13` 已发布，39 / 40 张卡完成，KUI-14 等待收口提交的质量门。迁移 `0039..0044`、OP-01 邮件幂等与部署指引已交付。详见计划的实施证据汇总。 |
+| [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) | `OP-01`（内部产品通知邮件生产化与 PG 幂等，`KUI-35` → `KUI-36` 后台轮转 → `KUI-28` 交接）及 K8s 部署 P0–P2 切片 | 已收口 | `2026-12-21 18:36:25 UTC` `v0.77` 双仓 `v0.45.13` 已发布，40 / 40 张卡完成，KUI-14 质量门已通过。迁移 `0039..0044`、OP-01 邮件幂等与部署指引已交付。详见计划的实施证据汇总。 |
 | （待建）Docs 评论编辑/协作者与块级检索 / Webhook / LFS-OCI 计划 | `WF-01`、`WF-02`、`OP-03`、`OP-04` | 未建 | 按优先级分别拆立日期计划 |
 
 ## 竞品审计历史

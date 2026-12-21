@@ -86,7 +86,7 @@
 
 ## 评审结论与修订记录
 
-- **当前阶段**：**双仓 `v0.45.13` 已发布，39 / 40 张卡完成，KUI-14 等待收口提交的质量门**。
+- **当前阶段**：**双仓 `v0.45.13` 已发布，40 / 40 张卡完成，KUI-14 质量门已通过**。
 
 | 维度 | 结论 | 修订动作 |
 |---|---|---|
@@ -107,6 +107,7 @@
 
 | 时间 | 触发 | 变更内容 | 原卡 → 新卡 | 受影响的引用 |
 |---|---|---|---|---|
+| `2026-12-21 18:36:25 UTC` | 终止链观察补记 | KUI-14 质量门成功，40 张卡全部完成。 | KUI-14 | 状态、目录与长期计划 |
 | `2026-12-21 13:30:42 UTC` | KUI-14 终态证据收口 | 回填双仓质量门、标签、Release 与四个双架构镜像，39 张前序卡完成。KUI-14 待自身质量门。 | KUI-14 | 证据表、兼容清单、OP-01、总表与目录 |
 | `2026-12-20 05:21:25 UTC` | KUI-13 协调发布开启 | 复核 38 张成员卡和 KUI-12 交接，远端结果由 KUI-14 回填。 | KUI-13 | 实施证据与状态索引 |
 | `2026-12-20 05:02:56 UTC` | KUI-12 本地验收 | 七表面核验、冷构建联调与清场通过，判定 patch。 | KUI-12 | 实施证据、交接、增量判定与状态索引 |
@@ -13080,7 +13081,7 @@ PY
 
 **Task type:** `release`
 
-**Lifecycle / Acceptance:** `in-progress` / `remote-pending`
+**Lifecycle / Acceptance:** `done` / `complete`
 
 **Description:** 在 `DEP-KUI-03` 就绪后执行组外终态仅证据收口。使用 `libra -C ../mega2 show --no-pager "${MEGA2_RELEASE_SHA}:Cargo.toml"` 读取不可变版本。按 `X6-01` 约束对 `megaui` 与 `mega2` 各自仅执行**一次** `runs` API 查询，锁定唯一 completed `RUN_ID` / `RUN_ATTEMPT` 后即时校验同一 `attempts/${RUN_ATTEMPT}/jobs` 下全部 `8` 个 / `4` 个预期 jobs 成功并下载对应 `attempt-${RUN_ATTEMPT}` digest 制品，以 Python 条件判断（全程零 `assert`，`X6-02`）与 `docker buildx imagetools inspect` 核验全部 4 枚双架构镜像。closing commit 记录全部 **39** 个前序卡非零互异签名 SHA（`KUI-01..13,KUI-15..40`，`VER8` 先经 `--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 直读暂存索引 `:docs/plan/plan-20261212-kubernetes-readiness.md`，仅接受精确一张 7 列表且严格强制首尾 `|` 拒无前导 `|` 行与 4 空格假表及重复键，核验全部 40 张 `### Task KUI-xx:` 卡片头 `Lifecycle / Acceptance` 与证据表完全一致、39 前序与终态 `KUI-14` 行全过封闭结构化 `PASS (exit=0): <item; ...>` / `PASS (P0=0, P1=0)` 与 `check_er06_cd_cell`［`X14-03`..`X18-04`/`X18-P2-1`/`N-4`：入口先做 `NFKC`/全角斜杠归约、拒全角/中文 N/A 别名［放行 `无需推送`］、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率及非豁免卡 `N/A`，终态 `KUI-14` 第 4 列记 `PASS (exit=0): ...`、第 5 列记 `PASS (P0=0, P1=0[, P2=...])`、第 6 列记 `终态 4 文件` 或 `PASS (exit=0): ...`、第 7 列保留 `self`（按终止链例外记 `remote-pending`）］、39 个前序落在 `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链［`KUI-13 == MEGAUI_VERIFIED_SHA <= HEAD`］、`ER-07` `gpgsig`/最终 trailer 段 `Signed-off-by:` 与提交卡号），将这些前序卡闭合为 `done / complete`；同时在 closing commit 内由 `VER9` 绑定 `MEGAUI_VERIFIED_SHA` 校验 `## 兼容与文档收口` 原文及顺序并仅将前 3 项由 `[ ]` 勾选为 `[x]`，保持第 4 项及 `## 完成判据` 为 `[ ]`（`KUI-13` 发布前全部 4 项保持 `[ ]`）；第 `40` 张卡 `KUI-14` 自身保持 `in-progress / remote-pending`，其 closing commit SHA 与 `ci.yml`/`quality` 结果不在本提交内预写。推送后至迟下一工作日例行同步观察并记录实际状态；只有观察到 `quality = success` 才将第 `40` 张卡 `KUI-14` 改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与最终完成门，排队或运行中继续保持 `remote-pending`。 入口继承两仓质量门记录和完整发布记录，含 39 笔互异非零签名 SHA、run/attempt、Release URL 与四个绑定 namespace/attempt 的摘要，closing commit 必须保留原始证据。后置流程在观察到 quality success 后一个工作日内更新兼容与文档收口第 4 项及最终完成门。
 
@@ -13105,7 +13106,7 @@ PY
 - [x] 39 个前序卡 `KUI-01..13,KUI-15..40` 在 closing commit 中为 `done / complete`
 - [x] `KUI-14` 在 closing commit 中保持 `in-progress / remote-pending`
 - [x] scoped ER-11 扫描覆盖四份 `docs/plan/` 文档的 PEM、API key、DSN、token 与指定密钥 surfaces
-- [ ] `KUI-14` 仅在收口提交的 `quality = success` 证据齐备后转为 `done / complete`。
+- [x] `KUI-14` 仅在收口提交的 `quality = success` 证据齐备后转为 `done / complete`。
 
 收口提交的本卡 SHA 栏固定填 `self`（含反引号），C/D 栏逐字沿用表中“`self`（按终止链例外记 `remote-pending`）”。两栏仅在推送后按终止链例外补录真实 SHA 与核验结果。不得预填远端成功。 KUI-13 的 VER 栏回填为 `PASS (exit=0): KUI13_WRITESET_OK; KUI13_LOCAL_GATES_OK; run=123/1; QUALITY_OK`，其中 123/1 替换为 VER2 冻结的真实 run ID 与 attempt。
 
@@ -14399,11 +14400,13 @@ KUI-38 独立审计数据库、服务生命周期、运行时与重放，保留�
 - [x] [`docs/configuration.md`](../configuration.md) 已同步更新：生产 `MEGA_COLLAB_BROWSER_URL`、@sha256 digest 推荐、`db-init` UID `1001`、Collab 生产鉴权边界与 `/readyz`、Web `/api/livez`、`0039..0044` DML 角色最小授权指引、`rateLimit` PG 模式、`OP-01` 懒加载 `EMAIL_PROVIDER`/`EMAIL_DEFAULT_FROM` 与 Resend/SMTP 幂等说明。
 - [x] [`docs/implementation/feishu-login.md`](../implementation/feishu-login.md) 已补充 `0039..0044` 新增三张表非 owner 运行角色 `GC-15` 权限核对条目。
 - [x] [`packages/auth/README.md`](../../packages/auth/README.md) 已更新共享数据库限流说明；[`plan-long.md`](plan-long.md) `OP-01` 生产邮件切片随 `KUI-14` 闭合（保留 L125–L128 完成判据核验一致）。
-- [ ] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已闭合 39 个前序卡并保持 `KUI-14` `in-progress / remote-pending`，快照与 `DEP-KUI-01..05`、`DEFER-KUI-01..03` 已同步；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后闭合第 40 张卡，`bash scripts/check-docs-links.sh` 严格退出码 `0`。
+- [x] [`plan-status.md`](plan-status.md) 与 [`README.md`](README.md) 已闭合 39 个前序卡并保持 `KUI-14` `in-progress / remote-pending`，快照与 `DEP-KUI-01..05`、`DEFER-KUI-01..03` 已同步；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后闭合第 40 张卡，`bash scripts/check-docs-links.sh` 严格退出码 `0`。
 
 ---
 
 ## 实施证据汇总
+
+2026-12-21 18:36:25 UTC 终止链末端例行同步。`KUI-14` 收口提交 `7ab482b709df95f352166f73f04d68181253418c` 的 [ci.yml 50815818801/1](https://github.com/gitmono-dev/megaui/actions/runs/50815818801/attempts/1)（main push，quality 156825409799）于 2026-12-21 14:27:44 UTC 观察到 `success`。 收口提交仅含四份计划文档，保留了当时的 self 和 remote-pending。签名前完成 11 项原始核验，索引校验 KUI14_EVIDENCE_OK，既有签名审计表与交接字段未变。最终树 `11aa50a7ef8e06bac01d6b9cd9b24396278412bf` 的六项静态检查、类型、lint、构建及 4139 项测试通过，6 项既有跳过。核对本卡签名头、末段 DCO、父提交、推送及远端引用。按终止链例外转入已完成，DEP-KUI-01..05 已闭合，DEFER-KUI-01..03 仍按原边界延后。原收口时序和发布版本均未变。
 
 KUI-14（2026-12-21 12:57:20 UTC 入场，2026-12-21 13:30:42 UTC 更新，`CARD_BASE=983d89a16f82d9cf5ac217f6e5869e9922718c1c`）。核验 DEP-KUI-02、DEP-KUI-03。KUI-14 查询前，已在建标和推标前两轮将 main/push 返回的提交、运行编号与尝试次数逐字段比对封存交接，两轮均与下列 MegaUI 提交及 50588639949/2 一致。入场时再次比对签名 HEAD，归档时复核两轮记录。KUI-13 的冻结树 `47e66d33f8f766213ba00d3a539372fe1d6fb630` 与签名提交一致，已核验签名头、末段 DCO、父提交和三文件写集。VER3 脚本 SHA-256 `23077e8a6c68bef8f201ba694c76c6e4303e87d196ca3ec64c4471512db0a300`，签名前及签名后实跑通过。R57 两轮分别拒绝 16、18 个变体，覆盖父链、主题、签名、DCO、集成链、摘要、卡头、缺行、提前完成、冻结树、额外暂存、self、VER、评审、文档、覆盖归属，签名后另拒绝未提交和 HEAD 树漂移。2026-12-20 05:57:20 UTC 三个归档标签核验及释放退出 0，逐项查询退出 0、匹配退出 1，均无残留。05:58 UTC 单次推送 main。ci.yml 首次下载 ripgrep 超时（curl 28），等待 53 秒后同 SHA 重跑成功。未改动门禁。KRD-17 的首次 CI 仅 Snowflake 计时断言超时，同 SHA 第二次全量通过。
 
@@ -14914,7 +14917,7 @@ R56 复核（2026-12-16 14:53:18 UTC）。Claude Code M56-01、U56-01 的归属�
 | `KUI-38` | `done` / `complete` | `9827499dbc6ac3687cdb6cbc723bc20752a76304` | PASS (exit=0): checks 17/17; AUDIT_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=4): sha256:02bb34590fb5c27f07eb47c183943bc8a4a1ae781bcaa763ed6e3df3aa8ddf76 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
 | `KUI-12` | `done` / `complete` | `f09f2e561a2463e83367951f8c5a368f6e04baab` | PASS (exit=0): checks 5/5; tests 9/9; tests 55/55; AUDIT_OK; E2E_LIVE_OK; E2E_CLEAN_OK; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK | PASS (P0=0, P1=0, P2=2): sha256:f52355d78b9697e38b6d668c488d49a7fb6eea61b2ddb5755eb6f8e1749cfe83 | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/README.md; docs/plan/plan-status.md | 继承 `../mega2` `KRD-17` |
 | `KUI-13` | `done` / `complete` | `983d89a16f82d9cf5ac217f6e5869e9922718c1c` | PASS (exit=0): KUI13_WRITESET_OK; KUI13_LOCAL_GATES_OK; run=50588639949/2; QUALITY_OK | PASS (P0=0, P1=0, P2=2): sha256:d9c1ab1546299a8500059e2f4ffe9538a6ac89a596c0cbb75dc4a4984dbdd33c | PASS (exit=0): docs/plan/plan-20261212-kubernetes-readiness.md; docs/plan/plan-status.md; docs/plan/README.md | 交付 `DEP-KUI-02` + `../mega2` `KRD-17` |
-| `KUI-14` | `in-progress` / `remote-pending` | `self` | PASS (exit=0): KUI14_MEGAUI_VERIFY_OK; KUI14_MEGA2_VERIFY_OK; KUI14_COMPAT_CLOSURE_OK; jobs 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; vitest 4139/4139 | PASS (P0=0, P1=0, P2=3): sha256:aba55c8ba8df1a9918affd164622633e999811ab9d63af4df7b6d9464d04aac5 | 终态 4 文件 | `self`（按终止链例外记 `remote-pending`） |
+| `KUI-14` | `done` / `complete` | `7ab482b709df95f352166f73f04d68181253418c` | PASS (exit=0): KUI14_MEGAUI_VERIFY_OK; KUI14_MEGA2_VERIFY_OK; KUI14_COMPAT_CLOSURE_OK; KUI14_EVIDENCE_OK; checks 11/11; jobs 12/12; CMD01_OK; CMD02_OK; CMD03_OK; CMD05_OK; vitest 4139/4139 | PASS (P0=0, P1=0, P2=3): sha256:aba55c8ba8df1a9918affd164622633e999811ab9d63af4df7b6d9464d04aac5 | 终态 4 文件 | 已推送，ci.yml 50815818801/1 quality success |
 
 ### DEP-KUI-05 候选镜像交接记录
 
@@ -15124,11 +15127,11 @@ v0.7 修订记录于 `2026-12-12 19:18:41 UTC`，v0.8 修订记录于 `2026-12-1
 
 ## 完成判据
 
-- [ ] 全部 40 张任务卡满足 `G-*`，15 列审计表与各卡 `Granularity`、勾选框严格一致（零 Python `assert`，零复合 AC 超限）。
-- [ ] `DEP-KUI-01` 的 R77 双审（按 `## Review log` 引言单行模板记录 `frozen v0.77 (mega2 + megaui + 5 ledgers)`、合计 `P2` 与 `<owner>` ASCII 约束并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、CommonMark `0..3` 空格动态围栏+长度定界六段单射 `canonicalize_protected_plan`、Setext+HTML T1–T6+GFM `_gfm_split_cells` `_iter_block_lines`+容器感知 `collect_ref_defs`+块 `--!?>`/行内 `-->`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 无值唯一声明/表行 `<!--` 禁令 `:?-+:?` `Review log` 唯一非围栏 6 列表活动轮锁定 `Scope`/`P2`/raw `_`→空格双检/扩 `REV_CONFLICT_RE`/全容器 HTML 禁令强类型文法及仓外完整双仓嵌套收据/互异双报告）、Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均完成，两棵独立树链接检查全绿。
-- [ ] 隔离 Docker context 不触碰 checkout，`KUI-03` 双进程（含参数化与 `escapeIdentifier` 引号夹具）与 `KUI-30`/`KUI-34` 双并发冷库实测（单条 `AS MATERIALIZED` PG 快照 `distinct_wait_pids >= 2`、退出码/OOM/迁移计数/互异容器/时间重叠 + 互异 `application_name` 与 `pg_blocking_pids` 双初始化器同时阻塞归属、PG17 tmpfs 零卷、直驱 `VER1` 的入口预删 `VER8` 负控与清理后原子发布）全部通过。
-- [ ] 严格 HTTP 探针（含 `test "$CODE" = "200"`、先完整捕获 `$LOGS`）与同步 listener/302 负控制均在预算内完成；`KUI-20` 的 `SIGTERM` 状态、退出码、OOM、耗时独立通过，`SIGKILL` 负控制失败；`KUI-06`/`32` 验证无库 `/api/livez`、`instrumentation.ts` 零变动与 clean standalone 停机。
-- [ ] `0039..0044`、角色授权、`user.id` FK PG presence（含双 provider 共享/单解绑保留/删用户级联、批量 `SELECT` 与 `KUI-33` `handlePresencePost` `await upsertUserPresence`/`deleteUserPresence` 延迟/拒绝单测并清除旧同步导出）及邮件策略通过适用测试；无效 header 返回 `400`，超龄 header 返回 `422`，pre-dispatch `failed` 有非 NULL expiry 并被清理，blocked 行在 TTL 后仍零 provider 调用。
-- [ ] `KUI-40 VER4..81` 与 `DEP-KUI-05` 线性有序核验 36 笔签名提交链（另有八笔固定治理提交，`governance_commit` 为空）及三镜像 OCI role/revision 并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`（`DEP_KUI_05_BUNDLE_SHA256`），经 `DEP-KUI-04`（`../mega2` `KRD-36` 全 67 个成员［另有五笔治理提交，43 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58,61..70` + 24 产方］与 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后由 `KUI-12`（直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 与首尾 `|` 唯一四子表、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`［入口先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与 16 项无文档 `N/A`］、证据尾去重与锚定 `SURFACE_PILLARS["⑥"]`、semver 掩码前先检原始 `.sql`/`migrations=`、精确 3 文件后置提交 `set(ptouched)==docs_set` 及统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`［禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据］）完成 `patch` 审计，`RELEASE_INCREMENT = patch`。
-- [ ] `KUI-13` 复核 `DEP_KUI_05`/`DEP_KRD_05` 全字段连续性（`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`+统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`）与 `R73`（Setext+HTML T1–T7+GFM `_gfm_split_cells` `_iter_block_lines`+独立 `render_html_visible` 态+行内首 `--!?>`/PI 首 `>`+容器感知 `collect_ref_defs`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 唯一全归一化声明/全计划非围栏 HTML 标签禁令 `:?-+:?` `verify_review_log` 锁定 `Scope == frozen v0.77`、合计 `P2`、`<owner>` ASCII、raw `_`→空格双检、全容器 HTML 禁令与扩 `REV_CONFLICT_RE` 强类型表格）后开启协调发布绿灯，`KRD-17` 完成发布，`KUI-14` 以每仓单 `runs` 查询核验 8/4 jobs（3x2 矩阵）、attempt/metadata-bound artifacts、`--!?>`/表行 `<!--` 禁令去注释与首尾 `|` 表与暂存 40 卡头一致 + 39 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外）+ `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链非零互异签名与末尾 `Signed-off-by` 提交 SHA（零 `assert`）及绑定 `MEGAUI_VERIFIED_SHA` 原文顺序勾选 `## 兼容与文档收口` 前 3 项。
-- [ ] 39 个前序卡已 `done / complete`，第 40 张卡 `KUI-14` 保持 `in-progress / remote-pending`；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后将第 40 张卡改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与本完成门。
+- [x] 全部 40 张任务卡满足 `G-*`，15 列审计表与各卡 `Granularity`、勾选框严格一致（零 Python `assert`，零复合 AC 超限）。
+- [x] `DEP-KUI-01` 的 R77 双审（按 `## Review log` 引言单行模板记录 `frozen v0.77 (mega2 + megaui + 5 ledgers)`、合计 `P2` 与 `<owner>` ASCII 约束并绑定预批注双仓 `reviewed_plan_blob_sha256`、暂存索引、CommonMark `0..3` 空格动态围栏+长度定界六段单射 `canonicalize_protected_plan`、Setext+HTML T1–T6+GFM `_gfm_split_cells` `_iter_block_lines`+容器感知 `collect_ref_defs`+块 `--!?>`/行内 `-->`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 无值唯一声明/表行 `<!--` 禁令 `:?-+:?` `Review log` 唯一非围栏 6 列表活动轮锁定 `Scope`/`P2`/raw `_`→空格双检/扩 `REV_CONFLICT_RE`/全容器 HTML 禁令强类型文法及仓外完整双仓嵌套收据/互异双报告）、Commit 1 精确 3 文件计划落地与 Commit 2 独立 `plan-long.md` 均完成，两棵独立树链接检查全绿。
+- [x] 隔离 Docker context 不触碰 checkout，`KUI-03` 双进程（含参数化与 `escapeIdentifier` 引号夹具）与 `KUI-30`/`KUI-34` 双并发冷库实测（单条 `AS MATERIALIZED` PG 快照 `distinct_wait_pids >= 2`、退出码/OOM/迁移计数/互异容器/时间重叠 + 互异 `application_name` 与 `pg_blocking_pids` 双初始化器同时阻塞归属、PG17 tmpfs 零卷、直驱 `VER1` 的入口预删 `VER8` 负控与清理后原子发布）全部通过。
+- [x] 严格 HTTP 探针（含 `test "$CODE" = "200"`、先完整捕获 `$LOGS`）与同步 listener/302 负控制均在预算内完成；`KUI-20` 的 `SIGTERM` 状态、退出码、OOM、耗时独立通过，`SIGKILL` 负控制失败；`KUI-06`/`32` 验证无库 `/api/livez`、`instrumentation.ts` 零变动与 clean standalone 停机。
+- [x] `0039..0044`、角色授权、`user.id` FK PG presence（含双 provider 共享/单解绑保留/删用户级联、批量 `SELECT` 与 `KUI-33` `handlePresencePost` `await upsertUserPresence`/`deleteUserPresence` 延迟/拒绝单测并清除旧同步导出）及邮件策略通过适用测试；无效 header 返回 `400`，超龄 header 返回 `422`，pre-dispatch `failed` 有非 NULL expiry 并被清理，blocked 行在 TTL 后仍零 provider 调用。
+- [x] `KUI-40 VER4..81` 与 `DEP-KUI-05` 线性有序核验 36 笔签名提交链（另有八笔固定治理提交，`governance_commit` 为空）及三镜像 OCI role/revision 并原子产出封签仓外 `DEP_KUI_05_HANDOFF_FILE`（`DEP_KUI_05_BUNDLE_SHA256`），经 `DEP-KUI-04`（`../mega2` `KRD-36` 全 67 个成员［另有五笔治理提交，43 前置 `KRD-01..15,20..24,26,31,37..42,49,55..58,61..70` + 24 产方］与 `VER6` 后置原子封签 `DEP_KRD_05_HANDOFF_FILE`）后由 `KUI-12`（直读暂存索引、`--!?>`/表行 `<!--` 禁令 `strip_unfenced_html_comments` 与首尾 `|` 唯一四子表、封闭 `;` 结构化 VER/ER-05/`check_er06_cd_cell`［入口先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%` 百分比、`0 tests run`、英文词数/前缀后缀/链式比率与 16 项无文档 `N/A`］、证据尾去重与锚定 `SURFACE_PILLARS["⑥"]`、semver 掩码前先检原始 `.sql`/`migrations=`、精确 3 文件后置提交 `set(ptouched)==docs_set` 及统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`［禁 `<template>`、唯一 `### 任务卡推进证据表` 7 列表头/反引号 ID/无 `FAIL` 前序与 `KRD-36` 肯定式证据］）完成 `patch` 审计，`RELEASE_INCREMENT = patch`。
+- [x] `KUI-13` 复核 `DEP_KUI_05`/`DEP_KRD_05` 全字段连续性（`MEGAUI_PULL_POLICY`+精确 3 文件 `set(p_touched)==DOCS`+统一 `load_and_verify_dep_krd_05_handoff` 升级 `verify_mega2_producer_history`）与 `R73`（Setext+HTML T1–T7+GFM `_gfm_split_cells` `_iter_block_lines`+独立 `render_html_visible` 态+行内首 `--!?>`/PI 首 `>`+容器感知 `collect_ref_defs`+§6.6 标签+实体不二次剥除+`~~~`/缩进/表后代码保留+单遍 `render_md_visible`+`CONFUSABLES`/`_JOIN`+`normalize_report_lines`/`normalize_report_doc` 唯一全归一化声明/全计划非围栏 HTML 标签禁令 `:?-+:?` `verify_review_log` 锁定 `Scope == frozen v0.77`、合计 `P2`、`<owner>` ASCII、raw `_`→空格双检、全容器 HTML 禁令与扩 `REV_CONFLICT_RE` 强类型表格）后开启协调发布绿灯，`KRD-17` 完成发布，`KUI-14` 以每仓单 `runs` 查询核验 8/4 jobs（3x2 矩阵）、attempt/metadata-bound artifacts、`--!?>`/表行 `<!--` 禁令去注释与首尾 `|` 表与暂存 40 卡头一致 + 39 前序与终态行封闭 VER/ER-05/`check_er06_cd_cell`（先 `NFKC`/全角斜杠归约、阻全角/中文 N/A、`<100%`、`0 tests run` 与词数/链式比率、16 项无文档 `N/A`、`remote-pending` 例外）+ `PLAN_BASE..MEGAUI_VERIFIED_SHA` 祖先链非零互异签名与末尾 `Signed-off-by` 提交 SHA（零 `assert`）及绑定 `MEGAUI_VERIFIED_SHA` 原文顺序勾选 `## 兼容与文档收口` 前 3 项。
+- [x] 39 个前序卡已 `done / complete`，第 40 张卡 `KUI-14` 保持 `in-progress / remote-pending`；至迟下一工作日观察并记录实际 CI 状态，仅在 `quality = success` 后将第 40 张卡改为 `done / complete` 并勾选 `## 兼容与文档收口` 第 4 项与本完成门。
