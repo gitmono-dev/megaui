@@ -56,7 +56,7 @@
 | Docs | Roam 读写合一页、Hocuspocus 分代房间 `:e<N>`、Lexical 基础输入（Enter 拆分/行内标记/`/` 菜单/折叠与代码块）、反向链接来源块提取/祖先路径/跳链（`v0.45.1`）、Bot 文档建改与双主体归因（`v0.45.5`） | 评论 edit/delete/reactions、协作者管理 UI、block search，以及 `DEFER-RN-21..26`（删除/Markdown 导出导入/Daily Notes/块选择等） | [`plan-20261126-docs-editor-input-backlinks.md`](plan-20261126-docs-editor-input-backlinks.md)、[`../implementation/document-page-features.md`](../implementation/document-page-features.md) |
 | Issues | 列表、独立全宽新建页、详情、纯文本编辑、评论与详情 reaction、经办/标签/类型/项目/里程碑关联、admin issue metadata | 列表页 reaction 胶囊、Lexical 富文本正文与 link/block 派生索引仍缺 | [`../implementation/megaui-inventory.md`](../implementation/megaui-inventory.md)、`apps/web/lib/adapter/handlers/issues.ts` |
 | Sessions / Agent Traces | 存在占位路由 `/{lang}/workspace/sessions/[threadId]` 与提案草案（2026-11-29）；Bot 端已有只读 traces 代理（`BOT-09`，仅供 Bot API） | **核心断裂（`GM-X-02` Top-3）：** `apps/web/lib/adapter/handlers/sessions.ts:9-42` 仍硬编码静态 `sess_demo` fixture；人类可见 Traces 页面为 `0`；`/{lang}/workspace/agent` 历史路径已删但首页引用仍需收口（`DEP-05`） | `apps/web/lib/adapter/handlers/sessions.ts:9-58`、[`../implementation/traces-ui-design.md`](../implementation/traces-ui-design.md) |
-| Chat & Notifications | Channels/DM实时提示房、`BOT-12/24/39` Bot 发言与双主体归因、内部通知邮件幂等/防重保护 | 内部邮件已有管理端 SMTP 覆盖及环境回退，持久幂等与错误脱敏待补；消息删除延后 | [`../implementation/chat-collab-protocol.md`](../implementation/chat-collab-protocol.md)、`apps/web/lib/internal/notifications-email.ts:55-60` |
+| Chat & Notifications | Channels/DM实时提示房、`BOT-12/24/39` Bot 发言与双主体归因、内部通知邮件幂等/防重保护 | 内部邮件已有管理端 SMTP 覆盖及环境回退，当时缺少持久幂等与错误脱敏（已随 `v0.45.13` 关闭，见 `OP-01`）；消息删除延后 | [`../implementation/chat-collab-protocol.md`](../implementation/chat-collab-protocol.md)、`apps/web/lib/internal/notifications-email.ts:55-60` |
 | CL / Code Review & Admin / Bot | 系统管理员后台（users/groups/audit/issues/notifications/code-admins，`v0.45.1`）、`/workspace/admin/bots` 与动态 Grant/Bot API（`v0.45.5`，关闭 `DEFER-ADM-02`）、CL 列表/详情/Checks/MergeBox UI | Bot 暂仅支持 CL `comment` 与状态变更（`DEFER-BOT-04`）；独立 Webhook/外部通知管理后台仍缺 | [`../implementation/bot-delegated-api.md`](../implementation/bot-delegated-api.md)、[`../implementation/system-admin.md`](../implementation/system-admin.md) |
 | 构建（Orion2）与制品 / Git 写入 | 8 个 `/api/mega/orion/*` BFF、60s HS256 JWT、PG+Cedar `orion-authz` 复核（<=18s 收口）与 CL Checks/Builds SSE 日志已落地 | 仍缺独立全局 `/workspace/builds`（`DEFER-CLB-03`）、`home.ts:149` 将 `mainCI` 硬编码 `"unavailable"`、`admin/orion/page.tsx:26` 为原始 `<pre>` JSON；缺 `DEFER-ADM-01/03` 管理页、LFS/OCI Web UI 与受控 Git 写工作流 | `apps/web/lib/adapter/home.ts:149`、`apps/web/app/[lang]/workspace/admin/orion/page.tsx:26`、`apps/web/lib/adapter/handlers/code.ts` |
 
@@ -71,7 +71,7 @@
 | **WF-03** | 持久化 Sessions、Agent Traces 展示与对象图 | P0 | 已验证 | **`GM-X-02`（Top-3）** / `megaui:WF-03` | **`sessions.ts:9-42` 仍返回静态 `sess_demo`**、人类 Traces 页面为 `0`；上游 `mega2` `/api/v1/traces/**` 9 路由与 `libra agent push --mega2` 已就绪。 |
 | **WF-04** | Chat 实时订阅 | P1 | 已实现 | `megaui:WF-04` | 已落地 `megaui-collab` collection 提示房 + 断线轮询回退 + Bot 频道双主体归因（`v0.45.5`）；消息删除仍为历史延后项。 |
 | **WF-05** | Docs Roam 读写页契约 | P0 | 已实现 | `megaui:WF-05` | 已交付并在 `v0.45.1`（`plan-20261126`）增强块内行内格式、代码块语法与页底反向链接来源块定位。 |
-| **OP-01** | 生产邮件投递 | P0 | 已验证 | `megaui:OP-01` | 已在本地实现内部邮件错误脱敏、PG 持久幂等、Resend 请求幂等键及 SMTP 歧义阻断。后台轮转已通过本地验收，联合发布待验。 |
+| **OP-01** | 生产邮件投递 | P0 | 已实现 | `megaui:OP-01` | `v0.45.13` 已发布。后台设置优先、错误脱敏、PG 幂等、Resend 重放保护、SMTP 对账与后台轮转均已验证。 |
 | **OP-02** | CL 写操作产品化 | P1 | 部分实现 | `megaui:OP-02` | 已交付 CL 详情/Files Diffs/Checks/MergeBox 与评论/状态变更；其余写操作（reviewer/approval/labels 等）受制于上游 `mega2` 路由契约（`DEFER-BOT-04`）。 |
 | **OP-03** | Webhook、Bot 与外部通知管理 | P1 | 部分实现 | `megaui:OP-03` | **`admin/bots`、Token 轮换、动态 Grant 与 Bot 委托 API 已随 `v0.45.5` 全量交付（关闭 `DEFER-ADM-02`）**；Webhook、path filter 与 Slack/generic 通知管理 UI 仍缺。 |
 | **OP-04** | LFS、OCI 与 Artifact 可见性/管理 | P2 | 已验证 | `megaui:OP-04` | `mega2` 后端对象与 Registry 能力尚未进入 Workspace 产品界面。 |
@@ -122,10 +122,10 @@
 
 ## B. 生产可靠性与协作运营（`OP-01..03`）
 
-### `OP-01`：生产邮件投递（状态：已验证 | 优先级：P0）
+### `OP-01`：生产邮件投递（状态：已实现 | 优先级：P0）
 
-- [Kubernetes 就绪计划](plan-20261212-kubernetes-readiness.md) 的 `KUI-10/11/23/17/35` 已在本地实现管理端 SMTP 优先、环境回退、错误脱敏、共享 PG 租约、幂等键、23 小时阻断与 SMTP 人工核对。详见[配置与操作步骤](../configuration.md)。
-- `KUI-36` 无请求轮转和 `KUI-28` 交接已本地验收并签名。`KUI-39` 修复缺失文档 500，`KUI-40` 重建并封签三镜像。KRD-28/45/48/35/30 证据待新候选重放。原 KUI-28 已释放，新候选经 R77 七文件配对双审落地、复核后重放 KRD-28/45/48/35/30，之后重跑 KRD-36。后续仍需 `KUI-38` 审计 OP-01 与 `KUI-12` 合并复核及双仓联合发布验证。
+- [Kubernetes 就绪计划](plan-20261212-kubernetes-readiness.md) 的 `KUI-10/11/23/17/35` 已随 `v0.45.13` 发布，涵盖管理端 SMTP 优先、环境回退、错误脱敏、共享 PG 租约、幂等键、23 小时阻断与 SMTP 人工核对。详见[配置与操作步骤](../configuration.md)。
+- `KUI-36` 验证无请求时的后台轮转。修复缺失文档后，`KUI-40` 重建并封签三镜像，配对仓完成五卡重放与 `KRD-36` 联调。`KUI-38` 和 `KUI-12` 已核对邮件切片、迁移与兼容性，`KRD-17` 完成双仓发布。生产 handler、发送器与隔离 PG 的验证见配对计划的 `KUI-10/11/23/17/35/36` 记录。中文操作说明见上方配置文档，英文升级与重试边界见 [v0.45.13 发布说明](https://github.com/gitmono-dev/megaui/releases/tag/v0.45.13)。验证覆盖投递流程，未验证实际收件箱到达率。
 - **完成判据：** 验证管理端 SMTP 优先、环境回退、配置异常脱敏与持久化幂等。覆盖渲染、指纹冲突、租约接管、真实 sender 同键重发、Resend 满 23 小时阻断、SMTP 人工对账及崩溃恢复。
 
 ### `OP-02`：CL 写操作产品化（状态：部分实现 | 优先级：P1）
@@ -193,7 +193,7 @@
 | 历史前期计划（基线重置前归档，不作当前文件链接）：`plan-20260902.md` 至 `plan-20260918.md` | `WF-04`、`WF-05` 等首版基础 | 历史已实现并归入基线 | 对应 Workspace 首版、Roam 读写页与 Chat 提示房已并入当前代码基线 |
 | （待建）Agent Traces 人类只读界面与持久化 Sessions 计划 | `WF-03`（`GM-X-02` Top-3） | 待立项（设计草案见 [`../implementation/traces-ui-design.md`](../implementation/traces-ui-design.md)） | 先完成逐用户 Traces 授权验通，下线 `sess_demo`，落地 `/workspace/traces` 与行归因展示 |
 | （待建）Orion 全局构建与管理面收口计划 | `OP-05`、`OP-07`（`GM-X-01` Top-5） | 待立项（部分依赖 `orion2:PT-06/07/08`） | 落地 `/workspace/builds`（`DEFER-CLB-03`）、真实 `mainCI`、`admin/orion` 结构化与 `DEFER-ADM-01/03` |
-| [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) | `OP-01`（内部产品通知邮件生产化与 PG 幂等，`KUI-35` → `KUI-36` 后台轮转 → `KUI-28` 交接）及 K8s 部署 P0–P2 切片 | `v0.77` R77 双审通过，待签名后五卡重放 | `2026-12-19 17:59:12 UTC` `v0.77` R77 双审通过，待签名后五卡重放。0 / 40 张卡完成，36 卡本地验收通过，4 卡待执行。`KUI-39` 修复缺失文档 500，`KUI-40` 重建并封签三镜像。KRD-28/45/48/35/30 证据待新候选重放。原 KUI-28 已释放，新候选经 R77 七文件配对双审落地、复核后重放 KRD-28/45/48/35/30，之后重跑 KRD-36。OP-01 邮件进度保持不变，迁移 `0039..0044`，配套 `KRD-01..78`。本行随 R77 独立索引提交落地。 |
+| [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) | `OP-01`（内部产品通知邮件生产化与 PG 幂等，`KUI-35` → `KUI-36` 后台轮转 → `KUI-28` 交接）及 K8s 部署 P0–P2 切片 | 实施中 | `2026-12-21 13:30:42 UTC` `v0.77` 双仓 `v0.45.13` 已发布，39 / 40 张卡完成，KUI-14 等待收口提交的质量门。迁移 `0039..0044`、OP-01 邮件幂等与部署指引已交付。详见计划的实施证据汇总。 |
 | （待建）Docs 评论编辑/协作者与块级检索 / Webhook / LFS-OCI 计划 | `WF-01`、`WF-02`、`OP-03`、`OP-04` | 未建 | 按优先级分别拆立日期计划 |
 
 ## 竞品审计历史
