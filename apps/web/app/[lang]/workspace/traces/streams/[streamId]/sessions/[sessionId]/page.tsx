@@ -16,6 +16,7 @@ import {
   TraceError,
 } from "@/lib/traces/client";
 import type { TraceCheckpoint, TraceSessionDetail, TracePage } from "@/lib/traces/contract";
+import { Transcript } from "./transcript";
 
 export default function Checkpoints() {
   const params = useParams<{ streamId: string; sessionId: string }>();
@@ -156,5 +157,5 @@ function Checkpoint({ stream, session, id }: { stream: string; session: string; 
     item.byte_end === null
   )
     return <p>{labels.unreadable}</p>;
-  return <p className="font-mono text-xs">{item.byte_end} B</p>;
+  return <Transcript path={path + "/transcript"} id={id} total={item.byte_end} />;
 }

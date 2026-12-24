@@ -295,6 +295,7 @@ export const zhCN = {
   },
   workspace: {
     traces: {
+      pageSize: "分页大小",
       partial: "部分采集",
       incompleteSession: "缺少可验证的会话标识",
       title: "追踪记录",
@@ -312,6 +313,10 @@ export const zhCN = {
       filter: "应用筛选",
       checkpoints: "检查点",
       unreadable: "暂无可读正文",
+      open: "阅读正文",
+      more: "继续阅读",
+      empty: "空正文",
+      restart: "从头阅读",
       first: "回到首页",
       next: "下一页",
       retry: "重试",

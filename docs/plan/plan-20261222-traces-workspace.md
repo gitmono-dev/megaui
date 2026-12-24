@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:07:57 UTC · Traces v0.3.1 · TUI-06 in-progress / locally-accepted · v0.45.15 · TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d
+> 2026-12-24 22:08:11 UTC · Traces v0.3.1 · TUI-07 in-progress / locally-accepted · v0.45.15 · TUI-06 90cf71225966770154206763aeb65adb99969598
 
 ## 使用规则
 
@@ -78,6 +78,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:07:28 UTC | TUI-04 | in-progress / locally-accepted，前项 TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745，证据见实施证据汇总。 |
 | 2026-12-24 22:07:42 UTC | TUI-05 | in-progress / locally-accepted，前项 TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692，证据见实施证据汇总。 |
 | 2026-12-24 22:07:57 UTC | TUI-06 | in-progress / locally-accepted，前项 TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d，证据见实施证据汇总。 |
+| 2026-12-24 22:08:11 UTC | TUI-07 | in-progress / locally-accepted，前项 TUI-06 90cf71225966770154206763aeb65adb99969598，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -136,7 +137,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / locally-accepted |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / locally-accepted |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / locally-accepted |
-| TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / 空 |
+| TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / locally-accepted |
 | TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / 空 |
 | TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | pending / 空 |
 
@@ -535,7 +536,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 在选中检查点内按需读取正文，按 ADR-TUI-02 隔离每次阅读。读面就绪后，旧链接从过渡摘要切换到实际详情。
 
@@ -549,20 +550,20 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 重叠快照切换后无旧正文残留
-- [ ] 续页严格验证资源与字节范围
-- [ ] 重复 cursor 停止续读
-- [ ] 文本按纯文本渲染
-- [ ] 空正文与截断状态可区分
-- [ ] 退出或切换账号后清空正文
-- [ ] 撤权错误立即移除已显示内容
-- [ ] 在途请求晚到不能复原已清空的正文
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 重叠快照切换后无旧正文残留
+- [x] 续页严格验证资源与字节范围
+- [x] 重复 cursor 停止续读
+- [x] 文本按纯文本渲染
+- [x] 空正文与截断状态可区分
+- [x] 退出或切换账号后清空正文
+- [x] 撤权错误立即移除已显示内容
+- [x] 在途请求晚到不能复原已清空的正文
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-transcript.spec.ts`
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-demo.spec.ts` 核验旧链接跳转后可见实际详情。
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-transcript.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-demo.spec.ts` 核验旧链接跳转后可见实际详情。
 
 **Full-suite trigger:** none
 
@@ -796,6 +797,30 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:08:11 UTC · TUI-07 · in-progress / locally-accepted
+
+TUI-06 前项90cf71225966770154206763aeb65adb99969598，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 2637bfb456bd7b6789ed5743bd4e23848c92bf24f95977f913c05a8504e860b5。通过 100，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:53:05 至 14:56:59 UTC。逐卡 CI Vitest 聚焦 92/92。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 8/8。
+- B · implementation，B 组没有额外类型门。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 12。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 等待旧快照续页时切换快照，解除旧请求后正文节点仍为空。
+2. 逐项核对资源替换、UTF-8 字节缺口和六页 128 KiB 阅读窗口，错误时清屏。
+3. 重复 part2 游标触发不一致提示并移除正文。
+4. 中文、标签字面量和换行保持原文，没有生成图片元素。
+5. 空正文展示专门提示，多页只在 truncated 时允许继续。
+6. 跨标签退出并复核失败后卸载正文，账号变化按会话与用户键重建阅读区。
+7. 模拟续页撤权 404，显示不可用并移除已展示正文。
+8. 切换时取消在途请求，晚到响应不再写回。
+9. 同步 traces-ui-design.md、TEST-CATALOG.md、catalog/traces-transcript.md 和 catalog/traces-demo.md。
+10. traces-transcript.spec.ts 3/3，覆盖错页、重新阅读、503 续读与退出。累计浏览器 8/8。
+11. traces-demo.spec.ts 1/1，四种旧别名均跳转规范 ID 并显示实际详情标题。
 
 ### 2026-12-24 22:07:57 UTC · TUI-06 · in-progress / locally-accepted
 

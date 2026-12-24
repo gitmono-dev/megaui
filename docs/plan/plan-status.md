@@ -1,6 +1,6 @@
 # megaui 计划执行状况总表（plan-status.md）
 
-> **Traces 快照：** 2026-12-24 22:07:57 UTC · Traces v0.3.1 · TUI-06 in-progress / locally-accepted · v0.45.15 · TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d
+> **Traces 快照：** 2026-12-24 22:08:11 UTC · Traces v0.3.1 · TUI-07 in-progress / locally-accepted · v0.45.15 · TUI-06 90cf71225966770154206763aeb65adb99969598
 
 > **最后快照：** `2026-12-21 18:36:25 UTC`（仓库基线 `megaui` `origin/main` `3d3220449e77`、`mega2` `origin/main` `bbfb9b859d83` / `Cargo.toml` `0.45.13`；最新已发布双仓稳定版本 **`v0.45.13`**［`2026-12-21` 发布］；配对计划 [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) 已修订为 `v0.77` / `KUI-01..KUI-40`（migrations `0039..0044`，配对 `../mega2` `KRD-01..KRD-78`，78 + 40 卡），已按已发布迁移末项 0038 重排（`2026-12-16 19:29:22 UTC`），配对计划 EX-04、EX-06 增量已获批准，双仓 `v0.45.13` 已发布，40 / 40 张卡完成，KUI-14 质量门已通过；并行配对计划 `plan-20261213-pi-agent-service.md` 已修订为 `v0.14.0` / `PIA-01..PIA-556`（`2026-12-15 05:04:15 UTC`，R13 双审 `FAIL` 已逐条修订）［配对 `../mega2` `MPA-01..MPA-135`，**707 节点 DAG**，动态迁移槽 `<M1>..<M3>`，依用户 `2026-12-13 10:27:15 UTC` 书面授权启用 `G-12` 标准不推送窗口 `REL-PIA-01`］待 R14 独立双审；模板 [`plan-template.md`](plan-template.md) `v1.0`）
 >
@@ -23,7 +23,7 @@
 
 | 计划 | 类别 | 状态 | 一句话进度（卡片状态） |
 |---|---|---|---|
-| [plan-20261222-traces-workspace.md](plan-20261222-traces-workspace.md) | 工作区真实 Traces 浏览 | 实施中 | 2026-12-24 22:07:57 UTC · Traces v0.3.1 · TUI-06 in-progress / locally-accepted · v0.45.15 · TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d |
+| [plan-20261222-traces-workspace.md](plan-20261222-traces-workspace.md) | 工作区真实 Traces 浏览 | 实施中 | 2026-12-24 22:08:11 UTC · Traces v0.3.1 · TUI-07 in-progress / locally-accepted · v0.45.15 · TUI-06 90cf71225966770154206763aeb65adb99969598 |
 | `plan-20261213-pi-agent-service.md` | Pi Agent 容器化第 4 官方镜像与工作区全域 AI 集成（配对 `../mega2` `MPA-01..MPA-135`，**707 节点 DAG**） | 未启动 | **未启动（0 / 556 张活动卡完成，全部 `pending` / `空`；`v0.14.0` 待 R14 独立双审，`2026-12-15 05:04:15 UTC`）**。构成为 `390` 张 plan child（实现 `325`、迁移 `62`、清理 `3`）+ `150` 张审计卡 `PIA-25`/`PIA-119`/`PIA-120`/`PIA-121`/`PIA-122`/`PIA-123`/`PIA-127`/`PIA-128`/`PIA-129`/`PIA-130`/`PIA-131`/`PIA-132`/`PIA-133`/`PIA-134`/`PIA-135`/`PIA-136`/`PIA-137`/`PIA-138`/`PIA-139`/`PIA-140`/`PIA-141`/`PIA-142`/`PIA-143`/`PIA-144`/`PIA-145`/`PIA-146`/`PIA-147`/`PIA-148`/`PIA-149`/`PIA-150`/`PIA-151`/`PIA-152`/`PIA-153`/`PIA-154`/`PIA-155`/`PIA-156`/`PIA-157`/`PIA-229`/`PIA-230`/`PIA-231`/`PIA-232`/`PIA-233`/`PIA-234`/`PIA-235`/`PIA-236`/`PIA-237`/`PIA-238`/`PIA-239`/`PIA-240`/`PIA-241`/`PIA-242`/`PIA-243`/`PIA-244`/`PIA-245`/`PIA-246`/`PIA-247`/`PIA-248`/`PIA-249`/`PIA-250`/`PIA-251`/`PIA-252`/`PIA-275`/`PIA-276`/`PIA-277`/`PIA-278`/`PIA-279`/`PIA-280`/`PIA-281`/`PIA-282`/`PIA-283`/`PIA-474`/`PIA-475`/`PIA-476`/`PIA-477`/`PIA-478`/`PIA-479`/`PIA-480`/`PIA-481`/`PIA-482`/`PIA-483`/`PIA-484`/`PIA-485`/`PIA-486`/`PIA-487`/`PIA-488`/`PIA-489`/`PIA-490`/`PIA-491`/`PIA-492`/`PIA-493`/`PIA-494`/`PIA-495`/`PIA-496`/`PIA-497`/`PIA-498`/`PIA-499`/`PIA-500`/`PIA-501`/`PIA-502`/`PIA-503`/`PIA-504`/`PIA-505`/`PIA-506`/`PIA-507`/`PIA-508`/`PIA-509`/`PIA-510`/`PIA-511`/`PIA-512`/`PIA-513`/`PIA-514`/`PIA-515`/`PIA-516`/`PIA-517`/`PIA-518`/`PIA-519`/`PIA-520`/`PIA-521`/`PIA-522`/`PIA-523`/`PIA-524`/`PIA-525`/`PIA-526`/`PIA-527`/`PIA-528`/`PIA-529`/`PIA-530`/`PIA-531`/`PIA-532`/`PIA-533`/`PIA-534`/`PIA-535`/`PIA-536`/`PIA-537`/`PIA-538`/`PIA-539`/`PIA-540`/`PIA-541`/`PIA-542`/`PIA-543`/`PIA-544`/`PIA-545`/`PIA-546`/`PIA-547`/`PIA-548`/`PIA-549`/`PIA-550`/`PIA-551`/`PIA-552`/`PIA-553` + `5` 张发布点段 `PIA-80`/`PIA-103`/`PIA-284`/`PIA-554`/`PIA-26` + `11` 张组外终态卡 `PIA-27`/`PIA-285`/`PIA-104`/`PIA-74`/`PIA-286`/`PIA-555`/`PIA-75`/`PIA-79`/`PIA-287`/`PIA-556`/`PIA-76` = `556` 张卡（依用户 `2026-12-13 10:27:15 UTC` 书面授权启用 `G-12` 标准不推送窗口 `REL-PIA-01` + 动态前滚迁移 `<M1>..<M3>` + `G-09` 编号保留）**；R13 双审 `FAIL`（**Codex R13 `FAIL`（`0 P0 / 5 P1 / 0 P2`；报告 `review-r13-codex.md`）** 与 **Claude Code R13 `FAIL`（`0 P0 / 3 P1 / 8 P2`；报告 `review-r13-claude.md`）**）已由 `v0.14.0` 逐条修订，待 R14 独立双审，双 `PASS` 且洁净 3 文件落地并冻结 `<M1>..<M3>` 与 `freeze_id` 后解除 `DEP-PIA-01`。 |
 | [`plan-20261212-kubernetes-readiness.md`](plan-20261212-kubernetes-readiness.md) | Kubernetes 部署 P0–P2 就绪计划（配对 `../mega2` `KRD-01..KRD-78`，`KRD-29`/`32`/`25`/`43`/`47`/`33`/`53`/`54`/`60`/`27`/`34`/`46`/`50`/`51`/`52`/`59`/`19`/`44`/`28`/`45`/`48`/`35`/`30`/`36` 协调，推进 `OP-01` 切片） | 已收口 | `2026-12-21 18:36:25 UTC` `v0.77` 双仓 `v0.45.13` 已发布，40 / 40 张卡完成，KUI-14 质量门已通过。迁移 `0039..0044`、OP-01 邮件幂等与部署指引已交付。详见计划的实施证据汇总。 |
 | [`plan-20261201-bot-admin-delegated-api.md`](plan-20261201-bot-admin-delegated-api.md) | Bot 管理后台、短期动态 Grant 与专用 Bot API（Plan B · 承接并关闭 `DEFER-ADM-02`） | 已收口 | **已收口（44 / 44 张活动卡 `done` / `complete`）**。完成双仓协同 `patch` 发布 **`v0.45.5`**（`megaui` `f418ea14c336`［`BOT-16` `9ba257e` + 用户授权 CI ripgrep 修复 `f418ea14c336`］/ `ci.yml` `47606302733` `success` / tag `d8be49697237` / [megaui v0.45.5](https://github.com/gitmono-dev/megaui/releases/tag/v0.45.5) / `docker.yml` `47635065333` `success`；`mega2` `35079309c910` / `repository-gates.yml` `47611041768` `success` / tag `7872d2c37de2` / [mega2 v0.45.5](https://github.com/gitmono-dev/mega2/releases/tag/v0.45.5) / `docker.yml` `47635082874` `success`）；已正式关闭 §5.0 `DEFER-ADM-02` 与 §6 `DEP-BOT-01..04`；`BOT-17` 自身 `ci.yml` / `quality` 按终止链末端提交例外留待本文件下一次例行同步补记。最近更新：`2026-12-06 10:08:00 UTC`。 |
@@ -709,7 +709,7 @@
 
 ### [plan-20261222-traces-workspace.md](plan-20261222-traces-workspace.md)（工作区真实 Traces 浏览）
 
-2026-12-24 22:07:57 UTC · Traces v0.3.1 · TUI-06 in-progress / locally-accepted · v0.45.15 · TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d
+2026-12-24 22:08:11 UTC · Traces v0.3.1 · TUI-07 in-progress / locally-accepted · v0.45.15 · TUI-06 90cf71225966770154206763aeb65adb99969598
 
 2026-12-22 14:01:58 UTC · 10fcde2b 资格树 TUI-01..08 本地验收通过，Vitest 4183 项通过、5 项条件跳过，正式与补充浏览器各四组通过。远端门另记。
 
@@ -723,7 +723,7 @@
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / locally-accepted |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / locally-accepted |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / locally-accepted |
-| TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / 空 |
+| TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / locally-accepted |
 | TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / 空 |
 | TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | pending / 空 |
 

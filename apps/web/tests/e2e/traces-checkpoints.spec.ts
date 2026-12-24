@@ -54,7 +54,7 @@ test("mobile keyboard pagination and no transcript prefetch", async ({ page, con
   checkpointCount = 3;
   await panel.getByText("Next page").press("Enter");
   await panel.getByRole("button", { name: /Second/ }).press("Space");
-  await expect(panel.getByText("5 B")).toBeVisible();
+  await expect(panel.getByText("Read transcript")).toBeVisible();
   await expect(panel).toContainText("Session identity unavailable");
   await expect(panel).toContainText("Partial capture");
   await expect(panel).toContainText("2 Checkpoints");

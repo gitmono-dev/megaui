@@ -4,7 +4,7 @@
 
 ## 目标和边界
 
-用户在 Libra 仓库启用 agent 捕获，完成一次受支持的 agent 会话，将 traces 推送至 mega2，再在 megaui 中查看同一 session 的 checkpoint 和可用的脱敏 transcript。首版只读，不设计删除、导入、编辑、自动推送、跨 stream 聚合或真实 token 用量统计。旧入口 `/workspace/sessions/[threadId]` 只在提供明确的 streamId 和非演示的有效 ID 时展示来自旧会话接口的真实标题和 ID。演示 ID、缺少 stream 或不合法的链接显示不可用；旧 API 返回 404。明确指定流后，旧链接允许普通键，以及带 `fallback:`、`unsupported:` 前缀的安全别名。含路径分隔符或超出安全字符集的旧键须改用旧会话 UUID。线上不提供模拟 token、决策或计数。
+用户在 Libra 仓库启用 agent 捕获，完成一次受支持的 agent 会话，将 traces 推送至 mega2，再在 megaui 中查看同一 session 的 checkpoint 和可用的脱敏 transcript。首版只读，不设计删除、导入、编辑、自动推送、跨 stream 聚合或真实 token 用量统计。旧入口 `/workspace/sessions/[threadId]` 只在提供明确的 streamId 和非演示的有效 ID 时跳转至对应 Traces 会话。演示 ID、缺少 stream 或不合法的链接显示不可用；旧 API 返回 404。明确指定流后，旧链接允许普通键，以及带 `fallback:`、`unsupported:` 前缀的安全别名。含路径分隔符或超出安全字符集的旧键须改用旧会话 UUID。线上不提供模拟 token、决策或计数。
 
 数据流：`Libra hooks → refs/libra/traces → libra agent push --mega2 → mega2 TraceRepo → 异步索引 → megaui BFF → UI`。写入成功不意味着索引立即完成；transcript 是 checkpoint 快照，不保证每个 checkpoint 均有正文，也不保证不同 checkpoint 是互不重叠的增量。
 
@@ -43,4 +43,6 @@ BFF 仅选择一个 Better Auth 会话 Cookie 交给 resolveWebActor，拒绝混
 
 - `/traces` 接受项目路径。提交时核对协议能力，再解析为目标 ID，按上游顺序显示各数据流及接收、索引两个 tip。两者不一致时显示正在索引。修改路径会立即清空旧结果。
 - `/traces/streams/{streamId}` 以会话键展示记录，链接使用服务端返回的会话 ID。可联合筛选智能体、会话键、完整提交 ID 和 RFC3339 起止时间，区间含起点、不含终点。提交新条件后从首页读取，无代码关联时不生成跳转。
-- `/traces/streams/{streamId}/sessions/{sessionId}` 展示会话及按页加载的检查点。首页读取前后核对会话水位与数量，续页保持这份摘要，返回首页后重新获取。键盘聚焦检查点后按回车或空格展开详情。身份缺失和部分采集分别提示。可读资源显示字节数，展开详情不请求正文。
+- `/traces/streams/{streamId}/sessions/{sessionId}` 展示会话及按页加载的检查点。首页读取前后核对会话水位与数量，续页保持这份摘要，返回首页后重新获取。键盘聚焦检查点后按回车或空格展开详情。身份缺失和部分采集分别提示。部分采集仍可阅读已脱敏且具有明确范围的正文。无可读资源时不请求正文，存在正文时由用户主动点击阅读。切换检查点会关闭旧阅读区。
+
+正文使用纯文本，默认按 16 KiB 请求，长文可在首次阅读前选择 128 KiB，允许上游返回短页。每次继续阅读检查资源、摘要、UTF-8 字节范围和游标是否有效。窗口保留最近四页，显示当前区间与总长；可随时从头重读。正文不写入缓存或 URL。登录状态或账号改变、离开页面、切换资源以及读请求失败都会移除当前正文。权限变化在下次请求或刷新时生效。未登录时引导登录，未知和无权统一为不可用。无效筛选或游标从首页重试，数据不一致和超限分别提示，服务不可用时可手动重试。

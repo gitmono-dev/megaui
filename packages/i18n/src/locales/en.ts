@@ -295,6 +295,7 @@ export const en = {
   },
   workspace: {
     traces: {
+      pageSize: "Page size",
       partial: "Partial capture",
       incompleteSession: "Session identity unavailable",
       title: "Traces",
@@ -312,6 +313,10 @@ export const en = {
       filter: "Apply filters",
       checkpoints: "Checkpoints",
       unreadable: "No readable transcript",
+      open: "Read transcript",
+      more: "Continue reading",
+      empty: "Empty transcript",
+      restart: "Read from start",
       first: "First page",
       next: "Next page",
       retry: "Retry",

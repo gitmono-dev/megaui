@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isLegacySessionAlias } from "@/lib/traces/contract";
 import { TraceSessionBoundary } from "@/lib/traces/client";
@@ -10,7 +10,7 @@ import { useTranslation } from "@/hooks/use-translation";
 const segment = /^[a-zA-Z0-9_-]{1,256}$/;
 
 function ResolveSession({ root, stream, alias }: { root: string; stream: string; alias: string }) {
-  const [session, setSession] = useState<{ title: string; id: string }>();
+  const router = useRouter();
   const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -29,21 +29,13 @@ function ResolveSession({ root, stream, alias }: { root: string; stream: string;
       const { data } = await response.json();
       const id = data?.session_id;
       if (typeof id !== "string" || !segment.test(id)) throw new Error("Invalid session");
-      if (typeof data.title !== "string") throw new Error("Invalid session");
-      if (!signal.aborted) setSession({ title: data.title, id });
+      if (!signal.aborted) router.replace(`${root}/streams/${stream}/sessions/${id}`);
     }
     void resolve().catch(() => {
       if (!signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [alias, stream]);
-  if (session)
-    return (
-      <main data-mega-session="summary">
-        <h1>{session.title}</h1>
-        <p>{session.id}</p>
-      </main>
-    );
+  }, [alias, root, router, stream]);
   return failed ? <Unavailable root={root} /> : <p role="status">{t.workspace.traces.loading}</p>;
 }
 
@@ -56,7 +48,7 @@ export default function SessionPage() {
   );
   const streams = useSearchParams()?.getAll("streamId") ?? [];
   const { locale } = useTranslation();
-  const root = `/${locale}/workspace/inbox`;
+  const root = `/${locale}/workspace/traces`;
   const stream = streams[0];
   if (
     threadId &&
@@ -86,7 +78,7 @@ function Unavailable({ root }: { root: string }) {
       <div data-mega-session="not-found" role="alert">
         <h1>{t.workspace.session.notFound}</h1>
         <Link className="underline" href={root}>
-          {t.workspace.nav.items.inbox}
+          {t.workspace.traces.title}
         </Link>
       </div>
     </main>

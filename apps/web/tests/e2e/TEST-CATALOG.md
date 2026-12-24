@@ -17,6 +17,7 @@
 | `traces-streams.spec.ts` | [traces-streams.md](./catalog/traces-streams.md) | TUI-04 | 本地会话与模拟响应 | 见工作区计划 |
 | `traces-sessions.spec.ts` | [traces-sessions.md](./catalog/traces-sessions.md) | TUI-05 | 本地会话与模拟响应 | 见工作区计划 |
 | `traces-checkpoints.spec.ts` | [traces-checkpoints.md](./catalog/traces-checkpoints.md) | TUI-06 | 本地会话与模拟响应 | 见工作区计划 |
+| `traces-transcript.spec.ts` | [traces-transcript.md](./catalog/traces-transcript.md) | TUI-07 | 本地会话与模拟响应 | 见工作区计划 |
 | `system-admin-entry.spec.ts` | [system-admin-entry.md](./catalog/system-admin-entry.md) | ADM-20 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-users.spec.ts` | [system-admin-users.md](./catalog/system-admin-users.md) | ADM-05 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-audit.spec.ts` | [system-admin-audit.md](./catalog/system-admin-audit.md) | ADM-06 | isolated PG + gate server, does not read repo `.env` | N/A |
