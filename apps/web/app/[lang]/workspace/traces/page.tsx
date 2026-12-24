@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import {
   button,
@@ -55,7 +56,7 @@ function Projects() {
   );
 }
 function Streams({ path }: { path: string }) {
-  const { labels } = useTraceLabels();
+  const { labels, root } = useTraceLabels();
   const load = useCallback(
     async (signal: AbortSignal, cursor: string | null) => {
       await requireVersion(signal);
@@ -89,7 +90,12 @@ function Streams({ path }: { path: string }) {
         <>
           {!page.items.length && <p>{labels.none}</p>}
           {page.items.map((item) => (
-            <div key={item.stream_id} className={row}>
+            <Link
+              key={item.stream_id}
+              className={row}
+              href={root + "/streams/" + encodeURIComponent(item.stream_id)}
+              prefetch={false}
+            >
               <strong>
                 {item.source} · {item.owner}
               </strong>{" "}
@@ -105,7 +111,7 @@ function Streams({ path }: { path: string }) {
               <p className="font-mono text-xs">
                 {labels.indexed} {item.indexed_tip ?? "—"}
               </p>
-            </div>
+            </Link>
           ))}
           {cursor && (
             <button className={button} onClick={() => go(null)}>

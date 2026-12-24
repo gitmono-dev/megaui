@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:07:28 UTC · Traces v0.3.1 · TUI-04 in-progress / locally-accepted · v0.45.15 · TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745
+> 2026-12-24 22:07:42 UTC · Traces v0.3.1 · TUI-05 in-progress / locally-accepted · v0.45.15 · TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692
 
 ## 使用规则
 
@@ -76,6 +76,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:07:00 UTC | TUI-02 | in-progress / locally-accepted，前项 TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7，证据见实施证据汇总。 |
 | 2026-12-24 22:07:14 UTC | TUI-03 | in-progress / locally-accepted，前项 TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480，证据见实施证据汇总。 |
 | 2026-12-24 22:07:28 UTC | TUI-04 | in-progress / locally-accepted，前项 TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745，证据见实施证据汇总。 |
+| 2026-12-24 22:07:42 UTC | TUI-05 | in-progress / locally-accepted，前项 TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -132,7 +133,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / locally-accepted |
 | TUI-03 | 隔离演示会话 | TUI-02 | in-progress / locally-accepted |
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / locally-accepted |
-| TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / 空 |
+| TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / locally-accepted |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / 空 |
 | TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / 空 |
 | TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / 空 |
@@ -409,7 +410,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 将 Stream 行链接到会话目录，按 stream 和原始筛选条件隔离请求。
 
@@ -423,17 +424,17 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 按 agent、session、code_commit 和时间区间透传筛选
-- [ ] 切换筛选回到第一页
-- [ ] 旧请求晚到不覆盖当前结果
-- [ ] 每行提供真实 session_id，详情交互由 TUI-06 接入
-- [ ] 无代码关联时不伪造链接
-- [ ] 错误游标可重置
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 按 agent、session、code_commit 和时间区间透传筛选
+- [x] 切换筛选回到第一页
+- [x] 旧请求晚到不覆盖当前结果
+- [x] 每行提供真实 session_id，详情交互由 TUI-06 接入
+- [x] 无代码关联时不伪造链接
+- [x] 错误游标可重置
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-sessions.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-sessions.spec.ts`
 
 **Full-suite trigger:** none
 
@@ -794,6 +795,27 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:07:42 UTC · TUI-05 · in-progress / locally-accepted
+
+TUI-04 前项fcb9b588e7923dd85920002dac44ad862bd71692，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 4b1008232aa5e2cda31cd6b5dfdb9c257bf021e5a7788c505c2631e970b2d463。通过 96，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:47:53 至 14:50:28 UTC。逐卡 CI Vitest 聚焦 92/92。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 4/4。
+- B · implementation，B 组没有额外类型门。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 12。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 浏览器逐字段核对 agent、session、完整 code_commit、since 和 until 查询值。
+2. 切换筛选后查询只有新筛选字段，无旧游标。
+3. 延迟释放旧请求，后续操作与结果仍属于当前筛选。
+4. 逐卡核对 data-session-id 为真实返回值，后续 TUI-06 改为指向该 ID 的详情链接。
+5. 会话行使用真实 code_link，空值不生成虚假提交链接。
+6. 错误游标从首屏恢复，503 重试原游标，跨页循环终止后允许重开。
+7. 同步 traces-ui-design.md、TEST-CATALOG.md 和 catalog/traces-sessions.md。
+8. traces-sessions.spec.ts 2/2，含目录切换和游标恢复。累计浏览器 4/4。
 
 ### 2026-12-24 22:07:28 UTC · TUI-04 · in-progress / locally-accepted
 
