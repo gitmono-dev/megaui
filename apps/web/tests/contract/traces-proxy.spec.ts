@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/mega/traces/[...path]/route";
+import { resolveWebActor } from "@/lib/enterprise-session";
+import { traceRoute } from "@/lib/traces/contract";
+
+vi.mock("@/lib/enterprise-session", () => ({ resolveWebActor: vi.fn() }));
+const upstream = vi.fn<typeof fetch>();
+const actor = vi.mocked(resolveWebActor);
+const caps = {
+  protocol: "libra-traces/v1",
+  snapshot_read_version: 2,
+  server_id: "srv",
+  limits: {},
+  search_ready: false,
+};
+const bodyPath = "streams/s/sessions/a/checkpoints/c/transcript";
+const cookie = "better-auth.session_token=synthetic";
+
+function request(
+  path: string,
+  method = "GET",
+  headers: HeadersInit = { cookie: cookie + "; other=secret" },
+) {
+  return GET(new Request("http://localhost/api/mega/traces/" + path, { headers, method }), {
+    params: Promise.resolve({ path: path.split("?")[0]!.split("/") }),
+  });
+}
+
+beforeEach(() => {
+  vi.stubEnv("MEGA2_PUBLIC_BASE_URL", "http://localhost:8888");
+  vi.stubGlobal("fetch", upstream);
+  actor.mockResolvedValue({ kind: "legacy", userId: "user", sessionId: "test" });
+  upstream.mockImplementation(async () => Response.json(caps));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+describe("human traces proxy", () => {
+  it.each(["b.b", "fallback:1234", "a".repeat(256)])(
+    "resolves a legacy alias %s",
+    async (alias) => {
+      const { resolveLegacySession } = await import("@/lib/traces/upstream");
+      upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(
+        Response.json({
+          session_id: "canonical",
+          session_key: alias,
+          checkpoint_count: 1,
+          capture_time: null,
+          accepted_watermark: "tip",
+          indexed_watermark: "tip",
+          code_link: null,
+          completeness: { complete: true, redacted: true, missing_raw: false, status: "complete" },
+        }),
+      );
+      expect(await resolveLegacySession(new Headers({ cookie }), "s", alias)).toMatchObject({
+        session_id: "canonical",
+      });
+      expect(String(upstream.mock.calls.at(-1)?.[0])).toBe(
+        "http://localhost:8888/api/v1/traces/streams/s/sessions/" + encodeURIComponent(alias),
+      );
+      if (alias.includes(".") || alias.includes(":"))
+        expect(traceRoute(["streams", "s", "sessions", alias])).toBeUndefined();
+    },
+  );
+  it.each([
+    ".", "..", "%2e", "a/b", "fallback:", "fallback:..",
+    "a".repeat(257),
+  ])(
+    "rejects invalid legacy alias %s before forwarding",
+    async (alias) => {
+      const { resolveLegacySession } = await import("@/lib/traces/upstream");
+      await expect(resolveLegacySession(new Headers({ cookie }), "s", alias)).rejects.toMatchObject(
+        {
+          status: 404,
+        },
+      );
+      expect(upstream).not.toHaveBeenCalled();
+    },
+  );
+  it("matches exactly the eight read shapes", () => {
+    for (const shape of [
+      "capabilities",
+      "targets/resolve",
+      "targets/t/streams",
+      "streams/s/sessions",
+      "streams/s/sessions/a",
+      "streams/s/sessions/a/checkpoints",
+      "streams/s/sessions/a/checkpoints/c",
+      bodyPath,
+    ]) {
+      expect(traceRoute(shape.split("/"))).toBeDefined();
+    }
+  });
+  it("rejects absent and mixed identities", async () => {
+    expect((await request("capabilities", "GET", {})).status).toBe(401);
+    expect(
+      (await request("capabilities", "GET", { cookie, authorization: "Bearer fake" })).status,
+    ).toBe(401);
+    actor.mockResolvedValue(null);
+    expect((await request("capabilities")).status).toBe(401);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each(["HEAD", "POST", "PATCH", "DELETE", "PUT", "OPTIONS"])("rejects %s", async (method) => {
+    expect((await request("capabilities", method)).status).toBe(405);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each([
+    "streams/id/search",
+    "targets/%2f/streams",
+    "streams/../sessions",
+    "targets/resolve/extra",
+    "capabilities?a=1",
+    bodyPath + "?owner=x",
+    bodyPath + "?cursor=a&cursor=b",
+  ])("refuses invalid route or query %s", async (path) => {
+    expect([400, 404]).toContain((await request(path)).status);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("forwards only the verified token, wraps once, never caches", async () => {
+    const page = {
+      schema_version: 1,
+      checkpoint_id: "c",
+      resource_id: "r",
+      content_digest: "a".repeat(64),
+      byte_start: 0,
+      byte_end: 3,
+      text: "文",
+      truncated: false,
+      next_cursor: null,
+    };
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(Response.json(page));
+    const result = await request(bodyPath + "?cursor=a%2Bb&max_bytes=3");
+    expect(await result.json()).toEqual({ data: page });
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    const [url, options] = upstream.mock.calls[1]!;
+    expect(String(url)).toBe(
+      "http://localhost:8888/api/v1/traces/" + bodyPath + "?cursor=a%2Bb&max_bytes=3",
+    );
+    expect([...new Headers(options?.headers)]).toEqual([["cookie", cookie]]);
+    expect(options).toMatchObject({ cache: "no-store", redirect: "error" });
+  });
+  it("fails closed after a version change", async () => {
+    upstream.mockResolvedValueOnce(Response.json({ ...caps, snapshot_read_version: 1 }));
+    expect((await request(bodyPath)).status).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it.each(["{", new Uint8Array([0xff]), new Uint8Array([0xe4, 0xb8])])(
+    "reports malformed JSON or UTF-8 as an upstream contract violation",
+    async (body) => {
+      upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(new Response(body));
+      expect((await request(bodyPath)).status).toBe(502);
+    },
+  );
+  it("keeps response stream failures retryable", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError("network"));
+      },
+    });
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(new Response(body));
+    expect((await request(bodyPath)).status).toBe(503);
+  });
+  it.each(["{34f20789-65a8-448f-966b-82da86804327}", "urn:uuid:34f20789-65a8-448f-966b-82da86804327"])(
+    "accepts the non-path server UUID %s only as metadata",
+    async (server_id) => {
+      upstream.mockResolvedValueOnce(Response.json({ ...caps, server_id }));
+      const response = await request("capabilities");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { ...caps, server_id } });
+      expect(traceRoute(["streams", server_id, "sessions"])).toBeUndefined();
+    },
+  );
+  it("refuses a malformed resource", async () => {
+    expect((await request(bodyPath)).status).toBe(502);
+  });
+  it.each([
+    { schema_version: 2 },
+    { checkpoint_id: "another" },
+    { byte_start: 1, byte_end: 4 },
+    { byte_end: 1 },
+    { next_cursor: "more" },
+    { text: "", byte_end: 0, truncated: true, next_cursor: "more" },
+  ])("refuses inconsistent transcript pages %j", async (change) => {
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        checkpoint_id: "c",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        byte_start: 0,
+        byte_end: 3,
+        text: "文",
+        truncated: false,
+        next_cursor: null,
+        ...change,
+      }),
+    );
+    const response = await request(bodyPath);
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("文");
+  });
+  it("declines a stream from another target", async () => {
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        next_cursor: null,
+        items: [
+          {
+            stream_id: "s",
+            target_id: "other",
+            owner: "owner",
+            source: "source",
+            epoch: "1",
+            hash_kind: "sha1",
+            accepted_tip: null,
+            indexed_tip: null,
+            status: "empty",
+          },
+        ],
+      }),
+    );
+    expect((await request("targets/t/streams")).status).toBe(502);
+  });
+  it("refuses a declared body over the budget before consuming it", async () => {
+    const cancel = vi.fn();
+    const stream = new ReadableStream({ cancel });
+    upstream.mockResolvedValueOnce(
+      new Response(stream, { headers: { "content-length": "1048577" } }),
+    );
+    expect((await request("capabilities")).status).toBe(413);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it("bounds chunked bodies", async () => {
+    upstream.mockResolvedValueOnce(new Response("x".repeat(1048577)));
+    expect((await request("capabilities")).status).toBe(413);
+  });
+  it("never distinguishes absent from denied, and rechecks login", async () => {
+    const responses = [];
+    for (const reason of ["hidden", "absent"]) {
+      upstream
+        .mockResolvedValueOnce(Response.json(caps))
+        .mockResolvedValueOnce(Response.json({ reason }, { status: 404 }));
+      const result = await request(bodyPath);
+      expect(result.status).toBe(404);
+      responses.push(await result.text());
+    }
+    expect(responses[0]).toBe(responses[1]);
+    expect(responses[0]).not.toContain("hidden");
+    expect(actor).toHaveBeenCalledTimes(2);
+  });
+});

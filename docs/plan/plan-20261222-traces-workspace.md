@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:06:45 UTC · Traces v0.3.1 · TUI-01 in-progress / locally-accepted · v0.45.15 · plan 57129390bcf0f498ffe28ab35f9f9defc509550d
+> 2026-12-24 22:07:00 UTC · Traces v0.3.1 · TUI-02 in-progress / locally-accepted · v0.45.15 · TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7
 
 ## 使用规则
 
@@ -73,6 +73,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 14:30:41 UTC | v0.3 | 用户指定 v0.45.15。由独立发布改为 G-12 不推送窗口，新增 TUI-09 和 DEP-TUI-02，同步顺序、审计表、矩阵、追溯、里程碑、风险及索引。TUI-01 保留文档型 spike。TUI-02 增强损坏响应处理，TUI-03 补旧别名，TUI-08 分开默认与隔离栈命令。 12 月 22 日候选仅保留历史证据，切换时各卡尚未签名提交或发布。新基线每卡重核 A/B、静态门、ER-05、精确提交和未发布状态。 |
 | 2026-12-24 14:32:19 UTC | v0.3.1 | 旧链接在 TUI-03 至 06 展示真实摘要，TUI-07 再接入完整读面，避免指向未实现的页面。更新两卡验证、写集和粒度。 |
 | 2026-12-24 22:06:45 UTC | TUI-01 | in-progress / locally-accepted，前项 plan 57129390bcf0f498ffe28ab35f9f9defc509550d，证据见实施证据汇总。 |
+| 2026-12-24 22:07:00 UTC | TUI-02 | in-progress / locally-accepted，前项 TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -126,7 +127,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | 任务 | 交付 | 前置 | Lifecycle / Acceptance |
 |---|---|---|---|
 | TUI-01 | 核实真人身份传递 | DEP-TUI-01 | in-progress / locally-accepted |
-| TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / 空 |
+| TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / locally-accepted |
 | TUI-03 | 隔离演示会话 | TUI-02 | in-progress / 空 |
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / 空 |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / 空 |
@@ -218,7 +219,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 在独立 GET 路由实现 ADR-TUI-01 的八个只读模板，逐请求解析真人并使用首卡实证的身份适配器。损坏的 UTF-8 或 JSON 返回 502，网络失败返回 503。非路径 server_id 对齐上游大括号及 urn:uuid: 写法，路径 ID 校验保持原样。
 
@@ -232,19 +233,19 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 未登录请求返回 401
-- [ ] 逐用户授权结果与直连一致
-- [ ] 未列出的路径或方法均不转发
-- [ ] 查询参数遵循端点白名单
-- [ ] 超限响应中止并返回受控错误
-- [ ] 错误体遵守同形 404 语义
-- [ ] 正文响应禁止缓存
-- [ ] 日志只含模板及状态
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 未登录请求返回 401
+- [x] 逐用户授权结果与直连一致
+- [x] 未列出的路径或方法均不转发
+- [x] 查询参数遵循端点白名单
+- [x] 超限响应中止并返回受控错误
+- [x] 错误体遵守同形 404 语义
+- [x] 正文响应禁止缓存
+- [x] 日志只含模板及状态
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/contract/traces-proxy.spec.ts`
+- [x] `pnpm vitest run apps/web/tests/contract/traces-proxy.spec.ts`
 
 **Full-suite trigger:** none
 
@@ -791,6 +792,29 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:07:00 UTC · TUI-02 · in-progress / locally-accepted
+
+TUI-01 前项f3690b51006a0852dbd847eeecc6c4b09bb7c1a7，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 ef6333222ec6412d290ddd3fc681d939f0c6bfa74776de7004938c872c7d85d1。通过 44，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:35:23 至 14:40:59 UTC。逐卡 CI Vitest 聚焦 44/44。
+- B · implementation，B 组没有额外类型门。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 0。脚本检查 260 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. traces-proxy 验证缺失登录身份、混用认证和会话失效均为 401。
+2. 2026-12-24 15:04:15 至 15:04:48 UTC，四套主副本与真实 BFF 合计 12 个端点均验证匿名 401、无绑定 B 404、已绑定 A 和 A2 200，目标一致。
+3. 仅八种 GET 通过路由校验。HEAD、POST、PATCH、DELETE、PUT 和 OPTIONS 均返回 405 且未转发。
+4. 拒绝未知查询键、跨端点字段与重复 cursor。
+5. 声明长度超限与分块实际超限均为 413，关闭读取流。
+6. 模拟无权和不存在两类上游结果，BFF 同形 404 并复核登录。
+7. 代理契约断言响应 no-store，转发请求 cache 也是 no-store。
+8. 审阅 route.ts 和 upstream.ts，异常只映射固定提示和状态码，不写入正文或游标。
+9. traces-ui-design.md 已同步 BFF 八条白名单、非路径 UUID 形式、非法 UTF-8 与 JSON 的 502 语义。
+10. 逐卡 traces-proxy.spec.ts 44/44。损坏响应映射 502，网络中断和版本不符仍为 503。
 
 ### 2026-12-24 22:06:45 UTC · TUI-01 · in-progress / locally-accepted
 
