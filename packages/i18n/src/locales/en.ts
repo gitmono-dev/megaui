@@ -296,8 +296,21 @@ export const en = {
   workspace: {
     traces: {
       title: "Traces",
+      project: "Project path",
+      browse: "Browse streams",
+      pending: "Indexing",
+      accepted: "Accepted",
+      indexed: "Indexed",
+      first: "First page",
+      next: "Next page",
       retry: "Retry",
       loading: "Loading…",
+      none: "No results",
+      reset: "Check filters or restart pagination.",
+      login: "Sign in to continue.",
+      denied: "This resource is unavailable.",
+      invalid: "Data mismatch. Reload this snapshot.",
+      large: "Request too large. Try a smaller range.",
       offline: "Trace service unavailable. Please retry.",
     },
     metadata: {
@@ -713,6 +726,7 @@ export const en = {
         tags: "Tag",
         cls: "Change List",
         issues: "Issue",
+        traces: "Traces",
         images: "Images"
       },
       favorites: "Favorites",

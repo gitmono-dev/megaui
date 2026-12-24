@@ -36,3 +36,9 @@ BFF 仅选择一个 Better Auth 会话 Cookie 交给 resolveWebActor，拒绝混
 - Mega2 的 `src/api_model/traces.rs` 和 `src/api/router/traces_router.rs` 定义 DTO 和路由。
 - MegaUI 的 `apps/web/lib/traces/contract.ts` 定义八种只读模板和响应校验。`pnpm vitest run apps/web/tests/contract/traces-proxy.spec.ts` 独立验证代理边界。
 - 旧会话回归见 [traces-demo](../../apps/web/tests/e2e/catalog/traces-demo.md)。
+
+## 工作区操作
+
+在中英文工作区主导航打开「追踪记录」或 Traces。页面地址均相对 `/{lang}/workspace`。
+
+- `/traces` 接受项目路径。提交时核对协议能力，再解析为目标 ID，按上游顺序显示各数据流及接收、索引两个 tip。两者不一致时显示正在索引。修改路径会立即清空旧结果。

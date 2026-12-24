@@ -17,6 +17,7 @@ export const MEGA_NAV_IDS = [
   "cls",
   "issues",
   "images",
+  "traces",
 ] as const
 
 export type MegaNavId = (typeof MEGA_NAV_IDS)[number]
@@ -39,6 +40,7 @@ export const MEGA_NAV_ITEMS: readonly MegaNavItemConfig[] = [
   { id: "cls", icon: "git-pull", path: "cls" },
   { id: "issues", icon: "bug", path: "issues" },
   { id: "images", icon: "folder", path: "images" },
+  { id: "traces", icon: "terminal", path: "traces" },
 ]
 
 function normalizePath(path: string): string {

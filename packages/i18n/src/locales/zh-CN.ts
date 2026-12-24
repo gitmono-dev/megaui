@@ -296,8 +296,21 @@ export const zhCN = {
   workspace: {
     traces: {
       title: "追踪记录",
+      project: "项目路径",
+      browse: "浏览数据流",
+      pending: "正在索引",
+      accepted: "已接收",
+      indexed: "已索引",
+      first: "回到首页",
+      next: "下一页",
       retry: "重试",
       loading: "加载中…",
+      none: "暂无记录",
+      reset: "请检查筛选条件或重新分页。",
+      login: "请登录后继续。",
+      denied: "该资源不可用。",
+      invalid: "数据校验失败，请重新加载快照。",
+      large: "请求超出限制，请缩小范围后重试。",
       offline: "追踪服务暂不可用，请重试。",
     },
     metadata: {
@@ -713,6 +726,7 @@ export const zhCN = {
         tags: "版本",
         cls: "变更",
         issues: "议题",
+        traces: "追踪记录",
         images: "镜像"
       },
       favorites: "收藏",

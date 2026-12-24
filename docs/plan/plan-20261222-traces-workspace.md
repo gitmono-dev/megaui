@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:07:14 UTC · Traces v0.3.1 · TUI-03 in-progress / locally-accepted · v0.45.15 · TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480
+> 2026-12-24 22:07:28 UTC · Traces v0.3.1 · TUI-04 in-progress / locally-accepted · v0.45.15 · TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745
 
 ## 使用规则
 
@@ -75,6 +75,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:06:45 UTC | TUI-01 | in-progress / locally-accepted，前项 plan 57129390bcf0f498ffe28ab35f9f9defc509550d，证据见实施证据汇总。 |
 | 2026-12-24 22:07:00 UTC | TUI-02 | in-progress / locally-accepted，前项 TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7，证据见实施证据汇总。 |
 | 2026-12-24 22:07:14 UTC | TUI-03 | in-progress / locally-accepted，前项 TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480，证据见实施证据汇总。 |
+| 2026-12-24 22:07:28 UTC | TUI-04 | in-progress / locally-accepted，前项 TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -130,7 +131,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-01 | 核实真人身份传递 | DEP-TUI-01 | in-progress / locally-accepted |
 | TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / locally-accepted |
 | TUI-03 | 隔离演示会话 | TUI-02 | in-progress / locally-accepted |
-| TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / 空 |
+| TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / locally-accepted |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / 空 |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / 空 |
 | TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / 空 |
@@ -345,7 +346,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 新增工作区入口和项目路径选择页，依次请求能力、项目解析和 Stream 目录。
 
@@ -359,18 +360,18 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 中英文导航均可到达
-- [ ] 项目路径仅经 resolve 换取 target_id
-- [ ] 分页顺序遵循上游
-- [ ] 路径变更清除旧游标
-- [ ] 索引滞后显示正在索引
-- [ ] 未授权与不存在共用提示
-- [ ] 能力不可用时可重试
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 中英文导航均可到达
+- [x] 项目路径仅经 resolve 换取 target_id
+- [x] 分页顺序遵循上游
+- [x] 路径变更清除旧游标
+- [x] 索引滞后显示正在索引
+- [x] 未授权与不存在共用提示
+- [x] 能力不可用时可重试
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-streams.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-streams.spec.ts`
 
 **Full-suite trigger:** none
 
@@ -793,6 +794,28 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:07:28 UTC · TUI-04 · in-progress / locally-accepted
+
+TUI-03 前项4034e2ae496b36cc4406ef2ccdf1579d66dad745，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 70ff669745b52947a39b7b175fc3fa19a59c5e16eb5c1538d3758ed428b25bc7。通过 94，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:45:03 至 14:47:53 UTC。逐卡 CI Vitest 聚焦 92/92。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 2/2。
+- B · implementation，B 组没有额外类型门。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 12。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. traces-streams 的英文与简体中文导航入口可见，导航组件测试通过。
+2. 先检查读取能力，再将带空格和特殊字符的项目路径传到 resolve，按返回的目标查询。
+3. 首屏与下一页依次展示上游返回的 st1、st2。
+4. 切换项目重新解析并从首屏展示 st1。
+5. 接收与索引 tip 不一致时出现索引中提示。
+6. 上游 404 共用不可用提示，代理契约另核对两种 404 同形。
+7. 能力版本不足时不查询项目，刷新能力后重试成功。
+8. 同步 traces-ui-design.md、TEST-CATALOG.md 和 catalog/traces-streams.md。
+9. traces-streams.spec.ts 1/1，连同旧链接浏览器累计 2/2。
 
 ### 2026-12-24 22:07:14 UTC · TUI-03 · in-progress / locally-accepted
 

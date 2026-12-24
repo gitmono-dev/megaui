@@ -28,7 +28,7 @@ afterEach(() => {
 
 const NAV_LABELS: Record<MegaNavId, string> = {
   home: "Home", inbox: "Inbox", docs: "Doc",
-  code: "Code", tags: "Tag", cls: "Change List", issues: "Issue", images: "Images",
+  code: "Code", tags: "Tag", cls: "Change List", issues: "Issue", images: "Images", traces: "Traces",
 }
 
 const entry = (href: string): FavoriteEntry => ({ href, icon: "star", title: href })
