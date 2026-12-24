@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 14:32:19 UTC · Traces v0.3.1 · REL-01 预登记 TUI-09 配对 v0.45.15，待独立复审及逐卡复验，未发布。
+> 2026-12-24 22:06:45 UTC · Traces v0.3.1 · TUI-01 in-progress / locally-accepted · v0.45.15 · plan 57129390bcf0f498ffe28ab35f9f9defc509550d
 
 ## 使用规则
 
@@ -72,6 +72,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-22 10:31:02 UTC | 本地专项 | TUI-01..08 已实现，四组浏览器验收及四组旧布局补测通过。全量性能复核和发布门单独记录。 |
 | 2026-12-24 14:30:41 UTC | v0.3 | 用户指定 v0.45.15。由独立发布改为 G-12 不推送窗口，新增 TUI-09 和 DEP-TUI-02，同步顺序、审计表、矩阵、追溯、里程碑、风险及索引。TUI-01 保留文档型 spike。TUI-02 增强损坏响应处理，TUI-03 补旧别名，TUI-08 分开默认与隔离栈命令。 12 月 22 日候选仅保留历史证据，切换时各卡尚未签名提交或发布。新基线每卡重核 A/B、静态门、ER-05、精确提交和未发布状态。 |
 | 2026-12-24 14:32:19 UTC | v0.3.1 | 旧链接在 TUI-03 至 06 展示真实摘要，TUI-07 再接入完整读面，避免指向未实现的页面。更新两卡验证、写集和粒度。 |
+| 2026-12-24 22:06:45 UTC | TUI-01 | in-progress / locally-accepted，前项 plan 57129390bcf0f498ffe28ab35f9f9defc509550d，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -124,7 +125,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 | 任务 | 交付 | 前置 | Lifecycle / Acceptance |
 |---|---|---|---|
-| TUI-01 | 核实真人身份传递 | DEP-TUI-01 | in-progress / 空 |
+| TUI-01 | 核实真人身份传递 | DEP-TUI-01 | in-progress / locally-accepted |
 | TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / 空 |
 | TUI-03 | 隔离演示会话 | TUI-02 | in-progress / 空 |
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / 空 |
@@ -154,7 +155,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** spike
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 用隔离联调栈检查现有登录主体是否可获得逐用户的服务端读取能力，登记可用接口或阻塞项。
 
@@ -168,16 +169,16 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 确定服务端身份来源和生命周期
-- [ ] 授权用户 A 可读合成项目
-- [ ] 已登录但无权的 B 与未知项目同形 404
-- [ ] 撤销绑定后 A 下次读取失效
-- [ ] 浏览器不持有上游令牌
+- [x] 确定服务端身份来源和生命周期
+- [x] 授权用户 A 可读合成项目
+- [x] 已登录但无权的 B 与未知项目同形 404
+- [x] 撤销绑定后 A 下次读取失效
+- [x] 浏览器不持有上游令牌
 
 **Verification:**
 
-- [ ] `pnpm vitest run apps/web/tests/contract/bot-api-traces.spec.ts`
-- [ ] 在同一隔离栈完成 A、B 与撤权的真实登录对照，记录状态码和身份来源
+- [x] `pnpm vitest run apps/web/tests/contract/bot-api-traces.spec.ts`
+- [x] 在同一隔离栈完成 A、B 与撤权的真实登录对照，记录状态码和身份来源
 
 **Full-suite trigger:** N/A
 
@@ -790,6 +791,26 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:06:45 UTC · TUI-01 · in-progress / locally-accepted
+
+plan 前项57129390bcf0f498ffe28ab35f9f9defc509550d，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 af00624ce1fa8b5891a37a3de04eaaec9d1efe73dd015a48c9368d9ab307e650。通过 19，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 本次 BOT-09 命中一项通过。2026-12-24 15:04:15 至 15:04:48 UTC，四套主副本与真实 BFF 合计 12 个端点均验证匿名 401、无绑定 B 404、已绑定 A 和 A2 200，目标一致。 在 active SHA-256 栈对照撤权和恢复，三端各六次读取共 18/18 断言命中。
+- B · spike 使用 Better Auth 注册并登录独立合成账户。Mega2 服务 SHA-256 12c2d5e7cef76a2aef52b5dffd434dbbbecc94792142dbb52a93e209510c8a11，前端构建 bwnJQW0x0v4gJ2t7Gr6dZ。
+- static · 2026-12-24 15:11:55 至 15:16:03 UTC。基线 10fcde2b 仅加入受审三份计划文档，冻结安装通过。turbo typecheck build lint 37/37，零缓存；文档检查 259 条链接全部通过。
+- review · 文档树摘要采用三份计划文件按路径排序后的 SHA-256 清单整体摘要，生产实现另经 G-12 切片审阅。 双仓 v0.3.1 计划独立复审 PASS，复核登录对照与 BOT-09 通过。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 身份取自 Better Auth 逐用户会话。每次请求经 resolveWebActor 复核，跨标签退出时卸载旧视图。
+2. 四组独立登录账户 A 和 A2 分别读取主副本与 BFF，12 个端点均返回 200，目标标识一致。
+3. 2026-12-24 15:50:11 UTC，legacy SHA-1 栈。A 读未知项目与 B 读已知项目均为 404，BFF 正文字节及类型相同，均 no-store 且不写会话。
+4. 16:34:35 UTC，active SHA-256 解除 A 项目绑定，同一账号第二个有效会话 A2 的下一次读取在主、副本和 BFF 均为 404。
+5. 浏览器只持有自身 Better Auth 会话，BFF 仅转发当前逐用户会话。四组 BFF 均 no-store 且未写会话。
+6. 在仅新增三份计划文档的独立库执行 BOT-09，1/1 通过，覆盖九条 GET、非 GET、404 与正文日志。
+7. 2026-12-24 16:34:33 至 16:34:38 UTC。Better Auth 建立的逐用户会话直连主 34684、副本 34694、代理 3039，A2 在解绑前、解绑后和重新绑定后均依次为 200、404、200，B 全程 404。
 
 2026-12-24 14:30:41 UTC · v0.3 切换。当前 G-12 各卡重新验收，以下 12 月 22 日记录仅对应旧候选。
 
