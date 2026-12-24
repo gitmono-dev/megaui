@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:07:42 UTC · Traces v0.3.1 · TUI-05 in-progress / locally-accepted · v0.45.15 · TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692
+> 2026-12-24 22:07:57 UTC · Traces v0.3.1 · TUI-06 in-progress / locally-accepted · v0.45.15 · TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d
 
 ## 使用规则
 
@@ -77,6 +77,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:07:14 UTC | TUI-03 | in-progress / locally-accepted，前项 TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480，证据见实施证据汇总。 |
 | 2026-12-24 22:07:28 UTC | TUI-04 | in-progress / locally-accepted，前项 TUI-03 4034e2ae496b36cc4406ef2ccdf1579d66dad745，证据见实施证据汇总。 |
 | 2026-12-24 22:07:42 UTC | TUI-05 | in-progress / locally-accepted，前项 TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692，证据见实施证据汇总。 |
+| 2026-12-24 22:07:57 UTC | TUI-06 | in-progress / locally-accepted，前项 TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -134,7 +135,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-03 | 隔离演示会话 | TUI-02 | in-progress / locally-accepted |
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / locally-accepted |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / locally-accepted |
-| TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / 空 |
+| TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / locally-accepted |
 | TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / 空 |
 | TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / 空 |
 | TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | pending / 空 |
@@ -472,7 +473,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 接入列表到详情的链接，新增会话详情与按需加载的检查点列表，选择后读取对应详情。
 
@@ -486,17 +487,17 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 会话标识与上游一致
-- [ ] 按 next_cursor 加载检查点
-- [ ] 选中项绑定完整 stream/session/checkpoint 三元组
-- [ ] 无资源时给出明确说明
-- [ ] 列表不会预取正文
-- [ ] 移动端可用键盘切换检查点
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 会话标识与上游一致
+- [x] 按 next_cursor 加载检查点
+- [x] 选中项绑定完整 stream/session/checkpoint 三元组
+- [x] 无资源时给出明确说明
+- [x] 列表不会预取正文
+- [x] 移动端可用键盘切换检查点
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-checkpoints.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-checkpoints.spec.ts`
 
 **Full-suite trigger:** none
 
@@ -795,6 +796,27 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:07:57 UTC · TUI-06 · in-progress / locally-accepted
+
+TUI-05 前项51fa72f3673d7cc471518a65153908a3ef291f2d，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 013d7aa4217e5e7e75eba2ca7948c4e2c7b4aebe22300c54066cf113161f1857。通过 97，失败 0，跳过 0，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:50:29 至 14:53:05 UTC。逐卡 CI Vitest 聚焦 92/92。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 5/5。
+- B · implementation，B 组没有额外类型门。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 12。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 页内复核 session_id 与查询目标，翻页沿用已核对的会话摘要，重开后刷新计数。
+2. traces-checkpoints 完成首页、more 游标和返回首页的核对。
+3. 详情请求由 stream、session 和已选 checkpoint 共同定位，切页清除选中项。
+4. 无可读正文时有明确提示，部分采集展示对应状态。
+5. 模拟上游统计正文预取为零。
+6. 390×844 视口下以 Enter 和 Space 选择不同检查点。
+7. 同步 traces-ui-design.md、TEST-CATALOG.md 和 catalog/traces-checkpoints.md，更新会话测试以核对详情链接。
+8. traces-checkpoints.spec.ts 1/1，累计浏览器 5/5。
 
 ### 2026-12-24 22:07:42 UTC · TUI-05 · in-progress / locally-accepted
 

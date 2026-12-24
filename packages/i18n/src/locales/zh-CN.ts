@@ -295,6 +295,8 @@ export const zhCN = {
   },
   workspace: {
     traces: {
+      partial: "部分采集",
+      incompleteSession: "缺少可验证的会话标识",
       title: "追踪记录",
       project: "项目路径",
       browse: "浏览数据流",
@@ -309,6 +311,7 @@ export const zhCN = {
       until: "结束时间（不含）",
       filter: "应用筛选",
       checkpoints: "检查点",
+      unreadable: "暂无可读正文",
       first: "回到首页",
       next: "下一页",
       retry: "重试",

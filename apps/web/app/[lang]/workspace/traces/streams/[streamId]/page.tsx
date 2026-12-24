@@ -67,7 +67,7 @@ function Filters({ stream }: { stream: string }) {
 }
 
 function Directory({ stream, filters }: { stream: string; filters: string }) {
-  const { labels } = useTraceLabels();
+  const { labels, root } = useTraceLabels();
   const load = useCallback(
     async (signal: AbortSignal, cursor: string | null) => {
       await requireVersion(signal);
@@ -98,12 +98,23 @@ function Directory({ stream, filters }: { stream: string; filters: string }) {
         <>
           {!page.items.length && <p>{labels.none}</p>}
           {page.items.map((item) => (
-            <div key={item.session_id} className={row} data-session-id={item.session_id}>
+            <Link
+              key={item.session_id}
+              className={row}
+              href={
+                root +
+                "/streams/" +
+                encodeURIComponent(stream) +
+                "/sessions/" +
+                encodeURIComponent(item.session_id)
+              }
+              prefetch={false}
+            >
               <strong>{item.session_key}</strong> · {item.checkpoint_count} {labels.checkpoints}
               <p className="text-xs">
                 {item.capture_time} {item.code_link}
               </p>
-            </div>
+            </Link>
           ))}
           {cursor && (
             <button className={button} onClick={() => go(null)}>

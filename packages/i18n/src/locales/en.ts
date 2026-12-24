@@ -295,6 +295,8 @@ export const en = {
   },
   workspace: {
     traces: {
+      partial: "Partial capture",
+      incompleteSession: "Session identity unavailable",
       title: "Traces",
       project: "Project path",
       browse: "Browse streams",
@@ -309,6 +311,7 @@ export const en = {
       until: "Until (exclusive)",
       filter: "Apply filters",
       checkpoints: "Checkpoints",
+      unreadable: "No readable transcript",
       first: "First page",
       next: "Next page",
       retry: "Retry",

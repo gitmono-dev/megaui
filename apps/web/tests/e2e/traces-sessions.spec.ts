@@ -50,8 +50,8 @@ test("a late page never overwrites a new session filter", async ({ page, context
   for (const [name, value] of Object.entries(filters))
     await panel.locator("[name=" + name + "]").fill(value);
   await apply.click();
-  const result = panel.locator('[data-session-id="real"]');
-  await expect(result).toContainText("current");
+  const result = panel.getByRole("link", { name: /current/ });
+  await expect(result).toHaveAttribute("href", "/en/workspace/traces/streams/st1/sessions/real");
   expect(Object.fromEntries(requests.at(-1)!)).toEqual(filters);
   release();
   await panel.getByText("Next page").click();
