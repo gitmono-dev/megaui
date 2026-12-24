@@ -4,6 +4,7 @@
 
 | 计划 | 类型 | 状态与摘要 |
 |---|---|---|
+| [plan-20261222-traces-workspace.md](plan-20261222-traces-workspace.md) | 日期计划 | 实施中 · 2026-12-24 14:32:19 UTC · Traces v0.3.1 · REL-01 预登记 TUI-09 配对 v0.45.15，待独立复审及逐卡复验，未发布。 |
 | [`plan-template.md`](plan-template.md) | 模板 | **现行有效（`v1.0`，2026-11-28 起生效）**（以 Libra `plan-template.md` `v2.16` 为结构母本、结合 `megaui` `AGENTS.md` 与双仓同版本发布规则建立的 megaui 自有日期计划模板） |
 | [`plan-status.md`](plan-status.md) | 状态总表 | **单一执行状况视图**（按任务卡粒度汇总全仓计划状态、入口卡、`DEFER-*` 与 `DEP-*`；推进任务卡时同提交同步） |
 | [`plan-long.md`](plan-long.md) | 长期规划 | **长期能力路线图（2026-12-09 重建并写入全栈竞品审计）**（维护 `WF-01..05`、`OP-01..07` 长期边界、完成判据与跨服务接口交接） |
