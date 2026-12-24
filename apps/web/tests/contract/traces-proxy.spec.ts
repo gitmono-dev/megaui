@@ -39,7 +39,43 @@ afterEach(() => {
 });
 
 describe("human traces proxy", () => {
-  it.each(["b.b", "fallback:1234", "a".repeat(256)])(
+  it("resolves old session IDs only through the explicit legacy route", async () => {
+    const detail = {
+      session_id: "canonical",
+      session_key: "source",
+      checkpoint_count: 2,
+      capture_time: null,
+      accepted_watermark: "tip",
+      indexed_watermark: "tip",
+      code_link: null,
+      completeness: { complete: true, redacted: true, missing_raw: false, status: "complete" },
+    };
+    upstream.mockImplementation(async (url) =>
+      Response.json(String(url).endsWith("/capabilities") ? caps : detail),
+    );
+    expect((await request("streams/s/sessions/old")).status).toBe(502);
+    await import("@/lib/adapter/handlers/sessions");
+    const { dispatchMegaRequest } = await import("@/lib/adapter/dispatch");
+    const result = await dispatchMegaRequest({
+      method: "GET",
+      headers: new Headers({ cookie }),
+      segments: ["sessions", "old"],
+      searchParams: new URLSearchParams({ streamId: "s" }),
+      body: undefined,
+    });
+    expect(result).toMatchObject({
+      ...detail,
+      id: "canonical",
+      title: "source",
+      threadRef: "source",
+    });
+    expect(result).not.toHaveProperty("usage");
+    expect(result).not.toHaveProperty("status");
+    expect(String(upstream.mock.calls.at(-1)?.[0])).toBe(
+      "http://localhost:8888/api/v1/traces/streams/s/sessions/old",
+    );
+  });
+  it.each(["b.b", "fallback:1234", "unsupported:abc.def", "a".repeat(256)])(
     "resolves a legacy alias %s",
     async (alias) => {
       const { resolveLegacySession } = await import("@/lib/traces/upstream");
@@ -67,7 +103,7 @@ describe("human traces proxy", () => {
   );
   it.each([
     ".", "..", "%2e", "a/b", "fallback:", "fallback:..",
-    "a".repeat(257),
+    "unsupported:..", "unsupported:%2f", "unsupported:a/b", "a".repeat(257),
   ])(
     "rejects invalid legacy alias %s before forwarding",
     async (alias) => {

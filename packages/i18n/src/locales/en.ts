@@ -294,6 +294,12 @@ export const en = {
     }
   },
   workspace: {
+    traces: {
+      title: "Traces",
+      retry: "Retry",
+      loading: "Loading…",
+      offline: "Trace service unavailable. Please retry.",
+    },
     metadata: {
       title: "Mega - Workspace",
       description: "Collaborate in your Mega workspace.",

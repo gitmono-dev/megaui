@@ -294,6 +294,12 @@ export const zhCN = {
     }
   },
   workspace: {
+    traces: {
+      title: "追踪记录",
+      retry: "重试",
+      loading: "加载中…",
+      offline: "追踪服务暂不可用，请重试。",
+    },
     metadata: {
       title: "Mega - 工作台",
       description: "在您的 Mega 工作台中协作。",

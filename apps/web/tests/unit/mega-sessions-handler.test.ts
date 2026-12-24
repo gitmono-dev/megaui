@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchMegaRequest } from "@/lib/adapter/dispatch";
 import "@/lib/adapter/handlers/sessions";
 
+vi.mock("@/lib/enterprise-session", () => ({
+  resolveWebActor: vi.fn(async () => ({ kind: "legacy", userId: "user", sessionId: "auth" })),
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 
 function getSession(id: string, query = "", headers = new Headers()) {
@@ -34,76 +38,95 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const caps = {
+  protocol: "libra-traces/v1",
+  snapshot_read_version: 2,
+  server_id: "test-server",
+  search_ready: false,
+  limits: {},
+};
+const cookie = "better-auth.session_token=test-session";
+
 describe("GET /api/mega/sessions/:id", () => {
-  it("fetches sess_demo from Mega2 instead of returning the old fixture", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({
-      session_id: "sess_demo",
-      session_key: "trace/session-key",
-      title: "Live Mega2 trace",
-      status: "running",
-      thread_ref: "refs/libra/traces/sess_demo",
-      usage: { input_tokens: 12, output_tokens: 5, total_tokens: 17, latency_ms: 31 },
-      decisions: [{ id: "dec_live", label: "Live decision", rationale: "Fetched from Mega2" }],
-      evidence: [{ id: "ev_live", label: "Live evidence", href: "/evidence/live" }],
-      citations: [{ id: "cit_live", kind: "thread", label: "Live citation", url: "/citations/live" }],
-    }));
-
-    const result = await getSession("sess_demo");
-
-    expect(result).toEqual({
-      id: "sess_demo",
-      title: "Live Mega2 trace",
-      status: "running",
-      threadRef: "refs/libra/traces/sess_demo",
-      usage: { inputTokens: 12, outputTokens: 5, totalTokens: 17, latencyMs: 31 },
-      decisions: [{ id: "dec_live", label: "Live decision", rationale: "Fetched from Mega2" }],
-      evidence: [{ id: "ev_live", label: "Live evidence", href: "/evidence/live" }],
-      citations: [{ id: "cit_live", kind: "thread", label: "Live citation", url: "/citations/live" }],
-    });
-    expect(result).not.toMatchObject({ title: "Investigate flaky CI" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "http://mega2.test/api/v1/traces/streams/default/sessions/sess_demo",
-    );
+  it("rejects demo, missing and ambiguous streams without fetching an implicit default", async () => {
+    for (const [id, query] of [
+      ["sess_demo", ""],
+      ["sess_demo", "streamId=blue"],
+      ["session-2", ""],
+      ["session-2", "streamId=blue&streamId=red"],
+    ] as const) {
+      await expect(getSession(id, query, new Headers({ cookie }))).rejects.toBeInstanceOf(
+        MegaNotFoundError,
+      );
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("uses streamId, encodes path segments, forwards the cookie, and applies safe defaults", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ session_id: "session-2" }));
-    const headers = new Headers({
-      cookie: "better-auth.session_token=test-session",
-      authorization: "Bearer must-not-be-forwarded",
-    });
-
-    const result = await getSession("session/2", "streamId=stream/blue", headers);
-
+  it("uses the explicit stream and verified cookie without inventing usage or status", async () => {
+    const session = {
+      session_id: "session-2",
+      session_key: "provider/key",
+      checkpoint_count: 3,
+      capture_time: null,
+      code_link: null,
+      accepted_watermark: null,
+      indexed_watermark: null,
+      completeness: { complete: true, redacted: true, missing_raw: false, status: "complete" },
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(caps))
+      .mockResolvedValueOnce(jsonResponse(session));
+    const result = await getSession(
+      "session-2",
+      "streamId=blue",
+      new Headers({ cookie: cookie + "; auxiliary=omit" }),
+    );
     expect(result).toEqual({
+      ...session,
       id: "session-2",
-      title: "session-2",
-      status: "completed",
-      threadRef: "",
-      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, latencyMs: 0 },
+      title: "provider/key",
+      threadRef: "provider/key",
       decisions: [],
       evidence: [],
       citations: [],
     });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe(
-      "http://mega2.test/api/v1/traces/streams/stream%2Fblue/sessions/session%2F2",
-    );
-    expect(init?.method).toBe("GET");
+    expect(result).not.toHaveProperty("usage");
+    expect(result).not.toHaveProperty("status");
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(String(url)).toBe("http://mega2.test/api/v1/traces/streams/blue/sessions/session-2");
+    expect(init?.method ?? "GET").toBe("GET");
     const outgoingHeaders = new Headers(init?.headers);
-    expect(outgoingHeaders.get("cookie")).toBe("better-auth.session_token=test-session");
+    expect(outgoingHeaders.get("cookie")).toBe(cookie);
     expect(outgoingHeaders.get("authorization")).toBeNull();
   });
 
-  it("maps an upstream 404 to MegaNotFoundError", async () => {
-    fetchMock.mockResolvedValue(new Response("not found", { status: 404 }));
+  it("rejects mixed credentials and path separators before calling Mega2", async () => {
+    await expect(
+      getSession(
+        "session-2",
+        "streamId=blue",
+        new Headers({
+          cookie,
+          authorization: "Bearer must-not-be-forwarded",
+        }),
+      ),
+    ).rejects.toMatchObject({ name: "MegaUnauthorizedError" });
+    await expect(
+      getSession("session/2", "streamId=stream/blue", new Headers({ cookie })),
+    ).rejects.toBeInstanceOf(MegaNotFoundError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
-    const request = getSession("missing");
+  it("maps an upstream 404 to MegaNotFoundError", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(caps))
+      .mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    const request = getSession("missing", "streamId=blue", new Headers({ cookie }));
     await expect(request).rejects.toMatchObject({
       name: "MegaNotFoundError",
       message: "Session not found: missing",
     });
     await expect(request).rejects.toBeInstanceOf(MegaNotFoundError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

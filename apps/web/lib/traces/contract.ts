@@ -9,7 +9,8 @@ export function isLegacySessionAlias(value: string): boolean {
     value !== ".." &&
     value !== "sess_demo" &&
     (/^[A-Za-z0-9_.-]{1,256}$/.test(value) ||
-      /^fallback:[A-Za-z0-9_-]{1,256}$/.test(value))
+      /^fallback:[A-Za-z0-9_-]{1,256}$/.test(value) ||
+      /^unsupported:[A-Za-z0-9_.-]{3,256}$/.test(value))
   );
 }
 

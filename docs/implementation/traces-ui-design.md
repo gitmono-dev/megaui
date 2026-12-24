@@ -4,7 +4,7 @@
 
 ## 目标和边界
 
-用户在 Libra 仓库启用 agent 捕获，完成一次受支持的 agent 会话，将 traces 推送至 mega2，再在 megaui 中查看同一 session 的 checkpoint 和可用的脱敏 transcript。首版只读，不设计删除、导入、编辑、自动推送、跨 stream 聚合或真实 token 用量统计。
+用户在 Libra 仓库启用 agent 捕获，完成一次受支持的 agent 会话，将 traces 推送至 mega2，再在 megaui 中查看同一 session 的 checkpoint 和可用的脱敏 transcript。首版只读，不设计删除、导入、编辑、自动推送、跨 stream 聚合或真实 token 用量统计。旧入口 `/workspace/sessions/[threadId]` 只在提供明确的 streamId 和非演示的有效 ID 时展示来自旧会话接口的真实标题和 ID。演示 ID、缺少 stream 或不合法的链接显示不可用；旧 API 返回 404。明确指定流后，旧链接允许普通键，以及带 `fallback:`、`unsupported:` 前缀的安全别名。含路径分隔符或超出安全字符集的旧键须改用旧会话 UUID。线上不提供模拟 token、决策或计数。
 
 数据流：`Libra hooks → refs/libra/traces → libra agent push --mega2 → mega2 TraceRepo → 异步索引 → megaui BFF → UI`。写入成功不意味着索引立即完成；transcript 是 checkpoint 快照，不保证每个 checkpoint 均有正文，也不保证不同 checkpoint 是互不重叠的增量。
 
@@ -35,3 +35,4 @@ BFF 仅选择一个 Better Auth 会话 Cookie 交给 resolveWebActor，拒绝混
 
 - Mega2 的 `src/api_model/traces.rs` 和 `src/api/router/traces_router.rs` 定义 DTO 和路由。
 - MegaUI 的 `apps/web/lib/traces/contract.ts` 定义八种只读模板和响应校验。`pnpm vitest run apps/web/tests/contract/traces-proxy.spec.ts` 独立验证代理边界。
+- 旧会话回归见 [traces-demo](../../apps/web/tests/e2e/catalog/traces-demo.md)。

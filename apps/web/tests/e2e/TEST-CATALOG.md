@@ -13,6 +13,7 @@
 
 | Spec | Catalog | Card | Default tier | Live tier (OPS-01 run) |
 |---|---|---|---|---|
+| `traces-demo.spec.ts` | [traces-demo.md](./catalog/traces-demo.md) | TUI-03 | 本地会话 | 见工作区计划 |
 | `system-admin-entry.spec.ts` | [system-admin-entry.md](./catalog/system-admin-entry.md) | ADM-20 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-users.spec.ts` | [system-admin-users.md](./catalog/system-admin-users.md) | ADM-05 | isolated PG + gate server, does not read repo `.env` | N/A |
 | `system-admin-audit.spec.ts` | [system-admin-audit.md](./catalog/system-admin-audit.md) | ADM-06 | isolated PG + gate server, does not read repo `.env` | N/A |

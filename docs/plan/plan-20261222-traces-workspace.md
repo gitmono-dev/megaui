@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:07:00 UTC · Traces v0.3.1 · TUI-02 in-progress / locally-accepted · v0.45.15 · TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7
+> 2026-12-24 22:07:14 UTC · Traces v0.3.1 · TUI-03 in-progress / locally-accepted · v0.45.15 · TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480
 
 ## 使用规则
 
@@ -74,6 +74,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 14:32:19 UTC | v0.3.1 | 旧链接在 TUI-03 至 06 展示真实摘要，TUI-07 再接入完整读面，避免指向未实现的页面。更新两卡验证、写集和粒度。 |
 | 2026-12-24 22:06:45 UTC | TUI-01 | in-progress / locally-accepted，前项 plan 57129390bcf0f498ffe28ab35f9f9defc509550d，证据见实施证据汇总。 |
 | 2026-12-24 22:07:00 UTC | TUI-02 | in-progress / locally-accepted，前项 TUI-01 f3690b51006a0852dbd847eeecc6c4b09bb7c1a7，证据见实施证据汇总。 |
+| 2026-12-24 22:07:14 UTC | TUI-03 | in-progress / locally-accepted，前项 TUI-02 e2ce85272a3cf26b62e3ab25a61879d9a6883480，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -128,7 +129,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 |---|---|---|---|
 | TUI-01 | 核实真人身份传递 | DEP-TUI-01 | in-progress / locally-accepted |
 | TUI-02 | 建立真人只读 BFF | TUI-01 | in-progress / locally-accepted |
-| TUI-03 | 隔离演示会话 | TUI-02 | in-progress / 空 |
+| TUI-03 | 隔离演示会话 | TUI-02 | in-progress / locally-accepted |
 | TUI-04 | 按项目浏览 Stream | TUI-03 | in-progress / 空 |
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / 空 |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / 空 |
@@ -283,7 +284,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** removal
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 将旧演示数据限制在测试夹具，生产演示链接给出明确的不可用状态。为非演示旧会话兼容 unsupported: 前缀和安全字符集内的老 key，非安全 key 通过旧 UUID 解析。
 
@@ -297,16 +298,16 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 生产 API 不再返回 sess_demo
-- [ ] 旧链接不呈现模拟用量
-- [ ] 合法的现有非演示路由维持原行为
-- [ ] TUI-03 至 06 的旧链接直接展示真人 BFF 返回的会话摘要（标题、ID），不链接未交付路由。最终跳转交由 TUI-07 验证。
-- [ ] 真实 Traces 请求不会降级到 fixture
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 生产 API 不再返回 sess_demo
+- [x] 旧链接不呈现模拟用量
+- [x] 合法的现有非演示路由维持原行为
+- [x] TUI-03 至 06 的旧链接直接展示真人 BFF 返回的会话摘要（标题、ID），不链接未交付路由。最终跳转交由 TUI-07 验证。
+- [x] 真实 Traces 请求不会降级到 fixture
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `pnpm exec playwright test apps/web/tests/e2e/traces-demo.spec.ts`
+- [x] `pnpm exec playwright test apps/web/tests/e2e/traces-demo.spec.ts`
 
 **Full-suite trigger:** T-3 移除演示行为
 
@@ -792,6 +793,26 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:07:14 UTC · TUI-03 · in-progress / locally-accepted
+
+TUI-02 前项e2ce85272a3cf26b62e3ab25a61879d9a6883480，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 02fb6d34dccdd332dd2ea81abc2c61e315479eb23d9127097e08ab06a1a965ce。通过 4195，失败 0，跳过 4，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:41:02 至 14:45:03 UTC。逐卡 CI Vitest 聚焦 53/53。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 1/1。
+- B · 移除演示触发全量。初次源码副本缺少 standalone 产物，重新构建 37/37 零缓存，两项启动与关停用例单跑及整套均通过。2026-12-24 16:16:53 至 17:17:49 UTC，CI Vitest 471 文件 4193 通过、0 失败、5 条件跳过。EG-11 接独立 Mega2 加测 1/1。合计含旧链接浏览器 1 项，聚焦与整套重复项不再累加，剩余四个飞书 Q2/Q3 需外部租户。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 12。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. traces-demo 对无流及有流的演示 ID 均核对 404 且响应无演示标题。
+2. 旧入口出现不可用状态，模拟用量节点计数为零。
+3. 处理器与代理契约覆盖明确指定流的旧 ID、普通键、fallback 和 unsupported 前缀，保留真实 id、title 和 threadRef。
+4. 逐卡浏览器核对旧页真实标题及 ID，不可用链接指向现有 Inbox。在 TUI-07 开始跳转可用的详情。
+5. 仅在投影查询成功后显示真实字段，不提供合成状态或用量，失效时使用不可用视图。
+6. 同步 traces-ui-design.md、TEST-CATALOG.md 和 catalog/traces-demo.md 中的旧链接行为。
+7. 单 worker 零重试运行 traces-demo.spec.ts，1/1 通过。
 
 ### 2026-12-24 22:07:00 UTC · TUI-02 · in-progress / locally-accepted
 
