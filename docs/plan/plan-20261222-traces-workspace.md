@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:08:11 UTC · Traces v0.3.1 · TUI-07 in-progress / locally-accepted · v0.45.15 · TUI-06 90cf71225966770154206763aeb65adb99969598
+> 2026-12-24 22:08:26 UTC · Traces v0.3.1 · TUI-08 in-progress / locally-accepted · v0.45.15 · TUI-07 8835b54d381a93314ce977a7ef4d4f41459d5b72
 
 ## 使用规则
 
@@ -79,6 +79,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:07:42 UTC | TUI-05 | in-progress / locally-accepted，前项 TUI-04 fcb9b588e7923dd85920002dac44ad862bd71692，证据见实施证据汇总。 |
 | 2026-12-24 22:07:57 UTC | TUI-06 | in-progress / locally-accepted，前项 TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d，证据见实施证据汇总。 |
 | 2026-12-24 22:08:11 UTC | TUI-07 | in-progress / locally-accepted，前项 TUI-06 90cf71225966770154206763aeb65adb99969598，证据见实施证据汇总。 |
+| 2026-12-24 22:08:26 UTC | TUI-08 | in-progress / locally-accepted，前项 TUI-07 8835b54d381a93314ce977a7ef4d4f41459d5b72，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -98,7 +99,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 
 | 编号 | 交付与解除条件 | 状态 |
 |---|---|---|
-| DEP-TUI-01 | MTS-10 的逐用户读取能力及 MTS-06 至 08 的会话、正文契约供 TUI-01 验证。TUI-08 另消费 MTS-11 的隔离栈验收版本。 | 上轮本地通过，本轮待复验 |
+| DEP-TUI-01 | MTS-10 的逐用户读取能力及 MTS-06 至 08 的会话、正文契约供 TUI-01 验证。TUI-08 另消费 MTS-11 的隔离栈验收版本。 | 2026-12-24 22:08:26 UTC 本轮本地复验通过 |
 | DEP-TUI-02 | 核对 MTS-11 受审构建与联调栈一致。仅使用本地验收结果，不等待对仓发版。 | 待复验 |
 
 ### 发布分组与并发窗口
@@ -138,7 +139,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-05 | 按 Stream 浏览 Session | TUI-04 | in-progress / locally-accepted |
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / locally-accepted |
 | TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / locally-accepted |
-| TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / 空 |
+| TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / locally-accepted |
 | TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | pending / 空 |
 
 ## 任务卡
@@ -601,7 +602,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** implementation
 
-**Lifecycle / Acceptance:** in-progress / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 以独立非模拟 Playwright 场景验证本地候选的所有浏览入口，记录依赖版本与观测结果。默认 test:e2e 排除 @traces-isolated，隔离栈显式运行本卡命令，禁止默认套件替代。
 
@@ -615,18 +616,18 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 真实 push 后目录从接收推进到可读
-- [ ] 单 Blob 与多 parts 在页面呈现相同逻辑内容
-- [ ] A、B 与撤权矩阵通过
-- [ ] 中英文桌面与移动视口通过
-- [ ] 旧演示链接不会泄漏夹具
-- [ ] 上游断开能恢复重试
-- [ ] ER-06 逐文件验收下列文档同步。
+- [x] 真实 push 后目录从接收推进到可读
+- [x] 单 Blob 与多 parts 在页面呈现相同逻辑内容
+- [x] A、B 与撤权矩阵通过
+- [x] 中英文桌面与移动视口通过
+- [x] 旧演示链接不会泄漏夹具
+- [x] 上游断开能恢复重试
+- [x] ER-06 逐文件验收下列文档同步。
 
 **Verification:**
 
-- [ ] `E2E_BASE_URL="${TRACES_UI_URL:?isolated stack required}" E2E_SKIP_WEBSERVER=1 pnpm exec playwright test apps/web/tests/e2e/traces-journey.spec.ts --workers=1 --retries=0`
-- [ ] 执行共享负载，按本卡验收项在实施证据汇总登记逐项结果及该阶段实际依赖 SHA（后续仓库未参与时明确记 N/A）
+- [x] `E2E_BASE_URL="${TRACES_UI_URL:?isolated stack required}" E2E_SKIP_WEBSERVER=1 pnpm exec playwright test apps/web/tests/e2e/traces-journey.spec.ts --workers=1 --retries=0`
+- [x] 执行共享负载，按本卡验收项在实施证据汇总登记逐项结果及该阶段实际依赖 SHA（后续仓库未参与时明确记 N/A）
 
 **Full-suite trigger:** T-1 根 package.json，T-5 全量收口
 
@@ -797,6 +798,28 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:08:26 UTC · TUI-08 · in-progress / locally-accepted
+
+TUI-07 前项8835b54d381a93314ce977a7ef4d4f41459d5b72，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 2f8289da0f24317a268eed909bed8d14821cefcc2f5eeeaafe53471f8154baf8。通过 4210，失败 0，跳过 4，必需项跳过 0。独立复审 PASS。
+- A · 2026-12-24 14:56:59 至 15:02:42 UTC。逐卡 CI Vitest 聚焦 104/104。一次性 PostgreSQL、单 worker、零重试，累计 Playwright 8/8。环境 NODE_OPTIONS=--import=tsx 下默认套件由 387 项变为 386 项，专属旅程仍单独收集 1 项。 总数按全量 4193、实测 EG-11 一项、聚焦浏览器八项、正式与旧布局各四项统计，不重复累计聚焦 Vitest。
+- B · 2026-12-24 15:34:13 至 16:34:23 UTC，七份补丁逐步重放后执行 CI 全量 Vitest，471 文件 4193 通过、0 失败、5 条件跳过。EG-11 于 16:20:16 UTC 接独立真实 Mega2 补测 1/1，通过后剩四项外部飞书 Q2/Q3。Trace 要求的用例均执行。
+- static · pnpm turbo run build lint typecheck --concurrency=2，37/37，缓存 22。脚本检查 261 条文档链接通过。
+- review · 独立审阅核对七份补丁、旧页中间态和最终目录，静态复审 PASS。受测摘要为从 main 10fcde2b 依序应用至本卡的当前增量补丁 SHA-256。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 四组真实 hook 推送时暂停索引，核对 accepted_tip、页面 Indexing 与旧 indexed_tip。恢复索引后轮询到 indexed_tip 与独立恢复的 tip 一致，进入详情。
+2. 每组逐项对比独立恢复摘要与浏览器 UTF-8 字节区间。候选 102 个检查点共 517120020 字节，经旧单片布局 A2 会话独立复读 3996 页，另核对旧多片 52428827 字节及真实 hook 和构造样本。
+3. 四组共 12 个端点匿名 401、B 404、A 与 A2 200。主、副本、BFF 均逐次裁定 A2 200、撤权 404、恢复 200 和 B 全程 404。浏览器撤权续页和重载均无正文，恢复后重试成功。 首组正式退出后追加实验中旧会话恢复被拒，改用独立栈完整复测撤权前中后和 .811，均通过。
+4. 四套环境的真实 hook 与人工样本，在 en 和 zh-CN 下均执行 1440×900 与 390×844 浏览器阅读，逐页对照正文摘要，含空正文和跨页。
+5. 聚焦浏览器 8/8，真实旅程 4/4 在恢复后访问 sess_demo，均显示不可用且无用量节点。
+6. 四组暂停上游后重载确认不可用提示，恢复服务后 Retry 成功。退出清除正文并重定向，切换 B 后详情仍无正文。
+7. 同步 traces-ui-design.md、TEST-CATALOG.md 和 catalog/traces-journey.md，隔离旅程只在独立命令执行。
+8. 2026-12-24 UTC，专属栈单 worker、零重试、无网络拦截、关闭预演。按正式开始、正式通过、旧布局通过依次记录。legacy sha1 16:19:21 16:28:25 16:33:58。active sha256 17:02:00 17:09:42 17:12:47。legacy sha256 17:22:10 17:25:06 17:26:14。active sha1 17:26:22 17:28:18 17:29:11。首次 34681 曾遇宿主负荷下服务租约丢失，恢复后按相同预算从头执行。
+9. 共享负载基线工作树 libra 0de426ab9c9bdceb9cf7708f72029a26767f19fe，mega2 1120388b7f53c12e22f32077069f8b82d55c3ec1，megaui 10fcde2bd82e54f432dd018dd5f3c056cdaf91ea。UI 产物 015a000c6ea70a895a8d267292f02f270431927416ad3a9f068ba07f2a6e1592，Mega2 产物 12c2d5e7cef76a2aef52b5dffd434dbbbecc94792142dbb52a93e209510c8a11，本轮 Libra CLI 5828ab41ced6c22b7ae0c462b7e5877be3a0771e4758bea536b230216237cfd1，旧版 CLI 9b20f77454cf190596dd197f235079e1a7ff8f009f9429bc299b86836766f434，浏览器实际调用的 Libra driver cdb5d3997e6d6caaad0a36e5e1551519cbd79306941ed9a0aa89435756e8b5e7。
 
 ### 2026-12-24 22:08:11 UTC · TUI-07 · in-progress / locally-accepted
 

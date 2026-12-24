@@ -46,3 +46,20 @@ BFF 仅选择一个 Better Auth 会话 Cookie 交给 resolveWebActor，拒绝混
 - `/traces/streams/{streamId}/sessions/{sessionId}` 展示会话及按页加载的检查点。首页读取前后核对会话水位与数量，续页保持这份摘要，返回首页后重新获取。键盘聚焦检查点后按回车或空格展开详情。身份缺失和部分采集分别提示。部分采集仍可阅读已脱敏且具有明确范围的正文。无可读资源时不请求正文，存在正文时由用户主动点击阅读。切换检查点会关闭旧阅读区。
 
 正文使用纯文本，默认按 16 KiB 请求，长文可在首次阅读前选择 128 KiB，允许上游返回短页。每次继续阅读检查资源、摘要、UTF-8 字节范围和游标是否有效。窗口保留最近四页，显示当前区间与总长；可随时从头重读。正文不写入缓存或 URL。登录状态或账号改变、离开页面、切换资源以及读请求失败都会移除当前正文。权限变化在下次请求或刷新时生效。未登录时引导登录，未知和无权统一为不可用。无效筛选或游标从首页重试，数据不一致和超限分别提示，服务不可用时可手动重试。
+
+## 隔离浏览器验收
+
+聚焦用例采用临时 Better Auth 用户和受控响应。默认 `pnpm test:e2e` 排除标记为 `@traces-isolated` 的专属栈用例。须单独执行真实链路用例 `apps/web/tests/e2e/traces-journey.spec.ts`，它不拦截网络，要求专属数据库、空浏览器上下文及以下隔离环境。运行前须确认没有其他任务在使用对应的用户或服务，测试会暂停索引、停止并恢复服务、撤权、恢复权限及登出。
+
+| 配置 | 约束 |
+|---|---|
+| `TRACES_UI_URL`、`E2E_BASE_URL` | 同一个回环地址，`E2E_SKIP_WEBSERVER=1` |
+| `TRACES_UI_BUILD`、`TRACES_UI_SHA`、`TRACES_UI_DIGEST` | 独立部署清单路径、受测版本与构建摘要。清单含 origin、sha、binary、binary_sha256、build_id |
+| `TRACES_HANDOFF`、`TRACES_MEGA_SHA`、`TRACES_MEGA_DIGEST` | Mega2 真人测试栈控制目录、受测版本与产物摘要。服务使用专属项目 /project，端口由 TRACES_MEGA_PORT 绑定 |
+| `TRACES_ACCOUNTS` | 仅当前测试进程可读的目录，A、B 两文件各含一个临时会话 cookie，A 已绑定，B 未绑定 |
+| `TRACES_LIBRA_DRIVER`、`TRACES_LIBRA_DIGEST` | Libra 的 command_test 可执行文件，包含 snapshot_roundtrip 用例 |
+| `TRACES_HISTORY_ORACLE`、`TRACES_MULTIPART_ORACLE` | 同一测试栈中 100 轮与旧版多片独立 Git 恢复生成的 oracle.json 路径 |
+| `TRACES_MEGA_PORT` | 四组使用 34681 至 34684；预演用 34672 |
+| `TRACES_STORAGE`、`TRACES_HASH` | legacy 或 active，sha1 或 sha256 |
+
+四组串行，各用独立栈和身份。在 MegaUI 根目录执行 `pnpm exec playwright test apps/web/tests/e2e/traces-journey.spec.ts --workers=1 --retries=0`。用例先核验同一栈预导入的百轮和旧多片样本，再分别触发真实 hook 和 F 样本的 Libra 推送及独立仓库恢复，先观察接收领先索引，再恢复并等待 indexed_tip 追平。对每个检查点按 DOM textContent 累积 SHA-256 与恢复结果比对，覆盖中英文和两种视口。正式验收时等待服务端完成双副本验证并在控制目录写入 ui-ready 后才撤权。完成后由启动测试栈的进程关闭服务并回收数据库、账户和临时文件。百轮和旧多片按 128 KiB、英文桌面视口逐页验收。百轮的 100 个检查点按顺序分配到同一个浏览器上下文的三个标签页，每个标签页独立翻页和计算摘要，并核对完成总数。其余样本默认 16 KiB 并覆盖全部语言和视口。设置 TRACES_REHEARSAL=1 仅执行预演，不得用于正式验收。完整容量及旧版混写数据见 Libra 与 Mega2 独立验收记录。

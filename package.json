@@ -14,7 +14,7 @@
     "lint": "turbo run lint",
     "lint:deps": "depcruise --config .dependency-cruiser.cjs apps packages",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --grep-invert @traces-isolated"
   },
   "pnpm": {
     "overrides": {
