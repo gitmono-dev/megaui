@@ -1,6 +1,6 @@
 # 工作区真实 Traces 浏览
 
-> 2026-12-24 22:08:26 UTC · Traces v0.3.1 · TUI-08 in-progress / locally-accepted · v0.45.15 · TUI-07 8835b54d381a93314ce977a7ef4d4f41459d5b72
+> 2026-12-24 22:09:27 UTC · Traces v0.3.1 · TUI-09 in-progress / locally-accepted · v0.45.15 · TUI-08 31c7badddb6f67a442daf0079b5cd62d88628488
 
 ## 使用规则
 
@@ -80,6 +80,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 2026-12-24 22:07:57 UTC | TUI-06 | in-progress / locally-accepted，前项 TUI-05 51fa72f3673d7cc471518a65153908a3ef291f2d，证据见实施证据汇总。 |
 | 2026-12-24 22:08:11 UTC | TUI-07 | in-progress / locally-accepted，前项 TUI-06 90cf71225966770154206763aeb65adb99969598，证据见实施证据汇总。 |
 | 2026-12-24 22:08:26 UTC | TUI-08 | in-progress / locally-accepted，前项 TUI-07 8835b54d381a93314ce977a7ef4d4f41459d5b72，证据见实施证据汇总。 |
+| 2026-12-24 22:09:27 UTC | TUI-09 | in-progress / locally-accepted，前项 TUI-08 31c7badddb6f67a442daf0079b5cd62d88628488，证据见实施证据汇总。 |
 
 ## 适用范围与成功定义
 
@@ -100,7 +101,7 @@ s、a、c 消费响应的 stream_id、session_id、checkpoint_id；路径不使�
 | 编号 | 交付与解除条件 | 状态 |
 |---|---|---|
 | DEP-TUI-01 | MTS-10 的逐用户读取能力及 MTS-06 至 08 的会话、正文契约供 TUI-01 验证。TUI-08 另消费 MTS-11 的隔离栈验收版本。 | 2026-12-24 22:08:26 UTC 本轮本地复验通过 |
-| DEP-TUI-02 | 核对 MTS-11 受审构建与联调栈一致。仅使用本地验收结果，不等待对仓发版。 | 待复验 |
+| DEP-TUI-02 | 核对 MTS-11 受审构建与联调栈一致。仅使用本地验收结果，不等待对仓发版。 | 2026-12-24 22:09:27 UTC 本轮本地复验通过 |
 
 ### 发布分组与并发窗口
 
@@ -140,7 +141,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 | TUI-06 | 浏览会话与 Checkpoint | TUI-05 | in-progress / locally-accepted |
 | TUI-07 | 阅读单个脱敏快照 | TUI-06 | in-progress / locally-accepted |
 | TUI-08 | 真实链路验收 | TUI-07,DEP-TUI-01 | in-progress / locally-accepted |
-| TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | pending / 空 |
+| TUI-09 | Traces 双仓配对发布 | TUI-08,DEP-TUI-02 | in-progress / locally-accepted |
 
 ## 任务卡
 
@@ -665,7 +666,7 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Task type:** release
 
-**Lifecycle / Acceptance:** pending / 空
+**Lifecycle / Acceptance:** in-progress / locally-accepted
 
 **Description:** 按 REL-01 完成本仓的聚合验收和唯一配对版本交付。
 
@@ -675,17 +676,17 @@ TUI-09 与对仓 MTS-13 是同一次 v0.45.15 发布在各仓的记录，共用�
 
 **Acceptance criteria:**
 
-- [ ] 最终候选完整覆盖全部成员的受审提交。
-- [ ] 新旧归档和真人读取兼容性满足 patch 发布条件。
-- [ ] 发布差异没有携带无关工作。
-- [ ] 本仓手写发行说明通过评审。
+- [x] 最终候选完整覆盖全部成员的受审提交。
+- [x] 新旧归档和真人读取兼容性满足 patch 发布条件。
+- [x] 发布差异没有携带无关工作。
+- [x] 本仓手写发行说明通过评审。
 
 **Verification:**
 
-- [ ] 按成员 SHA 回查最终被测树中的全部新增守卫执行结果，逐项注明命中数。
-- [ ] 对照 LTS-05、MTS-11、TUI-08 的联调证据复核兼容矩阵。
-- [ ] 对照独立基线审核逐路径变更及共享文件的每段差异。
-- [ ] 逐项审查 Highlights、用户可见变化、兼容配置与迁移、验收结果、已知限制。
+- [x] 按成员 SHA 回查最终被测树中的全部新增守卫执行结果，逐项注明命中数。
+- [x] 对照 LTS-05、MTS-11、TUI-08 的联调证据复核兼容矩阵。
+- [x] 对照独立基线审核逐路径变更及共享文件的每段差异。
+- [x] 逐项审查 Highlights、用户可见变化、兼容配置与迁移、验收结果、已知限制。
 
 **Full-suite trigger:** T-2 发布点全量。MegaUI 在隔离 PostgreSQL 上执行 typecheck、lint、build、全部适用脚本守卫、CI Vitest 和适用 Playwright 套件。核对专属旅程在单独环境实际运行。
 
@@ -798,6 +799,27 @@ MTS-01 在 tests/integration_traces.rs 建立可重跑的隔离栈准备入口�
 逐卡同步设计文档的实际交付状态和 E2E 目录。Bot API 不变，现有会话路由保留，不增环境配置或数据库迁移。 若受测契约发生变化，先更新受影响卡、依赖与写集并复审。
 
 ## 实施证据汇总
+
+### 2026-12-24 22:09:27 UTC · TUI-09 · in-progress / locally-accepted
+
+TUI-08 前项31c7badddb6f67a442daf0079b5cd62d88628488，已核对 gpgsig 与 DCO。
+
+- 受测内容 SHA-256 c43ad8cf599c0426a6c4f9bfe3da23d2aee43eb0ba4dec2418e4bf89438a179e。通过 4214，失败 0，跳过 4，必需项跳过 0。独立复审 PASS。
+- A · 聚焦 12 文件 168/168，隔离 PG 和浏览器 8/8，均使用当前构建 bwnJQW0x0v4gJ2t7Gr6dZ 的源码。 另执行正式旅程四组及旧布局复读四组，均通过。聚焦 Vitest 不重复计入全量。 已发布 .811 额外执行四组浏览器验收，全部通过。
+- B · 2026-12-24 15:34:13 至 16:34:23 UTC，七份补丁逐步重放后执行 CI 全量 Vitest，471 文件 4193 通过、0 失败、5 条件跳过。EG-11 于 16:20:16 UTC 接独立真实 Mega2 补测 1/1，通过后剩四项外部飞书 Q2/Q3。Trace 要求的用例均执行。
+- static · 主候选隔离 PG 运行 turbo build lint typecheck 37/37，缓存 22。七个脚本守卫通过，含 261 条文档链接。
+- review · 独立复审通过，已复核各成员提交、功能和测试文件、逐卡验收与发行说明。远端验收另计。
+
+按验收项与验证项原顺序逐条记录：
+
+1. 逐提交检查父链、签名、DCO 和分卡写集。末树与受审文件逐字一致，末项 31c7badddb6f67a442daf0079b5cd62d88628488。
+2. legacy 与 active 各含 SHA-1、SHA-256，新旧布局 102 个检查点一致，旧多片与回退推送均在主副本读取成功，独立登录用户矩阵验证撤权和恢复。
+3. 相对 10fcde2b 精确核验 33 个产品、测试和文档文件及三份计划文件，未引入 Pi 或 deploy 变更。
+4. 英文发行说明经独立审阅通过，SHA-256 2f3e59c44dac977edc384f2be10ae00d30b51cf9f66cf2387c626caa08360dd4。
+5. 按补丁次序复查末树。TUI-01 BOT-09 命中 1，02 和 03 的代理 49、handler 4、demo 1，04 的 favorites 14、nav-config 8、rail 17、streams 1，05 的 sessions 2，06 的 checkpoints 1，07 的 transcript 3 及旧链接跳转，08 的 live-stack 8 和 ci-parallel 4。 PLAN 57129390bcf0、TUI-01 f3690b51006a、TUI-02 e2ce85272a3c、TUI-03 4034e2ae496b、TUI-04 fcb9b588e792、TUI-05 51fa72f3673d、TUI-06 90cf71225966、TUI-07 8835b54d381a、TUI-08 31c7badddb6f。
+6. 2026-12-24 UTC，专属栈单 worker、零重试、无网络拦截、关闭预演。按正式开始、正式通过、旧布局通过依次记录。legacy sha1 16:19:21 16:28:25 16:33:58。active sha256 17:02:00 17:09:42 17:12:47。legacy sha256 17:22:10 17:25:06 17:26:14。active sha1 17:26:22 17:28:18 17:29:11。首次 34681 曾遇宿主负荷下服务租约丢失，恢复后按相同预算从头执行。
+7. 从独立 main 10fcde2b 归档零模糊回放七份增量。逐卡核对 33 个实现和测试文档路径中 15 个共享文件，全部文件共 130 个连续差异段，末树逐字节匹配。libra status 仅含上述 33 份及三份计划文件。
+8. 已逐项核对说明稿涵盖工作区浏览、旧链接条件、Better Auth 与现有上游配置、迁移边界、构建和测试记录、只读及不完整采集等限制。
 
 ### 2026-12-24 22:08:26 UTC · TUI-08 · in-progress / locally-accepted
 
