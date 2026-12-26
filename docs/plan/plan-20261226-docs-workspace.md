@@ -84,3 +84,5 @@ Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过�
 2026-12-26 17:09:49 UTC · DW-02 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。全量 CI=true、单 worker、独立 PostgreSQL 的 pnpm vitest run 通过 4203 项，沿用 5 项跳过，0 失败（DW-02..09 共享）。复核可见性、作者恢复与清除、协作者角色、恢复后 epoch、索引与评论级联。隔离数据库验证删除 400 天和 20 天的旧记录均由迁移日起算，未删除行不受影响。docs.test 验证权限、冲突恢复、过期、来源块重复回填及删除后活动和白板不可读。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 14a26bb319eb9881297358d84b42574c4ace23e1。C/D 待 DW-10。
 
 2026-12-26 17:10:08 UTC · DW-03 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。按账号解析偏好，旧标签兼容。核对日期重复创建、闰日、模板内部引用、日期检索。doc-discovery 和真实服务日记用例通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 c057b4e29310d082a4c09c9931dc1a1f01842617。C/D 待 DW-10。
+
+2026-12-26 17:10:27 UTC · DW-04 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。浏览翻月无写入，首次建页复制模板，聚合任务和引用，多篇日记保持独立自动保存。Chrome 闰日、连续编辑与去重通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 20e67274c15b8efe00c31110b5efb66b45c5e85e。C/D 待 DW-10。

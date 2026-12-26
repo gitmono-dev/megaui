@@ -238,12 +238,14 @@ export function PagePanel({
   panel,
   onUpdate,
   onClose,
+  dailyHeading,
   onRaise,
   user,
 }: {
   panel: Panel;
   onUpdate: (next: Panel) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  dailyHeading?: React.ReactNode;
   onRaise?: () => void;
   user?: string;
 }) {
@@ -287,7 +289,7 @@ export function PagePanel({
         >
           {collapsed ? "▸" : "▾"}
         </button>
-        {doc ? (
+        {doc && dailyHeading ? dailyHeading : doc ? (
           <Link href={docHref(base, id, block)} style={{ flex: 1, overflowWrap: "anywhere" }}>
             {doc.title}
           </Link>
@@ -307,9 +309,11 @@ export function PagePanel({
             ↑
           </button>
         )}
-        <button type="button" aria-label={t.workspace.docEdit.sidePanel.close} onClick={onClose}>
-          ×
-        </button>
+        {onClose && (
+          <button type="button" aria-label={t.workspace.docEdit.sidePanel.close} onClick={onClose}>
+            ×
+          </button>
+        )}
       </header>
       <div hidden={collapsed} style={{ padding: "4px 14px 16px" }}>
         {toast && <p role="alert">{toast.message}</p>}
