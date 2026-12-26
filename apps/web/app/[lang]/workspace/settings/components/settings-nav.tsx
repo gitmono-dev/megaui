@@ -57,7 +57,7 @@ function ReadySettingsNav({ active }: { active: ReturnType<typeof parseSettingsS
 
   return (
     <nav aria-label={t.workspace.settings.nav.navAriaLabel} data-mega-settings="nav" style={{ display: "flex", flexDirection: "column", gap: MEGA_SPACING_TOKENS[3], minWidth: 180 }}>
-      {ENABLED_SETTINGS_SECTIONS.map(renderSection)}
+      {ENABLED_SETTINGS_SECTIONS.filter((section) => section !== "bot-grants").map(renderSection)}
       {ADMIN_SETTINGS_SECTIONS.length > 0 ? (
         <>
           <span data-mega-settings="nav-admin-group" style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 2px)", marginTop: MEGA_SPACING_TOKENS[8], padding: `0 ${MEGA_SPACING_TOKENS[8]}` }}>

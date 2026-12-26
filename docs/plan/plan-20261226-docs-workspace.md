@@ -22,7 +22,7 @@ REL-01 · G-12 · 2026-12-26 UTC 用户指令
 | DW-02 | migration | 文档生命周期、90 天保留、块评论、分享及来源块回填，PG 验证恢复冲突、权限与过期 | 无 |
 | DW-03 | implementation | 账号偏好、每日模板及日期解析。既有文档不可被模板覆盖 | DW-02 |
 | DW-04 | implementation | 月历、日记流、任务与日期跳转。验证闰日和协作保存 | DW-03 |
-| DW-05 | implementation | Desk、Graph 与 Doc 入口。核对工作集恢复、图谱尺寸及导航 | DW-03 |
+| DW-05 | implementation | Desk、Graph 与 Doc 入口。核对工作集恢复、图谱尺寸及导航 | DW-03、08 |
 | DW-06 | implementation | Imagine、账号内置扩展和间隔重复，验证子树白板保存与复习状态 | DW-02, DW-03 |
 | DW-07 | implementation | 大纲移动、协作收敛、序号、格式、代码块、分割线及撤销，验证 Yjs、Lexical 及浏览器操作 | 无 |
 | DW-08 | implementation | 归档格式、附件、反向链接原地编辑与快照边界，验证迁移及权限 | DW-02, DW-07 |
@@ -45,9 +45,9 @@ REL-01 · G-12 · 2026-12-26 UTC 用户指令
 |---|---|---|
 | DW-01 | settings-nav、command-palette、mega.css、navigation-readiness | docs/implementation/bot-delegated-api.md，保留直达和 API 的原鉴权 |
 | DW-02 | packages/database 中 0045、journal 与 mega-docs，E 中 docs、workspace、comments、links 及 docs.test，packages/core/src/types、doc-copy，W/instrumentation | 新迁移先行，旧数据保留整期。回收站、块评论和共享在 DW-09 说明 |
-| DW-03 | W/lib/adapter/handlers/docs、C/doc-query、doc-finder、doc-desk、doc-extensions、U/plugins/templates、packages/i18n 对应词条、W/tests/unit/doc-discovery | 服务端处理账号偏好，接受旧标签，DW-09 说明日期解析与模板 |
-| DW-04 | D/calendar、C/doc-panels | DW-09 日历与日记，保持已有日期页面 |
-| DW-05 | D/graph、D/page、C/desk.module、docs-filter、docs-sidebar、doc-share-dialog、doc-library-list、D/trash、W/package.json、pnpm-lock.yaml | DW-09 工作台、全屏图谱、与我共享和恢复。保留显式协作者角色 |
+| DW-03 | W/lib/adapter/handlers/docs、C/doc-query、doc-finder、doc-desk、desk.module、doc-extensions、D/calendar/days、U/plugins/templates、packages/i18n 对应词条、W/tests/unit/doc-discovery | 服务端处理账号偏好，接受旧标签，DW-09 说明日期解析与模板 |
+| DW-04 | D/calendar 的页面和样式、C/doc-panels | DW-09 日历与日记，保持已有日期页面 |
+| DW-05 | D/graph、D/page、C/docs-filter、docs-sidebar、doc-share-dialog、doc-library-list、D/trash、W/package.json、pnpm-lock.yaml | DW-09 工作台、全屏图谱、与我共享和恢复。保留显式协作者角色 |
 | DW-06 | D/imagine、D/extensions、C/doc-activity、doc-views、doc-board、doc-utilities.module | DW-09 内置扩展、复习和白板，原块图不覆盖 |
 | DW-07 | U 下除 templates 外的本次更改、reader-core、mega-outliner.css、packages/core/src/embed-subtree | DW-09 大纲键位、粘贴、裁剪序号。公开入口移除旧嵌套列表插入函数，仓内旧夹具仍走内部路径 |
 | DW-08 | D/[docId]/page、C/doc-references、doc-transfer、doc-portable、doc-formats、W/tests/unit/doc-formats | DW-09 迁移格式、反链和历史正文边界 |
@@ -75,4 +75,8 @@ REL-01 · G-12 · 2026-12-26 UTC 用户指令
 
 ## 实施证据
 
+2026-12-26 16:41:43 UTC · v0.3 · 复核 PASS。按 DW-01、02、03、04、07、08、05、06、09 排序，优先提供日期助手、Desk 样式及列表使用的导出组件。此修订不扩展功能范围。
+
 Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过。
+
+2026-12-26 16:41:43 UTC · DW-01 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。核对普通设置仅移除导航，原授权路径、撤销 API 和鉴权保留。快捷键组件获得独立横向间距，搜索栏预留关闭按钮位置。navigation-readiness 和 navigation-compat 通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 71e87773bf39c154311b495b1f013a70789e7a46。C/D 待 DW-10。

@@ -4,7 +4,7 @@
 
 ## 1. 设置页 `"bot-grants"` 分区与短期动态 Grant（BOT-06 / BOT-20 / BOT-35）
 
-普通登录用户通过工作台设置页第 8 分区 `/[lang]/workspace/settings?section=bot-grants` 同步管理对已启用 Bot 的个人短期委托授权（Grant）：
+个人设置导航不显示 Bot 授权入口。普通登录用户仍可通过直达链接 `/[lang]/workspace/settings?section=bot-grants` 管理对已启用 Bot 的个人短期委托授权（Grant）。
 
 - **纯人类 Cookie 鉴权：** 所有 `/api/mega/bot-grants/**` 端点仅接受 Better Auth 纯 Cookie 人类会话；携带 `Authorization`、`X-Mega-Bot-Grant` 或 `X-Mega-Service-Assertion` 非 Cookie 凭据头或未登录请求一律返回 `401`。
 - **可用接口：**

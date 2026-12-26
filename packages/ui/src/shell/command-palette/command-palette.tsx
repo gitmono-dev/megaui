@@ -121,12 +121,15 @@ export function WorkspaceCommandPaletteContent({
 
   return (
     <Command data-mega-palette="command" label={labels.title} shouldFilter={false}>
-      <CommandInput
-        data-mega-palette="input"
-        onValueChange={onQueryChange}
-        placeholder={labels.inputPlaceholder}
-        value={query}
-      />
+      <label data-mega-control="search-field" data-mega-palette="search">
+        <ShellIcon aria-hidden="true" name="search" size={16} />
+        <CommandInput
+          data-mega-palette="input"
+          onValueChange={onQueryChange}
+          placeholder={labels.inputPlaceholder}
+          value={query}
+        />
+      </label>
       <CommandList data-mega-palette="list">
         {showLoading ? <div aria-live="polite" data-mega-palette="status" role="status">{labels.loading}</div> : null}
         {results.state === "error" ? <div data-mega-palette="status" role="alert">{labels.error}</div> : null}

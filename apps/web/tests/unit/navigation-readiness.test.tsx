@@ -178,6 +178,7 @@ describe("settings readiness transitions", () => {
     navigation.params = { lang: "en" };
     navigation.search = new URLSearchParams("section=appearance");
     await render(SettingsNav);
+    expect(container.querySelector('[data-mega-settings="section-bot-grants"]')).toBeNull();
     await act(async () => {
       button('[data-mega-settings="section-ssh-keys"]').click();
     });
