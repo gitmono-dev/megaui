@@ -1,5 +1,11 @@
 const en = {
   desk: "Desk",
+  searchDesk: "Search Desk",
+  overview: "Overview",
+  stack: "Stack",
+  previous: "Previous note",
+  next: "Next note",
+  noMatches: "No matching notes.",
   pin: "Add to Desk",
   pinned: "On Desk",
   remove: "Remove",
@@ -52,6 +58,12 @@ const en = {
 };
 const zh: typeof en = {
   desk: "工作台",
+  searchDesk: "搜索工作台",
+  overview: "总览",
+  stack: "卡片堆叠",
+  previous: "上一条笔记",
+  next: "下一条笔记",
+  noMatches: "没有匹配的笔记。",
   pin: "加入工作台",
   pinned: "已加入工作台",
   remove: "移除",

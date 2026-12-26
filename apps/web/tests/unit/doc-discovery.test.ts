@@ -11,6 +11,13 @@ import {
   queryHits,
   localMedia,
 } from "@/app/[lang]/workspace/docs/components/doc-query";
+import {
+  dailyIndex,
+  isDay,
+  monthGrid,
+  shiftDay,
+  shiftMonth,
+} from "@/app/[lang]/workspace/docs/calendar/days";
 import { neighborhood } from "@/app/[lang]/workspace/docs/graph/components/neighborhood";
 
 const text = (text: string, format = 0) => ({ type: "text", format, text, version: 1 });
@@ -190,6 +197,9 @@ describe("document discovery", () => {
         { ...doc, body: doc.body.replace("template:: Daily", "Daily #roam/templates") },
       ])[0]?.name,
     ).toBe("Daily");
+    for (const value of ["#mega2/templates Daily", "Daily #mega2/templates", "Daily [[mega2/templates]]"]) {
+      expect(outlineTemplates([{ ...doc, body: doc.body.replace("template:: Daily", value) }])[0]?.name).toBe("Daily");
+    }
     const nodes = row!.nodes;
     const map = copyIds(nodes);
     const copy = copyOutline(nodes, "src", new Map([["src", { id: "dest", blocks: map }]]));
@@ -246,5 +256,35 @@ describe("document discovery", () => {
     expect(neighborhood(graph, "x", true, true)).toEqual({ nodes: [], edges: [] });
     expect(neighborhood(graph, null, false, true).nodes).toHaveLength(4);
     expect(neighborhood(graph, null, true, true).nodes).toHaveLength(5);
+  });
+});
+
+describe("daily calendar", () => {
+  it("groups real calendar dates and handles month, year and DST boundaries", () => {
+    expect(isDay("2026-02-29")).toBe(false);
+    expect(isDay("2028-02-29")).toBe(true);
+    expect(isDay("2028-02-29 draft")).toBe(false);
+    expect(shiftDay("2028-03-01", -1)).toBe("2028-02-29");
+    expect(shiftDay("2026-11-01", 1)).toBe("2026-11-02");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    const grid = monthGrid("2026-03");
+    expect(grid).toHaveLength(42);
+    expect(grid[0]).toBe("2026-02-23");
+    expect(grid.at(-1)).toBe("2026-04-05");
+    expect(monthGrid("2021-02")).toHaveLength(28);
+  });
+
+  it("counts only open tasks and returns readable source blocks for daily references", () => {
+    const day = page("day", "2028-02-29", body(
+      {...block("first",text("Review")), variant:"todo"},
+      {...block("other",text("Released")), variant:"todo",todoChecked:true},
+      block("self",ref("day")),
+    ));
+    const other = page("second", "Project", body(block("source",ref("day"),ref("hidden"))));
+    const result = dailyIndex([day,other,page("bad","2028-02-30",body())]);
+    expect(result.days).toEqual(["2028-02-29"]);
+    expect(result.tasks.get(day.title)?.map(item => item.text)).toEqual(["Review"]);
+    expect(result.references.get(day.id)?.map(item => item.id)).toEqual(["source"]);
+    expect(result.references.has("hidden")).toBe(false);
   });
 });

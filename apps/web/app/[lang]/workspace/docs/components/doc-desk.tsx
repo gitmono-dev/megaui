@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +9,19 @@ import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { authClient } from "@/lib/auth-client";
 import { useTranslation } from "@/hooks/use-translation";
 import { docHref, readOutline } from "./doc-discovery";
-import styles from "./doc-tools.module.css";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  Layers,
+  Plus,
+  Search,
+  X,
+  PanelsTopLeft,
+} from "lucide-react";
+import styles from "./desk.module.css";
+import type { Extension } from "./doc-extensions";
 
 export const commands = ["find", "today", "graph", "desk", "pin", "save", "commands"] as const;
 export type Action = (typeof commands)[number];
@@ -17,6 +29,9 @@ export type Keys = Partial<Record<Action, string>>;
 export type Item =
   | { kind: "pin"; doc: string; block?: string }
   | { kind: "set"; doc: string; panels: string[] }
+  | { kind: "daily-template"; doc: string; block: string }
+  | { kind: "review"; due: string; interval: number }
+  | { kind: "disabled"; name: Extension }
   | { kind: "keys"; bindings: Keys };
 type Entry = { key: string; value: Item };
 
@@ -40,6 +55,8 @@ export function useDesk() {
   return {
     user,
     entries,
+    enabled: (name: Extension) =>
+      !entries.some((entry) => entry.value.kind === "disabled" && entry.value.name === name),
     query,
     mutation,
     bindings: bindings?.kind === "keys" ? bindings.bindings : ({} as Keys),
@@ -78,90 +95,171 @@ export function Desk() {
       router.push(docHref(base, id));
     },
   });
-  const pages = Array.isArray(docs.data) ? docs.data : [];
-  const outline = readOutline(pages).hits;
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<string>();
+  const [adding, setAdding] = useState(false);
+  const cards = useMemo(() => {
+    const pages = new Map((docs.data ?? []).map((doc) => [doc.id, doc]));
+    const outline = readOutline(docs.data ?? []).hits;
+    return desk.entries.flatMap(({ key, value }) => {
+      if (value.kind !== "pin" && value.kind !== "set") return [];
+      const doc = pages.get(value.doc);
+      const block = value.kind === "pin" ? value.block : undefined;
+      const hit = block
+        ? outline.find((row) => row.id === block && row.doc.id === value.doc)
+        : undefined;
+      const params = new URLSearchParams();
+      if (value.kind === "set") value.panels.forEach((panel) => params.append("panel", panel));
+      const preview = block
+        ? hit
+          ? [[...hit.path, hit.text || l.emptyBlock].join(" › ")]
+          : []
+        : outline
+            .filter((row) => row.doc.id === value.doc && row.text)
+            .slice(0, 8)
+            .map((row) => row.text);
+      const href =
+        doc && (!block || hit)
+          ? docHref(base, doc.id, block) + (params.size ? "?" + params : "")
+          : undefined;
+      const name = href && doc ? doc.title : l.unavailable;
+      if (![name, ...preview].join(" ").toLowerCase().includes(filter.trim().toLowerCase()))
+        return [];
+      return [{ key, href, name, block, preview, set: value.kind === "set" ? value.panels.length : null }];
+    });
+  }, [base, docs.data, desk.entries, filter, l]);
+  const index = cards.findIndex((card) => card.key === selected);
+  const active = cards[index];
+  const move = (offset: number) => setSelected(cards[index + offset]?.key);
   return (
-    <main
-      style={{
-        padding: "24px clamp(12px,4vw,64px)",
-        overflowY: "auto",
-        width: "100%",
-        color: "var(--mega-text)",
-      }}
-    >
-      <Link href={base + "/docs"}>← {t.workspace.docs.pageName}</Link>
-      <h1>{l.desk}</h1>
-      <form
-        className={styles.bar}
-        style={{ paddingInline: 0 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim() && !create.isPending) create.mutate();
-        }}
-      >
-        <input
-          aria-label={l.newNote}
-          placeholder={t.workspace.docs.pageName}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <button disabled={!title.trim() || create.isPending}>{l.newNote}</button>
-      </form>
+    <main className={styles.desk} data-mega-docs="desk">
+      <header className={styles.bar}>
+        <Link href={base + "/docs"} aria-label={t.workspace.docs.sidebar.allDocs}>
+          <ArrowLeft size={17} />
+        </Link>
+        <h1>{l.desk}</h1>
+        <label>
+          <Search size={15} />
+          <input
+            type="search"
+            placeholder={l.searchDesk}
+            aria-label={l.searchDesk}
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setSelected(undefined);
+            }}
+          />
+        </label>
+        <button
+          data-mega-control=""
+          aria-label={l.overview}
+          title={l.overview}
+          aria-pressed={!active}
+          onClick={() => setSelected(undefined)}
+        >
+          <LayoutGrid size={17} />
+        </button>
+        <button
+          data-mega-control=""
+          aria-label={l.stack}
+          title={l.stack}
+          aria-pressed={!!active}
+          disabled={!cards.length}
+          onClick={() => setSelected(cards[0]?.key)}
+        >
+          <Layers size={17} />
+        </button>
+        <button
+          data-mega-control=""
+          className={styles.add}
+          aria-expanded={adding}
+          onClick={() => setAdding(!adding)}
+        >
+          <Plus size={16} />
+          {l.newNote}
+        </button>
+      </header>
+      {adding && (
+        <form
+          className={styles.create}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (title.trim() && !create.isPending) create.mutate();
+          }}
+        >
+          <input
+            autoFocus
+            aria-label={l.newNote}
+            placeholder={t.workspace.docs.pageName}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <button disabled={!title.trim() || create.isPending}>{l.newNote}</button>
+        </form>
+      )}
       {(desk.query.isError || docs.isError) && <p role="alert">{l.loadFailed}</p>}
       {(desk.mutation.isError || create.isError) && <p role="alert">{l.failed}</p>}
       {desk.query.isPending || docs.isPending ? (
         <p>{t.workspace.docs.loading}</p>
+      ) : !cards.length ? (
+        <p className={styles.empty}>{filter ? l.noMatches : l.empty}</p>
       ) : (
-        ["pin", "set"].map((kind) => {
-          const entries = desk.entries.filter((entry) => entry.value.kind === kind);
-          return (
-            <section key={kind}>
-              <h2>
-                {kind === "pin" ? l.items : l.sets} · {entries.length}
-              </h2>
-              {kind === "pin" && !entries.length && <p>{l.empty}</p>}
-              <div className={styles.deskGrid}>
-                {entries.map(({ key, value }) => {
-                  if (value.kind === "keys") return null;
-                  const doc = pages.find((page) => page.id === value.doc);
-                  const block = value.kind === "pin" ? value.block : undefined;
-                  const hit = block
-                    ? outline.find((row) => row.id === block && row.doc.id === value.doc)
-                    : undefined;
-                  const params = new URLSearchParams();
-                  if (value.kind === "set")
-                    value.panels.forEach((panel) => params.append("panel", panel));
-                  return (
-                    <article key={key}>
-                      {doc && (!block || hit) ? (
-                        <Link
-                          href={docHref(base, doc.id, block) + (params.size ? "?" + params : "")}
-                        >
-                          <strong>{doc.title}</strong>
-                          {hit && <p>{[...hit.path, hit.text || l.emptyBlock].join(" › ")}</p>}
-                          {value.kind === "set" && (
-                            <p>
-                              {value.panels.length} · {l.sets}
-                            </p>
-                          )}
-                        </Link>
-                      ) : (
-                        <span>{l.unavailable}</span>
-                      )}
-                      <button
-                        disabled={desk.mutation.isPending}
-                        type="button"
-                        onClick={() => desk.mutation.mutate({ key, value: null })}
-                      >
-                        {l.remove}
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })
+        <>
+          {active && (
+            <div className={styles.pager}>
+              <button
+                data-mega-control=""
+                disabled={!index}
+                aria-label={l.previous}
+                onClick={() => move(-1)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              {index + 1} / {cards.length}
+              <button
+                data-mega-control=""
+                disabled={index === cards.length - 1}
+                aria-label={l.next}
+                onClick={() => move(1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
+          <div className={active ? styles.stack : styles.grid}>
+            {(active ? [active] : cards).map((card) => (
+              <article key={card.key}>
+                <button
+                  data-mega-control=""
+                  title={l.remove}
+                  aria-label={l.remove + " · " + card.name}
+                  disabled={desk.mutation.isPending}
+                  onClick={() => desk.mutation.mutate({ key: card.key, value: null })}
+                >
+                  <X size={15} />
+                </button>
+                {card.href ? (
+                  <Link href={card.href} aria-label={card.block ? undefined : card.name + (card.set !== null ? " · "+l.sets : "")}>
+                    {card.set !== null && (
+                      <small>
+                        <PanelsTopLeft size={14} /> {l.sets} · {card.set}
+                      </small>
+                    )}
+                    <strong>{card.name}</strong>
+                    <ul>
+                      {card.preview.slice(0, active ? 8 : 4).map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ul>
+                  </Link>
+                ) : (
+                  <span>{card.name}</span>
+                )}
+              </article>
+            ))}
+          </div>
+        </>
       )}
     </main>
   );

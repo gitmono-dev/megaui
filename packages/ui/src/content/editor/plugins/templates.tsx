@@ -88,7 +88,7 @@ export function TemplatesPlugin({
         anchor.current && active
           ? createPortal(
               <ul data-mega-content="quick-command-menu" aria-label={label} role="listbox">
-                {!matches.length && <li>template:: …</li>}
+                {!matches.length && <li>… #mega2/templates</li>}
                 {matches.map((item, i) => (
                   <li
                     data-mega-content="quick-command-option"

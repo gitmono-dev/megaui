@@ -30,8 +30,9 @@ export function calculate(expression: string): number | null {
 
 type Predicate = (hit: OutlineHit) => boolean;
 const lower = (text: string) => text.trim().toLowerCase();
-function calendarDay(input: string, base?: Date): string | null {
-  const term = lower(input).replace(/^\[\[|\]\]$/g, "");
+export function calendarDay(input: string, base?: Date): string | null {
+  const names: Record<string,string> = {"今天":"today","昨天":"yesterday","明天":"tomorrow","下周":"next week","上周":"last week","下个月":"next month","上个月":"last month"};
+  const term = names[input.trim()] ?? lower(input).replace(/^\[\[|\]\]$/g, "");
   const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(term);
   const english = /^([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,\s+(\d{4})$/.exec(term);
   if (iso || english) {

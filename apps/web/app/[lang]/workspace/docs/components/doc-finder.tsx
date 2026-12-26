@@ -6,8 +6,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { Doc } from "@megaui/core";
 import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
+import { KbdChip } from "@megaui/ui/shell";
 import { MEGA_TOKENS } from "@megaui/ui/tokens";
 import { useTranslation } from "@/hooks/use-translation";
+import { calendarDay } from "./doc-query";
 import { docHref, localDateKey, matchBlocks, readOutline } from "./doc-discovery";
 import { docWorkspaceLabels } from "@megaui/i18n";
 import { useDesk, commands, type Action } from "./doc-desk";
@@ -104,6 +106,11 @@ export function DocFinder({
     );
     if (q) {
       const blocks = matchBlocks(readOutline(docs.data).hits, q);
+      const daily=calendarDay(query.trim(),new Date());
+      if(daily && daily!==query.trim() && !rows.some(row=>row.title===daily)){
+        const existing=docs.data.find(d=>d.title===daily);
+        rows.unshift({title:daily,id:existing?.id});
+      }
       const create = { title: query.trim() };
       if (!/^#\d+$/.test(q) && !rows.some((row) => row.title.toLowerCase() === q))
         rows.splice(Math.min(rows.length, 4), 0, create);
@@ -247,8 +254,9 @@ export function DocFinder({
   }, [active]);
   return (
     <div className={styles.bar} data-mega-docs="finder">
-      <button type="button" onClick={() => show(search)}>
-        {labels.findPage} <kbd>⌘U</kbd>
+      <button type="button" aria-keyshortcuts="Meta+U Control+U" onClick={() => show(search)}>
+        <span>{labels.findPage}</span>
+        <KbdChip>⌘U</KbdChip>
       </button>
       <button
         type="button"

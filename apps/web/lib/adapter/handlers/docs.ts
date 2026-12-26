@@ -104,13 +104,18 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   const domain = getDocsDomain();
   const database = getDb();
 
+  if (only(segments, ["docs", "attachment-base"])) {
+    if (!actorUserId) throw new MegaUnauthorizedError("Sign in required");
+    return { base: process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "") ?? "" };
+  }
+  if (only(segments, ["docs", "trash"])) return domain.docs.listTrash(actorUserId);
   if (only(segments, ["docs", "desk"])) return domain.docs.desk(actorUserId);
   if (
     segments.length === 4 &&
     segments[0] === "docs" &&
     (segments[2] === "activity" || segments[2] === "board")
   ) {
-    const block = z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
+    const block = segments[2] === "board" && segments[3] === "document" ? "document" : z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
     return domain.docs[segments[2]](segmentText(segments[1]), block, actorUserId);
   }
   if (only(segments, ["docs"])) {
@@ -232,14 +237,31 @@ async function dispatchDocsGet(context: MegaDispatchContext): Promise<unknown> {
   return invalidRoute(segments);
 }
 
+const dailyTemplate = z.object({
+  kind: z.literal("daily-template"),
+  doc: z.string().min(1).max(160),
+  block: z.string().regex(BLOCK_ID_PATTERN),
+});
+
 async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> {
   const { segments, body, headers } = context;
   const actorUserId = await resolveActorUserId(headers);
   const domain = getDocsDomain();
   const database = getDb();
 
+  if (segments.length === 3 && segments[0] === "docs" && segments[2] === "trash") {
+    const input = z.object({ action: z.enum(["restore", "purge"]), title: z.string().trim().min(1).optional() }).parse(body);
+    return domain.docs.updateTrash(segmentText(segments[1]), input.action, actorUserId, input.title);
+  }
+  if (segments.length === 3 && segments[0] === "docs" && segments[2] === "share") {
+    const input = z.object({ recipient: z.string().min(1) }).parse(body);
+    return domain.docs.shareDoc(segmentText(segments[1]), actorUserId, input.recipient);
+  }
   if (only(segments, ["docs", "desk"])) {
     const item = z.discriminatedUnion("kind", [
+      dailyTemplate,
+      z.object({ kind: z.literal("disabled"), name: z.enum(["diagrams","boards","timers","reviewCards"]) }),
+      z.object({ kind: z.literal("review"), due: z.iso.datetime(), interval: z.number().int().min(0).max(365) }),
       z.object({
         kind: z.literal("pin"),
         doc: z.string().min(1).max(160),
@@ -269,7 +291,7 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
     (segments[2] === "activity" || segments[2] === "board")
   ) {
     const doc = segmentText(segments[1]);
-    const block = z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
+    const block = segments[2] === "board" && segments[3] === "document" ? "document" : z.string().regex(BLOCK_ID_PATTERN).parse(segments[3]);
     if (segments[2] === "activity") {
       const input = z
         .object({
@@ -357,7 +379,17 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
       database,
       domain.linksRepo,
       domain.acl,
-      (createInput, userId) => domain.docs.createEmptyDoc(createInput, userId),
+      async (createInput, userId) => {
+        if (z.iso.date().safeParse(createInput.title).success) {
+          const entries = await domain.docs.desk(userId);
+          const template = dailyTemplate.safeParse(
+            entries.find((e) => e.key === "daily-template")?.value,
+          );
+          if (template.success)
+            return domain.docs.createFromTemplate(createInput.title, template.data, userId);
+        }
+        return domain.docs.createEmptyDoc(createInput, userId);
+      },
       input.title,
       authorId,
     );
@@ -391,8 +423,8 @@ async function dispatchDocsPost(context: MegaDispatchContext): Promise<unknown> 
   }
   if (segments[0] === "docs" && segments[2] === "comments" && segments.length === 3) {
     const docId = segmentText(segments[1]);
-    const parsed = z.object({ body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
-    const comment = await domain.docs.addDocComment(docId, parsed.body, actorUserId, parsed.bodyJson);
+    const parsed = z.object({ blockId: z.string().regex(BLOCK_ID_PATTERN).optional(), body: z.string().trim().min(1), bodyJson: z.string().optional() }).parse(body);
+    const comment = await domain.docs.addDocComment(docId, parsed.body, actorUserId, parsed.bodyJson, parsed.blockId);
     try {
       const mentioned = await resolveMentionedUsers(database, {
         body: parsed.body,
