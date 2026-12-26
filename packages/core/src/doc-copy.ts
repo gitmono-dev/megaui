@@ -73,7 +73,7 @@ export function copyOutline(
 }
 
 export function outlineTemplates(docs: readonly { id: string; title: string; body: string }[]) {
-  const result: { source: string; title: string; name: string; nodes: CopyNode[] }[] = [];
+  const result: { source: string; block: string; title: string; name: string; nodes: CopyNode[] }[] = [];
   for (const doc of docs) {
     try {
       const root = JSON.parse(doc.body).root as CopyNode;
@@ -89,10 +89,11 @@ export function outlineTemplates(docs: readonly { id: string; title: string; bod
           )
           .join("");
         const name =
-          /^(?:template::|模板::|#?roam\/templates\s+)\s*(.+)$/i.exec(text.trim())?.[1]?.trim() ??
-          /^(.+?)\s+(?:#?roam\/templates|\[\[roam\/templates\]\])$/i.exec(text.trim())?.[1]?.trim();
+          /^(?:template::|模板::|#?(?:mega2|roam)\/templates\s+)\s*(.+)$/i.exec(text.trim())?.[1]?.trim() ??
+          /^(.+?)\s+(?:#?(?:mega2|roam)\/templates|\[\[(?:mega2|roam)\/templates\]\])$/i.exec(text.trim())?.[1]?.trim();
         const nodes = (node.children ?? []).filter((child) => child.blockId);
-        if (name && nodes.length) result.push({ name, source: doc.id, title: doc.title, nodes });
+        if (name && nodes.length && node.blockId)
+          result.push({ name, block: node.blockId, source: doc.id, title: doc.title, nodes });
       });
     } catch {
       continue;

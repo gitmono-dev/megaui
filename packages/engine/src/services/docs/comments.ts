@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import type { DocComment } from "@megaui/core";
 import {
   megaContent,
+  megaContentBlocks,
   megaContentContainerTypes,
   megaDocComments,
   megaDocs,
@@ -115,6 +116,7 @@ export async function listDocComments(
       const { body = "", bodyJson } = await readCommentBody(database, megaContentContainerTypes.DOC_COMMENT, row.id);
       return {
         id: row.id,
+        ...(row.blockId ? { blockId: row.blockId } : {}),
         docId: row.docId,
         author,
         body,
@@ -133,6 +135,7 @@ export async function addDocComment(
   body: string,
   actorUserId: string | null | undefined,
   bodyJson?: string,
+  blockId?: string,
 ): Promise<DocComment> {
   await acl.assert(docId, actorUserId, "read");
   await assertLiveDocument(database, docId);
@@ -150,7 +153,17 @@ export async function addDocComment(
   const normalizedJson = bodyJson?.trim() || undefined;
 
   await database.transaction(async (tx) => {
+    const [live] = await tx.select({id:megaDocs.id}).from(megaDocs)
+      .where(and(eq(megaDocs.id,docId),isNull(megaDocs.deletedAt))).for("share");
+    if (!live) throw new MegaNotFoundError("Document",docId);
+    if (blockId) {
+      const [block] = await tx.select({ id: megaContentBlocks.id }).from(megaContentBlocks).where(and(
+        eq(megaContentBlocks.sourceType,megaContentContainerTypes.DOC),
+        eq(megaContentBlocks.sourceId,docId),eq(megaContentBlocks.blockId,blockId)));
+      if (!block) throw new MegaNotFoundError("Block",blockId);
+    }
     await tx.insert(megaDocComments).values({
+      blockId,
       id,
       docId,
       authorId,
@@ -167,6 +180,7 @@ export async function addDocComment(
     id,
     docId,
     author,
+    ...(blockId ? { blockId } : {}),
     body: trimmedBody,
     ...(normalizedJson ? { bodyJson: normalizedJson } : {}),
     createdAt: now.toISOString(),

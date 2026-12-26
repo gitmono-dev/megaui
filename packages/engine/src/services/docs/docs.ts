@@ -23,8 +23,10 @@
 //   upstream `docs-repo.ts` behavior exactly (never derived from links).
 import { docWorkspace, recordBlocks } from "./workspace";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
+  user,
+  megaDocComments,
   megaBots,
   megaContent,
   megaContentBlocks,
@@ -57,9 +59,9 @@ import {
   prepareWritableDocBody,
 } from "./body-format";
 import { addDocComment, countDocComments, listDocComments } from "./comments";
-import { copyIds, copyOutline, type ArchivePage, type CopyMap } from "@megaui/core";
+import { copyIds, copyOutline, outlineTemplates, type ArchivePage, type CopyMap } from "@megaui/core";
 import { documentMentions } from "./mentions";
-import { replaceLinksForSourceOnTx, type LinksRepo } from "./links";
+import { extractRefsWithSourceBlock, replaceLinksForSourceOnTx, type LinksRepo } from "./links";
 import type { CreateDocInput, SaveDocInput } from "./types";
 import { extractBlockInlineTexts, unlinkDeletedDocReferences } from "./unlink-references";
 import { validateDocBodyJson, validateDocSummary, validateDocTitle } from "./validation";
@@ -424,6 +426,21 @@ export function createDocsService(
     }
 
     return loadDoc(id, author);
+  }
+
+  async function createFromTemplate(
+    title: string,
+    template: { doc: string; block: string },
+    actorUserId: string,
+  ): Promise<Doc> {
+    const source = await getDoc(template.doc, actorUserId);
+    const match = outlineTemplates([source]).find((item) => item.block === template.block);
+    if (!match) throw new MegaConflictError("Daily note template is unavailable");
+    const id = newDocId("doc");
+    const map: CopyMap = new Map([[source.id, { id, blocks: copyIds(match.nodes) }]]);
+    const state = JSON.parse(createEmptyMegaDocumentEditorStateJSON());
+    state.root.children = copyOutline(match.nodes, source.id, map);
+    return insertDoc(id, { title, body: JSON.stringify(state) }, actorUserId);
   }
 
   /** CE-30 empty-doc create (used by `[[wikilink]]` resolve-or-create). */
@@ -815,6 +832,7 @@ export function createDocsService(
         .update(megaDocs)
         .set({
           deletedAt: now,
+          purgeAt: sql`now() + interval '90 days'`,
           updatedAt: now,
           botWriteEpoch: deletedBotWriteEpoch,
         })
@@ -919,6 +937,89 @@ export function createDocsService(
         unlinkedDocs,
         unlinkedReferenceCount,
       };
+    });
+  }
+
+  async function listTrash(actor: string | null | undefined) {
+    if (!actor) throw new MegaUnauthorizedError("Sign in required");
+    return database.select({id:megaDocs.id,title:megaDocs.title,purgeAt:megaDocs.purgeAt})
+      .from(megaDocs).where(and(eq(megaDocs.authorId,actor),isNotNull(megaDocs.deletedAt)))
+      .orderBy(desc(megaDocs.deletedAt));
+  }
+
+  async function updateTrash(id:string, action:"restore"|"purge"|"expire", actor?:string|null, title?:string) {
+    if (action!=="expire" && !actor) throw new MegaUnauthorizedError("Sign in required");
+    if(title!==undefined) validateDocTitle(title);
+    try {
+      return await database.transaction(async tx=>{
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
+        const [doc]=await tx.select().from(megaDocs).where(and(eq(megaDocs.id,id),
+          isNotNull(megaDocs.deletedAt), action==="expire" ? lte(megaDocs.purgeAt,sql`now()`) : eq(megaDocs.authorId,actor!)
+        )).for("update");
+        if(!doc) {
+          if(action==="expire")return false;
+          throw new MegaNotFoundError("Document",id);
+        }
+        const match=and(eq(megaContent.containerType,megaContentContainerTypes.DOC),eq(megaContent.containerId,id));
+        if(action==="restore"){
+          const [body]=await tx.select().from(megaContent).where(match);
+          if(!body)throw new MegaConflictError("Document content unavailable");
+          await tx.update(megaDocs).set({title:title?.trim()??doc.title,deletedAt:null,purgeAt:null,
+            updatedAt:new Date(),botWriteEpoch:doc.botWriteEpoch+1}).where(eq(megaDocs.id,id));
+          await rebuildDerivedIndexesOnTx(tx,id,JSON.stringify(body.bodyJson));
+        }else{
+          const comments=tx.select({id:megaDocComments.id}).from(megaDocComments).where(eq(megaDocComments.docId,id));
+          await tx.delete(megaContent).where(or(match,and(eq(megaContent.containerType,megaContentContainerTypes.DOC_COMMENT),inArray(megaContent.containerId,comments))));
+          for(const table of [megaContentLinks,megaContentBlocks]){
+            await tx.delete(table).where(or(
+              and(eq(table.sourceType,megaContentContainerTypes.DOC),eq(table.sourceId,id)),
+              and(eq(table.sourceType,megaContentContainerTypes.DOC_COMMENT),inArray(table.sourceId,comments))));
+          }
+          await tx.delete(megaDocs).where(eq(megaDocs.id,id));
+        }
+        return true;
+      });
+    }catch(error){
+      if(isPgUniqueViolation(error))throw new MegaTitleConflictError(title??id);
+      throw error;
+    }
+  }
+
+  async function backfillSourceBlocks() {
+    const sources = await database.selectDistinct({ id: megaContentLinks.sourceId })
+      .from(megaContentLinks)
+      .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC),
+        isNull(megaContentLinks.sourceBlockId)));
+    for (const { id } of sources) {
+      await database.transaction(async tx => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${DOC_DERIVED_INDEX_LOCK_NS}, hashtext(${id}))`);
+        const [doc] = await tx.select({ body: megaContent.bodyJson }).from(megaContent)
+          .innerJoin(megaDocs, eq(megaDocs.id, megaContent.containerId))
+          .where(and(eq(megaContent.containerType, megaContentContainerTypes.DOC),
+            eq(megaDocs.id, id), isNull(megaDocs.deletedAt)));
+        if (doc && extractRefsWithSourceBlock(JSON.stringify(doc.body)).some(row => row.sourceBlockId))
+          await rebuildDerivedIndexesOnTx(tx, id, JSON.stringify(doc.body));
+      });
+    }
+  }
+
+  async function expireTrash(){
+    const rows=await database.select({id:megaDocs.id}).from(megaDocs)
+      .where(and(isNotNull(megaDocs.deletedAt),lte(megaDocs.purgeAt,sql`now()`))).limit(100);
+    for(const row of rows)await updateTrash(row.id,"expire");
+  }
+
+  async function shareDoc(id:string,actor:string|null|undefined,recipient:string) {
+    await acl.assert(id,actor,"manage");
+    return database.transaction(async tx=>{
+      const [doc]=await tx.select().from(megaDocs).where(and(eq(megaDocs.id,id),isNull(megaDocs.deletedAt))).for("update");
+      if(!doc)throw new MegaNotFoundError("Document",id);
+      if(recipient===doc.authorId) throw new MegaBadRequestError("Already owner");
+      const [person]=await tx.select({id:user.id}).from(user).where(eq(user.id,recipient));
+      if(!person)throw new MegaNotFoundError("User",recipient);
+      await tx.insert(megaDocCollaborators).values({id:newDocId("doc_collab"),docId:id,userId:recipient,
+        role:megaDocCollaboratorRoles.EDITOR}).onConflictDoNothing();
+      return {shared:true};
     });
   }
 
@@ -1134,10 +1235,16 @@ export function createDocsService(
     getDoc,
     createDoc,
     createEmptyDoc,
+    createFromTemplate,
     saveDoc,
     renameDoc,
     toggleDocStar,
     deleteDoc,
+    listTrash,
+    updateTrash,
+    backfillSourceBlocks,
+    expireTrash,
+    shareDoc,
     registerDocView,
     listDocComments: (docId: string, actorUserId: string | null | undefined) =>
       listDocComments(database, acl, docId, actorUserId),
@@ -1146,7 +1253,8 @@ export function createDocsService(
       body: string,
       actorUserId: string | null | undefined,
       bodyJson?: string,
-    ) => addDocComment(database, acl, docId, body, actorUserId, bodyJson),
+      blockId?: string,
+    ) => addDocComment(database, acl, docId, body, actorUserId, bodyJson, blockId),
   };
 }
 

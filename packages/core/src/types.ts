@@ -276,6 +276,7 @@ export interface IssueComment {
 
 /** Doc discussion comment; body may be Markdown or Lexical editor-state JSON. */
 export interface DocComment {
+  blockId?: string
   id: string
   docId: string
   author: User

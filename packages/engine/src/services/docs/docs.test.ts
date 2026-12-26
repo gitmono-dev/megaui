@@ -83,6 +83,48 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
     await adminPool.end();
   });
 
+  it("shares explicitly and keeps trash, restore, expiry and purge owner scoped", async () => {
+    const client = createDatabaseClient({ connectionString });
+    try {
+      const { db } = client;
+      const acl = createAclService(db);
+      const docs = createDocsService(db, acl, createBlocksRepo(db), createLinksRepo(db));
+      const owner = USERS.tianjing.id;
+      const peer = USERS.rafael.id;
+      const original = await docs.createEmptyDoc({ title: "Trash lifecycle" }, owner);
+      const id = original.id;
+      await expect(docs.shareDoc(id, peer, owner)).rejects.toThrow();
+      await docs.shareDoc(id, owner, peer);
+      expect((await docs.getDoc(id, peer)).collaborators.map(c=>c.id)).toContain(peer);
+      const block = JSON.parse(original.body).root.children[0].blockId;
+      await docs.addDocComment(id,"Comment",peer,undefined,block);
+      expect((await docs.listDocComments(id,owner))[0]?.blockId).toBe(block);
+      await docs.deleteDoc(id,owner);
+      await expect(docs.board(id, block, peer)).rejects.toBeInstanceOf(MegaNotFoundError);
+      await expect(docs.activity(id, block, owner)).rejects.toBeInstanceOf(MegaNotFoundError);
+      expect(await docs.listTrash(peer)).toEqual([]);
+      await expect(docs.updateTrash(id,"restore",peer)).rejects.toThrow();
+      await expect(docs.updateTrash(id,"purge",peer)).rejects.toThrow();
+      const row=(await docs.listTrash(owner)).find(d=>d.id===id);
+      expect(row!.purgeAt!.valueOf()-Date.now()).toBeGreaterThan(89*86400000);
+      await docs.createEmptyDoc({title:original.title},owner);
+      await expect(docs.updateTrash(id,"restore",owner)).rejects.toBeInstanceOf(MegaTitleConflictError);
+      await docs.updateTrash(id,"restore",owner,"Restored from trash");
+      const restored=await docs.getDoc(id,peer);
+      expect(restored.body).toBe(original.body);
+      expect(restored.botWriteEpoch).toBeGreaterThan(original.botWriteEpoch!);
+      await docs.deleteDoc(id,owner);
+      await docs.expireTrash();
+      expect((await docs.listTrash(owner)).some(d=>d.id===id)).toBe(true);
+      await db.execute(sql`UPDATE mega_docs SET purge_at = now() - interval '1 minute' WHERE id = ${id}`);
+      await docs.expireTrash();
+      expect((await docs.listTrash(owner)).some(d=>d.id===id)).toBe(false);
+      await expect(docs.getDoc(id,owner)).rejects.toThrow();
+    } finally {
+      await client.close();
+    }
+  });
+
   it("creates a doc with an owner collaborator and a v1 version", async () => {
     const client = createDatabaseClient({ connectionString });
     try {
@@ -1147,6 +1189,19 @@ describe.skipIf(!adminDatabaseUrl)("createDocsService CRUD/rename/version/star (
         .from(megaContentLinks)
         .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
       expect(after).toEqual(before);
+
+      const snapshot = await docs.getDoc(created.id, USERS.tianjing.id);
+      await docs.backfillSourceBlocks();
+      await docs.backfillSourceBlocks();
+      const filled = await client.db
+        .select()
+        .from(megaContentLinks)
+        .where(and(eq(megaContentLinks.sourceType, megaContentContainerTypes.DOC), eq(megaContentLinks.sourceId, created.id)));
+      expect(filled).toHaveLength(1);
+      expect(filled[0]!.sourceBlockId).toEqual("rn42blk00012");
+      const current = await docs.getDoc(created.id, USERS.tianjing.id);
+      expect(current.body).toEqual(snapshot.body);
+      expect(current.versions).toEqual(snapshot.versions);
     } finally {
       await client.close();
     }

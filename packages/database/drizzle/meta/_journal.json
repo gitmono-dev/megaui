@@ -316,6 +316,13 @@
       "when": 1797498783767,
       "tag": "0044_email_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798300594128,
+      "tag": "0045_doc_trash_comments",
+      "breakpoints": true
     }
   ]
 }

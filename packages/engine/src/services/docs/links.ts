@@ -130,7 +130,7 @@ export function decodeBlockTargetId(encoded: string): { targetDocId: string; tar
   return { targetDocId: encoded.slice(0, index), targetBlockId: encoded.slice(index + 1) };
 }
 
-function extractRefsWithSourceBlock(editorStateJSON: string): ExtractedContentLinkWithSourceBlock[] {
+export function extractRefsWithSourceBlock(editorStateJSON: string): ExtractedContentLinkWithSourceBlock[] {
   let root: LexicalWalkNode;
   try {
     const parsed = JSON.parse(editorStateJSON) as { root?: LexicalWalkNode };

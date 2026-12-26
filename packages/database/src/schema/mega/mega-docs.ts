@@ -38,6 +38,7 @@ export const megaDocs = pgTable(
     }),
     botWriteEpoch: integer("bot_write_epoch").notNull().default(1),
     bodyRevision: integer("body_revision").notNull().default(1),
+    purgeAt: timestamp("purge_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
@@ -122,6 +123,7 @@ export const megaDocComments = pgTable("mega_doc_comments", {
   authorId: text("author_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  blockId: text("block_id"),
   reactions: jsonb("reactions")
     .$type<Array<Record<string, unknown>>>()
     .notNull()

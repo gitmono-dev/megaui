@@ -80,3 +80,5 @@ REL-01 · G-12 · 2026-12-26 UTC 用户指令
 Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过。
 
 2026-12-26 16:41:43 UTC · DW-01 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。核对普通设置仅移除导航，原授权路径、撤销 API 和鉴权保留。快捷键组件获得独立横向间距，搜索栏预留关闭按钮位置。navigation-readiness 和 navigation-compat 通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 71e87773bf39c154311b495b1f013a70789e7a46。C/D 待 DW-10。
+
+2026-12-26 17:09:49 UTC · DW-02 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。全量 CI=true、单 worker、独立 PostgreSQL 的 pnpm vitest run 通过 4203 项，沿用 5 项跳过，0 失败（DW-02..09 共享）。复核可见性、作者恢复与清除、协作者角色、恢复后 epoch、索引与评论级联。隔离数据库验证删除 400 天和 20 天的旧记录均由迁移日起算，未删除行不受影响。docs.test 验证权限、冲突恢复、过期、来源块重复回填及删除后活动和白板不可读。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 14a26bb319eb9881297358d84b42574c4ace23e1。C/D 待 DW-10。

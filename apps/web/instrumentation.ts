@@ -32,6 +32,20 @@ export async function register() {
       }
       await scanNonFeishuBootstrap(getPool());
     }
+    if (process.env.DATABASE_URL && process.env.NEXT_PHASE !== "phase-production-build") {
+      const { getDocsDomain } = await import("./lib/engine");
+      const sweep = async () => {
+        try {
+          await getDocsDomain().docs.expireTrash();
+        } catch {
+          console.error("DOC_TRASH_EXPIRY_FAILED");
+        }
+      };
+      void Promise.resolve().then(() => getDocsDomain().docs.backfillSourceBlocks())
+        .catch(() => console.error("DOC_LINK_BACKFILL_FAILED"));
+      void sweep();
+      setInterval(sweep, 60 * 60 * 1000).unref();
+    }
     if (feishuMode) {
       await startFeishuWebRuntime();
     } else if (process.env.DATABASE_URL && process.env.NEXT_PHASE !== "phase-production-build") {

@@ -1,9 +1,10 @@
 // megaui-only (Doc block history, reactions, whiteboards and personal Desk)
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   megaContent,
+  megaDocs,
   megaContentContainerTypes,
   megaBlockHistory as history,
   megaBlockReactions as reactions,
@@ -45,8 +46,10 @@ async function current(db: Database, docId: string) {
   const [row] = await db
     .select({ body: megaContent.bodyJson })
     .from(megaContent)
+    .innerJoin(megaDocs, eq(megaDocs.id, megaContent.containerId))
     .where(
       and(
+        isNull(megaDocs.deletedAt),
         eq(megaContent.containerType, megaContentContainerTypes.DOC),
         eq(megaContent.containerId, docId),
       ),
@@ -163,7 +166,14 @@ export function docWorkspace(db: Database, acl: AclService) {
       actor: Actor,
       input?: { scene: unknown[]; revision: number },
     ) {
-      await check(docId, blockId, actor, !!input);
+      if (blockId === "document") {
+        await acl.assert(docId, actor, input ? "write" : "read");
+        const [doc] = await db.select({id: megaDocs.id}).from(megaDocs)
+          .where(and(eq(megaDocs.id, docId), isNull(megaDocs.deletedAt)));
+        if (!doc) throw new MegaNotFoundError("Document", docId);
+      } else {
+        await check(docId, blockId, actor, !!input);
+      }
       const where = and(eq(boards.docId, docId), eq(boards.blockId, blockId));
       if (!input)
         return (await db.select().from(boards).where(where))[0] ?? { revision: 0, scene: [] };
