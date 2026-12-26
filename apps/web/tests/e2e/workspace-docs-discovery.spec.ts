@@ -118,6 +118,15 @@ test("link a single mention then preview remaining matches, filter backlinks and
   await expect(linked.getByRole("status")).toHaveText("0 / 2");
   await linked.getByRole("button", { name: "Clear filter" }).click();
   await expect(linked.locator('[data-mega-docs="linked-ref-item"]')).toHaveCount(2);
+  await linked.getByRole("button", { name: "Edit source here" }).first().click();
+  const embedded = linked.locator('[data-inline-editor] [contenteditable=true]');
+  await expect(embedded).toContainText("first");
+  await embedded.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.type("Edited here ");
+  await expect.poll(() => read(page, source.id)).toContain("Edited here");
+  expect(await read(page, target.id)).not.toContain("Edited here");
+  await linked.getByRole("button", { name: "Finish editing" }).click();
   await linked.locator('[data-mega-docs="linked-ref-item-link"]').first().click();
   await expect(page).toHaveURL(new RegExp(source.id));
 });
@@ -299,7 +308,11 @@ test("template copies a nested subtree with fresh ids and the original stays unc
   const host = await create(page, unique());
   await page.goto(library + "/" + host.id);
   await page.locator(editor).click();
-  await page.keyboard.type(";;" + name);
+  await page.keyboard.type(";;");
+  const menu = page.getByRole("listbox", { name: "Template", exact: true });
+  await expect(menu).toBeVisible();
+  await expect.poll(() => menu.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(200);
+  await page.keyboard.type(name);
   const option = page.getByRole("option").filter({ hasText: name });
   await expect(option).toBeVisible();
   await option.click();
@@ -1077,4 +1090,247 @@ test("Excalidraw persists shapes and rejects a stale board save", async ({ page 
   expect(
     (await page.request.post(api, { headers, data: { revision: 1, scene: [] } })).status(),
   ).toBe(409);
+});
+
+test("daily calendar browses without writes, copies a template once and edits consecutive notes", async ({
+  page,
+}) => {
+  const title = unique();
+  const template = await create(page, title, outline().replace("Focused block", "Standup #mega2/templates"));
+  const previous = await create(page, "2096-02-28", body("Review changes").replace('"variant":"text"', '"variant":"todo"'));
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/docs/resolve-or-create")) writes.push(request.postDataJSON().title);
+  });
+  await page.goto(library);
+  await page.locator('[data-nav="calendar"]').click();
+  await expect(page.getByRole("heading", { name: "Daily notes" })).toBeVisible();
+  await page.goto(library + "/calendar?date=2096-02-28");
+  const grid = page.locator('[data-mega-docs="calendar"]');
+  const prev = grid.locator('[data-date="2096-02-28"]');
+  await expect(prev).toContainText("Review changes");
+  await expect(grid.locator('[data-day="2096-02-28"]')).toHaveAccessibleName(/Open tasks 1/);
+  await expect(grid.locator("aside a").filter({ hasText: "Review changes" })).toHaveAttribute("href", /block=Discovery001/);
+  await grid.getByRole("button", {name:"Next month"}).click();
+  await expect(grid.getByRole("heading", {name:"March 2096"})).toBeVisible();
+  await grid.getByRole("button", {name:"Previous month"}).click();
+  expect(writes).toEqual([]);
+  const select = grid.getByRole("combobox", {name:"Daily note template"});
+  await select.selectOption({label:"Standup · " + title});
+  await expect(select.locator("option:checked")).toHaveText("Standup · " + title);
+  await grid.locator('[data-day="2096-02-29"]').click();
+  const note = grid.locator('[data-date="2096-02-29"]');
+  const field = note.locator("[contenteditable=true]");
+  await expect(field).toContainText("Focused child");
+  await expect(prev).toContainText("Review changes");
+  const id = (await note.getByRole("link", {name:"2096-02-29"}).getAttribute("href"))!.split("/").pop()!;
+  expect(await read(page,id)).not.toContain("Discovery002");
+  await field.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" done");
+  await expect.poll(() => read(page,id)).toContain(" done");
+  await grid.getByRole("button", {name:"Previous day"}).click();
+  await grid.getByRole("button", {name:"Next day"}).click();
+  await expect(field).toContainText(" done");
+  expect(writes).toEqual(["2096-02-29"]);
+  expect(await read(page,template.id)).toEqual(template.body);
+  expect(await read(page,previous.id)).toContain("Review changes");
+  await select.selectOption("");
+  await expect(select).toHaveValue("");
+});
+
+test("Imagine opens an editable map and saves the generated board to its source", async ({page})=>{
+ const doc=await create(page,unique(),outline());
+ await page.goto(library+"/imagine?doc="+doc.id+"&block=Discovery001");
+ await expect(page.getByRole("article")).toContainText("Focused child");
+ await expect(page.getByRole("article")).not.toContainText("Hidden sibling");
+ await page.getByRole("button",{name:"Open whiteboard"}).click();
+ const dialog=page.getByRole("dialog",{name:"Whiteboard"});
+ await expect(dialog.locator("canvas").first()).toBeVisible({timeout:15000});
+ await dialog.getByRole("button",{name:"Save drawing"}).click();
+ await expect(dialog.getByText("Saved",{exact:true})).toBeVisible();
+ const board=(await (await page.request.get("/api/mega/docs/"+doc.id+"/board/Discovery001")).json()).data;
+ expect(board.scene.filter((item:{type:string})=>item.type==="text")).toHaveLength(2);
+ await page.goto(library+"/imagine?doc="+doc.id);
+ await page.getByRole("button",{name:"Open whiteboard"}).click();
+ await expect(dialog.locator("canvas").first()).toBeVisible({timeout:15000});
+ await dialog.getByRole("button",{name:"Save drawing"}).click();
+ await expect(dialog.getByText("Saved",{exact:true})).toBeVisible();
+ const entire=(await (await page.request.get("/api/mega/docs/"+doc.id+"/board/document")).json()).data;
+ expect(entire.scene.filter((item:{type:string})=>item.type==="text").length).toBeGreaterThan(2);
+ expect(await read(page,doc.id)).toEqual(doc.body);
+});
+
+test("review cards respect extension settings and remember answers",async({page})=>{
+ const doc=await create(page,unique(),outline().replace("Focused block","What changed? #card"));
+ await page.goto(library+"/extensions");
+ await expect(page.getByRole("article")).toContainText("What changed?");
+ await page.getByRole("button",{name:"Show answer"}).click();
+ await expect(page.getByRole("article")).toContainText("Focused child");
+ await page.getByRole("button",{name:"Remembered"}).click();
+ await expect(page.getByText("No cards due.")).toBeVisible();
+ await page.getByRole("checkbox",{name:"Cards",exact:true}).uncheck();
+ await expect(page.getByRole("heading",{name:"Spaced repetition"})).toBeHidden();
+ await page.reload();
+ await expect(page.getByRole("checkbox",{name:"Cards",exact:true})).not.toBeChecked();
+ expect(await read(page,doc.id)).toEqual(doc.body);
+});
+
+test("document trash restores the body and supports confirmed permanent deletion",async({page})=>{
+ const doc=await create(page,unique(),body("Preserve me"));
+ const remove=async()=>expect((await page.request.post("/api/mega/docs/"+doc.id+"/delete",{headers,data:{}})).ok()).toBeTruthy();
+ await remove();
+ await page.goto(library+"/trash");
+ await expect(page.getByRole("textbox")).toHaveValue(doc.title);
+ await page.getByRole("button",{name:"Restore",exact:true}).click();
+ await expect(page.getByText("Trash is empty.")).toBeVisible();
+ expect(await read(page,doc.id)).toContain("Preserve me");
+ await remove();
+ await page.reload();
+ page.once("dialog",dialog=>dialog.accept());
+ await page.getByRole("button",{name:"Delete forever"}).click();
+ await expect(page.getByText("Trash is empty.")).toBeVisible();
+});
+
+test("Shared with Me is limited to other authors who explicitly added the user", async ({page,browser})=>{
+  const shared=await create(page,unique(),body("shared"));
+  const unrelated=await create(page,unique(),body("ordinary"));
+  const other=await browser.newContext({baseURL:origin});
+  try{
+    await other.addCookies(mintSessionCookies().cookies);
+    const recipient=await other.newPage();
+    const users=(await (await recipient.request.get("/api/mega/users")).json()).data as {id:string;isSelf:boolean}[];
+    const person=users.find(u=>u.isSelf)!;
+    await page.goto(library+"/"+shared.id);
+    await page.locator('[data-mega-docs="share"]').click();
+    const dialog=page.locator('[data-mega-docs="share-dialog"]');
+    await dialog.getByRole("combobox").selectOption(person.id);
+    const saved=page.waitForResponse(r=>r.url().endsWith("/"+shared.id+"/share"));
+    await dialog.locator("form button").click();
+    expect((await saved).ok()).toBeTruthy();
+    await recipient.goto(library);
+    await recipient.locator('[data-nav="shared"]').click();
+    await expect(recipient).toHaveURL(/filter=shared/);
+    await expect(recipient.getByText(shared.title,{exact:true}).first()).toBeVisible();
+    await expect(recipient.getByText(unrelated.title,{exact:true})).toHaveCount(0);
+  }finally{await other.close();}
+});
+
+test("graph canvas fills the workspace by default",async({page})=>{
+  await create(page,unique(),body("graph"));
+  await page.goto(library+"/graph");
+  const root=page.locator('[data-mega-shell="workspace-content"]');
+  const canvas=page.locator('[data-mega-docs="graph-flow"]');
+  await expect(canvas).toBeVisible();
+  for(const width of [1560,900]){
+    await page.setViewportSize({width,height:840});
+    const frame=await root.boundingBox();
+    const area=await canvas.boundingBox();
+    expect(Math.abs(area!.width-frame!.width)).toBeLessThan(4);
+    expect(Math.abs(area!.height-frame!.height)).toBeLessThan(4);
+  }
+});
+
+test("outline selects text, formats selection, moves a block and inserts a divider",async({page})=>{
+ const doc=await create(page,unique(),outline());
+ await page.goto(library+"/"+doc.id);
+ const root=page.locator(editor);
+ const target=root.locator('[data-block-id="Discovery003"]');
+ await expect(target).toHaveText("Hidden sibling");
+ await target.locator('[data-lexical-text="true"]').dblclick({position:{x:12,y:8}});
+ const tools=page.locator('[data-mega-content="formatting"]');
+ await expect(tools).toBeVisible();
+ await tools.getByRole("button",{name:"Bold",exact:true}).click();
+ await expect(target.locator("strong")).toHaveCount(1);
+ await page.keyboard.press("ArrowRight");
+ await target.click();
+ await page.keyboard.press("Alt+ArrowUp");
+ await expect(root.locator("[data-block-id]").first()).toHaveAttribute("data-block-id","Discovery003");
+ await page.keyboard.press(process.platform==="darwin"?"Meta+ArrowRight":"End");
+ await page.keyboard.press("Enter");
+ await page.keyboard.type("---");
+ await page.keyboard.press("Enter");
+ await expect(root.locator("hr")).toHaveCount(1);
+});
+
+test("outline keys collapse a parent and cycle TODO without splitting the block", async ({page})=>{
+  const doc=await create(page,unique(),outline());
+  await page.goto(library+"/"+doc.id);
+  const root=page.locator(editor);
+  const parent=root.locator('[data-block-id="Discovery001"]');
+  await parent.locator('[data-lexical-text]').first().click();
+  await page.keyboard.press("Control+ArrowUp");
+  await expect(parent).toHaveAttribute("data-collapsed","true");
+  await page.keyboard.press("Control+ArrowDown");
+  await expect(parent).not.toHaveAttribute("data-collapsed","true");
+  await page.keyboard.press("Control+Enter");
+  await expect(parent).toHaveAttribute("data-todo-checked","false");
+  await page.keyboard.press("Control+Enter");
+  await expect(parent).toHaveAttribute("data-todo-checked","true");
+  await page.keyboard.press("Control+Enter");
+  await expect(parent).not.toHaveAttribute("data-todo-checked",/true|false/);
+  await expect(parent).toContainText("Focused child");
+});
+
+test("drag a subtree, indent selected siblings, then delete only those siblings", async ({page})=>{
+  const original = JSON.parse(outline());
+  original.root.children.push(JSON.parse(body("Last", "Discovery004")).root.children[0]);
+  const doc = await create(page, unique(), JSON.stringify(original));
+  await page.goto(library+"/"+doc.id);
+  const root=page.locator(editor);
+  const rows=root.locator(":scope > [data-block-id]");
+  await expect(rows).toHaveCount(3);
+  const source=await rows.first().boundingBox();
+  const dest=await rows.last().boundingBox();
+  await page.mouse.move(source!.x+10, source!.y+10);
+  await page.mouse.down();
+  await page.mouse.move(dest!.x+40, dest!.y+18, {steps:10});
+  await page.mouse.up();
+  await expect(rows.last()).toHaveAttribute("data-block-id","Discovery001");
+  await expect(rows.last()).toContainText("Focused child");
+  async function selectPair() {
+    await root.evaluate((element)=>{
+      const text=(id:string)=>element.querySelector('[data-block-id="'+id+'"] > [data-lexical-text]')!.firstChild!;
+      const last=text("Discovery002");
+      document.getSelection()!.setBaseAndExtent(text("Discovery004"),0,last,last.textContent!.length);
+    });
+    await expect(page.locator('[data-mega-content="formatting"]')).toBeVisible();
+  }
+  await selectPair();
+  await page.keyboard.press("Tab");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Focused child");
+  await selectPair();
+  await page.keyboard.press("Shift+Tab");
+  await expect(rows).toHaveCount(3);
+  await selectPair();
+  await page.keyboard.press("Backspace");
+  await expect(root).not.toContainText("Focused child");
+  await expect(root).not.toContainText("Last");
+  await expect(root).toContainText("Hidden sibling");
+});
+
+test("paste an uploaded image after a code block without editing its source",async({page})=>{
+  const original=JSON.parse(body("const answer = 42"));
+  const first=original.root.children[0];
+  first.type="mega-code-block";
+  first.language="js";
+  delete first.variant;
+  const doc=await create(page,unique(),JSON.stringify(original));
+  await page.route("**/api/upload?purpose=attachment",route=>route.fulfill({json:{data:{url:origin+"/attachments/pasted.png"}}}));
+  await page.goto(library+"/"+doc.id);
+  const root=page.locator(editor);
+  const code=root.locator('code[data-mega-leaf-block="code"]');
+  await code.click();
+  await code.evaluate(element=>{
+    const clipboardData=new DataTransfer();
+    clipboardData.items.add(new File(["sample"],"pasted.png",{type:"image/png"}));
+    element.dispatchEvent(new ClipboardEvent("paste",{clipboardData,bubbles:true,cancelable:true}));
+  });
+  await expect(root.getByRole("img",{name:"pasted.png"})).toHaveAttribute("src",/pasted\.png/);
+  await expect.poll(()=>read(page,doc.id)).toContain("pasted.png");
+  const [savedCode,image]=JSON.parse(await read(page,doc.id)).root.children;
+  expect(savedCode).toMatchObject({type:"mega-code-block",blockId:"Discovery001"});
+  expect(savedCode.children.map((part:{text:string})=>part.text).join("")).toBe("const answer = 42");
+  expect(JSON.stringify(image)).toContain("pasted.png");
 });

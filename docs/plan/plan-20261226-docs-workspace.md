@@ -94,3 +94,5 @@ Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过�
 2026-12-26 17:11:25 UTC · DW-05 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。检查 D3 布局与 React Flow 导航、空图、两档视窗占满工作区、工作集跨设备恢复、双用户分享和回收站恢复及清除确认。浏览器均通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 fbf51247ad40deae0d95d94f0cb2837a17842edf。C/D 待 DW-10。
 
 2026-12-26 17:11:44 UTC · DW-06 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。整篇白板与首块白板隔离。复核扩展注册范围和复习间隔。Chrome 验证导图独立保存、账号设置重载、回答记录、组件及已有画板冲突处理。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 fa29e784b21df06083ac0bc0a2478c9a00edf928。C/D 待 DW-10。
+
+2026-12-26 17:12:03 UTC · DW-09 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。以记录索引核对 32 项。隔离 Chrome 两份 spec 合计 44 项不同用例通过，含非协作分支两项。专项目标 5 个文件 85 项通过。核对环境占位、品牌、公开资源、凭据、许可证、相对链接。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 4104111751dd075016c1f6e42511b71bcb990e51。C/D 待 DW-10。
