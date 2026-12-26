@@ -88,3 +88,5 @@ Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过�
 2026-12-26 17:10:27 UTC · DW-04 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。浏览翻月无写入，首次建页复制模板，聚合任务和引用，多篇日记保持独立自动保存。Chrome 闰日、连续编辑与去重通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 20e67274c15b8efe00c31110b5efb66b45c5e85e。C/D 待 DW-10。
 
 2026-12-26 17:10:46 UTC · DW-07 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。复核编辑器选择、拖放、历史、代码、公开入口和裁剪序号。并发副本一致和分歧用例通过。Chrome 验证父块拖放、缩进提升删除、折叠、TODO、工具栏、分割线、复制和撤销。模拟上传响应后核对原代码文本及 ID 与独立图片。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 33b808cc4249a0bf0a422308fc95b707003c2abc。C/D 待 DW-10。
+
+2026-12-26 17:11:05 UTC · DW-08 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。核对导入大小、预览确认、EDN 拒绝执行表达式、同批块引用、附件 URL 前缀和快照正文缺失。doc-formats 及 Chrome 导入导出、反链编辑用例通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 68ede417569f259a598ef5eca56c61a8aec1d927。C/D 待 DW-10。

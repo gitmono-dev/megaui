@@ -253,7 +253,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     return docQuery.data.versions.find((version) => version.version === versionNumber);
   }, [docQuery.data, versionNumber]);
 
-  const readerBody = snapshot?.body ?? docQuery.data?.body;
+  const readerBody = hasVersionQuery ? snapshot?.body : docQuery.data?.body;
   const titles = useQuery({
     ...docTitleIndex(session?.user?.id),
     enabled: !hasVersionQuery && Boolean(/"mega-(ref|embed)"/.test(liveBody??readerBody??"")),
@@ -503,6 +503,14 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
     );
   }
 
+  if (hasVersionQuery && !snapshot?.body) return (
+    <main role="alert" style={{ padding: 24 }}>
+      <p>{t.workspace.docs.noSnapshot}</p>
+      <button onClick={() => router.replace(workspaceBase + "/docs/" + encodeURIComponent(docId))}>
+        {detail.backToLatest}
+      </button>
+    </main>
+  );
   const doc = docQuery.data;
   const canWrite = Boolean(session?.user?.id) && doc.canEdit !== false;
   const canDelete =
@@ -1006,6 +1014,7 @@ function ReadyDocDetailContent({ params, searchParams, pathname }: {
 
       {shareOpen ? (
         <DocShareDialog
+          manageId={canDelete ? doc.id : undefined}
           collaborators={doc.collaborators}
           labels={detail.toolbar.shareDialog}
           onClose={() => setShareOpen(false)}

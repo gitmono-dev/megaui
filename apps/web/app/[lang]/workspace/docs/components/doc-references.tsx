@@ -2,9 +2,27 @@
 
 import Link from "next/link";
 import styles from "./doc-tools.module.css";
-import { Fragment, useState } from "react";
+import { InlineEmbedContext } from "@megaui/ui/content/editor";
+import { useTranslation } from "@/hooks/use-translation";
+import { Fragment, useState, useContext, useEffect } from "react";
 
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+
+function EditBacklink({item}:{item:DocLinkedRefItem}) {
+  const controls=useContext(InlineEmbedContext);
+  const [target,setTarget]=useState<HTMLDivElement|null>(null);
+  const {t}=useTranslation();
+  const live=!!target && controls?.active?.target===target;
+  const change=controls?.change;
+  useEffect(()=>()=>{if(live)change?.(null);},[live,change]);
+  if(!controls||controls.unavailable.includes(item.sourceId)||!item.sourceBlockId)return null;
+  return <div>
+    {(!controls.active||live)&&<button type="button" onClick={()=>{
+      if(target&&item.sourceBlockId)controls.change(live?null:{id:item.sourceId,block:item.sourceBlockId,target});
+    }}>{live?t.workspace.docs.endEdit:t.workspace.docs.editSource}</button>}
+    <div ref={setTarget} data-mega-content="outliner" data-inline-editor="" hidden={!live}/>
+  </div>
+}
 
 export interface DocLinkedRefItem {
   contextSummary: string | null;
@@ -276,6 +294,7 @@ export function DocReferences({
                             refItem.sourceTitle
                           )}
                         </Link>
+                        {refItem.sourceType==="doc"&&refItem.sourceBlockId&&<EditBacklink item={refItem}/>}
                       </li>
                     );
                   })}
