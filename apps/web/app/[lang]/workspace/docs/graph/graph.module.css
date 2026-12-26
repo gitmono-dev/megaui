@@ -1,0 +1,116 @@
+.graph {
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+.toolbar,
+.legend {
+  position: absolute;
+  z-index: 5;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 40px);
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--mega-bg) 96%, transparent);
+  border: 1px solid var(--mega-border);
+  border-radius: 9px;
+  box-shadow: 0 2px 6px #1822300d;
+  font-size: 13px;
+}
+.toolbar {
+  top: 18px;
+}
+.toolbar a,
+.toolbar label,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.toolbar a:hover {
+  color: var(--mega-accent);
+}
+.toolbar select {
+  max-width: min(260px, 55vw);
+}
+.toolbar output,
+.legend {
+  color: var(--mega-muted);
+  font-size: 12px;
+}
+.legend {
+  bottom: 18px;
+  left: auto;
+  right: 20px;
+}
+.legend i {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+}
+.empty {
+  position: absolute;
+  inset: 38% 10% auto;
+  text-align: center;
+  color: var(--mega-muted);
+}
+.node {
+  position: relative;
+  cursor: pointer;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--mega-bg);
+}
+.node:hover,
+.node:focus-visible {
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 20%, transparent);
+}
+.label {
+  color: var(--mega-text);
+  font-size: 12px;
+  white-space: nowrap;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 4px);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  text-shadow:
+    0 1px var(--mega-bg),
+    0 -1px var(--mega-bg);
+}
+.node:hover .label,
+.node:focus-visible .label {
+  font-weight: 700;
+  max-width: 320px;
+  background: var(--mega-bg);
+}
+.canvas :global(.react-flow__controls) button {
+  background: var(--mega-bg) !important;
+  color: var(--mega-text) !important;
+  fill: currentColor;
+  padding: 5px !important;
+}
+@media (max-width: 760px) {
+  .legend {
+    display: none;
+  }
+  .toolbar {
+    gap: 6px;
+    left: 8px;
+    top: 8px;
+    max-width: calc(100% - 16px);
+  }
+}

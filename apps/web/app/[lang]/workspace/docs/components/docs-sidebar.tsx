@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarDays } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { Doc, DocTag, Folder } from "@megaui/core";
@@ -12,7 +13,8 @@ import { DocsIcon } from "./docs-icons";
 export interface DocsSidebarLabels {
   allDocs: string;
   calendar: string;
-  deferredTooltip: string;
+  trash: string;
+  extensions: string;
   folders: string;
   imagine: string;
   newDoc: string;
@@ -28,6 +30,8 @@ export interface DocsSidebarProps {
   docs: readonly Doc[];
   folders: readonly Folder[];
   labels: DocsSidebarLabels;
+  onTool(tool: string): void;
+  onShared(): void;
   onTasks(): void;
   tasks: boolean;
   onNewDoc(): void;
@@ -55,11 +59,13 @@ function ActiveWrap({ active, children }: { active: boolean; children: ReactNode
   );
 }
 
-/** v6 / WA-12 docs sidebar: new, All/Starred, deferred rows, starred list, derived folders/tags. */
+/** v6 / WA-12 docs sidebar: new, All/Starred, starred list, derived folders/tags. */
 export function DocsSidebar({
   docs,
   folders,
   labels,
+  onTool,
+  onShared,
   onTasks,
   tasks,
   onNewDoc,
@@ -74,12 +80,6 @@ export function DocsSidebar({
       : docs.filter((doc) => doc.folderId === folderId).length;
   const tagCount = (tagId: string) => docs.filter((doc) => doc.tags.some((tag) => tag.id === tagId)).length;
   const starredDocs = docs.filter((doc) => doc.starred);
-  const deferredRows = [
-    { icon: "clock" as const, label: labels.calendar },
-    { icon: "sparkle" as const, label: labels.imagine },
-    { icon: "users" as const, label: labels.shared },
-  ];
-
   return (
     <nav
       aria-label={labels.title}
@@ -181,15 +181,20 @@ export function DocsSidebar({
         </ActiveWrap>
         <SideNavItem active={tasks} onSelect={onTasks} semantics="filter" label={labels.tasks} data-nav="tasks"
           icon={<DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name="check" size={13} />} />
-        {deferredRows.map((row) => (
-          <SideNavItem
-            disabled
-            icon={<DocsIcon aria-hidden="true" color={MEGA_TOKENS.muted} name={row.icon} size={13} />}
-            key={row.label}
-            label={row.label}
-            title={labels.deferredTooltip}
-          />
-        ))}
+        <SideNavItem
+          data-nav="calendar"
+          icon={<CalendarDays aria-hidden="true" color={MEGA_TOKENS.muted} size={14} />}
+          label={labels.calendar}
+          onSelect={() => onTool("calendar")}
+        />
+        <SideNavItem data-nav="imagine" label={labels.imagine} onSelect={() => onTool("imagine")}
+          icon={<DocsIcon name="sparkle" color={MEGA_TOKENS.muted} size={13}/>} />
+        <SideNavItem data-nav="shared" label={labels.shared} active={scope.kind === "shared"} semantics="filter"
+          onSelect={onShared} icon={<DocsIcon name="users" color={MEGA_TOKENS.muted} size={13}/>}/>
+        <SideNavItem data-nav="extensions" label={labels.extensions} onSelect={() => onTool("extensions")}
+          icon={<DocsIcon name="layers" color={MEGA_TOKENS.muted} size={13}/>}/>
+        <SideNavItem data-nav="trash" label={labels.trash} onSelect={() => onTool("trash")}
+          icon={<DocsIcon name="trash" color={MEGA_TOKENS.muted} size={13}/>}/>
       </div>
 
       <RailSection label={labels.starred}>

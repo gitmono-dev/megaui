@@ -1,6 +1,9 @@
 "use client";
 
-import type { User } from "@megaui/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
+import { useTranslation } from "@/hooks/use-translation";
+import type { WorkspaceUserPresence, User } from "@megaui/core";
 import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
 export interface DocShareDialogLabels {
@@ -15,14 +18,29 @@ export interface DocShareDialogLabels {
 }
 
 export interface DocShareDialogProps {
+  manageId?: string;
   collaborators: readonly User[];
   labels: DocShareDialogLabels;
   onClose(): void;
   onCopied(ok: boolean): void;
 }
 
-/** Fail-closed share sheet — copy link only; access is not default-open. */
-export function DocShareDialog({ collaborators, labels, onClose, onCopied }: DocShareDialogProps) {
+export function DocShareDialog({ manageId, collaborators, labels, onClose, onCopied }: DocShareDialogProps) {
+  const { t } = useTranslation();
+  const labelsDocs = t.workspace.docs;
+  const client = useQueryClient();
+  const people = useQuery({
+    queryKey: megaQueryKeys.users(),
+    queryFn: () => megaGet<WorkspaceUserPresence[]>("users"),
+    enabled: Boolean(manageId),
+  });
+  const share = useMutation({
+    mutationFn: (recipient: string) => megaPost(["docs", manageId!, "share"], { recipient }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: megaQueryKeys.doc(manageId!) });
+      void client.invalidateQueries({ queryKey: megaQueryKeys.docs() });
+    },
+  });
   return (
     <div
       data-mega-docs="share-dialog"
@@ -65,6 +83,20 @@ export function DocShareDialog({ collaborators, labels, onClose, onCopied }: Doc
         <p data-mega-docs="share-note" style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 1px)" }}>
           {labels.defaultOpenNote}
         </p>
+        {manageId && (
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            share.mutate(String(new FormData(event.currentTarget).get("recipient")));
+          }}>
+            <select name="recipient" required aria-label={labelsDocs.shareEditor} defaultValue="">
+              <option disabled value="">{labelsDocs.shareEditor}</option>
+              {people.data?.filter(person => !person.isSelf && !collaborators.some(c => c.id === person.id))
+                .map(person => <option key={person.id} value={person.id}>{person.displayName} (@{person.username})</option>)}
+            </select>
+            <button disabled={share.isPending}>{labels.title}</button>
+            {(people.isError || share.isError) && <p role="alert">{labelsDocs.error}</p>}
+          </form>
+        )}
         <h3
           style={{
             color: MEGA_TOKENS.text,

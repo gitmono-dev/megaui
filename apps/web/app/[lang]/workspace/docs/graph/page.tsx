@@ -17,19 +17,24 @@ import { MEGA_SPACING_TOKENS } from "@megaui/ui/tokens";
 import { useTranslation } from "@/hooks/use-translation";
 
 import { neighborhood } from "./components/neighborhood";
-import styles from "../components/doc-tools.module.css";
+import { ArrowLeft } from "lucide-react";
+import styles from "./graph.module.css";
 import type { ContentLinkGraph } from "./components/graph-view";
 
 const ContentLinkGraphView = dynamic(() => import("./components/graph-view"), { ssr: false });
 
 export default function DocsGraphPage() {
-  return <Suspense><GraphPage /></Suspense>;
+  return (
+    <Suspense>
+      <GraphPage />
+    </Suspense>
+  );
 }
 
 function GraphPage() {
-  const center=useSearchParams()?.get("doc")??null;
-  const [orphans,setOrphans]=useState(true);
-  const [daily,setDaily]=useState(true);
+  const center = useSearchParams()?.get("doc") ?? null;
+  const [orphans, setOrphans] = useState(true);
+  const [daily, setDaily] = useState(true);
   const { locale, t } = useTranslation();
   const router = useRouter();
   const graphText = t.workspace.docs.graph;
@@ -70,17 +75,15 @@ function GraphPage() {
     );
   }
 
-  const graph=neighborhood(graphQuery.data,center,orphans,daily);
-  const labels=t.workspace.docs;
+  const graph = neighborhood(graphQuery.data, center, orphans, daily);
+  const labels = t.workspace.docs;
   return (
-    <main data-mega-docs="graph" style={{ padding: `calc(${MEGA_SPACING_TOKENS[8]} * 2) calc(${MEGA_SPACING_TOKENS[8]} * 3.5)` }}>
-      <p style={{ margin: 0 }}>
-        <Link href={`${workspaceBase}/docs`}>{t.workspace.docs.sidebar.title}</Link>
-      </p>
-      <h1 data-mega-docs="graph-title" style={{ fontSize: "1.35rem", fontWeight: 700, margin: `${MEGA_SPACING_TOKENS[8]} 0` }}>
-        {graphText.title}
-      </h1>
-      <div className={styles.bar}>
+    <main data-mega-docs="graph" className={styles.graph}>
+      <div className={styles.toolbar}>
+        <Link href={workspaceBase + "/docs"} aria-label={labels.sidebar.allDocs}>
+          <ArrowLeft size={16} />
+          <strong data-mega-docs="graph-title">{graphText.title}</strong>
+        </Link>
         <select
           aria-label={labels.nearby}
           value={center ?? ""}
@@ -103,7 +106,11 @@ function GraphPage() {
         </select>
         {!center && (
           <label>
-            <input type="checkbox" checked={orphans} onChange={(e) => setOrphans(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={orphans}
+              onChange={(e) => setOrphans(e.target.checked)}
+            />
             {labels.orphans}
           </label>
         )}
@@ -115,7 +122,12 @@ function GraphPage() {
           {graph.nodes.length} · {graph.edges.length}
         </output>
       </div>
-      <ContentLinkGraphView key={JSON.stringify([center,orphans,daily])} graph={graph} labels={graphText} onNavigate={onNavigate} />
+      <ContentLinkGraphView
+        key={JSON.stringify([center, orphans, daily])}
+        graph={graph}
+        labels={graphText}
+        onNavigate={onNavigate}
+      />
     </main>
   );
 }

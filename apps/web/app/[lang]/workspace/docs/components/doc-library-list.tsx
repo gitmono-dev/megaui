@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { Doc } from "@megaui/core";
 import { useTranslation } from "@/hooks/use-translation";
-import { DocTransfer, downloadPages } from "./doc-transfer";
+import { DocTransfer, ExportPages } from "./doc-transfer";
 import { docHref, matchBlocks, readOutline, type OutlineHit } from "./doc-discovery";
 import styles from "./doc-tools.module.css";
 
@@ -106,12 +106,7 @@ export function DocLibraryList({
               <Link href={docHref(base, selected[0]!) + (params.size ? "?" + params : "")}>
                 {labels.openSet} ({selected.length})
               </Link>
-              <button
-                type="button"
-                onClick={() => downloadPages(rows.filter((doc) => selected.includes(doc.id)))}
-              >
-                {labels.exportPages}
-              </button>
+              <ExportPages pages={rows.filter(doc=>selected.includes(doc.id))}/>
             </div>
           )}
           <table className={styles.list} data-mega-docs="list">

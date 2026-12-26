@@ -1,13 +1,20 @@
-// megaui:apps/next-app/.../docs/graph/components/graph-view.tsx@0ff3a9d
-//
-// Diff vs upstream (GC-03 / WA-13): lean xyflow+dagre graph; no MegaIcon.
 "use client";
 
-import dagre from "@dagrejs/dagre";
-import { useMemo } from "react";
+import {
+  forceCenter,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type SimulationNodeDatum,
+} from "d3-force";
+import styles from "../graph.module.css";
+import { useMemo, useState } from "react";
 import {
   Handle,
-  MarkerType,
+  Controls,
   Position,
   ReactFlow,
   type Edge,
@@ -16,7 +23,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-import { MEGA_RADIUS_TOKENS, MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
+import { MEGA_TOKENS } from "@megaui/ui/tokens";
 
 export type ContentGraphNodeKind = "doc" | "issue" | "cl";
 export type ContentGraphEdgeKind = "wikilink" | "embed";
@@ -61,9 +68,6 @@ export interface ContentLinkGraphViewProps {
   onNavigate(href: string): void;
 }
 
-const NODE_WIDTH = 148;
-const NODE_HEIGHT = 44;
-
 function kindColor(kind: ContentGraphNode["kind"]): string {
   if (kind === "doc") return MEGA_TOKENS.accent;
   if (kind === "issue") return MEGA_TOKENS.success;
@@ -71,13 +75,18 @@ function kindColor(kind: ContentGraphNode["kind"]): string {
 }
 
 type EntityNodeData = {
+  radius: number;
   node: ContentGraphNode;
   onActivate(): void;
   issueAriaLabel: string;
   clAriaLabel: string;
 };
 
-function entityAriaLabel(node: ContentGraphNode, issueAriaLabel: string, clAriaLabel: string): string {
+function entityAriaLabel(
+  node: ContentGraphNode,
+  issueAriaLabel: string,
+  clAriaLabel: string,
+): string {
   if (node.kind === "cl") return clAriaLabel.replace("{publicId}", node.entityId);
   if (node.kind === "issue" && node.entityNumber !== undefined) {
     return issueAriaLabel.replace("{number}", String(node.entityNumber));
@@ -104,130 +113,123 @@ function EntityNode({ data }: NodeProps<Node<EntityNodeData>>) {
       }}
       role="button"
       tabIndex={0}
-      style={{
-        alignItems: "center",
-        background: MEGA_TOKENS.bg,
-        border: `1.5px solid ${color}`,
-        borderRadius: `calc(${MEGA_RADIUS_TOKENS.md} * 2)`,
-        cursor: "pointer",
-        display: "flex",
-        flexDirection: "column",
-        height: NODE_HEIGHT,
-        justifyContent: "center",
-        padding: `0 ${MEGA_SPACING_TOKENS[6]}`,
-        width: NODE_WIDTH,
-      }}
+      className={styles.node}
+      title={node.title}
+      style={{ color, width: data.radius * 2, height: data.radius * 2 }}
     >
-      <Handle position={Position.Top} style={{ opacity: 0 }} type="target" />
-      <span
-        style={{
-          color: MEGA_TOKENS.text,
-          fontSize: "calc(var(--mega-density-font-size) - 1px)",
-          fontWeight: 700,
-          maxWidth: "100%",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {node.title}
-      </span>
-      <Handle position={Position.Bottom} style={{ opacity: 0 }} type="source" />
+      <Handle position={Position.Top} style={{ opacity: 0, top: "50%" }} type="target" />
+      <span className={styles.label}>{node.title}</span>
+      <Handle position={Position.Bottom} style={{ opacity: 0, bottom: "50%" }} type="source" />
     </div>
   );
 }
 
 const nodeTypes = { megaEntity: EntityNode };
 
+type Point = SimulationNodeDatum & { id: string; degree: number };
+
 export function ContentLinkGraphView({ graph, labels, onNavigate }: ContentLinkGraphViewProps) {
+  const [active, setActive] = useState<string>();
   const layout = useMemo(() => {
-    const dagreGraph = new dagre.graphlib.Graph();
-    dagreGraph.setGraph({ rankdir: "TB", nodesep: 36, ranksep: 72 });
-    dagreGraph.setDefaultEdgeLabel(() => ({}));
-    for (const node of graph.nodes) dagreGraph.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
-    for (const edge of graph.edges) dagreGraph.setEdge(edge.sourceNodeId, edge.targetNodeId);
-    dagre.layout(dagreGraph);
-
-    const flowNodes: Node<EntityNodeData>[] = graph.nodes.map((node) => {
-      const position = dagreGraph.node(node.id);
-      return {
-        id: node.id,
-        type: "megaEntity",
-        position: { x: position.x - NODE_WIDTH / 2, y: position.y - NODE_HEIGHT / 2 },
-        data: {
-          node,
-          onActivate: () => onNavigate(node.href),
-          issueAriaLabel: labels.issueAriaLabel,
-          clAriaLabel: labels.clAriaLabel,
-        },
-        draggable: false,
-        connectable: false,
-      };
+    const points: Point[] = graph.nodes.map((node) => ({ id: node.id, degree: 0 }));
+    const byId = new Map(points.map((point) => [point.id, point]));
+    const links = graph.edges.map((edge) => {
+      const source = byId.get(edge.sourceNodeId)!;
+      const target = byId.get(edge.targetNodeId)!;
+      source.degree++;
+      target.degree++;
+      return { source, target };
     });
-
-    const flowEdges: Edge[] = graph.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.sourceNodeId,
-      target: edge.targetNodeId,
-      style: {
-        stroke: edge.kind === "embed" ? MEGA_TOKENS.warning : MEGA_TOKENS.muted,
-        strokeDasharray: edge.kind === "wikilink" ? "4 4" : undefined,
-        strokeWidth: 1.5,
-      },
-      markerEnd: { type: MarkerType.ArrowClosed, color: MEGA_TOKENS.muted, height: 12, width: 12 },
-    }));
-
-    return { flowNodes, flowEdges };
-  }, [graph, labels.clAriaLabel, labels.issueAriaLabel, onNavigate]);
-
-  if (graph.nodes.length === 0) {
+    forceSimulation(points)
+      .stop()
+      .force("links", forceLink<Point, (typeof links)[number]>(links).distance(125))
+      .force("charge", forceManyBody().strength(-340))
+      .force("center", forceCenter())
+      .force("x", forceX().strength(0.045))
+      .force("y", forceY().strength(0.09))
+      .force("separate", forceCollide(45))
+      .tick(points.length > 500 ? 40 : 120);
+    return byId;
+  }, [graph]);
+  if (!graph.nodes.length)
     return (
-      <p data-mega-docs="graph-empty" style={{ color: MEGA_TOKENS.muted }}>
+      <p data-mega-docs="graph-empty" className={styles.empty}>
         {labels.empty}
       </p>
     );
-  }
-
+  const nearby = new Set([active]);
+  const edges: Edge[] = graph.edges.map((edge) => {
+    const focused = edge.sourceNodeId === active || edge.targetNodeId === active;
+    if (focused) {
+      nearby.add(edge.sourceNodeId);
+      nearby.add(edge.targetNodeId);
+    }
+    return {
+      id: edge.id,
+      source: edge.sourceNodeId,
+      target: edge.targetNodeId,
+      type: "straight",
+      style: {
+        stroke: focused ? MEGA_TOKENS.accent : MEGA_TOKENS.muted,
+        strokeDasharray: edge.kind === "embed" ? "4 4" : undefined,
+        opacity: focused ? 1 : active ? 0.08 : 0.38,
+        strokeWidth: focused ? 1.8 : 1,
+      },
+    };
+  });
+  const nodes: Node<EntityNodeData>[] = graph.nodes.map((node) => {
+    const point = layout.get(node.id)!;
+    const radius = 6 + Math.min(13, Math.sqrt(point.degree) * 2.4);
+    return {
+      id: node.id,
+      type: "megaEntity",
+      position: { x: point.x! - radius, y: point.y! - radius },
+      zIndex: active === node.id ? 2 : 0,
+      style: { opacity: !active || nearby.has(node.id) ? 1 : 0.22 },
+      data: {
+        node,
+        radius,
+        onActivate: () => onNavigate(node.href),
+        issueAriaLabel: labels.issueAriaLabel,
+        clAriaLabel: labels.clAriaLabel,
+      },
+    };
+  });
   return (
-    <section
-      data-mega-docs="graph-view"
-      style={{
-        background: MEGA_TOKENS.bg,
-        border: `1px solid ${MEGA_TOKENS.border}`,
-        borderRadius: `calc(${MEGA_RADIUS_TOKENS.md} * 2)`,
-        overflow: "hidden",
-      }}
-    >
-      <header
-        style={{
-          alignItems: "center",
-          background: MEGA_TOKENS.subtle,
-          borderBottom: `1px solid ${MEGA_TOKENS.border}`,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: MEGA_SPACING_TOKENS[8],
-          padding: MEGA_SPACING_TOKENS[8],
-        }}
+    <section data-mega-docs="graph-view" className={styles.canvas}>
+      <div
+        aria-label={labels.graphAriaLabel}
+        data-mega-docs="graph-flow"
+        role="region"
+        className={styles.canvas}
       >
-        <strong>{labels.title}</strong>
-        <span style={{ color: MEGA_TOKENS.muted, fontSize: "calc(var(--mega-density-font-size) - 2px)" }}>
-          {labels.legendDoc} · {labels.legendIssue} · {labels.legendCl} · {labels.legendWikilink} · {labels.legendEmbed}
-        </span>
-      </header>
-      <div aria-label={labels.graphAriaLabel} data-mega-docs="graph-flow" role="img" style={{ height: 420 }}>
         <ReactFlow
-          edges={layout.flowEdges}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
-          maxZoom={2}
-          minZoom={0.35}
-          nodes={layout.flowNodes}
+          edges={edges}
+          nodes={nodes}
           nodeTypes={nodeTypes}
           nodesConnectable={false}
           nodesDraggable={false}
+          elementsSelectable={false}
+          fitView
+          fitViewOptions={{ padding: 0.3, maxZoom: 1.25 }}
+          onNodeMouseEnter={(_, node) => setActive(node.id)}
+          onNodeMouseLeave={() => setActive(undefined)}
+          minZoom={0.03}
+          maxZoom={4}
           proOptions={{ hideAttribution: true }}
-          style={{ background: MEGA_TOKENS.subtle }}
-        />
+        >
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+      <div className={styles.legend}>
+        {(["doc", "issue", "cl"] as const).map((kind, i) => (
+          <span key={kind}>
+            <i style={{ background: kindColor(kind) }} />
+            {[labels.legendDoc, labels.legendIssue, labels.legendCl][i]}
+          </span>
+        ))}
+        <span>— {labels.legendWikilink}</span>
+        <span>┄ {labels.legendEmbed}</span>
       </div>
     </section>
   );

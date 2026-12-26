@@ -5,6 +5,7 @@ export const UNSORTED_FOLDER_ID = "__unsorted__";
 export type DocsScope =
   | { kind: "all" }
   | { kind: "starred" }
+  | { kind: "shared"; userId: string }
   | { kind: "folder"; folderId: string }
   | { kind: "tag"; tagId: string };
 
@@ -57,6 +58,10 @@ export function filterDocs(docs: readonly Doc[], scope: DocsScope, search: strin
   return docs.filter((doc) => {
     switch (scope.kind) {
       case "all":
+        break;
+      case "shared":
+        if (!scope.userId || doc.author.id === scope.userId ||
+            !doc.collaborators.some(user => user.id === scope.userId)) return false;
         break;
       case "starred":
         if (!doc.starred) return false;

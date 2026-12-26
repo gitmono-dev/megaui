@@ -16,6 +16,7 @@ import type { Doc } from "@megaui/core";
 import { isMegaDocLinksQueryKey, MegaApiError, megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { MEGA_SPACING_TOKENS, MEGA_TOKENS } from "@megaui/ui/tokens";
 
+import { authClient } from "@/lib/auth-client";
 import { useTranslation } from "@/hooks/use-translation";
 
 import { DocDeleteDialog } from "./components/doc-delete-dialog";
@@ -35,10 +36,11 @@ import { DocsHeader } from "./components/docs-header";
 import { DocsSidebar } from "./components/docs-sidebar";
 import { NewDocDialog } from "./components/new-doc-dialog";
 
-function scopeFromParams(searchParams: URLSearchParams | null): DocsScope {
+function scopeFromParams(searchParams: URLSearchParams | null, userId: string): DocsScope {
   const filter = searchParams?.get("filter");
   const folder = searchParams?.get("folder");
   const tag = searchParams?.get("tag");
+  if (filter === "shared") return { kind: "shared", userId };
   if (filter === "starred") return { kind: "starred" };
   if (folder) return { kind: "folder", folderId: folder };
   if (tag) return { kind: "tag", tagId: tag };
@@ -62,7 +64,7 @@ function DocsLibraryContent() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const view = searchParams?.get('view') ?? null;
-  const scope = scopeFromParams(searchParams);
+  const scope = scopeFromParams(searchParams, authClient.useSession().data?.user.id ?? "");
   const urlSearch = searchParams?.get("q") ?? "";
   const [search, setSearch] = useState(urlSearch);
   useEffect(() => {
@@ -86,6 +88,9 @@ function DocsLibraryContent() {
     switch (next.kind) {
       case "all":
         setParams({ filter: null, folder: null, tag: null });
+        return;
+      case "shared":
+        setParams({ filter: "shared", folder: null, tag: null });
         return;
       case "starred":
         setParams({ filter: "starred", folder: null, tag: null });
@@ -203,6 +208,8 @@ function DocsLibraryContent() {
     switch (scope.kind) {
       case "all":
         return docsText.header.allTitle;
+      case "shared":
+        return docsText.sidebar.shared;
       case "starred":
         return docsText.sidebar.starred;
       case "folder":
@@ -235,6 +242,8 @@ function DocsLibraryContent() {
         labels={docsText.sidebar}
         onNewDoc={() => setDialogOpen(true)}
         onOpenDoc={openDoc}
+        onTool={(tool) => router.push(workspaceBase + "/docs/" + tool)}
+        onShared={() => setScope({ kind: "shared", userId: "" })}
         onTasks={() => setParams({view: view === "tasks" ? null : "tasks"})}
         tasks={view === "tasks"}
         onScopeChange={setScope}

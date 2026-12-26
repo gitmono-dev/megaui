@@ -26,6 +26,7 @@
     "@megaui/ui": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "@xyflow/react": "13.1.0",
+    "d3-force": "3.0.1",
     "drizzle-orm": "^0.45.4",
     "geist": "1.10.0",
     "katex": "0.19.1",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
+    "@types/d3-force": "3.0.10",
     "@types/katex": "^0.16.8",
     "@types/negotiator": "0.6.5",
     "@types/react": "^19.3.3",
