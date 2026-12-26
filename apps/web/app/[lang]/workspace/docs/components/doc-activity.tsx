@@ -1,9 +1,11 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { docWorkspaceLabels } from "@megaui/i18n";
 import type { BlockTools } from "@megaui/ui/content/editor";
-import { megaGet, megaPost } from "@megaui/ui/query";
+import type { DocComment } from "@megaui/core";
+import { megaGet, megaPost, megaQueryKeys } from "@megaui/ui/query";
 import { useTranslation } from "@/hooks/use-translation";
 import styles from "./doc-tools.module.css";
 
@@ -49,6 +51,20 @@ export function BlockActivity({
     mutationFn: (v: { emoji: string; active: boolean }) => megaPost<Activity>(path, v),
     onSuccess: (data) => client.setQueryData(path, data),
   });
+  const commentKey = megaQueryKeys.docComments(doc);
+  const comments = useQuery({
+    queryKey: commentKey,
+    queryFn: () => megaGet<DocComment[]>(["docs", doc, "comments"]),
+  });
+  const [draft, setDraft] = useState("");
+  const post = useMutation({
+    mutationFn: () => megaPost(["docs", doc, "comments"], { body: draft.trim(), blockId: block }),
+    onSuccess: () => {
+      setDraft("");
+      void client.invalidateQueries({ queryKey: commentKey });
+      void client.invalidateQueries({ queryKey: megaQueryKeys.docs() });
+    },
+  });
   const [expected] = useState(() => tools.fingerprint(block));
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -66,10 +82,39 @@ export function BlockActivity({
     <dialog className={styles.popup} ref={ref} aria-label={l.activity} onClose={close}>
       <div className={styles.bar} style={{ justifyContent: "space-between" }}>
         <strong>{l.activity}</strong>
+        <Link
+          href={"/" + locale + "/workspace/docs/imagine?" + new URLSearchParams({ doc, block })}
+        >
+          {t.workspace.docs.sidebar.imagine}
+        </Link>
         <button type="button" onClick={close}>
           {l.close}
         </button>
       </div>
+      <h3>{t.workspace.docs.blockComments}</h3>
+      {comments.data
+        ?.filter((row) => row.blockId === block)
+        .map((row) => (
+          <p key={row.id}>
+            <strong>{row.author.displayName}</strong> {row.body}
+          </p>
+        ))}
+      <form
+        className={styles.bar}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim() && !post.isPending) post.mutate();
+        }}
+      >
+        <input
+          aria-label={t.workspace.docs.blockComments}
+          value={draft}
+          disabled={post.isPending}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button disabled={!draft.trim() || post.isPending}>{t.workspace.docs.postComment}</button>
+      </form>
+      {(comments.isError || post.isError) && <p role="alert">{l.failed}</p>}
       {query.isPending ? (
         t.workspace.docs.loading
       ) : query.isError ? (

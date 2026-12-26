@@ -15,6 +15,8 @@ import { countWords, docHref, readOutline, type OutlineHit } from "./doc-discove
 import { calculate, localMedia, queryHits } from "./doc-query";
 import { HitLinks } from "./doc-library-list";
 import styles from "./doc-tools.module.css";
+import { useDesk } from "./doc-desk";
+import { extensions, type Extension } from "./doc-extensions";
 
 function Timer({ minutes }: { minutes?: number }) {
   const labels = useTranslation().t.workspace.docs;
@@ -216,13 +218,17 @@ export function DocViews({
   const { t, locale } = useTranslation();
   const labels = t.workspace.docs;
   const { hits } = useMemo(() => readOutline([doc], titles), [doc, titles]);
+  const { entries } = useDesk();
   const widgets = useMemo(
     () =>
       hits.flatMap((hit) => {
         const view = component(hit);
-        return view ? [{ hit, ...view }] : [];
+        if (!view) return [];
+        const name = (Object.keys(extensions) as Extension[]).find(key => extensions[key].includes(view.kind));
+        if (name && entries.some(e=>e.value.kind==="disabled" && e.value.name===name)) return [];
+        return [{hit,...view}];
       }),
-    [hits],
+    [entries,hits],
   );
   const base = "/" + locale + "/workspace";
   useEffect(() => {
@@ -260,13 +266,24 @@ export function DocViews({
     };
   }, [article, widgets]);
   if (!widgets.length) return null;
+  const properties=widgets.filter(row=>row.kind==="property");
   return (
     <section
       aria-label={labels.views}
       data-mega-docs="views"
       style={{ padding: "4px 32px", fontSize: "var(--mega-density-font-size)" }}
     >
-      {widgets.map(({ kind, hit, value, ...view }) => {
+      {properties.length>1 && (
+        <table className={styles.list}>
+          <tbody>{properties.map(row=>(
+            <tr key={row.hit.id}>
+              <th><Link href={docHref(base,doc.id,row.hit.id)}>{row.value}</Link></th>
+              <td>{"content" in row?row.content:null}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {widgets.filter(row=>row.kind!=="property"||properties.length===1).map(({ kind, hit, value, ...view }) => {
         const children = hits.filter((row) => row.parents.at(-1) === hit.id);
         const contents = kind.endsWith("-count")
           ? hits

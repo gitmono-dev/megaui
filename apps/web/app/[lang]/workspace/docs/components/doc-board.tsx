@@ -1,6 +1,11 @@
 "use client";
 import { useRef, useState, useEffect } from "react";
-import { Excalidraw, MainMenu, restoreElements } from "@excalidraw/excalidraw";
+import {
+  Excalidraw,
+  MainMenu,
+  restoreElements,
+  convertToExcalidrawElements,
+} from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,13 +22,66 @@ function signature(scene: Drawing["scene"]) {
     scene?.filter((e) => !e.isDeleted).map((e) => [e.id, e.versionNonce]) ?? [],
   );
 }
+type Branch = { id: string; parent: string; text: string };
+function mindMap(nodes: Branch[]) {
+  const shapes: NonNullable<Parameters<typeof convertToExcalidrawElements>[0]> = [];
+  const points = new Map<string, { x: number; y: number }>();
+  let row = 0;
+  function place(node: Branch, depth: number): number {
+    const children = nodes.filter((n) => n.parent === node.id);
+    const ys = children.map((n) => place(n, depth + 1));
+    const y = ys.length ? (ys[0]! + ys[ys.length - 1]!) / 2 : row++ * 132;
+    const x = depth * 342;
+    points.set(node.id, { x, y });
+    shapes.push({
+      type: "rectangle",
+      id: node.id,
+      x,
+      y,
+      width: 244,
+      height: 94,
+      roughness: 0,
+      backgroundColor: depth === 0 ? "#a5d8ff" : depth === 1 ? "#d3f9d8" : "#f1f3f5",
+      strokeColor: "#495057",
+      strokeWidth: 1,
+      label: {
+        text: node.text.length > 58 ? node.text.slice(0, 57) + "…" : node.text,
+        fontSize: 16,
+        fontFamily: 2,
+      },
+    });
+    return y;
+  }
+  place(nodes[0]!, 0);
+  for (const n of nodes.slice(1)) {
+    const from = points.get(n.parent)!;
+    const to = points.get(n.id)!;
+    shapes.push({
+      type: "arrow",
+      x: from.x + 244,
+      y: from.y + 47,
+      points: [
+        [0, 0],
+        [to.x - from.x - 244, to.y - from.y],
+      ],
+      strokeColor: "#748ffc",
+      roughness: 0,
+      start: { id: n.parent },
+      end: { id: n.id },
+    });
+  }
+  return convertToExcalidrawElements(shapes);
+}
+
 export default function DocBoard({
   doc,
+  branches,
   block,
   editable,
   close,
 }: {
   doc: string;
+  branches?: Branch[];
   block: string;
   editable: boolean;
   close: () => void;
@@ -44,6 +102,7 @@ export default function DocBoard({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const [seed] = useState(() => (branches?.length ? mindMap(branches) : undefined));
   const save = useMutation({
     mutationFn: (drawing: Drawing) => megaPost<Drawing>(path, drawing),
     onSuccess: (data) => {
@@ -131,7 +190,8 @@ export default function DocBoard({
               setReady(true);
             }}
             initialData={{
-              elements: restoreElements(query.data.scene, null),
+              elements:
+                seed && !query.data.revision ? seed : restoreElements(query.data.scene, null),
               scrollToContent: true,
             }}
             UIOptions={{
