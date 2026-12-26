@@ -96,3 +96,7 @@ Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过�
 2026-12-26 17:11:44 UTC · DW-06 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。整篇白板与首块白板隔离。复核扩展注册范围和复习间隔。Chrome 验证导图独立保存、账号设置重载、回答记录、组件及已有画板冲突处理。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 fa29e784b21df06083ac0bc0a2478c9a00edf928。C/D 待 DW-10。
 
 2026-12-26 17:12:03 UTC · DW-09 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。以记录索引核对 32 项。隔离 Chrome 两份 spec 合计 44 项不同用例通过，含非协作分支两项。专项目标 5 个文件 85 项通过。核对环境占位、品牌、公开资源、凭据、许可证、相对链接。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 4104111751dd075016c1f6e42511b71bcb990e51。C/D 待 DW-10。
+
+2026-12-26 17:12:44 UTC · 双仓发布点 DW-10 · Lifecycle=in-progress · Acceptance=locally-accepted（A/B），C/D 未闭合。发布前审查 PASS。用户指定 v0.45.16，最近发布均为 v0.45.15，复核两个远端 main 仍与基线一致，两仓 v0.45.16 API 404。MegaUI 产品版本只以标注标签同步。Mega2 仅允许 Cargo.toml 中 mega2 包与自动更新的 Cargo.lock 同步升一个补丁版本。
+
+MegaUI 本地签名和 DCO 核对通过。DW-01 14a26bb319eb、DW-02 c057b4e29310、DW-03 20e67274c15b、DW-04 33b808cc4249、DW-07 68ede417569f、DW-08 fbf51247ad40、DW-05 fa29e784b21d、DW-06 4104111751dd、DW-09 ef9685f7d719。DW-01..09 继承 DW-10 的 C/D。补丁前 A/B 验收为独立 PG、CI=true、单 worker 的 pnpm vitest run 4203 通过、5 项既有跳过、0 失败。隔离浏览器 discovery 40/40 及非协作 edit 4/4。单独复跑 85/85。类型与构建各 12/12，lint 13/13 含依赖边界，8 项原有警告在本次产品写集外。文档链接 264 条通过。占位、品牌、公开资源、凭据和许可证检查通过。MegaUI 的 0045 先迁移后启用新版 Web。双仓远端 CI、标注 tag 解引用、发布说明与镜像结果均待核实。
