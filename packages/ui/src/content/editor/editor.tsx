@@ -49,6 +49,7 @@ import { BlockStructurePlugin, MegaBlockSplitMode } from "./plugins/block-struct
 import { CodeSurfacePlugin } from "./plugins/code-surface";
 import { $megaCodeBlockFromNode, CodeBlockKeyPlugin, DocumentAutoLinkPlugin } from "./plugins/code-block";
 import { InlineFormatPlugin } from "./plugins/inline-format";
+import { OutlineTools } from "./plugins/outline-tools";
 import { OutlinePastePlugin } from "./plugins/outline-paste";
 import { RoamSyntaxPlugin } from "./plugins/roam-syntax";
 import { RoamTableRenderer } from "./plugins/roam-table-renderer";
@@ -436,6 +437,9 @@ export function MegaContentEditor({
       },
       theme: {
         text: {
+          bold: "mega-inline-bold",
+          highlight: "mega-inline-highlight",
+          code: "mega-inline-code",
           italic: "mega-inline-italic",
           strikethrough: "mega-inline-strikethrough",
         },
@@ -488,7 +492,7 @@ export function MegaContentEditor({
         <CodeSurfacePlugin />
         {preset === "document" && !readOnly ? <CodeBlockKeyPlugin /> : null}
         {preset === "document" && !readOnly ? <OutlinePastePlugin /> : null}
-        {preset === "document" && !readOnly ? <InlineFormatPlugin /> : null}
+        {preset === "document" && !readOnly ? <><InlineFormatPlugin /><OutlineTools /></> : null}
         {preset === "document" && !readOnly ? <RoamSyntaxPlugin /> : null}
         {preset === "document" ? <RoamTableRenderer /> : null}
         {preset === "document" ? <OrderedListIndexPlugin showMarkers /> : null}

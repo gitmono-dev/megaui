@@ -36,8 +36,9 @@ function isInterruptingBlockContainer(node: LexicalNode): boolean {
 function collectOrderedIndices(
   nodes: readonly LexicalNode[],
   result: Map<string, number>,
+  start = 1,
 ): void {
-  let counter = 0;
+  let counter = start - 1;
   for (const node of nodes) {
     if ($isMegaBlockNode(node)) {
       if (node.getListKind() === "ordered") {
@@ -57,10 +58,11 @@ function collectOrderedIndices(
 export function syncOrderedListIndices(
   editor: LexicalEditor,
   rootElement: HTMLElement,
+  start = 1,
 ): ReadonlyArray<readonly [HTMLElement, number]> {
   const indices = new Map<string, number>();
   editor.getEditorState().read(() => {
-    collectOrderedIndices($getRoot().getChildren(), indices);
+    collectOrderedIndices($getRoot().getChildren(), indices, start);
   });
 
   const orderedElements = new Set<HTMLElement>();
@@ -148,8 +150,10 @@ const OBSERVED_ATTRIBUTES = [
  */
 export function OrderedListIndexPlugin({
   showMarkers = false,
+  start = 1,
 }: {
   readonly showMarkers?: boolean;
+  readonly start?: number;
 } = {}): React.JSX.Element | null {
   const [editor] = useLexicalComposerContext();
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -161,13 +165,13 @@ export function OrderedListIndexPlugin({
       if (showMarkers) setMarkers((current) => (current.length === 0 ? current : []));
       return;
     }
-    const entries = syncOrderedListIndices(editor, rootElement);
+    const entries = syncOrderedListIndices(editor, rootElement, start);
     if (!showMarkers) return;
     const overlay = overlayRef.current;
     if (!overlay) return;
     const next = collectVisibleMarkers(rootElement, overlay, entries);
     setMarkers((current) => (markersMatch(current, next) ? current : next));
-  }, [editor, showMarkers]);
+  }, [editor, showMarkers, start]);
 
   useEffect(() => {
     let domObserver: MutationObserver | undefined;

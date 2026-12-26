@@ -4,7 +4,7 @@
 
 | 计划 | 类型 | 状态与摘要 |
 |---|---|---|
-| [plan-20261226-docs-workspace.md](plan-20261226-docs-workspace.md) | 日期计划 | 2026-12-26 17:10:27 UTC · REL-01 · DW-04 本地验收，待 DW-10 |
+| [plan-20261226-docs-workspace.md](plan-20261226-docs-workspace.md) | 日期计划 | 2026-12-26 17:10:46 UTC · REL-01 · DW-07 本地验收，待 DW-10 |
 | [plan-20261222-traces-workspace.md](plan-20261222-traces-workspace.md) | 日期计划 | 实施中 · 2026-12-24 22:09:27 UTC · Traces v0.3.1 · TUI-09 in-progress / locally-accepted · v0.45.15 · TUI-08 31c7badddb6f67a442daf0079b5cd62d88628488 |
 | [`plan-template.md`](plan-template.md) | 模板 | **现行有效（`v1.0`，2026-11-28 起生效）**（以 Libra `plan-template.md` `v2.16` 为结构母本、结合 `megaui` `AGENTS.md` 与双仓同版本发布规则建立的 megaui 自有日期计划模板） |
 | [`plan-status.md`](plan-status.md) | 状态总表 | **单一执行状况视图**（按任务卡粒度汇总全仓计划状态、入口卡、`DEFER-*` 与 `DEP-*`；推进任务卡时同提交同步） |

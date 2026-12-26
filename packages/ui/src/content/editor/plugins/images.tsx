@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getRoot, $getSelection, $isRangeSelection, $isTextNode, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, PASTE_COMMAND, type LexicalNode } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $isMegaBlockNode, parseRoamImageSource, type MegaBlockNode } from "@megaui/content";
+import { $createMegaBlock, generateBlockId, $isMegaCodeBlockNode, $isMegaBlockNode, parseRoamImageSource, type MegaBlockNode } from "@megaui/content";
 import { $getSelectedMegaBlock, $selectFollowingMegaBlock } from "../commands";
 import { $createEditorImageNode } from "../image-node";
 import { $megaCodeBlockFromNode } from "./code-block";
@@ -63,7 +63,22 @@ export function ImagePlugin({ labels, upload, onError }: {
 
   const insert = useCallback((targetId: string, src: string, imageAlt: string) => {
     editor.update(() => {
-      const block = findBlock(targetId, $getRoot().getChildren());
+      let block = findBlock(targetId, $getRoot().getChildren());
+      if (targetId.startsWith("code:")) {
+        const findCode = (nodes: LexicalNode[]): LexicalNode | undefined => {
+          for(const node of nodes){
+            if($isMegaCodeBlockNode(node) && node.getBlockId()===targetId.slice(5))return node;
+            if($isMegaBlockNode(node)){
+              const child=findCode(node.getChildren());
+              if(child)return child;
+            }
+          }
+        };
+        const code = findCode($getRoot().getChildren());
+        if (!code) return;
+        block = $createMegaBlock("text", generateBlockId());
+        code.insertAfter(block);
+      }
       if (!block) return;
       block.append($createEditorImageNode({ src, alt: imageAlt }));
       $selectFollowingMegaBlock(block);
@@ -111,7 +126,9 @@ export function ImagePlugin({ labels, upload, onError }: {
   useEffect(() => editor.registerCommand(PASTE_COMMAND, (event) => {
     if (!("clipboardData" in event)) return false;
     const file = [...(event.clipboardData?.files ?? [])].find((candidate) => candidate.type.startsWith("image/"));
-    const targetId = $getSelectedMegaBlock()?.getBlockId();
+    const current = $getSelection();
+    const code = file && $isRangeSelection(current) ? $megaCodeBlockFromNode(current.anchor.getNode()) : null;
+    const targetId = code ? "code:" + code.getBlockId() : $getSelectedMegaBlock()?.getBlockId();
     if (!targetId) return false;
     if (!file) {
       const selection = $getSelection();

@@ -13,6 +13,7 @@ type LexicalWalkNode = {
   type?: string
   blockId?: string
   sourceBlockId?: string
+  listKind?: string
   children?: LexicalWalkNode[]
 }
 
@@ -39,13 +40,19 @@ export function extractBlockSubtreeJSON(editorStateJSON: string, blockId: string
   }
 
   let found: LexicalWalkNode | null = null
-  const walk = (node: LexicalWalkNode): void => {
+  let orderedStart = 1
+  const walk = (node: LexicalWalkNode, position = 1): void => {
     if (found) return
     if (isIndexableBlock(node) && node.blockId === blockId) {
       found = node
+      orderedStart = position
       return
     }
-    for (const child of node.children ?? []) walk(child)
+    let counter = 0
+    for (const child of node.children ?? []) {
+      if (isIndexableBlock(child)) counter = child.listKind === 'ordered' ? counter + 1 : 0
+      walk(child, counter)
+    }
   }
   walk(root)
   const selected = found as LexicalWalkNode | null
@@ -64,6 +71,7 @@ export function extractBlockSubtreeJSON(editorStateJSON: string, blockId: string
     findSource(root)
   }
   return JSON.stringify({
+    ...(orderedStart > 1 ? { orderedStart } : {}),
     root: {
       type: 'root',
       version: 1,

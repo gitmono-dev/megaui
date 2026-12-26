@@ -14,7 +14,13 @@ export {
   type ContentPresetConfig,
   type ContentPresetFeatures,
 } from "./preset";
-export * from "./commands";
+export {
+  $getSelectedMegaBlock, $getNestedMegaBlocks, $getMegaBlockInlineText, $selectFollowingMegaBlock,
+  $indentMegaBlock, $outdentMegaBlock, $moveMegaBlockUp, $moveMegaBlockDown,
+  $mergeMegaBlockWithPrevious, $splitMegaBlockAtSelection, $setSelectedMegaBlockVariant,
+  $insertMegaCodeBlockSibling, $insertMegaTableBlockSibling, $insertMegaHrBlockSibling,
+  $ensureRootMegaBlockTree, $applyMegaBlockMarkdownPrefix, MEGA_CONTENT_MARKDOWN_TRANSFORMERS,
+} from "./commands";
 export {
   $createEditorBlockRefNode,
   $createEditorEmbedNode,

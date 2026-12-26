@@ -39,6 +39,7 @@ import {
   $splitMegaBlockAtSelection,
 } from "../commands";
 import { $createMegaBlock, $isMegaBlockNode, generateBlockId, type MegaBlockNode } from "@megaui/content";
+import { $isolateOutlineEdit } from "./outline-history";
 import { $megaCodeBlockFromNode } from "./code-block";
 
 type SplitAtSelection = (placement?: "sibling" | "child") => boolean;
@@ -299,6 +300,7 @@ export function BlockStructurePlugin({
         let handled = false;
         editor.update(() => {
           handled = splitAtSelection("sibling");
+          if (handled && registerInvariants) $isolateOutlineEdit(editor);
         });
         if (handled) {
           event?.preventDefault();

@@ -1,6 +1,7 @@
+import { registerOutlineConvergence } from "./outline-convergence";
 import { createHeadlessEditor } from '@lexical/headless'
 import { createBinding, syncLexicalUpdateToYjs, syncYjsChangesToLexical, type Provider } from '@lexical/yjs'
-import { $getRoot } from 'lexical'
+import { $getRoot, $createTextNode } from 'lexical'
 import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { $createEmbedNode, $createMegaBlock, $createMegaImageNode, $createRoamTable, $isEmbedNode, $isMegaBlockNode, $setTableCellText, $tableRows, NODES_CORE } from '@megaui/content'
@@ -35,6 +36,7 @@ describe('Roam source in Lexical Yjs collaboration', () => {
       const unlisten = editor.registerUpdateListener(({ prevEditorState, editorState, dirtyElements, dirtyLeaves, normalizedNodes, tags }) => {
         syncLexicalUpdateToYjs(binding, provider, prevEditorState, editorState, dirtyElements, dirtyLeaves, normalizedNodes, tags)
       })
+      cleanup.push(registerOutlineConvergence(editor));
       cleanup.push(() => { root.unobserveDeep(onYjs); unlisten() })
     }
     try {
@@ -77,3 +79,70 @@ describe('Roam source in Lexical Yjs collaboration', () => {
     }
   })
 })
+
+it.each([false,true])("converges after two disconnected clients move the same block to different parents, separate edits %s",async(divergent)=>{
+    const docs = [new Y.Doc(), new Y.Doc()]
+    const forward = (target: Y.Doc) => (update: Uint8Array, origin: unknown) => {
+      if (origin !== 'remote') Y.applyUpdate(target, update, 'remote')
+    }
+    const forwardFirst = forward(docs[1]!)
+    const forwardSecond = forward(docs[0]!)
+
+
+    const makeEditor = (name: string) => createHeadlessEditor({ namespace: name, nodes: [...NODES_CORE], onError: error => { throw error } })
+    const first = makeEditor('roam-yjs-first')
+    const second = makeEditor('roam-yjs-second')
+    const cleanup: Array<() => void> = []
+    for (const [index, editor] of [first, second].entries()) {
+      const doc = docs[index]!
+      const binding = createBinding(editor, provider, 'doc', doc, new Map([['doc', doc]]))
+      const root = binding.root.getSharedType()
+      const onYjs = (events: Parameters<typeof syncYjsChangesToLexical>[2], transaction: Y.Transaction) => {
+        if (transaction.origin !== binding) syncYjsChangesToLexical(binding, provider, events, false, () => {})
+      }
+      root.observeDeep(onYjs)
+      const unlisten = editor.registerUpdateListener(({ prevEditorState, editorState, dirtyElements, dirtyLeaves, normalizedNodes, tags }) => {
+        syncLexicalUpdateToYjs(binding, provider, prevEditorState, editorState, dirtyElements, dirtyLeaves, normalizedNodes, tags)
+      })
+      cleanup.push(registerOutlineConvergence(editor));
+      cleanup.push(() => { root.unobserveDeep(onYjs); unlisten() })
+    }
+
+    try {
+      const [a,b]=docs as [Y.Doc,Y.Doc];
+      first.update(()=>{
+        for(const name of ["parent000001","parent000002","parent000003","moved0000001"]){
+          $getRoot().append($createMegaBlock("text",name).append($createTextNode(name)));
+        }
+      },{discrete:true});
+      Y.applyUpdate(b,Y.encodeStateAsUpdate(a),"remote");
+      await vi.waitFor(()=>expect(second.getEditorState().toJSON().root.children).toHaveLength(4));
+      for(const [i,editor] of [first,second].entries()){
+        editor.update(()=>{
+          const blocks=$getRoot().getChildren();
+          const parent=blocks[i]!;
+          if(!$isMegaBlockNode(parent))throw Error("missing parent");
+          const moved=blocks[3]!;
+          parent.append(moved);
+          if(divergent && $isMegaBlockNode(moved)) moved.append($createTextNode(" edit"+i));
+        },{discrete:true});
+      }
+      const x=Y.encodeStateAsUpdate(a),y=Y.encodeStateAsUpdate(b);
+      a.on('update',forwardFirst);
+      b.on('update',forwardSecond);
+      Y.applyUpdate(a,y,'remote');
+      Y.applyUpdate(b,x,'remote');
+      await vi.waitFor(()=>{
+        const bodies=[first,second].map(ed=>JSON.stringify(ed.getEditorState().toJSON()));
+        expect(bodies[0]).toBe(bodies[1]);
+        expect(bodies[0]!.match(/"blockId":"moved0000001"/g)).toHaveLength(1);
+        if(divergent){
+          expect(bodies[0]).toContain(" edit0");
+          expect(bodies[0]).toContain(" edit1");
+        }else expect(bodies[0]!.match(/"text":"moved0000001"/g)).toHaveLength(1);
+      });
+    } finally {
+      for (const close of cleanup) close();
+      docs.forEach(doc=>doc.destroy());
+    }
+});

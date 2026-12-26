@@ -388,6 +388,12 @@ export function MegaContentReaderCore({
   titleById,
   workspaceBase = '/en/workspace',
 }: MegaContentReaderCoreProps): React.JSX.Element {
+  const orderedStart = useMemo(() => {
+    try {
+      const value = JSON.parse(stateJSON).orderedStart
+      return Number.isSafeInteger(value) && value > 0 ? value : 1
+    } catch { return 1 }
+  }, [stateJSON])
   // LexicalComposer only applies initialConfig on mount; remount when stateJSON
   // changes so chat edit / live updates re-render. Unique namespace per instance
   // avoids colliding with sibling readers.
@@ -402,7 +408,10 @@ export function MegaContentReaderCore({
     },
     theme: {
       text: {
-        italic: "mega-inline-italic",
+        bold: "mega-inline-bold",
+          highlight: "mega-inline-highlight",
+          code: "mega-inline-code",
+          italic: "mega-inline-italic",
         strikethrough: "mega-inline-strikethrough",
       },
     },
@@ -459,7 +468,7 @@ export function MegaContentReaderCore({
                 <CodeShikiPlugin />
                 <CodeSurfacePlugin reader />
                 <RoamTableRenderer />
-                <OrderedListIndexPlugin />
+                <OrderedListIndexPlugin start={orderedStart} />
                 <TagReferencesPlugin nodeClass={ReaderRefNode} />
                 <ReaderBlockInteractionPlugin
                   onCollapsedChange={onCollapsedChange}

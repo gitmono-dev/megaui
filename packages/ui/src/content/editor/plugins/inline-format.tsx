@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  $addUpdateTag,
   $createRangeSelection,
   $getNodeByKey,
   $getRoot,
@@ -25,6 +24,7 @@ import {
   type TextNode,
 } from "lexical";
 import { generateBlockId } from "@megaui/core";
+import { $isolateOutlineEdit } from "./outline-history";
 import { $createMegaBlock } from "@megaui/content";
 import { $megaCodeBlockFromNode } from "./code-block";
 
@@ -96,7 +96,7 @@ export function registerInlineFormats(editor: LexicalEditor): () => void {
       const latest = $getNodeByKey(anchorKey);
       if (!$isTextNode(latest)) return;
       if (!$convertTypedMark(latest, offset)) return;
-      $addUpdateTag(HISTORY_PUSH_TAG);
+      $isolateOutlineEdit(editor);
     });
   });
 }
