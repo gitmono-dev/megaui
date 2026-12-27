@@ -3,7 +3,8 @@
 # Multi-stage build for the megaui `web` Next.js app.
 #
 # Targets:
-#   - deps     intermediate: install the full pnpm workspace (cached layer)
+#   - manifests  package metadata shared by the web and migration installs
+#   - deps       install the full pnpm workspace for the web build
 #   - builder  intermediate: `next build` (standalone output) for `web`
 #   - runner   production image running the standalone Next server
 #              (mega2 compose service: megaui-next)
@@ -32,7 +33,7 @@ RUN corepack enable && corepack prepare pnpm@10.32.1 --activate \
 
 # ---- deps ---------------------------------------------------------------
 # Copy manifests first so source edits do not invalidate the install layer.
-FROM base AS deps
+FROM base AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/collab-server/package.json ./apps/collab-server/
@@ -46,7 +47,11 @@ COPY packages/i18n/package.json ./packages/i18n/
 COPY packages/storage/package.json ./packages/storage/
 COPY packages/ui/package.json ./packages/ui/
 COPY apps/feishu-mock/package.json ./apps/feishu-mock/
-RUN pnpm install --frozen-lockfile
+FROM manifests AS deps
+# Share verified downloads across web, db-init and collab, including retries.
+ARG TARGETARCH
+RUN --mount=type=cache,id=megaui-pnpm-v10-${TARGETARCH},target=/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # ---- builder ------------------------------------------------------------
 FROM deps AS builder
@@ -60,7 +65,12 @@ RUN pnpm turbo run build --filter=@megaui/web
 
 # ---- db-init ------------------------------------------------------------
 # Use tsx from the workspace root and drizzle-kit from @megaui/database.
-FROM deps AS db-init
+# Keep root tooling (tsx) and database dependencies (including drizzle-kit).
+# Avoid shipping the frontend toolchain and Next.js binaries with migrations.
+FROM manifests AS db-init
+ARG TARGETARCH
+RUN --mount=type=cache,id=megaui-pnpm-v10-${TARGETARCH},target=/pnpm/store,sharing=locked \
+    pnpm --filter megaui --filter @megaui/database... install --frozen-lockfile --store-dir /pnpm/store
 COPY . .
 ENV COREPACK_ENABLE_NETWORK=0
 USER 1001:1001

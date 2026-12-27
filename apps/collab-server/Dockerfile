@@ -29,7 +29,10 @@ COPY packages/i18n/package.json ./packages/i18n/
 COPY packages/storage/package.json ./packages/storage/
 COPY packages/ui/package.json ./packages/ui/
 COPY apps/feishu-mock/package.json ./apps/feishu-mock/
-RUN pnpm install --frozen-lockfile
+# Share verified downloads across web, db-init and collab, including retries.
+ARG TARGETARCH
+RUN --mount=type=cache,id=megaui-pnpm-v10-${TARGETARCH},target=/pnpm/store,sharing=locked \
+    pnpm --filter @megaui/collab-server... install --prod --frozen-lockfile --store-dir /pnpm/store
 
 FROM deps AS runner
 COPY packages/core ./packages/core

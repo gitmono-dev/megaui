@@ -529,6 +529,26 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
       );
     };
 
+    // A concurrent push (even one returning to the same SHA) invalidates
+    // the displayed revision. No task may be submitted with a stale tag.
+    for (const tag of [`"cl-4-${SHA_B}"`, `"cl-5-${SHA_A}"`, "*"]) {
+      const rejected = await POST(
+        new Request(`https://mega.example.com/api/mega/cls/${PUBLIC_CL_REF}/checks/trigger`, {
+          method: "POST",
+          headers: {
+            Origin: "https://mega.example.com",
+            cookie: "mega_sess=dev",
+            "Idempotency-Key": "idem_open_5",
+            "If-Match": tag,
+          },
+        }),
+        { params: Promise.resolve({ n: PUBLIC_CL_REF }) },
+      );
+      expect(rejected.status).toBe(412);
+      expect(await rejected.json()).toMatchObject({ error: { code: "CL_HEAD_CHANGED" } });
+      expect(orionCallSpy).not.toHaveBeenCalled();
+    }
+
     const okRes = await POST(
       new Request(`https://mega.example.com/api/mega/cls/${PUBLIC_CL_REF}/checks/trigger`, {
         method: "POST",
@@ -536,6 +556,7 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
           Origin: "https://mega.example.com",
           cookie: "mega_sess=dev",
           "Idempotency-Key": "idem_open_5",
+          "If-Match": `"cl-5-${SHA_B}"`,
         },
       }),
       { params: Promise.resolve({ n: PUBLIC_CL_REF }) },

@@ -63,6 +63,21 @@
   min-width: 0;
 }
 
+.buildSource {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--mega-muted);
+  font-size: var(--mega-control-font-size);
+}
+
+.buildSource strong { color: var(--mega-fg); }
+.mergeCi { font-weight: 550; }
+.mergeCi[data-result="PASSED"] { color: var(--mega-success); }
+.mergeCi[data-result="FAILED"] { color: var(--mega-danger); }
+.buildSource code { min-width: 0; font-family: var(--mega-font-mono); }
+
 .taskMeta {
   font-family: var(--mega-font-mono);
   font-variant-numeric: tabular-nums;

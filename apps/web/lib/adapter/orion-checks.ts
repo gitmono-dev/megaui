@@ -12,11 +12,13 @@ import {
   isOrion2Configured,
   listAttemptTargets,
   listTasks,
+  listWorkers,
   resolveOrion2Config,
   type TargetStatusItem,
   type TaskSummaryItem,
 } from "@megaui/engine/services/orion2";
 
+import type { ScorpioWorkerState } from "@/lib/cl-build";
 import type { WebActor } from "@/lib/enterprise-session";
 import { OrionAuthzError, authorizeClRead } from "./orion-authz";
 
@@ -30,6 +32,7 @@ export interface OrionCLChecksView extends CLChecksView {
   readonly headCommit?: string;
   readonly headRevision?: number;
   readonly repoPath?: string;
+  readonly scorpioWorker?: ScorpioWorkerState;
   readonly latestTask?: TaskSummaryItem | null;
   readonly tasks?: readonly TaskSummaryItem[];
   readonly mergeBoxCi?: Mega2Condition | null;
@@ -43,6 +46,33 @@ export interface GetOrionBackedClChecksParams {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+}
+
+// Only surface the configured worker's connection state after CL authorization.
+// A connected worker does not imply a successful mount, build or CI check.
+async function scorpioWorkerState(
+  id: string | undefined,
+  config: ReturnType<typeof resolveOrion2Config>,
+  params: GetOrionBackedClChecksParams,
+): Promise<ScorpioWorkerState | undefined> {
+  if (!id) return undefined;
+  try {
+    const page = await listWorkers(
+      { status: "connected", limit: 100 },
+      {
+        config,
+        signal: params.signal,
+        timeoutMs: Math.min(1500, params.timeoutMs ?? config.timeoutMs),
+      },
+    );
+    if (page.items.some((worker) => worker.worker_id === id && worker.connected)) {
+      return "connected";
+    }
+    return page.next_cursor ? "unknown" : "offline";
+  } catch {
+    // Best effort. Don't hide authorized task history if this probe fails.
+    return "unknown";
+  }
 }
 
 function mapTargetStatusToCiStatus(status: TargetStatusItem["status"]): CIStatus {
@@ -240,10 +270,11 @@ export async function getOrionBackedClChecks(
       signal: params.signal,
       timeoutMs: params.timeoutMs,
     };
-    const [tasks, mergeBox, detail] = await Promise.all([
+    const [tasks, mergeBox, detail, scorpioWorker] = await Promise.all([
       fetchAllClTasks(authz.clLink, config, env, params.signal, params.timeoutMs),
       fetchMega2ClMergeBox(authz.clLink, reqOpts, env),
       fetchMega2ClDetail(authz.clLink, reqOpts, env),
+      scorpioWorkerState(env.ORION2_SCORPIO_WORKER_ID?.trim(), config, params),
     ]);
 
     // Bind active check runs and pipeline strictly to the CL's current live
@@ -297,6 +328,7 @@ export async function getOrionBackedClChecks(
       headCommit: detail.to_hash,
       headRevision: detail.head_revision,
       repoPath: detail.path,
+      ...(scorpioWorker ? { scorpioWorker } : {}),
       latestTask,
       tasks,
       mergeBoxCi,

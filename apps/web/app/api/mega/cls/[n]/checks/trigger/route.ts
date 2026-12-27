@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 import { requireSameOriginCsrf } from "@/lib/adapter/csrf";
+import { clBuildTag } from "@/lib/cl-build";
 import { megaFailureResponse, type MegaHttpFailureBody } from "@/lib/adapter/envelope";
 import { mapMegaErrorToHttpResponse, unauthorizedMegaResponse } from "@/lib/adapter/errors";
 import { resolveMegaClLinkByNumber } from "@/lib/adapter/mega2/cl-projection";
@@ -257,6 +258,18 @@ export async function POST(
         CL_NOT_OPEN_CODE,
         "errors.mega.conflict",
         "Checks can only be triggered for Open Change Lists",
+      );
+    }
+
+    // Older clients omit the precondition. Never use a client-supplied
+    // commit, path or revision as the task source.
+    const expected = request.headers.get("if-match");
+    if (expected !== null && expected !== clBuildTag(detail.head_revision, detail.to_hash)) {
+      return failureJson(
+        412,
+        "CL_HEAD_CHANGED",
+        "errors.mega.conflict",
+        "The displayed revision is out of date. Review the latest revision and try again.",
       );
     }
 
