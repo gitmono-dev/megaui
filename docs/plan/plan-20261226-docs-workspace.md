@@ -77,7 +77,7 @@ REL-01 · G-12 · 2026-12-26 UTC 用户指令
 
 2026-12-26 16:41:43 UTC · v0.3 · 复核 PASS。按 DW-01、02、03、04、07、08、05、06、09 排序，优先提供日期助手、Desk 样式及列表使用的导出组件。此修订不扩展功能范围。
 
-Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过。
+初始状态为 Lifecycle=in-progress，Acceptance=pending。当前状态见文末 DW-10 记录。
 
 2026-12-26 16:41:43 UTC · DW-01 · Lifecycle=in-progress · Acceptance=locally-accepted · Codex ER-05 PASS。核对普通设置仅移除导航，原授权路径、撤销 API 和鉴权保留。快捷键组件获得独立横向间距，搜索栏预留关闭按钮位置。navigation-readiness 和 navigation-compat 通过。 组合树 typecheck 12/12、lint 13/13（含依赖方向）、build 12/12、diff 检查均通过。前序签名提交 71e87773bf39c154311b495b1f013a70789e7a46。C/D 待 DW-10。
 
@@ -100,3 +100,26 @@ Lifecycle=in-progress，Acceptance=pending。未完成的门不得计为通过�
 2026-12-26 17:12:44 UTC · 双仓发布点 DW-10 · Lifecycle=in-progress · Acceptance=locally-accepted（A/B），C/D 未闭合。发布前审查 PASS。用户指定 v0.45.16，最近发布均为 v0.45.15，复核两个远端 main 仍与基线一致，两仓 v0.45.16 API 404。MegaUI 产品版本只以标注标签同步。Mega2 仅允许 Cargo.toml 中 mega2 包与自动更新的 Cargo.lock 同步升一个补丁版本。
 
 MegaUI 本地签名和 DCO 核对通过。DW-01 14a26bb319eb、DW-02 c057b4e29310、DW-03 20e67274c15b、DW-04 33b808cc4249、DW-07 68ede417569f、DW-08 fbf51247ad40、DW-05 fa29e784b21d、DW-06 4104111751dd、DW-09 ef9685f7d719。DW-01..09 继承 DW-10 的 C/D。补丁前 A/B 验收为独立 PG、CI=true、单 worker 的 pnpm vitest run 4203 通过、5 项既有跳过、0 失败。隔离浏览器 discovery 40/40 及非协作 edit 4/4。单独复跑 85/85。类型与构建各 12/12，lint 13/13 含依赖边界，8 项原有警告在本次产品写集外。文档链接 264 条通过。占位、品牌、公开资源、凭据和许可证检查通过。MegaUI 的 0045 先迁移后启用新版 Web。双仓远端 CI、标注 tag 解引用、发布说明与镜像结果均待核实。
+
+## DW-10 本地发布检查阻塞
+
+2026-12-26 22:49:31 UTC · REL-01 · DW-10 · Lifecycle=blocked · Acceptance=locally-accepted（仅 A/B）。DW-01..09 仍依赖 DW-10 的 C/D，全部成员保持未发布。
+
+Mega2 只修改包版本、锁文件和计划记录。0.45.16 候选树的 `cargo +nightly fmt --all --check`、`cargo clippy --all-targets --all-features -- -D warnings`、`cargo build`、`cargo build --tests` 通过，未报告警告。两项构建使用 CARGO_PROFILE_DEV_OPT_LEVEL=1。全量门 `source .env.test && cargo test --all` 未通过。未修改测试、忽略项或超时阈值。
+
+| UTC 结束时间 | 全量测试与诊断 |
+|---|---|
+| 18:07 | 缺少 MEGA2_IT_DB_ADMIN_URL，8 项失败。按 CI 补充进程环境并使用隔离 git-cli，PG 预检通过，下一轮库测试通过。 |
+| 18:51 | 3 线程，integration_api_write_trunk 的 import_repo_remove_invalid_paths 报迁移锁失效。该项与 CLI 回环单测复跑通过。 |
+| 19:46 | 2 线程，Snowflake 的 k8s_readiness_cross_db_single_worker 和 k8s_readiness_reserved_window_sequence_overflow 失败，串行复查 2/2 通过。 |
+| 22:45:36 | 1 线程，TOKIO_WORKER_THREADS=1，RAYON_NUM_THREADS=2。至中止共 4140 通过、1 失败、3 既有忽略。integration_k8s_readiness 为 47 通过、1 失败。其后 12 个集成目标未运行。 |
+
+失败用例 `k8s_readiness_snowflake_join_leases` 在 SharedRecovery::new 的 owner.recover 阶段触发 Mega2 tests/integration_k8s_readiness.rs:1713 的 `cutover failed`。断言只说明子进程未成功退出，无法确定服务或代码根因。22:46:24 UTC 单独执行 `cargo test --test integration_k8s_readiness -- --exact k8s_readiness_snowflake_join_leases` 通过（26.60 秒）。不得合并不同轮次结果代替全量门。
+
+ER-10 默认上限 5 次、总计 30 分钟。Snowflake 相关失败复核及后续串行验证已超过时间预算，停止自动重试。升级对象为 Mega2 Kubernetes readiness / Snowflake 维护者。恢复需获取脱敏的 cutover 失败原因，确认服务状态，独立代码缺陷须另立 FIX 卡。在新验证窗口对最终树重新执行完整 C 检查，全绿后方可继续双仓发布。独立 git-cli 容器、网络及测试目录已清理，保留本地联调服务。
+
+22:48 UTC 复核远端 main 仍为 Mega2 18de7cdc、MegaUI 25743070，最新发布均为 v0.45.15，两仓 v0.45.16 标签查询均为 404。未推送分支或标签，未创建 GitHub Release 或发布镜像，远端质量门和 D 均未执行。
+
+2026-12-27 04:18:38 UTC · DW-10 · Lifecycle=in-progress · Acceptance=locally-accepted。用户要求修复 k8s_readiness_snowflake_join_leases、全量通过后双仓发布。REL-01 新增 Mega2 的 FIX-DW-01 → DW-10，签署提交 2fa9b4f42c343cd32f57cc34c7748a31943a87f4。MegaUI 本地实现和验收提交截至 09bb1999dce8ef632651f593be55cdd1201582e3，其后只补充计划证据。复核通过，未增加生产 API 或更改超时。
+
+2026-12-27 00:35:34 至 04:18:08 UTC · Mega2 的 Cargo.toml 和 Cargo.lock 逐字节复核仅 mega2 0.45.15 → 0.45.16。nightly 格式、全目标全特性严格 Clippy、cargo build、cargo build --tests 均通过且无警告。source .env.test && cargo test --all 无筛选 25 个目标，4353 通过、0 失败、3 原有忽略、0 过滤。integration_k8s_readiness 48/48（含 join_leases 和持久重启）、integration_traces 125/125。RUST_TEST_THREADS=1、TOKIO_WORKER_THREADS=1、RAYON_NUM_THREADS=2、开发构建优化 1，隔离 git-cli、pg_trgm 1.6 预检通过，FastCDC 辅助二进制从同一候选树构建。两仓远端 main 仍为原基线，最近发布均为 v0.45.15，v0.45.16 不存在。ER-05 最终树复核 PASS。需在 main push 检查 MegaUI ci.yml、Mega2 repository-gates.yml 与版本文件触发的 mono-engine-deploy.yml，标注 tag 验证及双方 docker.yml 实际成功前不记完成。
