@@ -34,6 +34,7 @@ const ALLOWED_ORION_409_CODES = new Set([
 
 const triggerBodySchema = z
   .object({
+    operation: z.enum(["build", "test"]).optional(),
     targets: z.array(orionTargetSchema).min(1).max(64).optional(),
   })
   .strict();
@@ -115,7 +116,7 @@ async function readBoundedText(
 }
 
 async function parseOptionalTargets(request: Request): Promise<
-  | { readonly ok: true; readonly targets?: readonly string[] }
+  | { readonly ok: true; readonly operation?: "build" | "test"; readonly targets?: readonly string[] }
   | { readonly ok: false; readonly status: 400 | 413; readonly code: string; readonly message: string }
 > {
   const rawResult = await readBoundedText(request, MAX_TRIGGER_BODY_BYTES);
@@ -150,7 +151,7 @@ async function parseOptionalTargets(request: Request): Promise<
       message: "Invalid trigger request payload",
     };
   }
-  return { ok: true, targets: validated.data.targets };
+  return { ok: true, ...validated.data };
 }
 
 /**
@@ -276,6 +277,7 @@ export async function POST(
     const created = await createTask(
       {
         idempotencyKey,
+        ...(bodyResult.operation ? { operation: bodyResult.operation } : {}),
         ...(bodyResult.targets ? { targets: bodyResult.targets } : {}),
         source: {
           repo_path: detail.path,

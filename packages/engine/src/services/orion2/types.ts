@@ -50,6 +50,8 @@ export function isValidOrionId(value: string): boolean {
 export function isValidOrionTarget(value: string): boolean {
   return (
     value.startsWith("//") &&
+    value.length > 2 &&
+    !/[\s\p{Cc}]/u.test(value) &&
     !value.includes("..") &&
     !value.includes("\\") &&
     !value.includes("\0") &&
@@ -143,6 +145,7 @@ export const taskSummaryItemSchema = z
     attempt_id: orionIdSchema,
     matched_attempt_id: orionIdSchema.optional(),
     status: z.string().min(1),
+    operation: z.enum(["build", "test"]).optional(),
     targets: z.array(orionTargetSchema).min(1),
     source: taskSourceRefSchema.optional(),
     created_at: orionTimestampSchema,
@@ -168,6 +171,7 @@ export const taskGetResponseSchema = z
     task_id: orionIdSchema,
     attempt_id: orionIdSchema,
     status: z.string().min(1),
+    operation: z.enum(["build", "test"]).optional(),
     targets: z.array(orionTargetSchema).min(1),
     source: taskSourceRefSchema.optional(),
     created_at: orionTimestampSchema,
@@ -181,6 +185,7 @@ export const taskCreateRequestSchema = z
     namespace: orionNamespaceSchema,
     version: orionVersionSchema,
     environment_id: orionIdSchema,
+    operation: z.enum(["build", "test"]).optional(),
     targets: z.array(orionTargetSchema).min(1),
     source: taskCreateSourceRefSchema.optional(),
   })

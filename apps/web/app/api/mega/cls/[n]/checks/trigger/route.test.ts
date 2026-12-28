@@ -455,6 +455,7 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
       res.end("not found");
     };
 
+    let expectedOperation: "test" | "build" | undefined;
     let orionMode: "ok" | "stale" | "leaking_code" = "ok";
     orionHandler = (req, body, res) => {
       const auth = req.headers.authorization ?? "";
@@ -465,7 +466,7 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
       expect(claims.scope).toBe("task.write");
       expect(claims.environment_id).toBe("env_prod");
       expect(claims.exp - claims.nbf).toBe(60);
-      expect(req.headers["idempotency-key"]).toBe("idem_open_5");
+      expect(req.headers["idempotency-key"]).toBe(expectedOperation ?? "idem_open_5");
 
       const parsed = JSON.parse(body) as {
         environment_id: string;
@@ -479,7 +480,8 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
         };
       };
       expect(parsed.environment_id).toBe("env_prod");
-      expect(parsed.targets).toEqual(["//:"]);
+      expect((parsed as { operation?: string }).operation).toBe(expectedOperation);
+      expect(parsed.targets).toEqual(expectedOperation === "test" ? ["//:mega2-native-test"] : ["//:"]);
       expect(parsed.source).toEqual({
         repo_path: "/services/api",
         commit_sha: SHA_B,
@@ -575,6 +577,31 @@ describe("POST /api/mega/cls/[n]/checks/trigger (CLB-25)", () => {
       status: "accepted",
     });
 
+    for (const operation of ["test", "build", "run", null, "--config"] as const) {
+      const allowed = operation === "test" || operation === "build";
+      expectedOperation = operation === "test" || operation === "build" ? operation : undefined;
+      const before = orionCallSpy.mock.calls.length;
+      const response = await POST(
+        new Request("https://mega.example.com/api/mega/cls/" + PUBLIC_CL_REF + "/checks/trigger", {
+          method: "POST",
+          headers: {
+            Origin: "https://mega.example.com",
+            cookie: "mega_sess=dev",
+            "Idempotency-Key": expectedOperation ?? "bad_operation",
+            "Content-Type": "application/json",
+            "If-Match": '"cl-5-' + SHA_B + '"',
+          },
+          body: JSON.stringify({
+            operation,
+            ...(operation === "test" ? { targets: ["//:mega2-native-test"] } : {}),
+          }),
+        }),
+        { params: Promise.resolve({ n: PUBLIC_CL_REF }) },
+      );
+      expect(response.status).toBe(allowed ? 202 : 400);
+      expect(orionCallSpy.mock.calls.length).toBe(before + (allowed ? 1 : 0));
+    }
+    expectedOperation = undefined;
     orionMode = "stale";
     const staleRes = await POST(
       new Request("https://mega.example.com/api/mega/cls/1/checks/trigger", {

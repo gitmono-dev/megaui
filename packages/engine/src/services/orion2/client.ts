@@ -51,6 +51,7 @@ export interface ListTasksParams {
 }
 
 export interface CreateTaskInput {
+  readonly operation?: "build" | "test";
   readonly targets?: readonly string[];
   readonly source?: TaskSourceRef;
   readonly idempotencyKey: string;
@@ -382,6 +383,7 @@ export async function createTask(
     namespace: ORION_V1_NAMESPACE,
     version: ORION_V1_SCHEMA_VERSION,
     environment_id: config.environmentId,
+    ...(input.operation !== undefined ? { operation: input.operation } : {}),
     targets:
       input.targets && input.targets.length > 0
         ? [...input.targets]
