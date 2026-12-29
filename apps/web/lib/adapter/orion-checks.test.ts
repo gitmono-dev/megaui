@@ -184,7 +184,7 @@ describe("Orion-backed GET /api/mega/cls/[n]/checks aggregation (CLB-24)", () =>
         clLink: "cl-99",
         headers: new Headers({ cookie: "mega_sess=dev" }),
         db,
-        env: env(),
+        env: env({ ORION2_SCORPIO_WORKER_ID: "private_worker" }),
       });
     } catch (error) {
       caught = error;
@@ -229,7 +229,13 @@ describe("Orion-backed GET /api/mega/cls/[n]/checks aggregation (CLB-24)", () =>
     expect(orionCallSpy).not.toHaveBeenCalled();
   });
 
-  it("handles empty Orion2 task lists cleanly while preserving mega2 CL metadata and Merge Box CI", async () => {
+  it.each([
+    ["unconfigured", undefined],
+    ["matching", "connected"],
+    ["other", "offline"],
+    ["truncated", "unknown"],
+    ["unavailable", "unknown"],
+  ] as const)("preserves CL metadata and empty task lists with a %s worker", async (mode, state) => {
     const db = createFakeMemberDb([{ id: "u_dev", name: "dev", email: "dev@example.com" }]);
     mega2Handler = (req, res) => {
       const url = new URL(req.url ?? "/", mega2BaseUrl);
@@ -286,17 +292,38 @@ describe("Orion-backed GET /api/mega/cls/[n]/checks aggregation (CLB-24)", () =>
       res.end("not found");
     };
 
+    let probes = 0;
     orionHandler = (req, res) => {
+      const url = new URL(req.url!, orionBaseUrl);
+      const probing = url.pathname === "/v1/workers/status";
+      if (probing) {
+        probes++;
+        expect(url.searchParams.get("status")).toBe("connected");
+        if (mode === "unavailable") {
+          res.statusCode = 503;
+          res.end("unavailable");
+          return;
+        }
+      }
+      const worker = {
+        namespace: "orion.v1",
+        version: 1,
+        session_id: "private_session",
+        worker_id: mode === "matching" ? "private_worker" : "other_worker",
+        hostname: "private_host",
+        status: "connected",
+        connected: true,
+        last_seen_at: "2026-01-01T00:00:00Z",
+        connected_at: "2026-01-01T00:00:00Z",
+      };
       res.statusCode = 200;
       res.setHeader("Content-Type", "application/json");
-      res.end(
-        JSON.stringify({
-          namespace: "orion.v1",
-          version: 1,
-          items: [],
-          next_cursor: null,
-        }),
-      );
+      res.end(JSON.stringify({
+        namespace: "orion.v1",
+        version: 1,
+        items: probing ? [worker] : [],
+        next_cursor: probing && mode === "truncated" ? "more" : null,
+      }));
     };
 
     const view = await getOrionBackedClChecks({
@@ -304,9 +331,12 @@ describe("Orion-backed GET /api/mega/cls/[n]/checks aggregation (CLB-24)", () =>
       clLink: "cl-empty",
       headers: new Headers({ cookie: "mega_sess=dev" }),
       db,
-      env: env(),
+      env: env(mode === "unconfigured" ? {} : { ORION2_SCORPIO_WORKER_ID: "private_worker" }),
     });
 
+    expect(probes).toBe(mode === "unconfigured" ? 0 : 1);
+    expect(view.scorpioWorker).toBe(state);
+    expect(JSON.stringify(view)).not.toMatch(/private_worker|private_session|private_host/);
     expect(view.checks).toEqual([]);
     expect(view.pipeline).toEqual([]);
     expect(view.runner).toBe("");

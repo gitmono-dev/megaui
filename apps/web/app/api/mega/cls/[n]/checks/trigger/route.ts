@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 import { requireSameOriginCsrf } from "@/lib/adapter/csrf";
+import { clBuildTag } from "@/lib/cl-build";
 import { megaFailureResponse, type MegaHttpFailureBody } from "@/lib/adapter/envelope";
 import { mapMegaErrorToHttpResponse, unauthorizedMegaResponse } from "@/lib/adapter/errors";
 import { resolveMegaClLinkByNumber } from "@/lib/adapter/mega2/cl-projection";
@@ -33,6 +34,7 @@ const ALLOWED_ORION_409_CODES = new Set([
 
 const triggerBodySchema = z
   .object({
+    operation: z.enum(["build", "test"]).optional(),
     targets: z.array(orionTargetSchema).min(1).max(64).optional(),
   })
   .strict();
@@ -114,7 +116,7 @@ async function readBoundedText(
 }
 
 async function parseOptionalTargets(request: Request): Promise<
-  | { readonly ok: true; readonly targets?: readonly string[] }
+  | { readonly ok: true; readonly operation?: "build" | "test"; readonly targets?: readonly string[] }
   | { readonly ok: false; readonly status: 400 | 413; readonly code: string; readonly message: string }
 > {
   const rawResult = await readBoundedText(request, MAX_TRIGGER_BODY_BYTES);
@@ -149,7 +151,7 @@ async function parseOptionalTargets(request: Request): Promise<
       message: "Invalid trigger request payload",
     };
   }
-  return { ok: true, targets: validated.data.targets };
+  return { ok: true, ...validated.data };
 }
 
 /**
@@ -260,9 +262,22 @@ export async function POST(
       );
     }
 
+    // Older clients omit the precondition. Never use a client-supplied
+    // commit, path or revision as the task source.
+    const expected = request.headers.get("if-match");
+    if (expected !== null && expected !== clBuildTag(detail.head_revision, detail.to_hash)) {
+      return failureJson(
+        412,
+        "CL_HEAD_CHANGED",
+        "errors.mega.conflict",
+        "The displayed revision is out of date. Review the latest revision and try again.",
+      );
+    }
+
     const created = await createTask(
       {
         idempotencyKey,
+        ...(bodyResult.operation ? { operation: bodyResult.operation } : {}),
         ...(bodyResult.targets ? { targets: bodyResult.targets } : {}),
         source: {
           repo_path: detail.path,

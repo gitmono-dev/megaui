@@ -148,8 +148,65 @@ describe("CLChecksPage & BuildLogViewer (CLB-33)", () => {
     expect(container.querySelector('[data-mega-cls="checks-table"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-mega-cls="check-row"]')).toHaveLength(2);
     expect(container.querySelector('[data-mega-cls="orion-controls"]')).toBeNull();
+    expect(container.querySelector('[data-mega-cls="scorpio-worker"]')).toBeNull();
     expect(container.querySelector('[data-mega-cls="build-log-viewer"]')).toBeNull();
     expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it.each([
+    [null, null],
+    [{}, "PASSED"],
+    [{ result: "FAILED", raw_status: "FAILED" }, "FAILED"],
+    [{ head_revision: 1 }, "PENDING"],
+    [{ commit_id: "f".repeat(40) }, "PENDING"],
+    [{ ci_task_id: "other" }, "PENDING"],
+    [{ ci_attempt_id: "old" }, "PENDING"],
+    [{ raw_status: "RUNNING", result: "FAILED" }, "PENDING"],
+  ] as const)("checks the signed merge result against the current attempt (%j)", async (overrides, result) => {
+    const head = "c".repeat(40);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      data: {
+        pipeline: [], checks: [], runner: "orion2", logTail: [], benchmarks: [],
+        clLink: "cl42", headRevision: 2, headCommit: head, scorpioWorker: "connected",
+        latestTask: { task_id: "task2", attempt_id: "att2", status: "succeeded" },
+        mergeBoxCi: overrides ? {
+          result: "PASSED", raw_status: "PASSED", head_revision: 2, commit_id: head,
+          ci_task_id: "task2", ci_attempt_id: "att2", ...overrides,
+        } : null,
+      },
+    })));
+    await renderChecksPage();
+    await waitForUi(() => container.querySelector('[data-mega-cls="scorpio-worker"]') !== null);
+    const gate = container.querySelector('[data-mega-cls="scorpio-merge-ci"]');
+    expect(gate?.getAttribute("data-result") ?? null).toBe(result);
+  });
+
+  it("keeps the previous revision's log available only through explicit history selection", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      data: {
+        pipeline: [], checks: [], runner: "", logTail: [], benchmarks: [],
+        clLink: "cl42", headRevision: 3, headCommit: "b".repeat(40),
+        latestTask: null,
+        tasks: [{
+          task_id: "tsk_old", attempt_id: "att_old", status: "succeeded",
+          source: { head_revision: 2, commit_sha: "a".repeat(40) },
+        }],
+      },
+    })));
+
+    await renderChecksPage();
+    await waitForUi(() => container.querySelector('[data-attempt-id="att_old"]') !== null);
+    const prior = container.querySelector<HTMLButtonElement>('[data-attempt-id="att_old"]')!;
+    expect(prior.getAttribute("aria-pressed")).toBe("false");
+    expect(prior.textContent).toContain("r2 · ");
+    expect(prior.title).toBe("att_old");
+    expect(container.querySelector('[data-mega-cls="build-log-viewer"]')).toBeNull();
+    expect(FakeEventSource.instances).toHaveLength(0);
+    await act(async () => { prior.click(); });
+    await waitForUi(() => FakeEventSource.instances.length > 0);
+    expect(FakeEventSource.instances[0]?.url).toContain("/attempts/att_old/logs");
+    expect(container.querySelector('[data-mega-cls="build-log-viewer"] h3')?.textContent)
+      .toBe("Previous Buck2 logs · r2 · att_old");
   });
 
   it("renders Orion controls, reuses stable Idempotency-Key across failed retries, rotates on success, and cancels/retries tasks", async () => {
@@ -164,6 +221,8 @@ describe("CLChecksPage & BuildLogViewer (CLB-33)", () => {
       clLink: "cl-100",
       headCommit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       headRevision: 2,
+      repoPath: "/apps/demo",
+      scorpioWorker: "connected",
       latestTask: {
         task_id: "tsk_100",
         attempt_id: "att_100",
@@ -190,6 +249,7 @@ describe("CLChecksPage & BuildLogViewer (CLB-33)", () => {
           });
         }
         if (url === "/api/mega/cls/1/checks/trigger" && init?.method === "POST") {
+          expect(headers.get("If-Match")).toBe(`"cl-2-${currentView.headCommit}"`);
           triggerKeys.push(headers.get("Idempotency-Key") ?? "");
           triggerAttempts += 1;
           if (triggerAttempts === 1) {
@@ -226,6 +286,10 @@ describe("CLChecksPage & BuildLogViewer (CLB-33)", () => {
 
     const triggerBtn = container.querySelector('[data-mega-cls="trigger-build"]') as HTMLButtonElement;
     expect(triggerBtn).not.toBeNull();
+    const worker = container.querySelector('[data-mega-cls="scorpio-worker"]');
+    expect(worker?.getAttribute("data-state")).toBe("connected");
+    expect(worker?.textContent).toContain("ScorpioFS → Buck2");
+    expect(worker?.querySelector("code")?.textContent).toBe("/apps/demo · r2 · aaaaaaaaaaaa");
     expect(container.querySelector('[data-mega-cls="retry-build"]')).not.toBeNull();
 
     // 1st click fails -> keeps Idempotency-Key
@@ -325,9 +389,9 @@ describe("CLChecksPage & BuildLogViewer (CLB-33)", () => {
     // 1. Cross-chunk partial line assembly ("build" + "ing\n") + ID-less subsequent SSE events + JSON default message with sequence field
     await act(async () => {
       es.emitOpen();
-      es.emitNamed("log.chunk", JSON.stringify({ type: "log.chunk", sequence: 1, data: "build" }), "1");
+      es.emitNamed("log.chunk", JSON.stringify({ type: "log.chunk", sequence: 1, data: "\u001b[32mbuild\u001b[" }), "1");
       // Subsequent event with same lastEventId (per SSE spec when id: is omitted) must NOT be dropped!
-      es.onmessage?.(new MessageEvent("message", { data: "ing\n", lastEventId: "1" }));
+      es.onmessage?.(new MessageEvent("message", { data: "0ming\n", lastEventId: "1" }));
       // Default message carrying JSON with a higher `sequence` field must render verbatim AND NOT advance the log.chunk watermark
       es.onmessage?.(new MessageEvent("message", { data: '{"sequence":99,"data":"raw-json"}\n', lastEventId: "1" }));
       // Duplicate Orion2 log.chunk sequence 1 IS ignored

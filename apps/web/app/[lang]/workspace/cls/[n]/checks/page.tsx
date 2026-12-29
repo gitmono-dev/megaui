@@ -7,10 +7,12 @@ import { CheckCircle2, Clock, MinusCircle, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { CIStatus } from "@megaui/core";
+import type { Mega2Condition } from "@megaui/engine";
 import { MegaApiError, megaFetch, megaGet, megaQueryKeys } from "@megaui/ui/query";
 
 import { WorkspaceLoading } from "@/app/[lang]/workspace/components/workspace-loading";
 import { useTranslation } from "@/hooks/use-translation";
+import { clBuildTag, type ScorpioWorkerState } from "@/lib/cl-build";
 import { useCurrentCL } from "../cl-route";
 import { BuildLogViewer } from "./components/build-log-viewer";
 
@@ -59,6 +61,8 @@ interface ChecksView {
   headCommit?: string;
   headRevision?: number;
   repoPath?: string;
+  scorpioWorker?: ScorpioWorkerState;
+  mergeBoxCi?: Mega2Condition | null;
   latestTask?: OrionTaskSummary | null;
   tasks?: readonly OrionTaskSummary[];
 }
@@ -76,6 +80,26 @@ function generateOrionIdempotencyKey(action: "trigger" | "retry"): string {
 function isTaskActive(task: OrionTaskSummary | null | undefined): boolean {
   if (!task) return false;
   return task.status === "pending" || task.status === "leased" || task.status === "running";
+}
+
+function currentMergeCi(view: ChecksView): Mega2Condition["result"] | null {
+  const ci = view.mergeBoxCi;
+  if (!view.scorpioWorker || !ci) return null;
+  const task = view.latestTask;
+  // Orion can finish before the signed callback reaches Mega2. A previous
+  // attempt (even on the same commit) cannot satisfy the current check.
+  if (
+    !task || !view.headCommit || !view.headRevision ||
+    ci.commit_id !== view.headCommit || ci.head_revision !== view.headRevision ||
+    ci.ci_task_id !== task.task_id || ci.ci_attempt_id !== task.attempt_id ||
+    isTaskActive(task) || ci.raw_status === "PENDING" || ci.raw_status === "RUNNING" ||
+    (ci.result === "PASSED" && task.status !== "succeeded")
+  ) return "PENDING";
+  return ci.result;
+}
+
+function shortBuildId(id: string): string {
+  return id.replace(/^(?:att|task)-([a-f0-9]{8})[a-f0-9]{24}$/, "$1");
 }
 
 function formatDuration(seconds: number | undefined): string {
@@ -161,14 +185,13 @@ export default function CLChecksPage() {
       const hasActiveCheck = data.checks.some(
         (check) => check.status === "queued" || check.status === "running",
       );
-      return hasActiveCheck || isTaskActive(data.latestTask)
-        ? ACTIVE_POLL_INTERVAL_MS
-        : false;
+      if (hasActiveCheck || isTaskActive(data.latestTask)) return ACTIVE_POLL_INTERVAL_MS;
+      return data.scorpioWorker ? 15_000 : false;
     },
   });
 
   const latestAttemptId = checksQuery.data?.latestTask?.attempt_id ?? null;
-  const latestCommitRef = useRef<string | undefined>(undefined);
+  const latestHeadRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const data = checksQuery.data;
@@ -207,9 +230,11 @@ export default function CLChecksPage() {
   }, [checksQuery.data]);
 
   useEffect(() => {
-    const headCommit = checksQuery.data?.headCommit;
-    if (latestCommitRef.current !== undefined && headCommit !== latestCommitRef.current) {
-      // Rotate any cached trigger key when the CL commit advances.
+    const data = checksQuery.data;
+    if (!data) return;
+    const head = `${data.clLink ?? clNumber}:${data.headRevision ?? ""}:${data.headCommit ?? ""}`;
+    if (latestHeadRef.current !== undefined && head !== latestHeadRef.current) {
+      // A revision can change even if a later push returns to the same SHA.
       for (const key of [...idempotencyKeysRef.current.keys()]) {
         if (key.startsWith("trigger:")) {
           idempotencyKeysRef.current.delete(key);
@@ -217,22 +242,25 @@ export default function CLChecksPage() {
       }
       setSelectedAttemptId(null);
     }
-    latestCommitRef.current = headCommit;
-  }, [checksQuery.data?.headCommit]);
+    latestHeadRef.current = head;
+  }, [checksQuery.data, clNumber]);
 
   const triggerMutation = useMutation({
-    mutationFn: async (bindingToken: string) => {
+    mutationFn: async ({ bindingToken, tag }: { bindingToken: string; tag?: string }) => {
       const idempotencyKey = getOrCreateStableKey("trigger", bindingToken);
       return megaFetch<{ readonly attempt_id?: string; readonly status?: string }>(
         ["cls", String(clNumber), "checks", "trigger"],
         {
           method: "POST",
-          headers: { "Idempotency-Key": idempotencyKey },
+          headers: {
+            "Idempotency-Key": idempotencyKey,
+            ...(tag ? { "If-Match": tag } : {}),
+          },
           body: JSON.stringify({}),
         },
       );
     },
-    onSuccess: (data, bindingToken) => {
+    onSuccess: (data, { bindingToken }) => {
       setActionError(null);
       rotateStableKey("trigger", bindingToken);
       recordObservedAttempt(data?.attempt_id, data?.status ?? "accepted");
@@ -240,6 +268,11 @@ export default function CLChecksPage() {
       void queryClient.invalidateQueries({ queryKey: megaQueryKeys.clChecks(clNumber) });
     },
     onError: (error) => {
+      if (error instanceof MegaApiError && error.status === 412) {
+        setActionError(checksText.controls.headChanged);
+        void queryClient.invalidateQueries({ queryKey: megaQueryKeys.clChecks(clNumber) });
+        return;
+      }
       setActionError(error instanceof Error ? error.message : String(error));
     },
   });
@@ -312,9 +345,30 @@ export default function CLChecksPage() {
     view.clLink || view.latestTask || (view.tasks && view.tasks.length > 0),
   );
   const latestTask = view.latestTask ?? null;
-  const tasks = view.tasks ?? [];
-  const activeAttemptId = selectedAttemptId ?? latestAttemptId ?? tasks[0]?.attempt_id ?? null;
+  const mergeCi = currentMergeCi(view);
+  const revisions = new Map(
+    (view.tasks ?? []).map((task) => [task.attempt_id, task.source?.head_revision]),
+  );
+  // A null latestTask explicitly means the current revision has no build.
+  // Older responses with no such field keep their previous selection behavior.
+  const activeAttemptId = selectedAttemptId ?? latestAttemptId ??
+    (view.latestTask === undefined ? view.tasks?.[0]?.attempt_id : null) ?? null;
+  const historical = selectedAttemptId && selectedAttemptId !== latestAttemptId &&
+    observedAttempts.some((entry) => entry.attemptId === selectedAttemptId);
+  const selectedRevision = selectedAttemptId ? revisions.get(selectedAttemptId) : null;
+  const logLabels = historical && selectedAttemptId
+    ? {
+        ...checksText.liveLog,
+        title: checksText.liveLog.historyTitle.replace(
+          "{attempt}",
+          (selectedRevision ? `r${selectedRevision} · ` : "") + shortBuildId(selectedAttemptId),
+        ),
+      }
+    : checksText.liveLog;
   const triggerBindingToken = `${view.headCommit ?? ""}:${view.headRevision ?? ""}:${view.clLink ?? clNumber}`;
+  const tag = view.headCommit && view.headRevision !== undefined
+    ? clBuildTag(view.headRevision, view.headCommit)
+    : undefined;
   const anyActionPending =
     triggerMutation.isPending || retryMutation.isPending || cancelMutation.isPending;
 
@@ -350,7 +404,7 @@ export default function CLChecksPage() {
               <button
                 data-mega-cls="trigger-build"
                 disabled={anyActionPending}
-                onClick={() => triggerMutation.mutate(triggerBindingToken)}
+                onClick={() => triggerMutation.mutate({ bindingToken: triggerBindingToken, tag })}
                 type="button"
               >
                 {triggerMutation.isPending ? checksText.controls.submitting : checksText.controls.triggerBuild}
@@ -378,11 +432,40 @@ export default function CLChecksPage() {
             </div>
           </div>
           <div className={`${shared.panelBody} ${styles.taskBody}`}>
-            <p className={styles.taskMeta} data-mega-cls="orion-task-meta">
+            {view.scorpioWorker ? (
+              <div
+                className={styles.buildSource}
+                data-mega-cls="scorpio-worker"
+                data-state={view.scorpioWorker}
+              >
+                <strong>ScorpioFS → Buck2</strong>
+                <span>{checksText.controls.worker[view.scorpioWorker]}</span>
+                {mergeCi ? (
+                  <span
+                    className={styles.mergeCi}
+                    data-mega-cls="scorpio-merge-ci"
+                    data-result={mergeCi}
+                    role="status"
+                  >
+                    {checksText.controls.mergeCi[mergeCi]}
+                  </span>
+                ) : null}
+                {tag ? (
+                  <code title={view.headCommit}>
+                    {view.repoPath} · r{view.headRevision} · {view.headCommit?.slice(0, 12)}
+                  </code>
+                ) : null}
+              </div>
+            ) : null}
+            <p
+              className={styles.taskMeta}
+              data-mega-cls="orion-task-meta"
+              title={latestTask ? `${latestTask.task_id} · ${latestTask.attempt_id}` : undefined}
+            >
               {latestTask
                 ? checksText.controls.taskMeta
-                    .replace("{taskId}", latestTask.task_id)
-                    .replace("{attemptId}", latestTask.attempt_id)
+                    .replace("{taskId}", shortBuildId(latestTask.task_id))
+                    .replace("{attemptId}", shortBuildId(latestTask.attempt_id))
                     .replace("{status}", latestTask.status)
                 : checksText.controls.noTaskYet}
             </p>
@@ -391,7 +474,7 @@ export default function CLChecksPage() {
                 {checksText.controls.actionError.replace("{message}", actionError)}
               </p>
             ) : null}
-            {observedAttempts.length > 1 ? (
+            {observedAttempts.length > 1 || (!latestTask && observedAttempts.length > 0) ? (
               <div data-mega-cls="orion-task-history" className={styles.history}>
                 <span className={shared.muted}>{checksText.controls.attemptHistory}:</span>
                 {observedAttempts.map((entry) => (
@@ -399,12 +482,14 @@ export default function CLChecksPage() {
                     aria-pressed={entry.attemptId === activeAttemptId}
                     data-active={entry.attemptId === activeAttemptId ? "true" : undefined}
                     data-attempt-id={entry.attemptId}
+                    title={entry.attemptId}
                     data-mega-cls="select-attempt"
                     key={entry.attemptId}
                     onClick={() => setSelectedAttemptId(entry.attemptId)}
                     type="button"
                   >
-                    {entry.attemptId} ({entry.status})
+                    {revisions.get(entry.attemptId) !== undefined && `r${revisions.get(entry.attemptId)} · `}
+                    {shortBuildId(entry.attemptId)} · {entry.status}
                   </button>
                 ))}
               </div>
@@ -457,7 +542,7 @@ export default function CLChecksPage() {
       </div>
 
       {hasOrionContext && activeAttemptId ? (
-        <BuildLogViewer attemptId={activeAttemptId} labels={checksText.liveLog} />
+        <BuildLogViewer key={activeAttemptId} attemptId={activeAttemptId} labels={logLabels} />
       ) : null}
     </section>
   );

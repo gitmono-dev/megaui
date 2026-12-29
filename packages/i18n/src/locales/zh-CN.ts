@@ -2644,12 +2644,24 @@ export const zhCN = {
           submitting: "执行中…",
           taskMeta: "任务 {taskId} · 尝试 {attemptId} · {status}",
           noTaskYet: "当前修订尚无 Orion2 构建任务",
+          headChanged: "修订已更新，请核对最新版本后重新构建。",
+          worker: {
+            connected: "构建节点已连接",
+            offline: "构建节点离线",
+            unknown: "暂时无法获取节点状态",
+          },
+          mergeCi: {
+            PENDING: "等待合并检查结果",
+            FAILED: "合并检查未通过",
+            PASSED: "合并检查已通过",
+          },
           actionError: "构建操作失败：{message}",
           attemptHistory: "构建历史",
           viewLogs: "查看日志"
         },
         liveLog: {
           title: "实时 Buck2 构建日志",
+          historyTitle: "历史 Buck2 构建日志 · {attempt}",
           connecting: "正在连接…",
           streaming: "串流中",
           closed: "日志流已结束",

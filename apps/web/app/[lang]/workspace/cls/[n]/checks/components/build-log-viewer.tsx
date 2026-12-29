@@ -7,6 +7,10 @@ import styles from "../checks.module.css";
 
 export const MAX_LOG_LINES = 5000;
 
+// Buck2 and rust tracing can emit terminal colors even for a non-TTY.
+// Strip only SGR codes after assembling the stream, including split escapes.
+const TERMINAL_COLOR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;:]*m`, "g");
+
 export interface BuildLogViewerLabels {
   readonly title: string;
   readonly connecting: string;
@@ -105,11 +109,19 @@ export function BuildLogViewer({
   const [buffer, setBuffer] = useState<LogBufferState>(EMPTY_LOG_BUFFER);
   const [streamState, setStreamState] = useState<StreamState>("connecting");
   const highestSequenceRef = useRef<number>(0);
+  const output = useRef<HTMLPreElement>(null);
+  const followOutput = useRef(true);
+
+  useEffect(() => {
+    const node = output.current;
+    if (node && followOutput.current) node.scrollTop = node.scrollHeight;
+  }, [buffer]);
 
   useEffect(() => {
     setBuffer(EMPTY_LOG_BUFFER);
     setStreamState("connecting");
     highestSequenceRef.current = 0;
+    followOutput.current = true;
 
     if (typeof EventSource === "undefined" || !attemptId) {
       setStreamState("closed");
@@ -189,7 +201,18 @@ export function BuildLogViewer({
           {labels.truncated.replace("{limit}", String(MAX_LOG_LINES))}
         </p>
       ) : null}
-      <pre className={styles.output} data-mega-cls="build-log-output">{visibleLines.length === 0 ? labels.empty : visibleLines.join("\n")}</pre>
+      <pre
+        ref={output}
+        className={styles.output}
+        data-mega-cls="build-log-output"
+        onScroll={({ currentTarget }) => {
+          // Leave the reader in place while they inspect an earlier line.
+          followOutput.current =
+            currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 8;
+        }}
+      >
+        {visibleLines.length === 0 ? labels.empty : visibleLines.join("\n").replace(TERMINAL_COLOR, "")}
+      </pre>
     </section>
   );
 }

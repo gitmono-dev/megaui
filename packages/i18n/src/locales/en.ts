@@ -2644,12 +2644,24 @@ export const en = {
           submitting: "Working…",
           taskMeta: "Task {taskId} · Attempt {attemptId} · {status}",
           noTaskYet: "No Orion2 build task yet for this revision",
+          headChanged: "The revision changed. Review the latest revision before starting another build.",
+          worker: {
+            connected: "Worker connected",
+            offline: "Worker offline",
+            unknown: "Worker status unavailable",
+          },
+          mergeCi: {
+            PENDING: "Awaiting merge CI result",
+            FAILED: "Merge CI failed",
+            PASSED: "Merge CI passed",
+          },
           actionError: "Build action failed: {message}",
           attemptHistory: "Build history",
           viewLogs: "View logs"
         },
         liveLog: {
           title: "Live Buck2 logs",
+          historyTitle: "Previous Buck2 logs · {attempt}",
           connecting: "Connecting…",
           streaming: "Streaming",
           closed: "Stream closed",

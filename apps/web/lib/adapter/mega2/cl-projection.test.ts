@@ -309,6 +309,10 @@ describe("mega2 live non-mutating CL projection (CLB-22)", () => {
     await ensureMegaClIdentity(store.db, "cl-race");
 
     let detailCallCount = 0;
+    let markOlderArrived!: () => void;
+    const olderArrived = new Promise<void>((resolve) => {
+      markOlderArrived = resolve;
+    });
     let releaseSlowOlderRequest!: () => void;
     const slowOlderGate = new Promise<void>((resolve) => {
       releaseSlowOlderRequest = resolve;
@@ -319,6 +323,7 @@ describe("mega2 live non-mutating CL projection (CLB-22)", () => {
         detailCallCount += 1;
         const call = detailCallCount;
         if (call === 1) {
+          markOlderArrived();
           void slowOlderGate.then(() => {
             sendCommon(res, {
               id: 1,
@@ -404,13 +409,16 @@ describe("mega2 live non-mutating CL projection (CLB-22)", () => {
     };
 
     const olderPromise = getLiveMega2ClDetail(store.db, 1, { env: env() });
-    const newerResult = await getLiveMega2ClDetail(store.db, 1, { env: env() });
+    // HTTP requests can arrive out of order. Hold the first response open
+    // before sending the second request so only the older result is delayed.
+    const newerPromise = olderArrived
+      .then(() => getLiveMega2ClDetail(store.db, 1, { env: env() }))
+      .finally(releaseSlowOlderRequest);
+    const [olderResult, newerResult] = await Promise.all([olderPromise, newerPromise]);
     expect(newerResult.headRevision).toBe(2);
     expect(newerResult.state).toBe("merged");
     expect(newerResult.title).toBe("Fresh v2 merged title");
 
-    releaseSlowOlderRequest();
-    const olderResult = await olderPromise;
     expect(olderResult.headRevision).toBe(1);
 
     const afterRace = await getLiveMega2ClDetail(store.db, 1, { env: env() });

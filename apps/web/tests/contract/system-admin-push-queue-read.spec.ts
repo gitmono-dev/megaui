@@ -10,10 +10,10 @@ import { readPushQueue } from "../../lib/adapter/mega2/push-queue-read";
 
 let server: Server;
 let replyStatus = 200;
-let paths: string[] = [];
+let requests: string[] = [];
 
 function handle(req: IncomingMessage, res: ServerResponse): void {
-  paths.push(req.url ?? "");
+  requests.push(`${req.method} ${req.url}`);
   if (req.url === "/api/v1/admin/me") {
     if (replyStatus !== 200) {
       res.writeHead(replyStatus);
@@ -52,19 +52,24 @@ describe("ADM-13 push queue read", () => {
 
   beforeEach(() => {
     replyStatus = 200;
-    paths = [];
+    requests = [];
   });
 
   it("reads snapshot and metrics with exactly three GETs", async () => {
     const result = await readPushQueue(new Headers());
     expect(result.snapshot).toEqual({ queued: 2, running: 1 });
     expect(result.metrics).toEqual({ rate: 10 });
-    expect(paths).toEqual(["/api/v1/admin/me", "/api/v1/push-queue/snapshot", "/api/v1/push-queue/metrics"]);
+    // The probe must finish first. The two Promise.all reads may arrive in either order.
+    expect(requests[0]).toBe("GET /api/v1/admin/me");
+    expect(requests.slice(1).sort()).toEqual([
+      "GET /api/v1/push-queue/metrics",
+      "GET /api/v1/push-queue/snapshot",
+    ]);
   });
 
   it("does not issue business GETs after a failed probe", async () => {
     replyStatus = 500;
     await expect(readPushQueue(new Headers())).rejects.toThrow();
-    expect(paths).toEqual(["/api/v1/admin/me"]);
+    expect(requests).toEqual(["GET /api/v1/admin/me"]);
   });
 });
