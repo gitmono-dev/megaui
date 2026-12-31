@@ -157,5 +157,12 @@ function Checkpoint({ stream, session, id }: { stream: string; session: string; 
     item.byte_end === null
   )
     return <p>{labels.unreadable}</p>;
-  return <Transcript path={path + "/transcript"} id={id} total={item.byte_end} />;
+  return (
+    <Transcript
+      path={path + "/transcript"}
+      thinkingPath={path + "/thinking"}
+      id={id}
+      total={item.byte_end}
+    />
+  );
 }

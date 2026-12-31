@@ -14,6 +14,7 @@ const caps = {
   search_ready: false,
 };
 const bodyPath = "streams/s/sessions/a/checkpoints/c/transcript";
+const thinkingPath = "streams/s/sessions/a/checkpoints/c/thinking";
 const cookie = "better-auth.session_token=synthetic";
 
 function request(
@@ -102,21 +103,24 @@ describe("human traces proxy", () => {
     },
   );
   it.each([
-    ".", "..", "%2e", "a/b", "fallback:", "fallback:..",
-    "unsupported:..", "unsupported:%2f", "unsupported:a/b", "a".repeat(257),
-  ])(
-    "rejects invalid legacy alias %s before forwarding",
-    async (alias) => {
-      const { resolveLegacySession } = await import("@/lib/traces/upstream");
-      await expect(resolveLegacySession(new Headers({ cookie }), "s", alias)).rejects.toMatchObject(
-        {
-          status: 404,
-        },
-      );
-      expect(upstream).not.toHaveBeenCalled();
-    },
-  );
-  it("matches exactly the eight read shapes", () => {
+    ".",
+    "..",
+    "%2e",
+    "a/b",
+    "fallback:",
+    "fallback:..",
+    "unsupported:..",
+    "unsupported:%2f",
+    "unsupported:a/b",
+    "a".repeat(257),
+  ])("rejects invalid legacy alias %s before forwarding", async (alias) => {
+    const { resolveLegacySession } = await import("@/lib/traces/upstream");
+    await expect(resolveLegacySession(new Headers({ cookie }), "s", alias)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("matches exactly the nine read shapes", () => {
     for (const shape of [
       "capabilities",
       "targets/resolve",
@@ -126,6 +130,7 @@ describe("human traces proxy", () => {
       "streams/s/sessions/a/checkpoints",
       "streams/s/sessions/a/checkpoints/c",
       bodyPath,
+      thinkingPath,
     ]) {
       expect(traceRoute(shape.split("/"))).toBeDefined();
     }
@@ -178,6 +183,66 @@ describe("human traces proxy", () => {
     expect([...new Headers(options?.headers)]).toEqual([["cookie", cookie]]);
     expect(options).toMatchObject({ cache: "no-store", redirect: "error" });
   });
+  it("forwards structured thinking pages with their snapshot cursor", async () => {
+    const page = {
+      schema_version: 1,
+      checkpoint_id: "c",
+      resource_id: "r",
+      content_digest: "a".repeat(64),
+      block_count: 2,
+      items: [
+        {
+          turn_key: "u1",
+          thinking: "reasoning",
+          thinkingSignature: "reasoning_content",
+        },
+      ],
+      truncated: true,
+      next_cursor: "next+page",
+    };
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(Response.json(page));
+    const result = await request(thinkingPath + "?cursor=current%2Bpage");
+    expect(await result.json()).toEqual({ data: page });
+    expect(String(upstream.mock.calls[1]?.[0])).toBe(
+      "http://localhost:8888/api/v1/traces/" + thinkingPath + "?cursor=current%2Bpage",
+    );
+  });
+  it("refuses inconsistent thinking pages", async () => {
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        checkpoint_id: "c",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        block_count: 0,
+        items: [],
+        truncated: true,
+        next_cursor: "more",
+      }),
+    );
+    expect((await request(thinkingPath)).status).toBe(502);
+  });
+  it("refuses a truncated thinking page that already reaches block_count", async () => {
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        checkpoint_id: "c",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        block_count: 1,
+        items: [
+          {
+            turn_key: "u1",
+            thinking: "reasoning",
+            thinkingSignature: "reasoning_content",
+          },
+        ],
+        truncated: true,
+        next_cursor: "more",
+      }),
+    );
+    expect((await request(thinkingPath)).status).toBe(502);
+  });
   it("fails closed after a version change", async () => {
     upstream.mockResolvedValueOnce(Response.json({ ...caps, snapshot_read_version: 1 }));
     expect((await request(bodyPath)).status).toBe(503);
@@ -199,16 +264,16 @@ describe("human traces proxy", () => {
     upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(new Response(body));
     expect((await request(bodyPath)).status).toBe(503);
   });
-  it.each(["{34f20789-65a8-448f-966b-82da86804327}", "urn:uuid:34f20789-65a8-448f-966b-82da86804327"])(
-    "accepts the non-path server UUID %s only as metadata",
-    async (server_id) => {
-      upstream.mockResolvedValueOnce(Response.json({ ...caps, server_id }));
-      const response = await request("capabilities");
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ data: { ...caps, server_id } });
-      expect(traceRoute(["streams", server_id, "sessions"])).toBeUndefined();
-    },
-  );
+  it.each([
+    "{34f20789-65a8-448f-966b-82da86804327}",
+    "urn:uuid:34f20789-65a8-448f-966b-82da86804327",
+  ])("accepts the non-path server UUID %s only as metadata", async (server_id) => {
+    upstream.mockResolvedValueOnce(Response.json({ ...caps, server_id }));
+    const response = await request("capabilities");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { ...caps, server_id } });
+    expect(traceRoute(["streams", server_id, "sessions"])).toBeUndefined();
+  });
   it("refuses a malformed resource", async () => {
     expect((await request(bodyPath)).status).toBe(502);
   });

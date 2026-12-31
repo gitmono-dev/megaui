@@ -70,6 +70,33 @@ const checkpoint = z.object({
   code_link: optionalText,
   completeness,
 });
+const thinking = z
+  .object({
+    schema_version: z.literal(1),
+    checkpoint_id: id,
+    resource_id: id,
+    content_digest: z.string().regex(/^[0-9a-f]{64}$/),
+    block_count: n,
+    items: z
+      .array(
+        z.object({
+          turn_key: z.string().nullable(),
+          thinking: z.string(),
+          thinkingSignature: z.string().nullable(),
+          redacted: z.boolean().optional(),
+        }),
+      )
+      .max(200),
+    truncated: z.boolean(),
+    next_cursor: z.string().min(1).nullable(),
+  })
+  .refine(
+    (page) =>
+      page.truncated === (page.next_cursor !== null) &&
+      page.items.length <= page.block_count &&
+      (!page.truncated || page.items.length > 0) &&
+      (!page.truncated || page.items.length < page.block_count),
+  );
 const transcript = z
   .object({
     schema_version: z.literal(1),
@@ -95,6 +122,7 @@ export type TraceStream = z.infer<typeof stream>;
 export type TraceSession = z.infer<typeof session>;
 export type TraceSessionDetail = z.infer<typeof sessionDetail>;
 export type TraceCheckpoint = z.infer<typeof checkpoint>;
+export type TraceThinking = z.infer<typeof thinking>;
 export type TraceTranscript = z.infer<typeof transcript>;
 export type TracePage<T> = { schema_version: number; items: T[]; next_cursor: string | null };
 
@@ -118,6 +146,7 @@ const routes = [
   ["streams/:id/sessions/:id/checkpoints", pagination, page(checkpoint)],
   ["streams/:id/sessions/:id/checkpoints/:id", [], checkpoint],
   ["streams/:id/sessions/:id/checkpoints/:id/transcript", ["max_bytes", "cursor"], transcript],
+  ["streams/:id/sessions/:id/checkpoints/:id/thinking", ["cursor"], thinking],
 ] as const;
 
 export function legacySessionRoute(path: readonly string[]) {

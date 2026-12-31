@@ -231,3 +231,269 @@ test("retry resumes after a 503 and cross-tab signout clears stale text on faile
     await other.close();
   }
 });
+
+test("thinking stays collapsed until requested and pages independently of the raw transcript", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(mintSessionCookies().cookies);
+  const completeness = { status: "complete", redacted: true };
+  const item = {
+    session_id: "s",
+    checkpoint_id: "a",
+    checkpoint_key: "snapshot",
+    resource_count: 1,
+    byte_start: 0,
+    byte_end: 3,
+    completeness,
+  };
+  const cursors: (string | null)[] = [];
+  await page.route("**/api/mega/traces/**", (route) => {
+    const url = new URL(route.request().url());
+    const reply = (data: unknown) => route.fulfill({ json: { data } });
+    const path = url.pathname;
+    if (path.endsWith("capabilities")) return reply({ snapshot_read_version: 2 });
+    if (path.endsWith("/sessions/s"))
+      return reply({
+        session_id: "s",
+        session_key: "pi__session",
+        checkpoint_count: 1,
+        completeness,
+      });
+    if (path.endsWith("/checkpoints")) return reply({ items: [item], next_cursor: null });
+    if (path.endsWith("/thinking")) {
+      const cursor = url.searchParams.get("cursor");
+      cursors.push(cursor);
+      return reply({
+        schema_version: 1,
+        checkpoint_id: "a",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        block_count: 2,
+        items: [
+          {
+            turn_key: "u1",
+            thinking: cursor === "second" ? "second reasoning" : "first reasoning",
+            thinkingSignature: "reasoning_content",
+          },
+        ],
+        truncated: cursor !== "second",
+        next_cursor: cursor === "second" ? null : "second",
+      });
+    }
+    if (path.endsWith("/transcript"))
+      return reply({
+        schema_version: 1,
+        checkpoint_id: "a",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        byte_start: 0,
+        byte_end: 3,
+        text: "raw",
+        truncated: false,
+        next_cursor: null,
+      });
+    return reply(item);
+  });
+  await page.goto("/en/workspace/traces/streams/st1/sessions/s");
+  const panel = page.locator('[data-traces="checkpoints"]');
+  await panel.getByText("snapshot", { exact: true }).click();
+  const thinking = panel.locator('[data-traces="thinking"]');
+  await expect(thinking).not.toHaveAttribute("open", "");
+  expect(cursors).toEqual([]);
+  await thinking.locator("summary").click();
+  await expect(thinking.locator("summary")).toHaveText("Thinking (2)");
+  await expect(thinking.locator("pre")).toHaveText("first reasoning");
+  await thinking.getByRole("button", { name: /Load more thinking/ }).click();
+  await expect(thinking.locator("pre")).toHaveText(["first reasoning", "second reasoning"]);
+  expect(cursors).toEqual([null, "second"]);
+  await panel.getByText("Read transcript").click();
+  await expect(panel.locator("article > pre")).toHaveText("raw");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect(thinking).not.toHaveAttribute("open", "");
+  await expect(thinking.locator("pre")).toHaveCount(0);
+  await expect(panel.locator("article > pre")).toHaveCount(0);
+  await thinking.locator("summary").click();
+  await expect(thinking.locator("pre")).toHaveText("first reasoning");
+  expect(cursors).toEqual([null, "second", null]);
+});
+
+test("thinking rejects truncation after the accumulated blocks reach block_count", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(mintSessionCookies().cookies);
+  const completeness = { status: "complete", redacted: true };
+  const item = {
+    session_id: "s",
+    checkpoint_id: "a",
+    checkpoint_key: "snapshot",
+    resource_count: 1,
+    byte_start: 0,
+    byte_end: 0,
+    completeness,
+  };
+  await page.route("**/api/mega/traces/**", (route) => {
+    const url = new URL(route.request().url());
+    const reply = (data: unknown) => route.fulfill({ json: { data } });
+    const path = url.pathname;
+    if (path.endsWith("capabilities")) return reply({ snapshot_read_version: 2 });
+    if (path.endsWith("/sessions/s"))
+      return reply({
+        session_id: "s",
+        session_key: "pi__session",
+        checkpoint_count: 1,
+        completeness,
+      });
+    if (path.endsWith("/checkpoints")) return reply({ items: [item], next_cursor: null });
+    if (path.endsWith("/thinking")) {
+      const second = url.searchParams.get("cursor") === "second";
+      return reply({
+        schema_version: 1,
+        checkpoint_id: "a",
+        resource_id: "r",
+        content_digest: "a".repeat(64),
+        block_count: 2,
+        items: [
+          {
+            turn_key: "u1",
+            thinking: second ? "second reasoning" : "first reasoning",
+            thinkingSignature: "reasoning_content",
+          },
+        ],
+        truncated: true,
+        next_cursor: second ? "third" : "second",
+      });
+    }
+    return reply(item);
+  });
+  await page.goto("/en/workspace/traces/streams/st1/sessions/s");
+  const panel = page.locator('[data-traces="checkpoints"]');
+  await panel.getByText("snapshot", { exact: true }).click();
+  const thinking = panel.locator('[data-traces="thinking"]');
+  await thinking.locator("summary").click();
+  await expect(thinking.locator("pre")).toHaveText("first reasoning");
+  await thinking.getByRole("button", { name: /Load more thinking/ }).click();
+  await expect(panel.getByRole("alert")).toContainText("Data mismatch");
+  await expect(thinking.locator("pre")).toHaveCount(0);
+  await expect(thinking.getByRole("button", { name: /Load more thinking/ })).toHaveCount(0);
+});
+
+for (const revokedReader of ["transcript", "thinking"] as const) {
+  test(`${revokedReader} revocation clears both readers and aborts the other request`, async ({
+    page,
+    context,
+  }) => {
+    await context.addCookies(mintSessionCookies().cookies);
+    const completeness = { status: "complete", redacted: true };
+    const item = {
+      session_id: "s",
+      checkpoint_id: "a",
+      checkpoint_key: "snapshot",
+      resource_count: 1,
+      byte_start: 0,
+      byte_end: 6,
+      completeness,
+    };
+    let transcriptPending = false;
+    let thinkingPending = false;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const failedRequests: string[] = [];
+    page.on("requestfailed", (request) => failedRequests.push(request.url()));
+    await page.route("**/api/mega/traces/**", async (route) => {
+      const url = new URL(route.request().url());
+      const reply = (data: unknown) => route.fulfill({ json: { data } });
+      const path = url.pathname;
+      if (path.endsWith("capabilities")) return reply({ snapshot_read_version: 2 });
+      if (path.endsWith("/sessions/s"))
+        return reply({
+          session_id: "s",
+          session_key: "pi__session",
+          checkpoint_count: 1,
+          completeness,
+        });
+      if (path.endsWith("/checkpoints")) return reply({ items: [item], next_cursor: null });
+      if (path.endsWith("/thinking")) {
+        const second = url.searchParams.get("cursor") === "second";
+        if (second && revokedReader === "thinking") return route.fulfill({ status: 401 });
+        if (second) {
+          thinkingPending = true;
+          await wait;
+        }
+        const response = reply({
+          schema_version: 1,
+          checkpoint_id: "a",
+          resource_id: "r",
+          content_digest: "a".repeat(64),
+          block_count: 2,
+          items: [
+            {
+              turn_key: "u1",
+              thinking: second ? "second reasoning" : "first reasoning",
+              thinkingSignature: "reasoning_content",
+            },
+          ],
+          truncated: !second,
+          next_cursor: second ? null : "second",
+        });
+        return second ? response.catch(() => undefined) : response;
+      }
+      if (path.endsWith("/transcript")) {
+        const second = url.searchParams.get("cursor") === "second";
+        if (second && revokedReader === "transcript") return route.fulfill({ status: 404 });
+        if (second) {
+          transcriptPending = true;
+          await wait;
+        }
+        const response = reply({
+          schema_version: 1,
+          checkpoint_id: "a",
+          resource_id: "r",
+          content_digest: "a".repeat(64),
+          byte_start: second ? 3 : 0,
+          byte_end: second ? 6 : 3,
+          text: second ? "end" : "raw",
+          truncated: !second,
+          next_cursor: second ? null : "second",
+        });
+        return second ? response.catch(() => undefined) : response;
+      }
+      return reply(item);
+    });
+    try {
+      await page.goto("/en/workspace/traces/streams/st1/sessions/s");
+      const panel = page.locator('[data-traces="checkpoints"]');
+      await panel.getByText("snapshot", { exact: true }).click();
+      const thinking = panel.locator('[data-traces="thinking"]');
+      await thinking.locator("summary").click();
+      await expect(thinking.locator("pre")).toHaveText("first reasoning");
+      await panel.getByText("Read transcript").click();
+      await expect(panel.locator("article > pre")).toHaveText("raw");
+      if (revokedReader === "transcript") {
+        await thinking.getByRole("button", { name: /Load more thinking/ }).click();
+        await expect.poll(() => thinkingPending).toBe(true);
+      } else {
+        await panel.getByText("Continue reading").click();
+        await expect.poll(() => transcriptPending).toBe(true);
+      }
+      if (revokedReader === "transcript") {
+        await panel.getByText("Continue reading").click();
+      } else {
+        await thinking.getByRole("button", { name: /Load more thinking/ }).click();
+      }
+      await expect(panel.getByRole("alert")).toBeVisible();
+      await expect(thinking.locator("pre")).toHaveCount(0);
+      await expect(panel.locator("article > pre")).toHaveCount(0);
+      const abortedPath = revokedReader === "transcript" ? "/thinking" : "/transcript";
+      await expect
+        .poll(() => failedRequests.some((url) => new URL(url).pathname.endsWith(abortedPath)))
+        .toBe(true);
+    } finally {
+      release();
+    }
+  });
+}

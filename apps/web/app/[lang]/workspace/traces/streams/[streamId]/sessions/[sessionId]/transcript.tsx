@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   button,
   readTrace,
@@ -9,36 +9,57 @@ import {
   TraceError,
 } from "@/lib/traces/client";
 import type { TraceTranscript } from "@/lib/traces/contract";
+import { Thinking } from "./thinking";
 
 type Resume = Pick<TraceTranscript, "next_cursor" | "byte_end" | "resource_id" | "content_digest">;
 
-export function Transcript({ path, id, total }: { path: string; id: string; total: number }) {
+export function Transcript({
+  path,
+  thinkingPath,
+  id,
+  total,
+}: {
+  path: string;
+  thinkingPath: string;
+  id: string;
+  total: number;
+}) {
   const { labels } = useTraceLabels();
   const [pages, setPages] = useState<TraceTranscript[]>([]);
   const [resume, setResume] = useState<Resume>();
   const [status, setStatus] = useState(0);
   const [pageSize, setPageSize] = useState(16384);
   const [busy, setBusy] = useState(false);
+  const [thinkingRevision, setThinkingRevision] = useState(0);
   const request = useRef<AbortController | null>(null);
   const seen = useRef(new Set<string>());
   const message = useFailureMessage(status);
   const last = pages.at(-1);
+  const clear = useCallback(() => {
+    request.current?.abort();
+    request.current = null;
+    seen.current.clear();
+    setPages([]);
+    setBusy(false);
+    setResume(undefined);
+    setStatus(0);
+    // Remounting clears loaded reasoning and aborts its in-flight request.
+    setThinkingRevision((revision) => revision + 1);
+  }, []);
+  const permissionFailed = useCallback(
+    (code: number) => {
+      clear();
+      setStatus(code);
+    },
+    [clear],
+  );
   useEffect(() => {
-    function clear() {
-      request.current?.abort();
-      request.current = null;
-      seen.current.clear();
-      setPages([]);
-      setBusy(false);
-      setResume(undefined);
-      setStatus(0);
-    }
     window.addEventListener("pagehide", clear);
     return () => {
       window.removeEventListener("pagehide", clear);
       request.current?.abort();
     };
-  }, []);
+  }, [clear]);
   async function read(previous?: Resume) {
     if (request.current) return;
     const controller = new AbortController();
@@ -78,17 +99,21 @@ export function Transcript({ path, id, total }: { path: string; id: string; tota
       setPages(previous ? [...pages.slice(-3), page] : [page]);
     } catch (error) {
       if (!signal.aborted) {
-        setPages([]);
         const code = failure(error);
-        // Never keep failed content. A transient outage can resume at the
-        // verified byte boundary without retaining any prior page text.
-        if (code === 503 && previous?.next_cursor) {
-          const { next_cursor, byte_end, resource_id, content_digest } = previous;
-          setResume({ next_cursor, byte_end, resource_id, content_digest });
+        if (code === 401 || code === 404) {
+          permissionFailed(code);
         } else {
-          seen.current.clear();
+          setPages([]);
+          // Never keep failed content. A transient outage can resume at the
+          // verified byte boundary without retaining any prior page text.
+          if (code === 503 && previous?.next_cursor) {
+            const { next_cursor, byte_end, resource_id, content_digest } = previous;
+            setResume({ next_cursor, byte_end, resource_id, content_digest });
+          } else {
+            seen.current.clear();
+          }
+          setStatus(code);
         }
-        setStatus(code);
       }
     } finally {
       if (!signal.aborted) {
@@ -99,6 +124,12 @@ export function Transcript({ path, id, total }: { path: string; id: string; tota
   }
   return (
     <article className="space-y-3 py-4">
+      <Thinking
+        key={thinkingRevision}
+        path={thinkingPath}
+        id={id}
+        onPermissionFailure={permissionFailed}
+      />
       {!last && total > 16384 && (
         <label className="mr-3 text-xs">
           {labels.pageSize}{" "}
