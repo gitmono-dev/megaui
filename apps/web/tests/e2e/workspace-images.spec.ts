@@ -38,3 +38,24 @@ test("shows disabled notice without retry button when mega2 has not enabled OCI 
   await expect(page.locator('[data-mega-images="disabled"]')).toContainText("Mega2 has not enabled the image registry service.");
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
+
+test("allows guests to browse image repositories and tags without signing in", async ({ page }) => {
+  await page.route("**/api/mega/images**", route => {
+    const url = new URL(route.request().url());
+    const isTags = url.pathname.endsWith("/tags");
+    return route.fulfill({
+      json: {
+        data: isTags
+          ? { items: ["v1", "latest"], next: null }
+          : { items: ["team/public-image"], next: null },
+      },
+    });
+  });
+  await page.goto("/en/workspace/images");
+  await expect(page).toHaveURL(/\/en\/workspace\/images$/);
+  await expect(page.locator('[data-mega-shell="rail-signin"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "team/public-image" })).toBeVisible();
+  await page.getByRole("button", { name: "team/public-image" }).click();
+  await expect(page.getByRole("heading", { name: "team/public-image" })).toBeVisible();
+  await expect(page.getByText("latest", { exact: true })).toBeVisible();
+});

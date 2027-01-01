@@ -56,6 +56,12 @@ const publicRoutes: PublicRoute[] = [
     pattern: new RegExp(`^/(${localeAlt})/workspace/sessions(/[^/]+)?/?$`, "i"),
     methods: ["GET", "HEAD"],
   },
+  // Images page is readable without a session; Mega2's OCI read policy decides
+  // what a guest may read (see lib/adapter/handlers/images).
+  {
+    pattern: new RegExp(`^/(${localeAlt})/workspace/images/?$`, "i"),
+    methods: ["GET", "HEAD"],
+  },
   // Health + better-auth handler (handler route lands in WA-02)
   { pattern: /^\/api\/health$/i },
   { pattern: /^\/api\/livez$/i },

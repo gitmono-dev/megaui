@@ -249,10 +249,12 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const isAuthenticated = Boolean(session?.user);
   const railQueriesEnabled = sessionReady && isAuthenticated;
   // Guests may open these pages; the middleware allows the same paths.
-  const isPublicTraceRoute =
+  const isPublicWorkspaceRoute =
     pathname === `${workspaceBase}/traces` ||
     pathname.startsWith(`${workspaceBase}/traces/`) ||
-    pathname.startsWith(`${workspaceBase}/sessions/`);
+    pathname.startsWith(`${workspaceBase}/sessions/`) ||
+    pathname === `${workspaceBase}/images` ||
+    pathname === `${workspaceBase}/images/`;
   useInboxBrowserNotifications({
     enabled: railQueriesEnabled, userId: session?.user?.id, siteName: resolvedSiteName, workspaceBase,
     kindTitles: t.workspace.inbox.pane.kindTitles, labels: t.workspace.inbox.browserNotify,
@@ -444,7 +446,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
 
   return (
     <UiWorkspaceShellClient
-      isAuthenticated={isAuthenticated || isPublicTraceRoute}
+      isAuthenticated={isAuthenticated || isPublicWorkspaceRoute}
       onNavigate={(href) => router.push(href)}
       onRedirect={(href) => router.replace(href)}
       paletteLabels={{

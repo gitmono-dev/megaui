@@ -28,6 +28,9 @@ const publicPages = ["en", "zh-CN"].flatMap((locale) =>
     "sessions/old",
     "sessions/old?streamId=st1",
     "sessions/fallback%3A1234?streamId=st1",
+    "images",
+    "images/",
+    "images?repo=genedna%2Fmega2&tab=tags",
   ].map((page) => `/${locale}/workspace/${page}`),
 );
 
@@ -59,6 +62,10 @@ describe("guest access to the Traces pages", () => {
     "/traces-admin",
     "/sessionsx",
     "/sessions/old/extra",
+    "/imagesx",
+    "/images/extra",
+    "/images/../code",
+    "/images/%2e%2e/settings",
     "/code/traces",
     "/traces/../code",
     "/traces/%2e%2e/settings",
@@ -70,7 +77,13 @@ describe("guest access to the Traces pages", () => {
     }
   });
 
-  it.each(["/workspace/traces", "/fr/workspace/traces", "/x/en/workspace/traces"])(
+  it.each([
+    "/workspace/traces",
+    "/fr/workspace/traces",
+    "/x/en/workspace/traces",
+    "/workspace/images",
+    "/fr/workspace/images",
+  ])(
     "does not match %s",
     async (path) => {
       expect((await open(path))?.status).toBe(302);

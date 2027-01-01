@@ -5,6 +5,7 @@
 // - Agent SSE streaming deferred to WA-06.
 // - No test reset backdoor routes.
 
+import { hasForbiddenNonHumanAuthHeader } from "@megaui/auth";
 import { NextResponse } from "next/server";
 
 import "@/lib/adapter/handlers/register";
@@ -64,6 +65,20 @@ function isPublicSessionRead(request: Request, segments: readonly string[]): boo
   return request.method === "GET" && segments.length === 2 && segments[0] === "sessions";
 }
 
+/**
+ * Image catalog and tag reads proxy Mega2's OCI read surface without forwarding
+ * Web session cookies (`lib/adapter/handlers/images`). Guests may read when
+ * Mega2's OCI policy allows; non-human auth headers and non-GET methods (including
+ * HEAD) stay gated fail-closed.
+ */
+function isPublicImageRead(request: Request, segments: readonly string[]): boolean {
+  return (
+    request.method === "GET" &&
+    segments[0] === "images" &&
+    (segments.length === 1 || (segments.length === 2 && segments[1] === "tags"))
+  );
+}
+
 function withPrivateNoStore(response: Response): Response {
   const vary = (response.headers.get("Vary") ?? "")
     .split(",")
@@ -91,7 +106,13 @@ function withPrivateNoStore(response: Response): Response {
 export async function GET(request: Request, context: MegaRouteContext) {
   const { segments } = await context.params;
   const publicSessionRead = isPublicSessionRead(request, segments);
-  if (!publicSessionRead) {
+  const publicImageRead = isPublicImageRead(request, segments);
+  const publicRead = publicSessionRead || publicImageRead;
+  if (publicImageRead && hasForbiddenNonHumanAuthHeader(request.headers)) {
+    const { status, body } = unauthorizedMegaResponse(request);
+    return withPrivateNoStore(megaFailureResponse(body, status));
+  }
+  if (!publicRead) {
     const unauthenticated = await requireMegaSession(request);
     if (unauthenticated) return unauthenticated;
   }
@@ -110,7 +131,7 @@ export async function GET(request: Request, context: MegaRouteContext) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);
     response = megaFailureResponse(body, status);
   }
-  return publicSessionRead ? withPrivateNoStore(response) : response;
+  return publicRead ? withPrivateNoStore(response) : response;
 }
 
 export async function POST(request: Request, context: MegaRouteContext) {

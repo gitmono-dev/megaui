@@ -172,10 +172,85 @@ describe("/api/mega/[...segments] CSRF route guard (CLB-20)", () => {
     });
 
     it.each([
+      [["images"]],
+      [["images", "tags"]],
+    ])("dispatches GET %j without a session and sets private no-store + Vary: Cookie", async (segments) => {
+      const ok = await call(GET, "GET", segments);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("cache-control")).toBe("private, no-store");
+      expect(ok.headers.get("vary")).toContain("Cookie");
+      expect(mockDispatchMegaRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ method: "GET", segments }),
+      );
+      expect(mockResolveWebActor).not.toHaveBeenCalled();
+
+      const { MegaBadRequestError, MegaUnauthorizedError } = await import("@megaui/engine");
+      for (const [err, expectedStatus] of [
+        [new MegaUnauthorizedError("Image registry access is not available"), 401],
+        [new MegaBadRequestError("Invalid image repository"), 400],
+      ] as const) {
+        mockDispatchMegaRequest.mockRejectedValueOnce(err);
+        const fail = await call(GET, "GET", segments);
+        expect(fail.status).toBe(expectedStatus);
+        expect(fail.headers.get("cache-control")).toBe("private, no-store");
+        expect(fail.headers.get("vary")).toContain("Cookie");
+      }
+
+      mockDispatchMegaRequest.mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { items: [] } }), {
+          status: 200,
+          headers: { Vary: "Accept-Encoding" },
+        }),
+      );
+      const preserved = await call(GET, "GET", segments);
+      expect(preserved.headers.get("cache-control")).toBe("private, no-store");
+      expect(preserved.headers.get("vary")).toBe("Accept-Encoding, Cookie");
+    });
+
+    const syntheticProxyBasic = `Basic ${Buffer.from(["proxy", "synthetic"].join(":")).toString("base64")}`;
+    const forbiddenHeaders: Array<[string, string]> = [
+      ["Authorization", "Bearer bot_secret_token"],
+      ["Proxy-Authorization", syntheticProxyBasic],
+      ["X-API-Key", "ak_live_secret"],
+      ["X-Mega-Grant-Id", "grant_live_secret"],
+      ["X-Mega-Service-Assertion", "svc_assert_secret"],
+    ];
+
+    it.each(forbiddenHeaders)(
+      "rejects GET /images and /images/tags before dispatch when %s is present",
+      async (headerName, headerValue) => {
+        for (const segments of [["images"], ["images", "tags"]]) {
+          for (const headers of [
+            { [headerName]: headerValue },
+            { Cookie: "better-auth.session_token=synthetic", [headerName]: headerValue },
+          ]) {
+            const res = await GET(
+              new Request(`https://mega.example.com/api/mega/${segments.join("/")}`, {
+                method: "GET",
+                headers,
+              }),
+              { params: Promise.resolve({ segments }) },
+            );
+            expect(res.status).toBe(401);
+            expect(res.headers.get("cache-control")).toBe("private, no-store");
+            expect(res.headers.get("vary")).toContain("Cookie");
+          }
+        }
+        expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
+        expect(mockResolveWebActor).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
       [["sessions"]],
       [["sessions", "alias", "extra"]],
       [["Sessions", "alias"]],
       [["sessions/alias"]],
+      [["Images"]],
+      [["images", "Tags"]],
+      [["images", "other"]],
+      [["images", "tags", "extra"]],
+      [["images/tags"]],
       [["cls"]],
       [["cls", "sessions"]],
       [["docs"]],
@@ -195,8 +270,10 @@ describe("/api/mega/[...segments] CSRF route guard (CLB-20)", () => {
       ["PUT", PUT],
       ["PATCH", PATCH],
       ["DELETE", DELETE],
-    ] as const)("rejects %s /sessions/{alias}", async (method, handler) => {
-      expect((await call(handler, method, ["sessions", "alias"])).status).toBe(401);
+    ] as const)("rejects %s /sessions/{alias} and /images*", async (method, handler) => {
+      for (const segments of [["sessions", "alias"], ["images"], ["images", "tags"]]) {
+        expect((await call(handler, method, segments)).status).toBe(401);
+      }
       expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
     });
   });

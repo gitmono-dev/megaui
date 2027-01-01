@@ -2,7 +2,7 @@
 
 工作区 Images 页面展示 Mega2 OCI Registry 的仓库目录和仓库标签，支持按仓库名称搜索、分页和查看标签。页面沿用工作区配色与布局，不提供镜像推送或删除操作。
 
-页面请求经过 MegaUI 的已登录 BFF，再访问 Mega2 的 `/v2/_catalog` 和 `/v2/{repository}/tags/list`。OCI Registry 保持其独立读取策略：页面不会转发浏览器会话或使用特权令牌，只有 Registry 允许匿名读取时可显示目录。Mega2 的 OCI 路由仅在 storage-only 且启用 OCI 时开放；Registry 未启用、无权访问或无法连接时显示不可用与重试，而不是空列表。需要私有 Registry 会话访问时，应先设计并实现与 OCI 一致的鉴权和权限范围，不能绕过现有策略。
+工作区 `/workspace/images` 页面以及只读接口 `GET /api/mega/images`、`GET /api/mega/images/tags` 默认允许未登录访客直接只读访问，无需登录或会话 Cookie；非人类鉴权头（如 `Authorization`、`X-API-Key` 等）与非 `GET` 方法（含 `HEAD`）仍按 `401` 严格拒绝，响应均携带 `Cache-Control: private, no-store` 与 `Vary: Cookie`。请求经过 MegaUI BFF 后再访问 Mega2 的 `/v2/_mega/*`、`/v2/_catalog` 与 `/v2/{repository}/tags/list`。OCI Registry 保持其独立读取策略：MegaUI 不会转发浏览器会话或使用特权令牌，由 Mega2 的 OCI 读取策略决定访客可公开读取的范围；Registry 未启用、无权访问或无法连接时页面展示不可用与重试，而不是空列表。需要私有 Registry 会话访问时，应先设计并实现与 OCI 一致的鉴权和权限范围，不能绕过现有策略。
 
 Registry 与 Web API 分别运行时，可用 `MEGA2_OCI_BASE_URL` 指向 Registry；未设置时使用 `MEGA2_PUBLIC_BASE_URL`。
 

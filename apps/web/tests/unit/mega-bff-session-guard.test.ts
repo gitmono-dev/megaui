@@ -118,4 +118,39 @@ describe("HSG-03: /api/mega/** BFF pure-cookie session isolation", () => {
     expect(getSession).toHaveBeenCalledTimes(1);
     expect(mockDispatchMegaRequest).toHaveBeenCalledTimes(1);
   });
+
+  it.each(FORBIDDEN_HEADERS)(
+    "GET /api/mega/images and /images/tags return 401 when %s is sent alone or with Cookie",
+    async (headerName, headerValue) => {
+      for (const segments of [["images"], ["images", "tags"]]) {
+        for (const headers of [
+          { [headerName]: headerValue },
+          { cookie: VALID_COOKIE, [headerName]: headerValue },
+        ]) {
+          const res = await GET(
+            new Request(`${ORIGIN}/api/mega/${segments.join("/")}`, { headers }),
+            { params: Promise.resolve({ segments }) },
+          );
+          expect(res.status).toBe(401);
+        }
+      }
+      expect(getSession).not.toHaveBeenCalled();
+      expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it("GET /api/mega/images and /images/tags return 200 anonymously and with pure Cookie", async () => {
+    for (const segments of [["images"], ["images", "tags"]]) {
+      for (const headers of [undefined, { cookie: VALID_COOKIE }]) {
+        const res = await GET(
+          new Request(`${ORIGIN}/api/mega/${segments.join("/")}`, { headers }),
+          { params: Promise.resolve({ segments }) },
+        );
+        expect(res.status).toBe(200);
+        const body: unknown = await res.json();
+        assertMegaSuccessEnvelope(body);
+      }
+    }
+    expect(mockDispatchMegaRequest).toHaveBeenCalledTimes(4);
+  });
 });

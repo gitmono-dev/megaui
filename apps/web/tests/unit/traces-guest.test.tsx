@@ -81,6 +81,8 @@ describe("workspace shell for a guest", () => {
     "/en/workspace/traces",
     "/en/workspace/traces/streams/st1/sessions/s1",
     "/en/workspace/sessions/old",
+    "/en/workspace/images",
+    "/en/workspace/images/",
   ])("renders %s with a sign-in link and no API request", async (pathname) => {
     state.pathname = pathname;
     await render(shell());
@@ -96,7 +98,7 @@ describe("workspace shell for a guest", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it.each(["", "/code", "/settings", "/admin", "/tracesx", "/sessions"])(
+  it.each(["", "/code", "/settings", "/admin", "/tracesx", "/sessions", "/imagesx", "/images/extra"])(
     "still redirects /en/workspace%s to sign-in",
     async (path) => {
       state.pathname = "/en/workspace" + path;
@@ -130,28 +132,32 @@ describe("workspace shell for a guest", () => {
     expect(fetchSpy.mock.calls.map(([url]) => String(url))).toContain("/api/mega/channels");
   });
 
-  it("hides and protects populated localStorage favorites for guests across sign-out", async () => {
-    const stored = JSON.stringify([
-      { href: "/en/workspace/dm/alice", icon: "chat", title: "@alice" },
-      { href: "/en/workspace/issues/42", icon: "bug", title: "#42" },
-    ]);
-    window.localStorage.setItem("mega-favorites", stored);
+  it.each(["/en/workspace/traces", "/en/workspace/images"])(
+    "hides and protects populated localStorage favorites for guests across sign-out on %s",
+    async (pathname) => {
+      state.pathname = pathname;
+      const stored = JSON.stringify([
+        { href: "/en/workspace/dm/alice", icon: "chat", title: "@alice" },
+        { href: "/en/workspace/issues/42", icon: "bug", title: "#42" },
+      ]);
+      window.localStorage.setItem("mega-favorites", stored);
 
-    state.session = signedIn("a");
-    await render(shell());
-    expect(container.querySelectorAll('[data-mega-shell="favorite-row"]')).toHaveLength(2);
-    expect(container.textContent).toContain("@alice");
+      state.session = signedIn("a");
+      await render(shell());
+      expect(container.querySelectorAll('[data-mega-shell="favorite-row"]')).toHaveLength(2);
+      expect(container.textContent).toContain("@alice");
 
-    state.session = guest;
-    await render(shell());
-    expect(container.querySelectorAll('[data-mega-shell="favorite-row"]')).toHaveLength(0);
-    expect(find('[data-mega-shell="favorite-remove"]')).toBeNull();
-    expect(find('[data-mega-shell="favorite-toggle"]')).toBeNull();
-    expect(container.textContent).not.toContain("@alice");
-    expect(container.textContent).not.toContain("#42");
-    expect(window.localStorage.getItem("mega-favorites")).toBe(stored);
-    window.localStorage.removeItem("mega-favorites");
-  });
+      state.session = guest;
+      await render(shell());
+      expect(container.querySelectorAll('[data-mega-shell="favorite-row"]')).toHaveLength(0);
+      expect(find('[data-mega-shell="favorite-remove"]')).toBeNull();
+      expect(find('[data-mega-shell="favorite-toggle"]')).toBeNull();
+      expect(container.textContent).not.toContain("@alice");
+      expect(container.textContent).not.toContain("#42");
+      expect(window.localStorage.getItem("mega-favorites")).toBe(stored);
+      window.localStorage.removeItem("mega-favorites");
+    },
+  );
 });
 
 describe("TraceSessionBoundary", () => {
