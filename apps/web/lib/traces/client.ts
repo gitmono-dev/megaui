@@ -50,13 +50,15 @@ export function TraceSessionBoundary({ children }: { children: ReactNode }) {
       " ",
       createElement("button", { className: button, onClick: () => void refetch() }, labels.retry),
     );
-  if (!id || !data?.user.id || isPending) return null;
+  if (isPending) return null;
+  // A guest reads too; the key still unmounts the tree when a session starts or ends.
+  const userId = data?.user.id;
   return createElement(
     "div",
     {
       className: "h-full min-w-0",
       hidden: isRefetching,
-      key: JSON.stringify([data.user.id, id]),
+      key: id && userId ? JSON.stringify([userId, id]) : "anonymous",
     },
     children,
   );

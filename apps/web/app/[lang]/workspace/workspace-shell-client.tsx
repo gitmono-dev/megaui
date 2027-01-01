@@ -70,6 +70,16 @@ function renderWorkspaceLink(props: WorkspaceRailLinkProps) {
   return <NextWorkspaceLink {...props} />;
 }
 
+// Most rail targets redirect a guest to sign-in. Prefetching them would keep those
+// redirects in the router cache after the guest signs in.
+function renderGuestLink({ children, href, ...props }: WorkspaceRailLinkProps) {
+  return (
+    <Link {...props} href={href} prefetch={false}>
+      {children}
+    </Link>
+  );
+}
+
 function mapSearchToGroups(
   data: WorkspaceSearchResults,
   workspaceBase: string,
@@ -123,8 +133,10 @@ function notifySearchError(code: string | null): void {
 
 function useWorkspaceSearchResults(query: string): PaletteSearchState {
   const { locale, t } = useTranslation();
+  const { data: session } = authClient.useSession();
   const workspaceBase = `/${locale}/workspace`;
-  const enabled = query.length > 0;
+  // Search needs a session; for a guest the palette only navigates.
+  const enabled = query.length > 0 && Boolean(session?.user);
   const searchQuery = useQuery({
     queryKey: megaQueryKeys.search(query),
     queryFn: async () => {
@@ -236,6 +248,11 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const sessionReady = !userLoading;
   const isAuthenticated = Boolean(session?.user);
   const railQueriesEnabled = sessionReady && isAuthenticated;
+  // Guests may open these pages; the middleware allows the same paths.
+  const isPublicTraceRoute =
+    pathname === `${workspaceBase}/traces` ||
+    pathname.startsWith(`${workspaceBase}/traces/`) ||
+    pathname.startsWith(`${workspaceBase}/sessions/`);
   useInboxBrowserNotifications({
     enabled: railQueriesEnabled, userId: session?.user?.id, siteName: resolvedSiteName, workspaceBase,
     kindTitles: t.workspace.inbox.pane.kindTitles, labels: t.workspace.inbox.browserNotify,
@@ -279,8 +296,10 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     enabled: railQueriesEnabled,
   });
 
-  const countsProps: WorkspaceRailCountsProps =
-    inboxQuery.isPending || clsQuery.isPending
+  // A guest's rail queries are disabled and would stay pending forever.
+  const countsProps: WorkspaceRailCountsProps = !isAuthenticated
+    ? { countsState: "success", inboxUnreadCount: 0, openClCount: 0 }
+    : inboxQuery.isPending || clsQuery.isPending
       ? { countsState: "loading" }
       : inboxQuery.isError || clsQuery.isError
         ? {
@@ -305,9 +324,10 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     undefined,
     profilePrefsQuery.data?.username ?? nav.currentUser,
   );
-  const favorite = deriveFavorite(pathname, workspaceBase, nav.items);
+  const visibleFavorites = isAuthenticated ? favorites : [];
+  const favorite = isAuthenticated ? deriveFavorite(pathname, workspaceBase, nav.items) : undefined;
   const favoriteActive = favorite
-    ? favorites.some((entry) => entry.href === favorite.href)
+    ? visibleFavorites.some((entry) => entry.href === favorite.href)
     : false;
 
   const onSearch = useCallback(() => {
@@ -322,7 +342,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
       initials: getInitials(displayName),
     },
     favoriteActive,
-    favorites,
+    favorites: visibleFavorites,
     labels: {
       addChannel: nav.addChannel,
       addChat: nav.addChat,
@@ -352,11 +372,11 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
       unread: nav.unread,
       userLoading: nav.userLoading,
     },
-    onRemoveFavorite: remove,
+    onRemoveFavorite: isAuthenticated ? remove : undefined,
     onSearch,
-    onToggleFavorite: favorite ? () => toggle(favorite) : undefined,
+    onToggleFavorite: isAuthenticated && favorite ? () => toggle(favorite) : undefined,
     pathname,
-    renderLink: renderWorkspaceLink,
+    renderLink: isAuthenticated ? renderWorkspaceLink : renderGuestLink,
     userLoading,
     workspaceBase,
     workspaceName: resolvedSiteName,
@@ -370,7 +390,15 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
     settingsHref: `${workspaceBase}/settings`,
     settingsLabel: t.common.settings,
     settingsActive: pathname === `${workspaceBase}/settings` || pathname.startsWith(`${workspaceBase}/settings/`),
-    accountMenu: userLoading ? undefined : (
+    accountMenu: userLoading ? undefined : !isAuthenticated ? (
+      <Link
+        data-mega-shell="rail-signin"
+        href={`/${locale}/signin`}
+        style={{ color: "inherit", flex: 1, fontSize: "calc(var(--mega-density-font-size) - 1.5px)", fontWeight: 600, minWidth: 0, textDecoration: "none" }}
+      >
+        {t.auth.signin.submit}
+      </Link>
+    ) : (
       <AccountMenu
         displayName={displayName}
         imageUrl={session?.user?.image}
@@ -384,7 +412,9 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
   const onlineUserIds = new Set(
     (usersQuery.data ?? []).filter((member) => member.online).map((member) => member.id),
   );
-  const rail = channelsQuery.isPending ? (
+  const rail = !isAuthenticated ? (
+    <WorkspaceRail {...railCommon} channels={[]} channelsState="success" />
+  ) : channelsQuery.isPending ? (
     <WorkspaceRail {...railCommon} channelsState="loading" />
   ) : channelsQuery.isError ? (
     <WorkspaceRail
@@ -414,7 +444,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
 
   return (
     <UiWorkspaceShellClient
-      isAuthenticated={isAuthenticated}
+      isAuthenticated={isAuthenticated || isPublicTraceRoute}
       onNavigate={(href) => router.push(href)}
       onRedirect={(href) => router.replace(href)}
       paletteLabels={{

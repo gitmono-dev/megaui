@@ -55,12 +55,49 @@ async function requireMegaSession(
   return megaFailureResponse(body, status);
 }
 
-export async function GET(request: Request, context: MegaRouteContext) {
-  const unauthenticated = await requireMegaSession(request);
-  if (unauthenticated) return unauthenticated;
+/**
+ * A historical session link is a trace read. `resolveLegacySession` rejects mixed
+ * credentials and lets Mega2's `public_read` decide, so a guest may reach it.
+ * HEAD runs this handler too and stays gated.
+ */
+function isPublicSessionRead(request: Request, segments: readonly string[]): boolean {
+  return request.method === "GET" && segments.length === 2 && segments[0] === "sessions";
+}
 
+function withPrivateNoStore(response: Response): Response {
+  const vary = (response.headers.get("Vary") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!vary.some((part) => part.toLowerCase() === "cookie")) {
+    vary.push("Cookie");
+  }
   try {
-    const { segments } = await context.params;
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Vary", vary.join(", "));
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "private, no-store");
+    headers.set("Vary", vary.join(", "));
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+}
+
+export async function GET(request: Request, context: MegaRouteContext) {
+  const { segments } = await context.params;
+  const publicSessionRead = isPublicSessionRead(request, segments);
+  if (!publicSessionRead) {
+    const unauthenticated = await requireMegaSession(request);
+    if (unauthenticated) return unauthenticated;
+  }
+
+  let response: Response;
+  try {
     const data = await dispatchMegaRequest({
       method: "GET",
       segments,
@@ -68,12 +105,12 @@ export async function GET(request: Request, context: MegaRouteContext) {
       body: undefined,
       headers: request.headers,
     });
-    if (data instanceof Response) return data;
-    return megaSuccessResponse(data);
+    response = data instanceof Response ? data : megaSuccessResponse(data);
   } catch (error) {
     const { status, body } = mapMegaErrorToHttpResponse(error, request);
-    return megaFailureResponse(body, status);
+    response = megaFailureResponse(body, status);
   }
+  return publicSessionRead ? withPrivateNoStore(response) : response;
 }
 
 export async function POST(request: Request, context: MegaRouteContext) {

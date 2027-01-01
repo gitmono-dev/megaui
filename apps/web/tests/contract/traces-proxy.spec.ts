@@ -135,14 +135,90 @@ describe("human traces proxy", () => {
       expect(traceRoute(shape.split("/"))).toBeDefined();
     }
   });
-  it("rejects absent and mixed identities", async () => {
-    expect((await request("capabilities", "GET", {})).status).toBe(401);
-    expect(
-      (await request("capabilities", "GET", { cookie, authorization: "Bearer fake" })).status,
-    ).toBe(401);
-    actor.mockResolvedValue(null);
-    expect((await request("capabilities")).status).toBe(401);
+  it.each([
+    ["a bearer token", { authorization: "Bearer fake" }],
+    ["a cookie and a bearer token", { cookie, authorization: "Bearer fake" }],
+    ["two session cookies", { cookie: cookie + "; better-auth.session_token=other" }],
+    ["plain and secure session cookies", { cookie: cookie + "; __Secure-" + cookie }],
+  ])("rejects %s without calling upstream", async (_label, headers) => {
+    expect((await request("capabilities", "GET", headers)).status).toBe(401);
+    expect(actor).not.toHaveBeenCalled();
     expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["no cookie", {}],
+    ["only unrelated cookies", { cookie: "other=secret" }],
+  ])("reads anonymously with %s and forwards no headers", async (_label, headers) => {
+    const page = { schema_version: 1, next_cursor: null, items: [] };
+    upstream.mockResolvedValueOnce(Response.json(caps)).mockResolvedValueOnce(Response.json(page));
+    const result = await request("streams/s/sessions", "GET", headers);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ data: page });
+    expect(result.headers.get("cache-control")).toBe("private, no-store");
+    expect(result.headers.get("vary")).toBe("Cookie");
+    expect(actor).not.toHaveBeenCalled();
+    expect(upstream).toHaveBeenCalledTimes(2);
+    for (const [, options] of upstream.mock.calls)
+      expect([...new Headers(options?.headers)]).toEqual([]);
+  });
+  it.each([200, 401])(
+    "drops an unverified cookie and passes on the upstream %i",
+    async (status) => {
+      actor.mockResolvedValue(null);
+      upstream.mockImplementation(async () => Response.json(caps, { status }));
+      const response = await request("capabilities");
+      expect(response.status).toBe(status);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(actor).toHaveBeenCalledOnce();
+      expect([...actor.mock.calls[0]![0]]).toEqual([["cookie", cookie]]);
+      expect(upstream).toHaveBeenCalledOnce();
+      expect([...new Headers(upstream.mock.calls[0]![1]?.headers)]).toEqual([]);
+    },
+  );
+  it("passes on the 401 of a closed Mega2 to a guest", async () => {
+    upstream.mockResolvedValueOnce(Response.json({}, { status: 401 }));
+    expect((await request("capabilities", "GET", {})).status).toBe(401);
+  });
+  describe("historical session link of a guest", () => {
+    const detail = {
+      session_id: "canonical",
+      session_key: "source",
+      checkpoint_count: 2,
+      capture_time: null,
+      accepted_watermark: "tip",
+      indexed_watermark: "tip",
+      code_link: null,
+      completeness: { complete: true, redacted: true, missing_raw: false, status: "complete" },
+    };
+    async function open(headers: HeadersInit = {}) {
+      const { GET: getMega } = await import("@/app/api/mega/[...segments]/route");
+      return getMega(
+        new Request("http://localhost/api/mega/sessions/old?streamId=s", { headers }),
+        { params: Promise.resolve({ segments: ["sessions", "old"] }) },
+      );
+    }
+    it("resolves without a cookie", async () => {
+      upstream
+        .mockResolvedValueOnce(Response.json(caps))
+        .mockResolvedValueOnce(Response.json(detail));
+      const response = await open();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ data: { session_id: "canonical" } });
+      expect(upstream).toHaveBeenCalledTimes(2);
+      for (const [, options] of upstream.mock.calls)
+        expect([...new Headers(options?.headers)]).toEqual([]);
+    });
+    it("is 401 when Mega2 refuses guests", async () => {
+      upstream.mockResolvedValueOnce(Response.json({}, { status: 401 }));
+      expect((await open()).status).toBe(401);
+    });
+    it.each([
+      ["a bearer token", { authorization: "Bearer fake" }],
+      ["two session cookies", { cookie: cookie + "; better-auth.session_token=other" }],
+    ])("is 401 with %s, without calling upstream", async (_label, headers) => {
+      expect((await open(headers)).status).toBe(401);
+      expect(upstream).not.toHaveBeenCalled();
+    });
   });
   it.each(["HEAD", "POST", "PATCH", "DELETE", "PUT", "OPTIONS"])("rejects %s", async (method) => {
     expect((await request("capabilities", method)).status).toBe(405);

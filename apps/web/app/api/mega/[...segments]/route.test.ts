@@ -19,7 +19,7 @@ vi.mock("@/lib/adapter/dispatch", async () => {
   };
 });
 
-import { DELETE, GET, POST, PUT } from "./route";
+import { DELETE, GET, PATCH, POST, PUT } from "./route";
 
 describe("/api/mega/[...segments] CSRF route guard (CLB-20)", () => {
   const savedEnv = {
@@ -123,5 +123,81 @@ describe("/api/mega/[...segments] CSRF route guard (CLB-20)", () => {
       expect(secFetchRes.status, `${name} Sec-Fetch-Site cross-site`).toBe(403);
       expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
     }
+  });
+
+  describe("guest access", () => {
+    beforeEach(() => mockResolveWebActor.mockResolvedValue(null));
+
+    function call(handler: typeof GET, method: string, segments: string[]) {
+      return handler(
+        new Request(`https://mega.example.com/api/mega/${segments.join("/")}`, {
+          method,
+          headers: { Origin: "https://mega.example.com" },
+        }),
+        { params: Promise.resolve({ segments }) },
+      );
+    }
+
+    it("dispatches GET /sessions/{alias} without a session and sets private no-store + Vary: Cookie", async () => {
+      const ok = await call(GET, "GET", ["sessions", "alias"]);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("cache-control")).toBe("private, no-store");
+      expect(ok.headers.get("vary")).toContain("Cookie");
+      expect(mockDispatchMegaRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ method: "GET", segments: ["sessions", "alias"] }),
+      );
+      expect(mockResolveWebActor).not.toHaveBeenCalled();
+
+      const { MegaNotFoundError, MegaUnauthorizedError } = await import("@megaui/engine");
+      for (const [err, expectedStatus] of [
+        [new MegaUnauthorizedError("Unauthorized"), 401],
+        [new MegaNotFoundError("Session", "alias"), 404],
+      ] as const) {
+        mockDispatchMegaRequest.mockRejectedValueOnce(err);
+        const fail = await call(GET, "GET", ["sessions", "alias"]);
+        expect(fail.status).toBe(expectedStatus);
+        expect(fail.headers.get("cache-control")).toBe("private, no-store");
+        expect(fail.headers.get("vary")).toContain("Cookie");
+      }
+
+      mockDispatchMegaRequest.mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { ok: true } }), {
+          status: 200,
+          headers: { Vary: "Accept-Encoding" },
+        }),
+      );
+      const preserved = await call(GET, "GET", ["sessions", "alias"]);
+      expect(preserved.headers.get("cache-control")).toBe("private, no-store");
+      expect(preserved.headers.get("vary")).toBe("Accept-Encoding, Cookie");
+    });
+
+    it.each([
+      [["sessions"]],
+      [["sessions", "alias", "extra"]],
+      [["Sessions", "alias"]],
+      [["sessions/alias"]],
+      [["cls"]],
+      [["cls", "sessions"]],
+      [["docs"]],
+      [["issues"]],
+      [["search"]],
+      [["traces"]],
+      [["system-admin", "me"]],
+      [["system-admin", "users"]],
+    ])("rejects GET %j", async (segments) => {
+      expect((await call(GET, "GET", segments)).status).toBe(401);
+      expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["HEAD", GET],
+      ["POST", POST],
+      ["PUT", PUT],
+      ["PATCH", PATCH],
+      ["DELETE", DELETE],
+    ] as const)("rejects %s /sessions/{alias}", async (method, handler) => {
+      expect((await call(handler, method, ["sessions", "alias"])).status).toBe(401);
+      expect(mockDispatchMegaRequest).not.toHaveBeenCalled();
+    });
   });
 });

@@ -355,7 +355,9 @@ test("isolated Libra push, independent fetch and authenticated browser recovery"
     ),
   ).toBe(true);
   await page.reload();
-  await expect(page).toHaveURL(/\/signin/);
+  // The page stays open to a guest; Mega2's `public_read` decides what it shows.
+  await expect(page.locator('[data-mega-shell="rail-signin"]')).toBeVisible();
+  await expect(page).toHaveURL(detail);
   await expect(panel.locator("pre")).toHaveCount(0);
   await switchAccount(page, "B");
   await page.goto(detail);

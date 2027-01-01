@@ -43,7 +43,7 @@ async function boundedJson(response: Response) {
   }
 }
 
-/** Forward only the exact Better Auth cookie used for this actor. */
+/** Forward only the exact Better Auth cookie used for this actor, or none for a guest. */
 export async function readTrace(
   headers: Headers,
   path: readonly string[],
@@ -72,10 +72,12 @@ async function requestTrace(
     .split(";")
     .map((part) => part.trim())
     .filter((part) => /^(?:__Secure-)?better-auth\.session_token=.+$/.test(part));
-  if (hasForbiddenNonHumanAuthHeader(headers) || tokens.length !== 1 || !tokens[0])
-    throw new TraceError(401);
-  const forwarded = new Headers({ cookie: tokens[0] });
-  if (!(await resolveWebActor(forwarded))) throw new TraceError(401);
+  if (hasForbiddenNonHumanAuthHeader(headers) || tokens.length > 1) throw new TraceError(401);
+  // Without a verified session the read is anonymous: an absent, stale or
+  // invalid cookie is never forwarded, and Mega2's `public_read` decides.
+  const forwarded = new Headers();
+  if (tokens[0] && (await resolveWebActor(new Headers({ cookie: tokens[0] }))))
+    forwarded.set("cookie", tokens[0]);
   const route = legacySession ? legacySessionRoute(path) : traceRoute(path);
   if (!route) throw new TraceError(404);
   const allowed = new Set<string>(route[1]);

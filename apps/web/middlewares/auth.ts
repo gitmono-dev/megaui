@@ -46,6 +46,16 @@ const publicRoutes: PublicRoute[] = [
   },
   // System admin invite/verification email landing page handles its own session check so recipients aren't stranded.
   { pattern: new RegExp(`^(?:/(${localeAlt}))?/system-admin/verify-email/?$`, "i") },
+  // Traces pages, including historical session links, are readable without a session.
+  // Mega2's `public_read` decides what a guest may read (see lib/traces/upstream).
+  {
+    pattern: new RegExp(`^/(${localeAlt})/workspace/traces(/.*)?$`, "i"),
+    methods: ["GET", "HEAD"],
+  },
+  {
+    pattern: new RegExp(`^/(${localeAlt})/workspace/sessions(/[^/]+)?/?$`, "i"),
+    methods: ["GET", "HEAD"],
+  },
   // Health + better-auth handler (handler route lands in WA-02)
   { pattern: /^\/api\/health$/i },
   { pattern: /^\/api\/livez$/i },
