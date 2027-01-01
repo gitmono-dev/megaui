@@ -36,11 +36,13 @@ function sendOfflineSignal(): void {
   }).catch(() => undefined);
 }
 
-export function OnlineUsersPanel({ enabled }: { enabled: boolean }) {
+export function OnlineUsersPanel({ enabled, compact = false }: { enabled: boolean; compact?: boolean }) {
   const { locale, t } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(true);
+  const [normalOpen, setOpen] = useState(true);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const open = compact ? traceOpen : normalOpen;
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
   const p = t.workspace.presence;
@@ -79,6 +81,10 @@ export function OnlineUsersPanel({ enabled }: { enabled: boolean }) {
   }, []);
 
   const toggleOpen = () => {
+    if (compact) {
+      setTraceOpen(previous => !previous);
+      return;
+    }
     setOpen((previous) => {
       const next = !previous;
       try {

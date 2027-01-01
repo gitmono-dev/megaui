@@ -5,8 +5,6 @@ import { useCallback, useState } from "react";
 import {
   button,
   input,
-  row,
-  surface,
   readTrace,
   requireVersion,
   segment,
@@ -17,6 +15,9 @@ import {
 } from "@/lib/traces/client";
 import type { TraceTarget, TraceStream, TracePage } from "@/lib/traces/contract";
 
+import { SessionBrowser } from "./session-browser";
+import styles from "./traces.module.css";
+
 export default function Traces() {
   return (
     <TraceSessionBoundary>
@@ -25,14 +26,14 @@ export default function Traces() {
   );
 }
 function Projects() {
-  const { labels } = useTraceLabels();
+  const { labels, root } = useTraceLabels();
   const [path, setPath] = useState("");
   const [project, setProject] = useState("");
   return (
-    <section className={surface} data-traces="streams">
-      <h1 className="mb-6 text-xl font-semibold">{labels.title}</h1>
+    <div className={styles.workbench} data-traces="streams"><section className={styles.toolbar}>
+      <h1>{labels.title}</h1>
       <form
-        className="flex flex-wrap gap-2"
+        className={styles.project}
         onSubmit={(e) => {
           e.preventDefault();
           setProject(path.trim());
@@ -44,6 +45,7 @@ function Projects() {
           aria-label={labels.project}
           value={path}
           onChange={(e) => {
+            window.history.replaceState(null, "", root);
             setPath(e.target.value);
             setProject("");
           }}
@@ -51,11 +53,13 @@ function Projects() {
         />
         <button className={button}>{labels.browse}</button>
       </form>
-      {project && <Streams key={project} path={project} />}
     </section>
+      {project && <Streams key={project} path={project} />}
+    </div>
   );
 }
 function Streams({ path }: { path: string }) {
+  const [choice, setChoice] = useState("");
   const { labels, root } = useTraceLabels();
   const load = useCallback(
     async (signal: AbortSignal, cursor: string | null) => {
@@ -75,56 +79,39 @@ function Streams({ path }: { path: string }) {
   );
   const { page, status, cursor, go } = useTracePage(load);
   const message = useFailureMessage(status ?? 0);
+  const selected = page?.items.find(item => item.stream_id === choice)
+    ?? (!cursor && !page?.next_cursor && page?.items.length === 1 ? page.items[0] : undefined);
   return (
-    <div className="mt-6 space-y-3">
-      {status ? (
-        <div role="alert">
-          {message}{" "}
-          <button className={button} onClick={() => go(status === 503 ? cursor : null)}>
-            {labels.retry}
-          </button>
-        </div>
-      ) : !page ? (
-        <p role="status">{labels.loading}</p>
-      ) : (
-        <>
-          {!page.items.length && <p>{labels.none}</p>}
-          {page.items.map((item) => (
-            <Link
-              key={item.stream_id}
-              className={row}
-              href={root + "/streams/" + encodeURIComponent(item.stream_id)}
-              prefetch={false}
-            >
-              <strong>
-                {item.source} · {item.owner}
-              </strong>{" "}
-              <span className="text-xs">{item.stream_id}</span>
-              <p>
-                {item.accepted_tip !== item.indexed_tip || item.status === "index_pending"
-                  ? labels.pending
-                  : item.status}
-              </p>
-              <p className="font-mono text-xs">
-                {labels.accepted} {item.accepted_tip ?? "—"}
-              </p>
-              <p className="font-mono text-xs">
-                {labels.indexed} {item.indexed_tip ?? "—"}
-              </p>
-            </Link>
-          ))}
-          {cursor && (
-            <button className={button} onClick={() => go(null)}>
-              {labels.first}
-            </button>
-          )}
-          {page.next_cursor && (
-            <button className={button} onClick={() => go(page.next_cursor)}>
-              {labels.next}
-            </button>
-          )}
-        </>
-      )}
-    </div>
+    <>
+      <section className={styles.streams} data-traces="stream-options">
+        {status ? <div role="alert">{message} <button onClick={() => go(status === 503 ? cursor : null)}>{labels.retry}</button></div>
+          : !page ? <p role="status">{labels.loading}</p>
+          : <>
+            {!page.items.length && <p>{labels.none}</p>}
+            {page.items.map(item => (
+              <Link key={item.stream_id} href={root + "/streams/" + encodeURIComponent(item.stream_id)}
+                prefetch={false} aria-current={item === selected ? "true" : undefined}
+                onClick={event => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  if (selected === item) return;
+                  window.history.replaceState(null, "", root);
+                  setChoice(item.stream_id);
+                }}>
+                {labels.stream} <code title={item.stream_id}>{item.stream_id}</code>
+                <span>{item.accepted_tip !== item.indexed_tip || item.status === "index_pending" ? labels.pending : item.status}</span>
+              </Link>
+            ))}
+            {cursor && <button onClick={() => { window.history.replaceState(null, "", root); go(null); }}>{labels.first}</button>}
+            {page.next_cursor && <button onClick={() => { window.history.replaceState(null, "", root); go(page.next_cursor); }}>{labels.next}</button>}
+            {selected && <details><summary>{labels.metadata}</summary>
+              <div>{selected.source} · {selected.owner} · {selected.epoch}</div>
+              <div>{labels.accepted} {selected.accepted_tip ?? "—"}</div>
+              <div>{labels.indexed} {selected.indexed_tip ?? "—"}</div>
+            </details>}
+          </>}
+      </section>
+      {selected && <SessionBrowser key={selected.stream_id} stream={selected.stream_id} />}
+    </>
   );
 }

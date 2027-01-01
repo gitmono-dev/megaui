@@ -9,6 +9,7 @@ import {
   TraceError,
 } from "@/lib/traces/client";
 import type { TraceTranscript } from "@/lib/traces/contract";
+import { Reader } from "../../../../reader";
 import { Thinking } from "./thinking";
 
 type Resume = Pick<TraceTranscript, "next_cursor" | "byte_end" | "resource_id" | "content_digest">;
@@ -153,16 +154,7 @@ export function Transcript({
           {total === 0 ? (
             <p>{labels.empty}</p>
           ) : (
-            <pre
-              className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 p-3 text-xs"
-              dir="auto"
-            >
-              {pages.map((page) => (
-                <span key={page.byte_start} data-start={page.byte_start} data-end={page.byte_end}>
-                  {page.text}
-                </span>
-              ))}
-            </pre>
+            <Reader pages={pages} />
           )}
           {last.truncated && (
             <button className={button} disabled={busy} onClick={() => void read(last)}>

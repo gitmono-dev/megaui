@@ -463,7 +463,7 @@ export function WorkspaceShellClient({ children, siteName }: { children: ReactNo
         title: palette.title,
       }}
       rail={rail}
-      rightPanel={railQueriesEnabled ? <OnlineUsersPanel enabled={railQueriesEnabled} /> : undefined}
+      rightPanel={railQueriesEnabled ? <OnlineUsersPanel enabled={railQueriesEnabled} compact={pathname === workspaceBase + "/traces" || pathname.startsWith(workspaceBase + "/traces/")} /> : undefined}
       sessionGuardLabels={{ redirecting: nav.loading }}
       signinHref={`/${locale}/signin`}
       useSearchResults={useWorkspaceSearchResults}
